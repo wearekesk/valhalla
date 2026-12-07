@@ -184,14 +184,17 @@ Initial status is `missing`; Gemini-era Rust files are re-triaged by each crate 
 
 | C++ file | Lines | Rust file | Status | Tests | Notes |
 |---|---|---|---|---|---|
+| `lua/graph.lua` | 2509 | `mjolnir/src/tags/graph.rs` + `mjolnir/data/tags.toml` | ported | tests/lua.rs, tests/lua_tables_drift.rs | native port; tables in TOML (overridable via `mjolnir.tag_transform_tables`); drift test parses the Lua tables |
+| `lua/admin.lua` | 248 | `mjolnir/src/tags/admin.rs` | ported | tests/lua.rs | |
+| `src/mjolnir/graphbuilder.cc` (`GetRef` only) | — | `mjolnir/src/refs.rs` | verified | tests/refs.rs | rest of graphbuilder is Wave 3 |
 | `src/mjolnir/add_predicted_speeds.cc` | 425 | | missing | | |
-| `src/mjolnir/admin.cc` | 494 | | missing | | |
+| `src/mjolnir/admin.cc` | 494 | `mjolnir/src/admin.rs` (+ `sqlite.rs`, `spatialite.rs`, `fgb.rs`) | partial | tests/admin.rs | reading/query side only; own read-only SQLite reader; building admins is Wave 3 |
 | `src/mjolnir/adminbuilder.cc` | 811 | | missing | | |
 | `src/mjolnir/areabuilder.cc` | 794 | | missing | | |
 | `src/mjolnir/bssbuilder.cc` | 709 | | missing | | |
 | `src/mjolnir/complexrestrictionbuilder.cc` | 64 | | missing | | |
 | `src/mjolnir/convert_transit.cc` | 1303 | | missing | | |
-| `src/mjolnir/countryaccess.cc` | 221 | | missing | | |
+| `src/mjolnir/countryaccess.cc` | 221 | `mjolnir/src/countryaccess.rs` | ported | tests/countryaccess.rs (Basic ignored: Wave 3 build) |  |
 | `src/mjolnir/dataquality.cc` | 119 | | missing | | |
 | `src/mjolnir/directededgebuilder.cc` | 186 | | missing | | |
 | `src/mjolnir/edgeinfobuilder.cc` | 175 | | missing | | |
@@ -203,18 +206,18 @@ Initial status is `missing`; Gemini-era Rust files are re-triaged by each crate 
 | `src/mjolnir/graphtilebuilder.cc` | 1550 | | missing | | |
 | `src/mjolnir/graphvalidator.cc` | 681 | | missing | | |
 | `src/mjolnir/hierarchybuilder.cc` | 676 | | missing | | |
-| `src/mjolnir/idtable.h` | 109 | | missing | | |
+| `src/mjolnir/idtable.h` | 109 | `mjolnir/src/idtable.rs` | verified | tests/idtable.rs (3/3) |  |
 | `src/mjolnir/ingest_transit.cc` | 1038 | | missing | | |
 | `src/mjolnir/landmarks.cc` | 570 | | missing | | |
 | `src/mjolnir/linkclassification.cc` | 937 | | missing | | |
-| `src/mjolnir/luatagtransform.cc` | 139 | | missing | | |
+| `src/mjolnir/luatagtransform.cc` | 139 | `mjolnir/src/tags/mod.rs` | ported | tests/lua.rs | no Lua: `TagTransform` trait; `graph_lua_name` is a clear error |
 | `src/mjolnir/node_expander.cc` | 74 | | missing | | |
-| `src/mjolnir/osmaccessrestriction.cc` | 55 | | missing | | |
-| `src/mjolnir/osmdata.cc` | 799 | | missing | | |
-| `src/mjolnir/osmrestriction.cc` | 117 | | missing | | |
-| `src/mjolnir/osmway.cc` | 1209 | | missing | | |
+| `src/mjolnir/osmaccessrestriction.cc` | 55 | `mjolnir/src/osmaccessrestriction.rs` | ported | tests/osm_structs.rs |  |
+| `src/mjolnir/osmdata.cc` | 799 | `mjolnir/src/osmdata.rs` | ported | tests/osm_structs.rs | same temp file names/records; written in key order |
+| `src/mjolnir/osmrestriction.cc` | 117 | `mjolnir/src/osmrestriction.rs` | ported | tests/osm_structs.rs |  |
+| `src/mjolnir/osmway.cc` | 1209 | `mjolnir/src/osmway.rs` | verified | tests/names.rs |  |
 | `src/mjolnir/pbfadminparser.cc` | 195 | | missing | | |
-| `src/mjolnir/pbfgraphparser.cc` | 5567 | | missing | | |
+| `src/mjolnir/pbfgraphparser.cc` | 5567 | `mjolnir/src/pbfgraphparser.rs` (+ `pbfgraphparser/`) | verified | tests/graphparser.rs (7/8, BSS tile half ignored: Wave 3) | rayon batch blob decode, sequential C++ state machine; handler iteration is BTreeMap (alphabetical) order, C++ is Lua `next` order |
 | `src/mjolnir/restrictionbuilder.cc` | 804 | | missing | | |
 | `src/mjolnir/scoped_timer.h` | 45 | | missing | | |
 | `src/mjolnir/servicedays.cc` | 145 | | missing | | |
@@ -224,9 +227,9 @@ Initial status is `missing`; Gemini-era Rust files are re-triaged by each crate 
 | `src/mjolnir/statistics.cc` | 518 | | missing | | |
 | `src/mjolnir/statistics.h` | 356 | | missing | | |
 | `src/mjolnir/statistics_database.cc` | 821 | | missing | | |
-| `src/mjolnir/timeparsing.cc` | 677 | | missing | | |
+| `src/mjolnir/timeparsing.cc` | 677 | `mjolnir/src/timeparsing.rs` | verified | tests/timeparsing.rs (33/33) | TimeDomain bits packed locally (baldr setters private) |
 | `src/mjolnir/transitbuilder.cc` | 637 | | missing | | |
-| `src/mjolnir/util.cc` | 1013 | | missing | | |
+| `src/mjolnir/util.cc` | 1013 | `mjolnir/src/util.rs` | partial | tests/util_mjolnir.rs (5/6, BuildTileSet ignored) | BuildStage, build_stats, temp file names, GetTagTokens, TileManifest; build_tile_set & build id are Wave 3 |
 | `src/mjolnir/valhalla_add_elevation.cc` | 135 | | missing | | |
 | `src/mjolnir/valhalla_add_landmarks.cc` | 47 | | missing | | |
 | `src/mjolnir/valhalla_add_predicted_traffic.cc` | 61 | | missing | | |
@@ -245,14 +248,14 @@ Initial status is `missing`; Gemini-era Rust files are re-triaged by each crate 
 | `src/mjolnir/validatetransit.cc` | 566 | | missing | | |
 | `src/mjolnir/way_edges_processor.cc` | 70 | | missing | | |
 | `valhalla/mjolnir/add_predicted_speeds.h` | 29 | | missing | | |
-| `valhalla/mjolnir/admin.h` | 167 | | missing | | |
+| `valhalla/mjolnir/admin.h` | 167 | `mjolnir/src/admin.rs` | partial | tests/admin.rs | reading side |
 | `valhalla/mjolnir/adminbuilder.h` | 14 | | missing | | |
 | `valhalla/mjolnir/adminconstants.h` | 277 | | missing | | |
 | `valhalla/mjolnir/areabuilder.h` | 37 | | missing | | |
 | `valhalla/mjolnir/bssbuilder.h` | 29 | | missing | | |
 | `valhalla/mjolnir/complexrestrictionbuilder.h` | 213 | | missing | | |
 | `valhalla/mjolnir/convert_transit.h` | 22 | | missing | | |
-| `valhalla/mjolnir/countryaccess.h` | 50 | | missing | | |
+| `valhalla/mjolnir/countryaccess.h` | 50 | `mjolnir/src/countryaccess.rs` | ported | tests/countryaccess.rs |  |
 | `valhalla/mjolnir/dataquality.h` | 99 | | missing | | |
 | `valhalla/mjolnir/directededgebuilder.h` | 60 | | missing | | |
 | `valhalla/mjolnir/edgeinfobuilder.h` | 147 | | missing | | |
@@ -268,27 +271,27 @@ Initial status is `missing`; Gemini-era Rust files are re-triaged by each crate 
 | `valhalla/mjolnir/ingest_transit.h` | 54 | | missing | | |
 | `valhalla/mjolnir/landmarks.h` | 100 | | missing | | |
 | `valhalla/mjolnir/linkclassification.h` | 23 | | missing | | |
-| `valhalla/mjolnir/luatagtransform.h` | 44 | | missing | | |
+| `valhalla/mjolnir/luatagtransform.h` | 44 | `mjolnir/src/tags/mod.rs` | ported | tests/lua.rs |  |
 | `valhalla/mjolnir/node_expander.h` | 255 | | missing | | |
-| `valhalla/mjolnir/osmaccess.h` | 234 | | missing | | |
-| `valhalla/mjolnir/osmaccessrestriction.h` | 101 | | missing | | |
+| `valhalla/mjolnir/osmaccess.h` | 234 | `mjolnir/src/osmaccess.rs` | ported | tests/countryaccess.rs | 16 B |
+| `valhalla/mjolnir/osmaccessrestriction.h` | 101 | `mjolnir/src/osmaccessrestriction.rs` | ported | tests/osm_structs.rs | 16 B |
 | `valhalla/mjolnir/osmadmindata.h` | 66 | | missing | | |
-| `valhalla/mjolnir/osmdata.h` | 182 | | missing | | |
-| `valhalla/mjolnir/osmlinguistic.h` | 94 | | missing | | |
-| `valhalla/mjolnir/osmnode.h` | 512 | | missing | | |
-| `valhalla/mjolnir/osmnodelinguistic.h` | 346 | | missing | | |
-| `valhalla/mjolnir/osmrestriction.h` | 181 | | missing | | |
-| `valhalla/mjolnir/osmway.h` | 2757 | | missing | | |
+| `valhalla/mjolnir/osmdata.h` | 182 | `mjolnir/src/osmdata.rs` | ported | tests/osm_structs.rs | multimaps are `MultiMap<T>` (insertion order per key) |
+| `valhalla/mjolnir/osmlinguistic.h` | 94 | `mjolnir/src/osmlinguistic.rs` | ported | tests/osm_structs.rs | 8 B |
+| `valhalla/mjolnir/osmnode.h` | 512 | `mjolnir/src/osmnode.rs` | ported | tests/osm_structs.rs, graphparser.rs | 32 B |
+| `valhalla/mjolnir/osmnodelinguistic.h` | 346 | `mjolnir/src/osmnodelinguistic.rs` | ported | tests/osm_structs.rs | 72 B |
+| `valhalla/mjolnir/osmrestriction.h` | 181 | `mjolnir/src/osmrestriction.rs` | ported | tests/osm_structs.rs | 288 B |
+| `valhalla/mjolnir/osmway.h` | 2757 | `mjolnir/src/osmway.rs` | verified | tests/names.rs, osm_structs.rs, graphparser.rs | 320 B |
 | `valhalla/mjolnir/pbfadminparser.h` | 29 | | missing | | |
-| `valhalla/mjolnir/pbfgraphparser.h` | 89 | | missing | | |
+| `valhalla/mjolnir/pbfgraphparser.h` | 89 | `mjolnir/src/pbfgraphparser.rs` | verified | tests/graphparser.rs | `PBFGraphParser::parse_*` + `*_with(&dyn TagTransform)` |
 | `valhalla/mjolnir/restrictionbuilder.h` | 28 | | missing | | |
 | `valhalla/mjolnir/servicedays.h` | 71 | | missing | | |
 | `valhalla/mjolnir/shortcutbuilder.h` | 23 | | missing | | |
 | `valhalla/mjolnir/sqlite3.h` | 44 | | missing | | |
-| `valhalla/mjolnir/timeparsing.h` | 13 | | missing | | |
+| `valhalla/mjolnir/timeparsing.h` | 13 | `mjolnir/src/timeparsing.rs` | verified | tests/timeparsing.rs |  |
 | `valhalla/mjolnir/transitbuilder.h` | 36 | | missing | | |
-| `valhalla/mjolnir/uniquenames.h` | 86 | | missing | | |
-| `valhalla/mjolnir/util.h` | 425 | | missing | | |
+| `valhalla/mjolnir/uniquenames.h` | 86 | `mjolnir/src/uniquenames.rs` | verified | tests/uniquenames.rs | stores raw bytes (BSS protobuf) |
+| `valhalla/mjolnir/util.h` | 425 | `mjolnir/src/util.rs` | partial | tests/util_mjolnir.rs |  |
 | `valhalla/mjolnir/validatetransit.h` | 60 | | missing | | |
 | `valhalla/mjolnir/way_edges_processor.h` | 30 | | missing | | |
 
