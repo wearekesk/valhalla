@@ -8,7 +8,8 @@ description = "Protobuf definitions for the Valhalla routing engine"
 workspace = true
 
 [build-dependencies]
-prost-build = "0.13"
+prost-build = "0.14"
+protox = "0.10"
 
 [dependencies]
 prost.workspace = true

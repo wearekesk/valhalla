@@ -8,7 +8,7 @@ pub mod node_info;
 pub mod time_info;
 
 // --- Re-export commonly-used types at crate root for convenience. ---
-pub use constants::{kInvalidLabel, kInvalidRestriction, RoadClass, Use};
+pub use constants::{K_INVALID_LABEL as kInvalidLabel, K_INVALID_RESTRICTION as kInvalidRestriction, RoadClass, Use};
 pub use directed_edge::DirectedEdge;
 pub use double_bucket_queue::DoubleBucketQueue;
 pub use graph_id::GraphId;

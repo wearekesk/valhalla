@@ -1,6 +1,1 @@
-pub mod maneuvers;
-pub mod narrative;
-pub mod signs;
-
-mod directions;
-mod util;
+//! Maneuver generation and narrative. Ported in Wave 4 (agent D1).
