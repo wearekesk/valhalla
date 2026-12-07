@@ -30,6 +30,11 @@
 )]
 
 pub mod error;
+pub mod cxx;
+pub mod complexrestrictionbuilder;
+pub mod directededgebuilder;
+pub mod edgeinfobuilder;
+pub mod graphtilebuilder;
 pub mod seq;
 
 pub mod tags;

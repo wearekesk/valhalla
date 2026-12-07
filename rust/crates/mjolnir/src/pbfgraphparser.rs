@@ -2016,7 +2016,7 @@ impl<'a> GraphParser<'a> {
 }
 
 fn open_seq<T: bytemuck::Pod + Send + Sync>(file: &str, create: bool) -> Result<Sequence<T>> {
-    Sequence::open(file, create)
+    Ok(Sequence::open(file, create)?)
 }
 
 /// Port of `PBFGraphParser`. `pt` is the `mjolnir` config subtree, as in C++.

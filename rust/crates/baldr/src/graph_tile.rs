@@ -110,6 +110,10 @@ pub struct GraphTile {
     sections: Sections,
     base_ll: PointLL,
     traffic: TrafficTile,
+    /// Aligned copy of the lane connectivity when the section is not 8-byte aligned (bounding
+    /// circles are 4 bytes each, so `AddBins` can leave it at a 4-byte offset; C++ reads it
+    /// unaligned).
+    lane_connectivity_copy: Option<std::sync::Arc<[LaneConnectivity]>>,
 }
 
 impl std::fmt::Debug for GraphTile {
@@ -245,7 +249,20 @@ impl GraphTile {
         }
         let base_ll = h.base_ll();
 
-        let tile = Self { id: graphid, memory, sections: s, base_ll, traffic };
+        let lane_connectivity_copy = if s.lane_connectivity.start.is_multiple_of(8) {
+            None
+        } else {
+            let r = &s.lane_connectivity;
+            let n = r.len() / std::mem::size_of::<LaneConnectivity>();
+            let bytes = &memory[r.start..r.start + n * std::mem::size_of::<LaneConnectivity>()];
+            Some(
+                bytes
+                    .chunks_exact(std::mem::size_of::<LaneConnectivity>())
+                    .map(bytemuck::pod_read_unaligned::<LaneConnectivity>)
+                    .collect(),
+            )
+        };
+        let tile = Self { id: graphid, memory, sections: s, base_ll, traffic, lane_connectivity_copy };
         tile.check_alignment()?;
         Ok(tile)
     }
@@ -255,7 +272,7 @@ impl GraphTile {
     /// of the 8-byte ones).
     fn check_alignment(&self) -> Result<()> {
         let s = &self.sections;
-        let checks: [(&Range<usize>, usize, &str); 17] = [
+        let checks: [(&Range<usize>, usize, &str); 16] = [
             (&s.nodes, 8, "nodes"),
             (&s.transitions, 8, "transitions"),
             (&s.edges, 8, "directededges"),
@@ -271,7 +288,6 @@ impl GraphTile {
             (&s.admins, 4, "admins"),
             (&s.edge_bins, 8, "edge_bins"),
             (&s.bounding_circles, 4, "bounding_circles"),
-            (&s.lane_connectivity, 8, "lane_connectivity"),
             (&s.predicted_offsets, 4, "predicted_offsets"),
         ];
         for (r, align, name) in checks {
@@ -431,6 +447,9 @@ impl GraphTile {
 
     #[must_use]
     pub fn lane_connectivity(&self) -> &[LaneConnectivity] {
+        if let Some(copy) = &self.lane_connectivity_copy {
+            return copy;
+        }
         let r = &self.sections.lane_connectivity;
         let n = r.len() / std::mem::size_of::<LaneConnectivity>();
         self.slice(&(r.start..r.start + n * std::mem::size_of::<LaneConnectivity>()))

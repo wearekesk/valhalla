@@ -608,3 +608,80 @@ impl TileManifest {
         Ok(TileManifest { tileset })
     }
 }
+
+/// Calls `f` for every `.gph` file below `tile_dir` (`for_each_tile`), in sorted path order.
+pub fn for_each_tile(tile_dir: &Path, f: &mut dyn FnMut(&Path) -> Result<()>) -> Result<()> {
+    fn walk(dir: &Path, out: &mut Vec<std::path::PathBuf>) -> Result<()> {
+        let rd = std::fs::read_dir(dir).map_err(|e| MjolnirError::io(dir.display().to_string(), e))?;
+        for entry in rd {
+            let entry = entry.map_err(|e| MjolnirError::io(dir.display().to_string(), e))?;
+            let ft = entry.file_type().map_err(|e| MjolnirError::io(dir.display().to_string(), e))?;
+            let p = entry.path();
+            if ft.is_dir() {
+                walk(&p, out)?;
+            } else if ft.is_file() && p.extension().is_some_and(|e| e == "gph") {
+                out.push(p);
+            }
+        }
+        Ok(())
+    }
+    let mut files = Vec::new();
+    walk(tile_dir, &mut files)?;
+    files.sort();
+    for p in files {
+        f(&p)?;
+    }
+    Ok(())
+}
+
+/// `update_tile_header`: reads a tile's header, lets `mutate` change it and writes it back.
+pub fn update_tile_header(p: &Path, mutate: impl FnOnce(&mut baldr::GraphTileHeader)) -> Result<()> {
+    use std::io::{Read, Seek, SeekFrom, Write};
+    let mut file = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(p)
+        .map_err(|e| MjolnirError::Runtime(format!("Failed to open file {}: {e}", p.display())))?;
+    let mut buf = [0u8; 272];
+    file.read_exact(&mut buf).map_err(|e| MjolnirError::io(p.display().to_string(), e))?;
+    let mut header: baldr::GraphTileHeader = bytemuck::pod_read_unaligned(&buf);
+    mutate(&mut header);
+    file.seek(SeekFrom::Start(0)).map_err(|e| MjolnirError::io(p.display().to_string(), e))?;
+    file.write_all(bytemuck::bytes_of(&header))
+        .map_err(|e| MjolnirError::Runtime(format!("Failed to write to file {}: {e}", p.display())))?;
+    Ok(())
+}
+
+/// `compute_tileset_build_id`: the per-tile data hashes summed and folded to 16 bits.
+pub fn compute_tileset_build_id(tile_dir: &Path) -> Result<u16> {
+    let mut acc = 0u64;
+    for_each_tile(tile_dir, &mut |p| {
+        use std::io::Read;
+        let mut buf = [0u8; 272];
+        std::fs::File::open(p)
+            .and_then(|mut f| f.read_exact(&mut buf))
+            .map_err(|e| MjolnirError::io(p.display().to_string(), e))?;
+        let header: baldr::GraphTileHeader = bytemuck::pod_read_unaligned(&buf);
+        acc = acc.wrapping_add(header.tile_checksum());
+        Ok(())
+    })?;
+    Ok((acc ^ (acc >> 16) ^ (acc >> 32) ^ (acc >> 48)) as u16)
+}
+
+/// `set_tileset_build_id`: stamps the tileset build id into every tile header.
+pub fn set_tileset_build_id(tile_dir: &Path) -> Result<()> {
+    let bits = u64::from(compute_tileset_build_id(tile_dir)?) << baldr::graphconstants::K_TILE_HASH_BITS;
+    for_each_tile(tile_dir, &mut |p| update_tile_header(p, |h| h.set_raw_checksum(h.tile_checksum() | bits)))
+}
+
+/// Recomputes one tile's data hash, keeping its build id.
+pub fn set_tile_checksum(p: &Path) -> Result<()> {
+    let data = std::fs::read(p).map_err(|e| MjolnirError::io(p.display().to_string(), e))?;
+    if data.len() < 272 {
+        return Err(MjolnirError::Runtime(format!("{} is not a tile", p.display())));
+    }
+    let hash = crate::graphtilebuilder::tile_data_hash(&data[272..]);
+    update_tile_header(p, |h| {
+        h.set_raw_checksum((u64::from(h.build_id()) << baldr::graphconstants::K_TILE_HASH_BITS) | hash);
+    })
+}

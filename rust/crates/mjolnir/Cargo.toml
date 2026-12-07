@@ -28,6 +28,8 @@ tracing.workspace = true
 geo-types = "0.7"
 flatgeobuf = { version = "7", default-features = false }
 geozero = { version = "0.15", default-features = false, features = ["with-geo"] }
+md-5 = "0.10"
+bytes.workspace = true
 
 [dev-dependencies]
 rayon = "1.12"
