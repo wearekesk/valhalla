@@ -52,6 +52,11 @@ pub mod restrictionbuilder;
 pub mod elevationbuilder;
 pub mod graphvalidator;
 pub mod areabuilder;
+pub mod dataquality;
+pub mod ferry_connections;
+pub mod graphbuilder;
+pub mod linkclassification;
+pub mod node_expander;
 pub mod seq;
 
 pub mod tags;

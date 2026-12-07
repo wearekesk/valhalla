@@ -201,6 +201,60 @@ fn sort_heap<T: Clone>(v: &mut [T], first: usize, mut last: usize, less: &impl F
     }
 }
 
+/// libstdc++ `std::priority_queue` over a vector: `less(a, b)` is the comparator (the top is the
+/// "largest"). Equal elements pop in the same order as in C++.
+#[derive(Debug, Clone)]
+pub struct PriorityQueue<T, F> {
+    v: Vec<T>,
+    less: F,
+}
+
+impl<T: Clone, F: Fn(&T, &T) -> bool> PriorityQueue<T, F> {
+    pub fn new(less: F) -> Self {
+        Self { v: Vec::new(), less }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.v.is_empty()
+    }
+
+    pub fn len(&self) -> usize {
+        self.v.len()
+    }
+
+    pub fn top(&self) -> Option<&T> {
+        self.v.first()
+    }
+
+    /// `push`: `push_back` then `std::push_heap`.
+    pub fn push(&mut self, value: T) {
+        self.v.push(value.clone());
+        let mut hole = self.v.len() - 1;
+        let mut parent = hole.wrapping_sub(1) / 2;
+        while hole > 0 && (self.less)(&self.v[parent], &value) {
+            self.v[hole] = self.v[parent].clone();
+            hole = parent;
+            parent = hole.wrapping_sub(1) / 2;
+        }
+        self.v[hole] = value;
+    }
+
+    /// `pop`: `std::pop_heap` then `pop_back`; returns the former top.
+    pub fn pop(&mut self) -> Option<T> {
+        let n = self.v.len();
+        if n == 0 {
+            return None;
+        }
+        if n > 1 {
+            let last = n - 1;
+            let value = self.v[last].clone();
+            self.v[last] = self.v[0].clone();
+            adjust_heap(&mut self.v, 0, 0, last, value, &self.less);
+        }
+        self.v.pop()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
