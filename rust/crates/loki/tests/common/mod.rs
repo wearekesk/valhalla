@@ -435,8 +435,8 @@ impl DynamicCost for TestCost {
         _edge: &DirectedEdge,
         _departure: Option<&baldr::TransitDeparture>,
         _curr_time: u32,
-    ) -> Cost {
-        Cost::new(0.0, 0.0)
+    ) -> sif::Result<Cost> {
+        Ok(Cost::new(0.0, 0.0))
     }
     fn edge_cost_at(
         &self,
