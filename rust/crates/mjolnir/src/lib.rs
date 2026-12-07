@@ -35,6 +35,9 @@ pub mod complexrestrictionbuilder;
 pub mod directededgebuilder;
 pub mod edgeinfobuilder;
 pub mod graphtilebuilder;
+pub mod speed_assigner;
+pub mod graphenhancer;
+pub mod assign_speeds;
 pub mod seq;
 
 pub mod tags;

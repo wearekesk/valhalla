@@ -2239,6 +2239,7 @@ dependencies = [
  "geo",
  "geo-types",
  "geozero",
+ "graph-reader",
  "gtfs-structures",
  "i_overlay",
  "jiff 0.2.46",
