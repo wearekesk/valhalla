@@ -1,7 +1,9 @@
 //! Zero-copy view of a graph tile, following `GraphTile::Initialize` in `src/baldr/graphtile.cc`.
 
+use std::collections::HashMap;
 use std::io::Read;
 use std::ops::Range;
+use std::sync::OnceLock;
 
 use bytes::Bytes;
 use midgard::PointLL;
@@ -110,6 +112,16 @@ pub struct GraphTile {
     sections: Sections,
     base_ll: PointLL,
     traffic: TrafficTile,
+    one_stops: OnceLock<OneStops>,
+}
+
+/// The onestop id lookups of a transit tile (`AssociateOneStopIds`): stop onestop id to stop id,
+/// route and operator onestop ids to the `(tile, line)` ids of their departures.
+#[derive(Debug, Clone, Default)]
+pub struct OneStops {
+    pub stops: HashMap<String, GraphId>,
+    pub routes: HashMap<String, Vec<GraphId>>,
+    pub operators: HashMap<String, Vec<GraphId>>,
 }
 
 impl std::fmt::Debug for GraphTile {
@@ -245,7 +257,7 @@ impl GraphTile {
         }
         let base_ll = h.base_ll();
 
-        let tile = Self { id: graphid, memory, sections: s, base_ll, traffic };
+        let tile = Self { id: graphid, memory, sections: s, base_ll, traffic, one_stops: OnceLock::new() };
         tile.check_alignment()?;
         Ok(tile)
     }
@@ -390,6 +402,39 @@ impl GraphTile {
     #[must_use]
     pub fn transit_routes(&self) -> &[TransitRoute] {
         self.slice(&self.sections.routes)
+    }
+
+    /// `GetStopOneStops` / `GetRouteOneStops` / `GetOperatorOneStops`: built on first use and
+    /// only for transit level tiles, like `Initialize` does. Names that cannot be read are
+    /// skipped (C++ throws while loading the tile).
+    pub fn one_stops(&self) -> &OneStops {
+        self.one_stops.get_or_init(|| {
+            let mut s = OneStops::default();
+            let graphid = self.id;
+            if graphid.level() != u32::from(TileHierarchy::get_transit_level().level) {
+                return s;
+            }
+            for (i, stop) in self.transit_stops().iter().enumerate() {
+                if let Ok(name) = self.get_name(stop.one_stop_offset()) {
+                    s.stops.insert(name, GraphId::new(graphid.tileid(), graphid.level(), i as u32));
+                }
+            }
+            let routes = self.transit_routes();
+            for dep in self.transit_departures() {
+                let Some(t) = routes.get(dep.routeindex() as usize) else {
+                    continue;
+                };
+                let line = GraphId::new(graphid.tileid(), graphid.level(), dep.lineid());
+                if let Ok(route_one_stop) = self.get_name(t.one_stop_offset()) {
+                    s.routes.entry(route_one_stop).or_default().push(line);
+                }
+                // operators contain all of their route's tile_line pairs
+                if let Ok(op_one_stop) = self.get_name(t.op_by_onestop_id_offset()) {
+                    s.operators.entry(op_one_stop).or_default().push(line);
+                }
+            }
+            s
+        })
     }
 
     #[must_use]
