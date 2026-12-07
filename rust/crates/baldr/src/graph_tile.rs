@@ -21,7 +21,12 @@ use crate::node_transition::NodeTransition;
 use crate::sign::Sign;
 use crate::predicted_speeds::K_COEFFICIENT_COUNT;
 use crate::tile_hierarchy::{TileHierarchy, TileLevel};
-use crate::traffic_tile::TrafficTile;
+use crate::graphconstants::{
+    K_CONSTRAINED_FLOW_MASK, K_CURRENT_FLOW_MASK, K_FREE_FLOW_MASK, K_INVALID_SECONDS_OF_WEEK, K_NO_FLOW_MASK,
+    K_PREDICTED_FLOW_MASK, valid_speed,
+};
+use crate::predicted_speeds::PredictedSpeeds;
+use crate::traffic_tile::{INVALID_SPEED, TrafficSpeed, TrafficTile, UNKNOWN_TRAFFIC_SPEED_RAW};
 use crate::transit::{TransitDeparture, TransitRoute, TransitSchedule, TransitStop, TransitTransfer};
 use crate::turn_lanes::TurnLanes;
 
@@ -634,5 +639,109 @@ impl GraphTile {
         }
         let pos = tl.partition_point(|t| t.edgeindex() < idx);
         tl.get(pos).map_or(0, TurnLanes::text_offset)
+    }
+
+    /// `trafficspeed(de)`: the live speed record of an edge of this tile, `INVALID_SPEED` when
+    /// the tile has no usable traffic or `edge` belongs to another tile.
+    #[must_use]
+    pub fn trafficspeed(&self, edge: &DirectedEdge) -> TrafficSpeed {
+        self.edge_index_of(edge)
+            .and_then(|i| self.traffic.trafficspeed(i).ok())
+            .unwrap_or(INVALID_SPEED)
+    }
+
+    /// `GetSpeed` with its C++ defaults: constrained flow only, no time.
+    #[must_use]
+    pub fn get_speed_default(&self, de: &DirectedEdge) -> u32 {
+        self.get_speed(de, K_CONSTRAINED_FLOW_MASK, K_INVALID_SECONDS_OF_WEEK, false, None, 0)
+    }
+
+    /// `GetSpeed`: live, then predicted, then constrained (7:00-19:00) or free flow (otherwise),
+    /// then the edge speed, each source only if `flow_mask` allows it. A live speed covering
+    /// part of the edge is blended with the next source. `seconds` is the second of the week
+    /// (`K_INVALID_SECONDS_OF_WEEK` for no time); `seconds_from_now` fades live speeds out over
+    /// an hour. `flow_sources` receives the mask of the sources used.
+    #[must_use]
+    pub fn get_speed(
+        &self,
+        de: &DirectedEdge,
+        flow_mask: u8,
+        seconds: u64,
+        is_truck: bool,
+        flow_sources: Option<&mut u8>,
+        seconds_from_now: u64,
+    ) -> u32 {
+        const LIVE_SPEED_FADE: f64 = 1. / 3600.;
+        let mut temp_sources = K_NO_FLOW_MASK;
+        let flow_sources = flow_sources.unwrap_or(&mut temp_sources);
+        *flow_sources = K_NO_FLOW_MASK;
+
+        let live_traffic_multiplier = (1. - (seconds_from_now as f64 * LIVE_SPEED_FADE).min(1.)) as f32;
+        let mut partial_live_speed: u32 = 0;
+        let mut partial_live_pct: f32 = 0.;
+        let invalid_time = seconds == K_INVALID_SECONDS_OF_WEEK;
+        let edge_idx = self.edge_index_of(de);
+        if !invalid_time
+            && (flow_mask & K_CURRENT_FLOW_MASK) != 0
+            && self.traffic.is_present()
+            && live_traffic_multiplier != 0.
+            && let Some(live_speed) = edge_idx.and_then(|i| self.traffic.trafficspeed(i).ok())
+            && live_speed.speed_valid()
+        {
+            partial_live_speed = u32::from(live_speed.get_overall_speed());
+            if partial_live_speed > 0 {
+                *flow_sources |= K_CURRENT_FLOW_MASK;
+                if live_speed.breakpoint1() == 255 {
+                    partial_live_pct = 1.;
+                } else {
+                    let b1 = live_speed.breakpoint1() as i32;
+                    let b2 = live_speed.breakpoint2() as i32;
+                    let known = |s: u32| s != UNKNOWN_TRAFFIC_SPEED_RAW;
+                    let covered = if known(live_speed.encoded_speed1()) { b1 } else { 0 }
+                        + if known(live_speed.encoded_speed2()) { b2 - b1 } else { 0 }
+                        + if known(live_speed.encoded_speed3()) { 255 - b2 } else { 0 };
+                    partial_live_pct = (f64::from(covered) / 255.0) as f32;
+                }
+                partial_live_pct *= live_traffic_multiplier;
+                if partial_live_pct == 1. {
+                    return partial_live_speed;
+                }
+            }
+        }
+        let live_part = partial_live_speed as f32 * partial_live_pct;
+
+        let mut seconds = seconds;
+        if !invalid_time
+            && (flow_mask & K_PREDICTED_FLOW_MASK) != 0
+            && de.has_predicted_speed()
+            && let Some(idx) = edge_idx
+        {
+            seconds %= u64::from(midgard::constants::K_SECONDS_PER_WEEK);
+            let speed = PredictedSpeeds::new(self.predicted_speed_offsets(), self.predicted_speed_profiles())
+                .speed(idx, seconds as u32);
+            *flow_sources |= K_PREDICTED_FLOW_MASK;
+            return (live_part + (1. - partial_live_pct) * (speed.max(0.5) + 0.5)) as u32;
+        }
+
+        seconds %= u64::from(midgard::constants::K_SECONDS_PER_DAY);
+        let is_daytime = 25200 < seconds && seconds < 68400;
+        if (invalid_time || is_daytime)
+            && (flow_mask & K_CONSTRAINED_FLOW_MASK) != 0
+            && valid_speed(de.constrained_flow_speed())
+        {
+            *flow_sources |= K_CONSTRAINED_FLOW_MASK;
+            return (live_part + (1. - partial_live_pct) * de.constrained_flow_speed() as f32) as u32;
+        }
+
+        if (invalid_time || !is_daytime)
+            && (flow_mask & K_FREE_FLOW_MASK) != 0
+            && valid_speed(de.free_flow_speed())
+        {
+            *flow_sources |= K_FREE_FLOW_MASK;
+            return (live_part + (1. - partial_live_pct) * de.free_flow_speed() as f32) as u32;
+        }
+
+        let speed = (live_part + (1. - partial_live_pct) * de.speed() as f32) as u32;
+        if is_truck && de.truck_speed() > 0 { de.truck_speed().min(speed) } else { speed }
     }
 }
