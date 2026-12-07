@@ -1312,6 +1312,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "gurka"
+version = "0.1.0"
+dependencies = [
+ "baldr",
+ "config",
+ "flate2",
+ "graph-reader",
+ "json",
+ "loki",
+ "midgard",
+ "mjolnir",
+ "osmpbf",
+ "prost 0.14.6",
+ "prost-build",
+ "proto",
+ "protox",
+ "serde",
+ "serde_json",
+ "sif",
+ "test-utils",
+ "tyr",
+ "valhalla",
+]
+
+[[package]]
 name = "h2"
 version = "0.4.20"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3721,6 +3746,23 @@ dependencies = [
  "once_cell",
  "rustix 1.1.6",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "test-utils"
+version = "0.1.0"
+dependencies = [
+ "baldr",
+ "bytemuck",
+ "config",
+ "graph-reader",
+ "memmap2 0.9.12",
+ "midgard",
+ "mjolnir",
+ "prost 0.14.6",
+ "serde_json",
+ "tar",
+ "tempfile",
 ]
 
 [[package]]
