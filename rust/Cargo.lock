@@ -1870,6 +1870,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "meili"
+version = "0.1.0"
+dependencies = [
+ "baldr",
+ "bytemuck",
+ "bytes",
+ "config",
+ "errors",
+ "graph-reader",
+ "midgard",
+ "proto",
+ "serde_json",
+ "sif",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tracing",
+]
+
+[[package]]
 name = "memchr"
 version = "2.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3911,6 +3930,7 @@ dependencies = [
  "baldr",
  "clap",
  "loki",
+ "meili",
  "midgard",
  "mjolnir",
  "odin",

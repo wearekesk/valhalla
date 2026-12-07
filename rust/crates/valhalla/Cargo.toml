@@ -14,6 +14,7 @@ baldr = { path = "../baldr" }
 sif = { path = "../sif" }
 mjolnir = { path = "../mjolnir" }
 loki = { path = "../loki" }
+meili = { path = "../meili" }
 thor = { path = "../thor" }
 odin = { path = "../odin" }
 tyr = { path = "../tyr" }
