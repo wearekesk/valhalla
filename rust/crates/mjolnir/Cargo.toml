@@ -1,7 +1,9 @@
 [package]
 name = "mjolnir"
 version = "0.1.0"
-edition = "2021"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
 description = "Tile builder for the Valhalla routing engine"
 
 [lints]
@@ -10,16 +12,17 @@ workspace = true
 [dependencies]
 midgard = { path = "../midgard" }
 baldr = { path = "../baldr" }
-sif = { path = "../sif" }
-
-# Data path (optional — only needed for Lua tag transformation during tile build)
-rayon = "1"
-mlua = { version = "0.9", features = ["lua54"], optional = true }
-pbf = "0"
-flate2 = "1"
-memmap2 = "0.9"
-
-serde = { workspace = true, optional = true }
-serde_json = { workspace = true, optional = true }
+config = { path = "../config" }
+bytemuck = { workspace = true, features = ["derive"] }
+memmap2.workspace = true
+rayon = "1.12"
+osmpbf = { version = "0.3", default-features = false, features = ["rust-zlib"] }
+serde = { workspace = true }
+serde_json = { workspace = true }
+toml = "0.9"
 thiserror.workspace = true
 tracing.workspace = true
+geo-types = "0.7"
+
+[dev-dependencies]
+tempfile.workspace = true
