@@ -1,660 +1,634 @@
-// GraphTile from valhalla/baldr/graphtile.h
-// Container for all tile data: header, nodes, edges, edgeinfo, etc.
+//! Zero-copy view of a graph tile, following `GraphTile::Initialize` in `src/baldr/graphtile.cc`.
 
+use std::io::Read;
+use std::ops::Range;
+
+use bytes::Bytes;
+use midgard::PointLL;
+
+use crate::access_restriction::AccessRestriction;
+use crate::admin::Admin;
+use crate::bounding_circle::DiscretizedBoundingCircle;
+use crate::complex_restriction::ComplexRestrictionView;
+use crate::directed_edge::{DirectedEdge, DirectedEdgeExt};
 use crate::edge_info::EdgeInfo;
-use crate::graph_id::GraphId;
+use crate::error::{Error, Result};
+use crate::graph_id::{GraphId, suffix_digit_groups};
+use crate::graph_tile_header::{GraphTileHeader, K_BIN_COUNT, K_BINS_DIM, VALHALLA_VERSION_MAJOR};
+use crate::lane_connectivity::LaneConnectivity;
 use crate::node_info::NodeInfo;
-use crate::tile_header::{GraphTileHeader, K_BIN_COUNT};
-use midgard::aabb2::AABB2;
-use midgard::pointll::PointLL;
-use std::sync::Arc;
+use crate::node_transition::NodeTransition;
+use crate::sign::Sign;
+use crate::tile_hierarchy::{TileHierarchy, TileLevel};
+use crate::traffic_tile::TrafficTile;
+use crate::transit::{TransitDeparture, TransitRoute, TransitSchedule, TransitStop, TransitTransfer};
+use crate::turn_lanes::TurnLanes;
 
-/// DirectedEdge placeholder — defined in directed_edge module.
-/// We use a forward declaration pattern since directed_edge depends on graph_tile for some types.
-/// In the full implementation, this would be `use crate::directed_edge::DirectedEdge;`
+pub const SUFFIX_NON_COMPRESSED: &str = ".gph";
+pub const SUFFIX_COMPRESSED: &str = ".gph.gz";
+/// Placeholder in `tile_url` replaced by the tile's file suffix.
+pub const K_TILE_PATH_PATTERN: &str = "{tilePath}";
+/// `kCoefficientCount` from `predictedspeeds.h`: DCT coefficients per predicted-speed profile.
+pub const K_COEFFICIENT_COUNT: usize = 200;
 
-/// NodeTransition placeholder — from nodetransition.h
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-#[repr(C, packed)]
-pub struct NodeTransition {
-    /// GraphId of target node (46 bits) + up flag (1 bit) = 47 bits
-    pub value: u64,
+/// An 8-byte aligned copy of tile bytes, used when the input buffer is misaligned.
+struct AlignedBuf {
+    words: Vec<u64>,
+    len: usize,
 }
 
-impl NodeTransition {
-    pub const SIZE: usize = 8;
-
-    #[inline]
-    pub fn from_bytes(bytes: &[u8]) -> Self {
-        assert!(bytes.len() >= Self::SIZE);
-        unsafe { std::ptr::read_unaligned(bytes.as_ptr() as *const Self) }
-    }
-
-    #[inline]
-    pub fn node_graphid(&self) -> GraphId {
-        GraphId::from_raw(self.value & 0x7FFFFFFFFFF) // 43 bits
-    }
-
-    #[inline]
-    pub fn is_up(&self) -> bool {
-        (self.value >> 43) & 1 == 1
+impl AsRef<[u8]> for AlignedBuf {
+    fn as_ref(&self) -> &[u8] {
+        &bytemuck::cast_slice::<u64, u8>(&self.words)[..self.len]
     }
 }
 
-/// AdminInfo from admin.h
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-#[repr(C, packed)]
-pub struct AdminInfo {
-    /// ISO country code offset in text list (varies)
-    pub country_name_offset: u32,
-    /// ISO state/province code offset (varies)
-    pub state_name_offset: u32,
-}
-
-impl AdminInfo {
-    #[inline]
-    pub fn from_bytes(bytes: &[u8]) -> Self {
-        let mut raw = [0u8; 8];
-        raw[..bytes.len()].copy_from_slice(bytes);
-        Self {
-            country_name_offset: u32::from_le_bytes(raw[0..4].try_into().unwrap()),
-            state_name_offset: u32::from_le_bytes(raw[4..8].try_into().unwrap()),
-        }
+/// Returns `bytes` itself if it is 8-byte aligned, otherwise an aligned copy.
+#[must_use]
+pub fn align_bytes(bytes: Bytes) -> Bytes {
+    if bytes.as_ptr() as usize % 8 == 0 {
+        return bytes;
     }
-
-    #[inline]
-    pub fn country_name_offset(&self) -> u32 {
-        self.country_name_offset
-    }
-
-    #[inline]
-    pub fn state_name_offset(&self) -> u32 {
-        self.state_name_offset
-    }
+    let mut words = vec![0u64; bytes.len().div_ceil(8)];
+    bytemuck::cast_slice_mut::<u64, u8>(&mut words)[..bytes.len()].copy_from_slice(&bytes);
+    Bytes::from_owner(AlignedBuf { words, len: bytes.len() })
 }
 
-/// Sign from sign.h
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-#[repr(C, packed)]
-pub struct Sign {
-    /// Index in sign list (varies)
-    pub sign_index: u32,
-    /// Sign type
-    pub sign_type: u8,
-    /// Text offset in text list
-    pub text_offset: u32,
+/// Gunzips a compressed tile (`.gph.gz`).
+pub fn decompress(compressed: &[u8]) -> Result<Vec<u8>> {
+    // the C++ assumes 3.5x expansion for its first allocation
+    let mut out = Vec::with_capacity(compressed.len() * 7 / 2);
+    flate2::read::GzDecoder::new(compressed)
+        .read_to_end(&mut out)
+        .map_err(|e| Error::runtime(format!("Failed to gunzip tile: {e}")))?;
+    Ok(out)
 }
 
-impl Sign {
-    #[inline]
-    pub fn from_bytes(bytes: &[u8]) -> Self {
-        let mut raw = [0u8; 8];
-        raw[..bytes.len()].copy_from_slice(bytes);
-        Self {
-            sign_index: u32::from_le_bytes(raw[0..4].try_into().unwrap()),
-            sign_type: raw[4],
-            text_offset: u32::from_le_bytes(raw[5..8].try_into().unwrap()),
-        }
-    }
+#[derive(Debug, Clone, Default)]
+struct Sections {
+    nodes: Range<usize>,
+    transitions: Range<usize>,
+    edges: Range<usize>,
+    ext_edges: Range<usize>,
+    access_restrictions: Range<usize>,
+    departures: Range<usize>,
+    stops: Range<usize>,
+    routes: Range<usize>,
+    schedules: Range<usize>,
+    transfers: Range<usize>,
+    signs: Range<usize>,
+    turnlanes: Range<usize>,
+    admins: Range<usize>,
+    edge_bins: Range<usize>,
+    bounding_circles: Range<usize>,
+    complex_forward: Range<usize>,
+    complex_reverse: Range<usize>,
+    edgeinfo: Range<usize>,
+    textlist: Range<usize>,
+    lane_connectivity: Range<usize>,
+    predicted_offsets: Range<usize>,
+    predicted_profiles: Range<usize>,
 }
 
-/// AccessRestriction from complexrestriction.h
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-#[repr(C, packed)]
-pub struct AccessRestriction {
-    /// From GraphId
-    pub from_graphid: u64,
-    /// To GraphId
-    pub to_graphid: u64,
-    /// Via GraphId list offset
-    pub via_offset: u32,
-    /// Via count
-    pub via_count: u32,
-}
-
-/// ComplexRestriction from complexrestriction.h
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-#[repr(C, packed)]
-pub struct ComplexRestriction {
-    /// From GraphId (46 bits + 18 spare)
-    pub from: u64,
-    /// To GraphId
-    pub to: u64,
-    /// Via list offset within tile
-    pub via_offset: u32,
-    /// Via count
-    pub via_count: u32,
-    /// Mode mask
-    pub modes: u64,
-    /// Forward flag
-    pub forward: bool,
-}
-
-/// TransitDeparture from transit tile
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-#[repr(C, packed)]
-pub struct TransitDeparture {
-    pub stop_graphid: u32,
-    pub route_graphid: u32,
-    pub block_id: u32,
-    pub trip_graphid: u32,
-    pub departure_time: u32,
-    pub arrival_time: u32,
-    pub schedule_id: u32,
-    pub sequence_number: u16,
-    pub transfer_type: u8,
-    pub service_id: u8,
-}
-
-/// TransitStop
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[repr(C, packed)]
-pub struct TransitStop {
-    pub one_stop_id: [u8; 256],
-    pub graphid: u64,
-}
-
-impl Default for TransitStop {
-    fn default() -> Self {
-        Self {
-            one_stop_id: [0u8; 256],
-            graphid: 0,
-        }
-    }
-}
-
-/// TransitRoute
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[repr(C, packed)]
-pub struct TransitRoute {
-    pub one_stop_id: [u8; 256],
-    pub operator_graphid: u64,
-    pub route_name_offset: u32,
-}
-
-impl Default for TransitRoute {
-    fn default() -> Self {
-        Self {
-            one_stop_id: [0u8; 256],
-            operator_graphid: 0,
-            route_name_offset: 0,
-        }
-    }
-}
-
-/// TransitSchedule
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-#[repr(C, packed)]
-pub struct TransitSchedule {
-    pub service_id: u32,
-    pub exception_type: u8,
-    pub exception_date: [u8; 4],
-}
-
-/// TransitTransfer
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-#[repr(C, packed)]
-pub struct TransitTransfer {
-    pub from_stop: u32,
-    pub to_stop: u32,
-    pub transfer_type: u8,
-    pub min_transfer_time: u16,
-}
-
-/// PredictedSpeeds
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-#[repr(C, packed)]
-pub struct PredictedSpeeds {
-    pub speed: u8,
-    pub start_second: u16,
-    pub end_second: u16,
-    pub start_day: u8,
-    pub end_day: u8,
-}
-
-/// DiscretizedBoundingCircle
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-#[repr(C, packed)]
-pub struct DiscretizedBoundingCircle {
-    pub lat: i32,
-    pub lng: i32,
-    pub radius: u16,
-    pub num_points: u16,
-}
-
-/// LaneConnectivity
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-#[repr(C, packed)]
-pub struct LaneConnectivity {
-    pub from_edge: u32,
-    pub to_edge: u32,
-}
-
-/// TurnLanes
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-#[repr(C, packed)]
-pub struct TurnLanes {
-    pub count: u16,
-    pub mask: u32,
-}
-
-/// TrafficTile placeholder for live traffic overlay
-#[derive(Debug, Default)]
-pub struct TrafficTile {
-    pub data: Vec<u8>,
-}
-
-impl TrafficTile {
-    #[inline]
-    pub fn is_closed(&self) -> bool {
-        !self.data.is_empty() && self.data[0] == 0xFF
-    }
-}
-
-/// Memory management for tile data.
-/// Tiles are either memory-mapped, from a tar extract, or loaded from disk.
-#[derive(Debug)]
-pub enum TileMemory {
-    /// Memory-mapped file
-    Mmap { data: Arc<Vec<u8>> },
-    /// Loaded from tar extract
-    Tar { data: Arc<Vec<u8>> },
-    /// Remote tile (HTTP)
-    Remote { data: Arc<Vec<u8>> },
-}
-
-impl TileMemory {
-    pub fn as_slice(&self) -> &[u8] {
-        match self {
-            Self::Mmap { data } => data.as_slice(),
-            Self::Tar { data } => data.as_slice(),
-            Self::Remote { data } => data.as_slice(),
-        }
-    }
-}
-
-/// Safety: The caller must ensure that the bytes remain valid for the lifetime
-/// of the returned slice (typically via TileMemory ownership). This is safe
-/// because GraphTile stores the TileMemory which keeps the data alive.
-unsafe fn to_static_slice(slice: &[u8]) -> &'static [u8] {
-    std::mem::transmute::<&[u8], &'static [u8]>(slice)
-}
-
-/// GraphTile — container for all data within a single tile.
-///
-/// Provides access to nodes, directed edges, edge info, signs,
-/// transit data, restrictions, and bounding information.
-#[derive(Debug)]
+/// A graph tile backed by shared bytes (a file read, a decompressed buffer, an mmap'd tar entry
+/// or an HTTP range body). Construction validates the layout once; accessors are then
+/// bounds-safe slices into the buffer.
+#[derive(Clone)]
 pub struct GraphTile {
-    /// Tile memory (mmap/tar/remote)
-    memory: TileMemory,
-    /// Parsed header
-    header: GraphTileHeader,
-    /// Nodes (pointers into tile memory)
-    nodes: &'static [NodeInfo],
-    /// Node transitions
-    transitions: &'static [NodeTransition],
-    /// Directed edges
-    directededges: &'static [u8],
-    /// Edge info data
-    edgeinfo_data: &'static [u8],
-    /// Text/name list
-    textlist: &'static [u8],
-    /// Edge bins (spatial index)
-    edge_bins: &'static [u32],
-    /// Admin info
-    admins: &'static [u8],
-    /// Complex restrictions
-    complex_restriction_forward: &'static [u8],
-    complex_restriction_reverse: &'static [u8],
-    /// Signs
-    signs: &'static [u8],
-    /// Turn lanes
-    turnlanes: &'static [u8],
-    /// Bounding circles
-    bounding_circles: &'static [u8],
-    /// Lane connectivity
-    lane_connectivity: &'static [u8],
-    /// Traffic overlay
-    traffic_tile: TrafficTile,
-    /// Base lat/lng for coordinate decoding
+    id: GraphId,
+    memory: Bytes,
+    sections: Sections,
     base_ll: PointLL,
+    traffic: TrafficTile,
+}
+
+impl std::fmt::Debug for GraphTile {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("GraphTile")
+            .field("id", &self.id)
+            .field("size", &self.memory.len())
+            .field("header", self.header())
+            .finish_non_exhaustive()
+    }
+}
+
+fn section(start: usize, count: usize, size: usize, len: usize, name: &str) -> Result<Range<usize>> {
+    let end = count
+        .checked_mul(size)
+        .and_then(|b| start.checked_add(b))
+        .filter(|&e| e <= len)
+        .ok_or_else(|| Error::runtime(format!("Tile section {name} exceeds the tile size")))?;
+    Ok(start..end)
+}
+
+fn offset_range(start: u32, end: u32, len: usize, name: &str) -> Result<Range<usize>> {
+    let (s, e) = (start as usize, end as usize);
+    if s > e || e > len {
+        return Err(Error::runtime(format!("Tile section {name} exceeds the tile size")));
+    }
+    Ok(s..e)
 }
 
 impl GraphTile {
-    /// Create a new GraphTile from raw tile bytes.
-    ///
-    /// # Safety
-    /// The caller must ensure that `bytes` remains valid for the lifetime of this GraphTile.
-    /// The returned GraphTile uses 'static lifetimes via transmute.
-    pub unsafe fn from_bytes(memory: TileMemory, bytes: &[u8]) -> Self {
-        // Parse header
-        let header = GraphTileHeader::from_bytes(bytes);
+    /// `GraphTile::Create(graphid, memory)` without traffic.
+    pub fn new(graphid: GraphId, memory: Bytes) -> Result<Self> {
+        Self::with_traffic(graphid, memory, TrafficTile::empty())
+    }
 
-        // Get base lat/lng
-        let base_ll = header.base_ll();
-
-        // Calculate offsets into tile memory
-        let nodecount = header.nodecount() as usize;
-        let directededgecount = header.directededgecount() as usize;
-        let edgeinfo_offset = header.edgeinfo_offset() as usize;
-        let textlist_offset = header.textlist_offset() as usize;
-        let transitioncount = header.transitioncount() as usize;
-        let signcount = header.signcount() as usize;
-
-        // Node info starts right after header
-        let node_start = GraphTileHeader::SIZE;
-        let node_end = node_start + nodecount * NodeInfo::SIZE;
-        let nodes = if nodecount > 0 && node_end <= bytes.len() {
-            let node_bytes = &bytes[node_start..node_end];
-            // Safety: NodeInfo is #[repr(C, packed)] with known size
-            let len = node_bytes.len() / NodeInfo::SIZE;
-            let ptr = node_bytes.as_ptr() as *const NodeInfo;
-            unsafe { std::slice::from_raw_parts(ptr, len) }
-        } else {
-            &[]
-        };
-
-        // Transitions start after nodes
-        let transition_start = node_end;
-        let transition_end = transition_start + transitioncount * NodeTransition::SIZE;
-        let transitions = if transitioncount > 0 && transition_end <= bytes.len() {
-            let trans_bytes = &bytes[transition_start..transition_end];
-            let len = trans_bytes.len() / NodeTransition::SIZE;
-            let ptr = trans_bytes.as_ptr() as *const NodeTransition;
-            unsafe { std::slice::from_raw_parts(ptr, len) }
-        } else {
-            &[]
-        };
-
-        // Directed edges start after transitions
-        let edge_start = transition_end;
-        // Each directed edge is 64 bytes (512 bits)
-        let edge_end = edge_start + directededgecount * 64;
-        let directededges = if directededgecount > 0 && edge_end <= bytes.len() {
-            let edge_bytes = &bytes[edge_start..edge_end];
-            unsafe { to_static_slice(edge_bytes) }
-        } else {
-            &[]
-        };
-
-        // Edge info starts at header-specified offset
-        let edgeinfo_data = if edgeinfo_offset > 0 && edgeinfo_offset <= bytes.len() {
-            let slice = &bytes[edgeinfo_offset..];
-            unsafe { to_static_slice(slice) }
-        } else {
-            &[]
-        };
-
-        // Text list starts at header-specified offset
-        let textlist = if textlist_offset > 0 && textlist_offset <= bytes.len() {
-            let slice = &bytes[textlist_offset..];
-            unsafe { to_static_slice(slice) }
-        } else {
-            &[]
-        };
-
-        // Edge bins start after header
-        let bin_offset = GraphTileHeader::SIZE + K_BIN_COUNT * 4; // Each bin offset is u32
-        let edge_bins_raw = if bin_offset + K_BIN_COUNT * 4 <= bytes.len() {
-            &bytes[bin_offset..bin_offset + K_BIN_COUNT * 4]
-        } else {
-            &[]
-        };
-        let edge_bins = if !edge_bins_raw.is_empty() {
-            let len = edge_bins_raw.len() / 4;
-            let ptr = edge_bins_raw.as_ptr() as *const u32;
-            unsafe { std::slice::from_raw_parts(ptr, len) }
-        } else {
-            &[]
-        };
-
-        // Admins after bins
-        let admin_start = bin_offset + K_BIN_COUNT * 4;
-        // Admin count is 16 bits
-        let admins = if admin_start < bytes.len() {
-            let slice = &bytes[admin_start..];
-            unsafe { to_static_slice(slice) }
-        } else {
-            &[]
-        };
-
-        // Complex restrictions
-        let cr_forward_offset = header.complex_restriction_forward_offset() as usize;
-        let complex_restriction_forward =
-            if cr_forward_offset > 0 && cr_forward_offset <= bytes.len() {
-                let slice = &bytes[cr_forward_offset..];
-                unsafe { to_static_slice(slice) }
-            } else {
-                &[]
-            };
-
-        let cr_reverse_offset = header.complex_restriction_reverse_offset() as usize;
-        let complex_restriction_reverse =
-            if cr_reverse_offset > 0 && cr_reverse_offset <= bytes.len() {
-                let slice = &bytes[cr_reverse_offset..];
-                unsafe { to_static_slice(slice) }
-            } else {
-                &[]
-            };
-
-        // Signs after complex restrictions
-        let sign_start = cr_forward_offset.max(cr_reverse_offset);
-        let signs = if sign_start + signcount * 4 <= bytes.len() {
-            let slice = &bytes[sign_start..sign_start + signcount * 4];
-            unsafe { to_static_slice(slice) }
-        } else {
-            &[]
-        };
-
-        // Turn lanes after signs
-        let turnlane_start = sign_start + signcount * 4;
-        let turnlanes = if turnlane_start + 4 <= bytes.len() {
-            let slice = &bytes[turnlane_start..];
-            unsafe { to_static_slice(slice) }
-        } else {
-            &[]
-        };
-
-        // Bounding circles
-        let bc_offset = header.bounding_circle_offset() as usize;
-        let bounding_circles = if bc_offset > 0 && bc_offset <= bytes.len() {
-            let slice = &bytes[bc_offset..];
-            unsafe { to_static_slice(slice) }
-        } else {
-            &[]
-        };
-
-        // Lane connectivity
-        let lc_offset = header.lane_connectivity_offset() as usize;
-        let lane_connectivity = if lc_offset > 0 && lc_offset <= bytes.len() {
-            let slice = &bytes[lc_offset..];
-            unsafe { to_static_slice(slice) }
-        } else {
-            &[]
-        };
-
-        Self {
-            memory,
-            header,
-            nodes,
-            transitions,
-            directededges,
-            edgeinfo_data,
-            textlist,
-            edge_bins,
-            admins,
-            complex_restriction_forward,
-            complex_restriction_reverse,
-            signs,
-            turnlanes,
-            bounding_circles,
-            lane_connectivity,
-            traffic_tile: TrafficTile::default(),
-            base_ll,
+    /// Builds the view over `memory` (copied to an aligned buffer if needed) and attaches the
+    /// traffic tile.
+    pub fn with_traffic(graphid: GraphId, memory: Bytes, traffic: TrafficTile) -> Result<Self> {
+        let memory = align_bytes(memory);
+        let len = memory.len();
+        if len < std::mem::size_of::<GraphTileHeader>() {
+            return Err(Error::runtime(format!(
+                "Invalid tile data size = {len}. Tile file might me corrupted"
+            )));
         }
+        let header: &GraphTileHeader = bytemuck::from_bytes(&memory[..272]);
+        if header.end_offset() as usize != len {
+            return Err(Error::runtime(format!(
+                "Mismatch in end offset = {} vs raw tile data size = {len}. Tile file might me corrupted",
+                header.end_offset()
+            )));
+        }
+        let current_version = header.version_bytes()[0].wrapping_sub(b'0');
+        if u32::from(current_version) != VALHALLA_VERSION_MAJOR {
+            tracing::warn!(
+                "Tiles were built with version {}, current process runs version {VALHALLA_VERSION_MAJOR}",
+                i32::from(header.version_bytes()[0] as i8) - i32::from(b'0')
+            );
+        }
+
+        let h = header;
+        let mut s = Sections::default();
+        let mut ptr = 272usize;
+        macro_rules! next {
+            ($field:ident, $count:expr, $ty:ty) => {{
+                s.$field = section(ptr, $count as usize, std::mem::size_of::<$ty>(), len, stringify!($field))?;
+                ptr = s.$field.end;
+            }};
+        }
+        next!(nodes, h.nodecount(), NodeInfo);
+        next!(transitions, h.transitioncount(), NodeTransition);
+        next!(edges, h.directededgecount(), DirectedEdge);
+        if h.has_ext_directededge() {
+            next!(ext_edges, h.directededgecount(), DirectedEdgeExt);
+        } else {
+            s.ext_edges = ptr..ptr;
+        }
+        next!(access_restrictions, h.access_restriction_count(), AccessRestriction);
+        next!(departures, h.departurecount(), TransitDeparture);
+        next!(stops, h.stopcount(), TransitStop);
+        next!(routes, h.routecount(), TransitRoute);
+        next!(schedules, h.schedulecount(), TransitSchedule);
+        next!(transfers, h.transfercount(), TransitTransfer);
+        next!(signs, h.signcount(), Sign);
+        next!(turnlanes, h.turnlane_count(), TurnLanes);
+        next!(admins, h.admincount(), Admin);
+        let bin_entries = h.edge_bin_offsets()[K_BIN_COUNT - 1] as usize;
+        next!(edge_bins, bin_entries, GraphId);
+        debug_assert!(ptr <= len);
+
+        let bc = h.bounding_circle_offset() as usize;
+        s.bounding_circles = if h.has_bounding_circles() {
+            section(bc, bin_entries, 4, len, "bounding_circles")?
+        } else {
+            bc..bc
+        };
+        s.complex_forward = offset_range(
+            h.complex_restriction_forward_offset(),
+            h.complex_restriction_reverse_offset(),
+            len,
+            "complex_restriction_forward",
+        )?;
+        s.complex_reverse = offset_range(
+            h.complex_restriction_reverse_offset(),
+            h.edgeinfo_offset(),
+            len,
+            "complex_restriction_reverse",
+        )?;
+        s.edgeinfo = offset_range(h.edgeinfo_offset(), h.textlist_offset(), len, "edgeinfo")?;
+        s.textlist = offset_range(h.textlist_offset(), h.lane_connectivity_offset(), len, "textlist")?;
+        if h.predictedspeeds_count() > 0 {
+            s.lane_connectivity = offset_range(
+                h.lane_connectivity_offset(),
+                h.predictedspeeds_offset(),
+                len,
+                "lane_connectivity",
+            )?;
+            let p = h.predictedspeeds_offset() as usize;
+            s.predicted_offsets = section(p, h.directededgecount() as usize, 4, len, "predicted_offsets")?;
+            s.predicted_profiles = section(
+                s.predicted_offsets.end,
+                h.predictedspeeds_count() as usize * K_COEFFICIENT_COUNT,
+                2,
+                len,
+                "predicted_profiles",
+            )?;
+        } else {
+            s.lane_connectivity =
+                offset_range(h.lane_connectivity_offset(), h.end_offset(), len, "lane_connectivity")?;
+            let e = s.lane_connectivity.end;
+            s.predicted_offsets = e..e;
+            s.predicted_profiles = e..e;
+        }
+        let base_ll = h.base_ll();
+
+        let tile = Self { id: graphid, memory, sections: s, base_ll, traffic };
+        tile.check_alignment()?;
+        Ok(tile)
     }
 
-    /// Get the header.
-    #[inline]
+    /// Typed sections must start at offsets aligned for their element type. Tiles written by
+    /// Valhalla satisfy this (it never writes transit transfers, the only 12-byte records ahead
+    /// of the 8-byte ones).
+    fn check_alignment(&self) -> Result<()> {
+        let s = &self.sections;
+        let checks: [(&Range<usize>, usize, &str); 17] = [
+            (&s.nodes, 8, "nodes"),
+            (&s.transitions, 8, "transitions"),
+            (&s.edges, 8, "directededges"),
+            (&s.ext_edges, 8, "ext_directededges"),
+            (&s.access_restrictions, 8, "access_restrictions"),
+            (&s.departures, 8, "departures"),
+            (&s.stops, 8, "stops"),
+            (&s.routes, 8, "routes"),
+            (&s.schedules, 8, "schedules"),
+            (&s.transfers, 4, "transfers"),
+            (&s.signs, 4, "signs"),
+            (&s.turnlanes, 4, "turnlanes"),
+            (&s.admins, 4, "admins"),
+            (&s.edge_bins, 8, "edge_bins"),
+            (&s.bounding_circles, 4, "bounding_circles"),
+            (&s.lane_connectivity, 8, "lane_connectivity"),
+            (&s.predicted_offsets, 4, "predicted_offsets"),
+        ];
+        for (r, align, name) in checks {
+            if r.start % align != 0 && !r.is_empty() {
+                return Err(Error::runtime(format!("Tile section {name} is misaligned")));
+            }
+        }
+        if s.predicted_profiles.start % 2 != 0 && !s.predicted_profiles.is_empty() {
+            return Err(Error::runtime("Tile section predicted_profiles is misaligned"));
+        }
+        Ok(())
+    }
+
+    /// Gunzips a compressed tile and builds the view (`DecompressTile`).
+    pub fn from_compressed(graphid: GraphId, compressed: &[u8]) -> Result<Self> {
+        Self::new(graphid, Bytes::from(decompress(compressed)?))
+    }
+
+    /// `GraphTile::FileSuffix`: e.g. `2/000/756/425.gph`. The tile id is zero padded to a multiple
+    /// of 3 digits and split into directories of 1000. `tiles` overrides the level description.
+    pub fn file_suffix(graphid: GraphId, suffix: &str, tiles: Option<&TileLevel>) -> Result<String> {
+        let invalid_level = tiles.is_some_and(|t| u32::from(t.level) != graphid.level())
+            || (tiles.is_none() && TileHierarchy::get_tiling(graphid.level()).is_none());
+        if invalid_level {
+            return Err(Error::runtime(format!(
+                "Could not compute FileSuffix for GraphId with invalid level: {graphid}"
+            )));
+        }
+        let level = match tiles {
+            Some(t) => t,
+            None => TileHierarchy::get_tiling(graphid.level()).ok_or_else(|| Error::runtime("unreachable"))?,
+        };
+        let max_id = level.max_tile_id();
+        if graphid.tileid() > max_id {
+            return Err(Error::runtime(format!(
+                "Could not compute FileSuffix for GraphId with invalid tile id:{graphid}"
+            )));
+        }
+        let groups = suffix_digit_groups(max_id);
+        let digits = format!("{:0width$}", graphid.tileid(), width = groups * 3);
+        let mut out = graphid.level().to_string();
+        for g in 0..groups {
+            out.push('/');
+            out.push_str(&digits[g * 3..g * 3 + 3]);
+        }
+        out.push_str(suffix);
+        Ok(out)
+    }
+
+    #[must_use]
+    pub fn id(&self) -> GraphId {
+        self.id
+    }
+
+    #[must_use]
     pub fn header(&self) -> &GraphTileHeader {
-        &self.header
+        bytemuck::from_bytes(&self.memory[..272])
     }
 
-    /// Get the base lat/lng.
-    #[inline]
+    /// The whole tile buffer.
+    #[must_use]
+    pub fn bytes(&self) -> &Bytes {
+        &self.memory
+    }
+
+    /// South-west corner of the tile (cached from the header).
+    #[must_use]
     pub fn base_ll(&self) -> PointLL {
         self.base_ll
     }
 
-    /// Get bounding box.
-    pub fn bounding_box(&self) -> (PointLL, PointLL) {
-        let ll = self.base_ll;
-        // Simplified: just return a tiny box around base_ll
-        // Full implementation would parse bounding circles
-        let offset = 0.001; // ~100m
-        (
-            PointLL::new(ll.lat() - offset, ll.lng() - offset),
-            PointLL::new(ll.lat() + offset, ll.lng() + offset),
-        )
+    #[must_use]
+    pub fn traffic(&self) -> &TrafficTile {
+        &self.traffic
     }
 
-    /// Get the GraphId of this tile.
-    #[inline]
-    pub fn id(&self) -> GraphId {
-        self.header.graphid()
+    fn slice<T: bytemuck::Pod>(&self, r: &Range<usize>) -> &[T] {
+        bytemuck::cast_slice(&self.memory[r.clone()])
     }
 
-    /// Get a node by local index.
-    #[inline]
-    pub fn node(&self, index: u32) -> Option<&NodeInfo> {
-        self.nodes.get(index as usize)
+    #[must_use]
+    pub fn nodes(&self) -> &[NodeInfo] {
+        self.slice(&self.sections.nodes)
     }
 
-    /// Get node lat/lng by local index.
-    pub fn get_node_ll(&self, index: u32) -> Option<PointLL> {
-        self.node(index).map(|n| n.latlng(self.base_ll))
+    #[must_use]
+    pub fn transitions(&self) -> &[NodeTransition] {
+        self.slice(&self.sections.transitions)
     }
 
-    /// Get a directed edge by local index.
-    #[inline]
-    pub fn directededge(&self, index: u32) -> Option<&[u8]> {
-        let start = (index as usize) * 64;
-        let end = start + 64;
-        if end <= self.directededges.len() {
-            Some(&self.directededges[start..end])
-        } else {
-            None
-        }
+    #[must_use]
+    pub fn directed_edges(&self) -> &[DirectedEdge] {
+        self.slice(&self.sections.edges)
     }
 
-    /// Get all directed edges as a span.
-    #[inline]
-    pub fn get_directed_edges(&self) -> &[u8] {
-        self.directededges
+    /// Empty when the tile has no extended edge attributes.
+    #[must_use]
+    pub fn ext_directed_edges(&self) -> &[DirectedEdgeExt] {
+        self.slice(&self.sections.ext_edges)
     }
 
-    /// Get edge info for a directed edge.
-    pub fn edgeinfo(&self, edge_offset: u64) -> Option<EdgeInfo> {
-        let offset = edge_offset as usize;
-        if offset + 12 > self.edgeinfo_data.len() {
-            return None; // EdgeInfoInner is 12 bytes minimum
-        }
-
-        let inner_bytes = &self.edgeinfo_data[offset..offset + 12];
-        let inner = crate::edge_info::EdgeInfoInner::from_bytes(inner_bytes);
-
-        // Name info starts right after EdgeInfoInner (12 bytes)
-        let name_info_count = inner.name_count() as usize;
-        let name_info_start = offset + 12;
-        let name_info_end = name_info_start + name_info_count * 4; // NameInfo is 4 bytes
-        let name_info_list = if name_info_end <= self.edgeinfo_data.len() {
-            let ni_bytes = &self.edgeinfo_data[name_info_start..name_info_end];
-            let len = ni_bytes.len() / 4;
-            let ptr = ni_bytes.as_ptr() as *const crate::edge_info::NameInfo;
-            unsafe { std::slice::from_raw_parts(ptr, len) }
-        } else {
-            &[]
-        };
-
-        // Encoded shape starts after name info
-        let shape_size = inner.encoded_shape_size() as usize;
-        let shape_start = name_info_end;
-        let shape_end = shape_start + shape_size;
-        let encoded_shape = if shape_end <= self.edgeinfo_data.len() {
-            &self.edgeinfo_data[shape_start..shape_end]
-        } else {
-            &[]
-        };
-
-        Some(EdgeInfo::new(
-            inner,
-            name_info_list,
-            encoded_shape,
-            self.textlist,
-        ))
+    #[must_use]
+    pub fn access_restrictions(&self) -> &[AccessRestriction] {
+        self.slice(&self.sections.access_restrictions)
     }
 
-    /// Get all nodes.
-    #[inline]
-    pub fn get_nodes(&self) -> &[NodeInfo] {
-        self.nodes
+    #[must_use]
+    pub fn transit_departures(&self) -> &[TransitDeparture] {
+        self.slice(&self.sections.departures)
     }
 
-    /// Get node transitions by node index.
-    pub fn get_node_transitions(&self, node_index: u32) -> &[NodeTransition] {
-        let node = match self.nodes.get(node_index as usize) {
-            Some(n) => n,
-            None => return &[],
-        };
+    #[must_use]
+    pub fn transit_stops(&self) -> &[TransitStop] {
+        self.slice(&self.sections.stops)
+    }
+
+    #[must_use]
+    pub fn transit_routes(&self) -> &[TransitRoute] {
+        self.slice(&self.sections.routes)
+    }
+
+    #[must_use]
+    pub fn transit_schedules(&self) -> &[TransitSchedule] {
+        self.slice(&self.sections.schedules)
+    }
+
+    #[must_use]
+    pub fn transit_transfers(&self) -> &[TransitTransfer] {
+        self.slice(&self.sections.transfers)
+    }
+
+    #[must_use]
+    pub fn signs(&self) -> &[Sign] {
+        self.slice(&self.sections.signs)
+    }
+
+    #[must_use]
+    pub fn turnlanes(&self) -> &[TurnLanes] {
+        self.slice(&self.sections.turnlanes)
+    }
+
+    #[must_use]
+    pub fn admins(&self) -> &[Admin] {
+        self.slice(&self.sections.admins)
+    }
+
+    /// All edge bin entries; `get_bin` selects one bin.
+    #[must_use]
+    pub fn edge_bins(&self) -> &[GraphId] {
+        self.slice(&self.sections.edge_bins)
+    }
+
+    /// All bounding circles (parallel to `edge_bins`), empty when the tile has none.
+    #[must_use]
+    pub fn bounding_circles(&self) -> &[DiscretizedBoundingCircle] {
+        self.slice(&self.sections.bounding_circles)
+    }
+
+    #[must_use]
+    pub fn lane_connectivity(&self) -> &[LaneConnectivity] {
+        let r = &self.sections.lane_connectivity;
+        let n = r.len() / std::mem::size_of::<LaneConnectivity>();
+        self.slice(&(r.start..r.start + n * std::mem::size_of::<LaneConnectivity>()))
+    }
+
+    /// The edge info section.
+    #[must_use]
+    pub fn edgeinfo_bytes(&self) -> &[u8] {
+        &self.memory[self.sections.edgeinfo.clone()]
+    }
+
+    /// The text list (NUL-terminated strings and tagged values).
+    #[must_use]
+    pub fn textlist(&self) -> &[u8] {
+        &self.memory[self.sections.textlist.clone()]
+    }
+
+    /// Raw complex restriction section, forward or reverse.
+    #[must_use]
+    pub fn complex_restriction_bytes(&self, forward: bool) -> &[u8] {
+        let r = if forward { &self.sections.complex_forward } else { &self.sections.complex_reverse };
+        &self.memory[r.clone()]
+    }
+
+    /// Per-edge offsets into the predicted speed profiles (empty without predicted speeds).
+    #[must_use]
+    pub fn predicted_speed_offsets(&self) -> &[u32] {
+        self.slice(&self.sections.predicted_offsets)
+    }
+
+    /// The compressed predicted speed profiles, `K_COEFFICIENT_COUNT` values each.
+    #[must_use]
+    pub fn predicted_speed_profiles(&self) -> &[i16] {
+        self.slice(&self.sections.predicted_profiles)
+    }
+
+    pub fn node(&self, idx: usize) -> Result<&NodeInfo> {
+        self.nodes().get(idx).ok_or_else(|| {
+            Error::logic(format!("GraphTile NodeInfo index out of bounds: {},{idx}", self.id))
+        })
+    }
+
+    pub fn node_by_id(&self, node: GraphId) -> Result<&NodeInfo> {
+        self.node(node.id() as usize)
+    }
+
+    /// `get_node_ll`.
+    pub fn node_ll(&self, node: GraphId) -> Result<PointLL> {
+        Ok(self.node_by_id(node)?.latlng(self.base_ll))
+    }
+
+    pub fn directededge(&self, idx: usize) -> Result<&DirectedEdge> {
+        self.directed_edges().get(idx).ok_or_else(|| {
+            Error::logic(format!("GraphTile DirectedEdge index out of bounds: {},{idx}", self.id))
+        })
+    }
+
+    pub fn directededge_by_id(&self, edge: GraphId) -> Result<&DirectedEdge> {
+        self.directededge(edge.id() as usize)
+    }
+
+    pub fn ext_directededge(&self, idx: usize) -> Result<&DirectedEdgeExt> {
+        self.ext_directed_edges().get(idx).ok_or_else(|| {
+            Error::runtime(format!("GraphTile DirectedEdgeExt index out of bounds: {},{idx}", self.id))
+        })
+    }
+
+    /// Outbound edges of the node at `idx` (`GetDirectedEdges(idx)`).
+    pub fn node_edges(&self, idx: usize) -> Result<&[DirectedEdge]> {
+        let n = self.node(idx)?;
+        let start = n.edge_index() as usize;
+        self.directed_edges()
+            .get(start..start + n.edge_count() as usize)
+            .ok_or_else(|| Error::logic(format!("GraphTile edge range out of bounds: {},{idx}", self.id)))
+    }
+
+    /// `GetNodeTransitions`.
+    pub fn node_transitions(&self, node: &NodeInfo) -> Result<&[NodeTransition]> {
         let start = node.transition_index() as usize;
-        let count = node.transition_count() as usize;
-        if start + count <= self.transitions.len() {
-            &self.transitions[start..start + count]
-        } else {
-            &[]
-        }
+        self.transitions()
+            .get(start..start + node.transition_count() as usize)
+            .ok_or_else(|| Error::logic("GraphTile NodeTransition range out of bounds"))
     }
 
-    /// Get edge bins for a given bin index.
-    pub fn get_bin(&self, bin_index: usize) -> &[u32] {
-        if bin_index >= K_BIN_COUNT {
-            return &[];
-        }
-        let offset = self.edge_bins[bin_index] as usize;
-        let next_offset = if bin_index + 1 < K_BIN_COUNT {
-            self.edge_bins[bin_index + 1] as usize
-        } else {
-            self.edge_bins.len() * 4
-        };
-        let start = offset / 4; // Convert byte offset to element offset
-        if start * 4 < self.edge_bins.len() * 4 {
-            &self.edge_bins[start..]
-        } else {
-            &[]
-        }
+    /// `GetOpposingEdgeId`; only meaningful when the edge ends in this tile.
+    pub fn opposing_edge_id(&self, edge: &DirectedEdge) -> Result<GraphId> {
+        let endnode = edge.endnode();
+        let n = self.node(endnode.id() as usize)?;
+        GraphId::try_new(endnode.tileid(), endnode.level(), n.edge_index() + edge.opp_index())
+            .map_err(Error::logic)
     }
 
-    /// Get admin info.
-    pub fn admininfo(&self) -> Option<AdminInfo> {
-        if self.admins.len() >= 8 {
-            Some(AdminInfo::from_bytes(&self.admins[..8]))
-        } else {
-            None
+    /// The edge info record of a directed edge.
+    pub fn edgeinfo(&self, edge: &DirectedEdge) -> Result<EdgeInfo<'_>> {
+        let off = usize::try_from(edge.edgeinfo_offset()).unwrap_or(usize::MAX);
+        let record = self
+            .edgeinfo_bytes()
+            .get(off..)
+            .ok_or_else(|| Error::runtime("edgeinfo offset exceeds the edge info section"))?;
+        EdgeInfo::new(record, self.textlist())
+    }
+
+    /// `GetName`: the NUL-terminated string at `offset` in the text list.
+    pub fn get_name(&self, offset: u32) -> Result<String> {
+        let t = self.textlist();
+        let off = offset as usize;
+        if off >= t.len() {
+            return Err(Error::runtime("GetName: offset exceeds size of text list"));
         }
+        let end = t[off..].iter().position(|&b| b == 0).map_or(t.len(), |p| off + p);
+        Ok(String::from_utf8_lossy(&t[off..end]).into_owned())
     }
 
-    /// Is tile closed (traffic tile indicates no data)?
-    #[inline]
-    pub fn is_closed(&self) -> bool {
-        self.traffic_tile.is_closed()
+    /// `GetNames(edge)`.
+    pub fn get_names(&self, edge: &DirectedEdge) -> Result<Vec<String>> {
+        self.edgeinfo(edge)?.get_names()
     }
 
-    /// Get raw tile memory slice.
-    pub fn memory_slice(&self) -> &[u8] {
-        self.memory.as_slice()
+    /// `GetTypes(edge)`.
+    pub fn get_types(&self, edge: &DirectedEdge) -> Result<u16> {
+        Ok(self.edgeinfo(edge)?.get_types())
+    }
+
+    pub fn admin(&self, idx: usize) -> Result<&Admin> {
+        self.admins()
+            .get(idx)
+            .ok_or_else(|| Error::runtime(format!("GraphTile Admin index out of bounds: {},{idx}", self.id)))
+    }
+
+    /// `GetBin(index)`.
+    pub fn get_bin(&self, index: usize) -> Result<&[GraphId]> {
+        let (b, e) = self.header().bin_offset(index)?;
+        self.edge_bins().get(b as usize..e as usize).ok_or_else(|| Error::runtime("Bin out of bounds"))
+    }
+
+    /// `GetBin(column, row)`.
+    pub fn get_bin_at(&self, column: usize, row: usize) -> Result<&[GraphId]> {
+        self.get_bin(row * K_BINS_DIM + column)
+    }
+
+    /// `GetBoundingCircles(index)`: empty when the tile has none.
+    pub fn get_bounding_circles(&self, index: usize) -> Result<&[DiscretizedBoundingCircle]> {
+        if !self.header().has_bounding_circles() {
+            return Ok(&[]);
+        }
+        let (b, e) = self.header().bin_offset(index)?;
+        self.bounding_circles().get(b as usize..e as usize).ok_or_else(|| Error::runtime("Bin out of bounds"))
+    }
+
+    /// `GetComplexRestrictions`.
+    #[must_use]
+    pub fn get_complex_restrictions(&self, forward: bool, id: GraphId, modes: u64) -> ComplexRestrictionView<'_> {
+        ComplexRestrictionView::new(self.complex_restriction_bytes(forward), id, modes, forward)
+    }
+
+    /// Index of `edge` within this tile's directed edges, if it is one of them.
+    #[must_use]
+    pub fn edge_index_of(&self, edge: &DirectedEdge) -> Option<u32> {
+        let edges = self.directed_edges();
+        let base = edges.as_ptr() as usize;
+        let p = std::ptr::from_ref(edge) as usize;
+        let size = std::mem::size_of::<DirectedEdge>();
+        if p < base || p >= base + edges.len() * size {
+            return None;
+        }
+        u32::try_from((p - base) / size).ok()
+    }
+
+    /// `IsClosed`: the live traffic speed marks the edge closed. `edge` must belong to this
+    /// tile.
+    pub fn is_closed(&self, edge: &DirectedEdge) -> Result<bool> {
+        let idx = self
+            .edge_index_of(edge)
+            .ok_or_else(|| Error::logic("IsClosed called with an edge of another tile"))?;
+        Ok(self.traffic.trafficspeed(idx)?.closed())
+    }
+
+    /// `GetAccessRestrictions(edgeid)`: the restrictions of one edge (they are sorted by edge
+    /// index) and the index of the first one.
+    #[must_use]
+    pub fn get_access_restrictions_all(&self, idx: u32) -> (&[AccessRestriction], usize) {
+        let all = self.access_restrictions();
+        let start = all.partition_point(|r| r.edgeindex() < idx);
+        let end = start + all[start..].iter().take_while(|r| r.edgeindex() == idx).count();
+        (&all[start..end], start)
+    }
+
+    /// `GetAccessRestrictions(edgeid, access)`: restrictions of the edge applying to `access`.
+    pub fn get_access_restrictions(&self, idx: u32, access: u32) -> impl Iterator<Item = &AccessRestriction> {
+        self.get_access_restrictions_all(idx).0.iter().filter(move |r| r.modes() & access != 0)
+    }
+
+    /// `GetAccessRestrictionAtIndex`.
+    #[must_use]
+    pub fn get_access_restriction_at_index(&self, idx: u32, access: u32, index: usize) -> Option<&AccessRestriction> {
+        self.get_access_restrictions(idx, access).nth(index)
+    }
+
+    /// `turnlanes_offset`: text offset of the turn lanes for edge `idx`, 0 if none.
+    #[must_use]
+    pub fn turnlanes_offset(&self, idx: u32) -> u32 {
+        let tl = self.turnlanes();
+        if tl.is_empty() {
+            tracing::error!("No turn lanes found for idx = {idx}");
+            return 0;
+        }
+        let pos = tl.partition_point(|t| t.edgeindex() < idx);
+        tl.get(pos).map_or(0, TurnLanes::text_offset)
     }
 }
-
-/// Shared pointer to GraphTile
-pub type GraphTilePtr = Arc<GraphTile>;
