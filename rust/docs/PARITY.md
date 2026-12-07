@@ -191,7 +191,7 @@ Test ports: `test/factory.cc` (1/1), `test/parse_request.cc` (67/78 — the 11 w
 | `src/mjolnir/graphbuilder.cc` (`GetRef` only) | — | `mjolnir/src/refs.rs` | verified | tests/refs.rs | rest of graphbuilder is Wave 3 |
 | `src/mjolnir/add_predicted_speeds.cc` | 425 | | missing | | |
 | `src/mjolnir/admin.cc` | 494 | `mjolnir/src/admin.rs` (+ `sqlite.rs`, `spatialite.rs`, `fgb.rs`) | partial | tests/admin.rs | reading/query side only; own read-only SQLite reader; building admins is Wave 3 |
-| `src/mjolnir/adminbuilder.cc` | 811 | | missing | | |
+| `src/mjolnir/adminbuilder.cc` | 811 | `mjolnir/src/adminbuilder.rs` | ported | tests/build_admin.rs (test_build_admin part I + polygon checks of part II), unit tests | writes FlatGeobuf (user decision); GEOS buffer(0)+normalize reproduced (valid polygons keep coords; invalid via i_overlay positive-depth); WKT `%.7g` rounding kept; parent ties = highest rowid; geodesic area via geo for ordering |
 | `src/mjolnir/areabuilder.cc` | 794 | | missing | | |
 | `src/mjolnir/bssbuilder.cc` | 709 | | missing | | |
 | `src/mjolnir/complexrestrictionbuilder.cc` | 64 | | missing | | |
@@ -218,7 +218,7 @@ Test ports: `test/factory.cc` (1/1), `test/parse_request.cc` (67/78 — the 11 w
 | `src/mjolnir/osmdata.cc` | 799 | `mjolnir/src/osmdata.rs` | ported | tests/osm_structs.rs | same temp file names/records; written in key order |
 | `src/mjolnir/osmrestriction.cc` | 117 | `mjolnir/src/osmrestriction.rs` | ported | tests/osm_structs.rs |  |
 | `src/mjolnir/osmway.cc` | 1209 | `mjolnir/src/osmway.rs` | verified | tests/names.rs |  |
-| `src/mjolnir/pbfadminparser.cc` | 195 | | missing | | |
+| `src/mjolnir/pbfadminparser.cc` | 195 | `mjolnir/src/pbfadminparser.rs` | ported | tests/build_admin.rs | id tables are HashSets |
 | `src/mjolnir/pbfgraphparser.cc` | 5567 | `mjolnir/src/pbfgraphparser.rs` (+ `pbfgraphparser/`) | verified | tests/graphparser.rs (7/8, BSS tile half ignored: Wave 3) | rayon batch blob decode, sequential C++ state machine; handler iteration is BTreeMap (alphabetical) order, C++ is Lua `next` order |
 | `src/mjolnir/restrictionbuilder.cc` | 804 | | missing | | |
 | `src/mjolnir/scoped_timer.h` | 45 | | missing | | |
@@ -237,7 +237,8 @@ Test ports: `test/factory.cc` (1/1), `test/parse_request.cc` (67/78 — the 11 w
 | `src/mjolnir/valhalla_add_predicted_traffic.cc` | 61 | | missing | | |
 | `src/mjolnir/valhalla_assign_speeds.cc` | 153 | | missing | | |
 | `src/mjolnir/valhalla_benchmark_admins.cc` | 209 | | missing | | |
-| `src/mjolnir/valhalla_build_admins.cc` | 56 | | missing | | |
+| `src/mjolnir/valhalla_build_admins.cc` | 56 | `cli/src/bin/valhalla_build_admins.rs` | ported | | same flags (-h -v -c -i, positional PBFs) |
+| `scripts/valhalla_build_timezones` | 58 | `mjolnir/src/timezonebuilder.rs` + `cli/src/bin/valhalla_build_timezones.rs` | ported | tests/build_timezones.rs (1 + 1 ignored real-zip) | shapefile+zip crates, FlatGeobuf `tz_world` out; `--zip`/`--output` added; spatialite ring grouping |
 | `src/mjolnir/valhalla_build_connectivity.cc` | 145 | | missing | | |
 | `src/mjolnir/valhalla_build_landmarks.cc` | 55 | | missing | | |
 | `src/mjolnir/valhalla_build_statistics.cc` | 602 | | missing | | |
@@ -251,8 +252,8 @@ Test ports: `test/factory.cc` (1/1), `test/parse_request.cc` (67/78 — the 11 w
 | `src/mjolnir/way_edges_processor.cc` | 70 | | missing | | |
 | `valhalla/mjolnir/add_predicted_speeds.h` | 29 | | missing | | |
 | `valhalla/mjolnir/admin.h` | 167 | `mjolnir/src/admin.rs` | partial | tests/admin.rs | reading side |
-| `valhalla/mjolnir/adminbuilder.h` | 14 | | missing | | |
-| `valhalla/mjolnir/adminconstants.h` | 277 | | missing | | |
+| `valhalla/mjolnir/adminbuilder.h` | 14 | `mjolnir/src/adminbuilder.rs` | ported | | |
+| `valhalla/mjolnir/adminconstants.h` | 277 | `mjolnir/src/adminconstants.rs` | ported | | declaration order instead of unordered_map order; duplicate Wales key dropped like unordered_map |
 | `valhalla/mjolnir/areabuilder.h` | 37 | | missing | | |
 | `valhalla/mjolnir/bssbuilder.h` | 29 | | missing | | |
 | `valhalla/mjolnir/complexrestrictionbuilder.h` | 213 | | missing | | |
@@ -269,7 +270,7 @@ Test ports: `test/factory.cc` (1/1), `test/parse_request.cc` (67/78 — the 11 w
 | `valhalla/mjolnir/graphtilebuilder.h` | 706 | | missing | | |
 | `valhalla/mjolnir/graphvalidator.h` | 25 | | missing | | |
 | `valhalla/mjolnir/hierarchybuilder.h` | 29 | | missing | | |
-| `valhalla/mjolnir/hilbert.h` | 59 | | missing | | |
+| `valhalla/mjolnir/hilbert.h` | 59 | `mjolnir/src/hilbert.rs` | verified | tests/hilbert.rs (5/5) | |
 | `valhalla/mjolnir/ingest_transit.h` | 54 | | missing | | |
 | `valhalla/mjolnir/landmarks.h` | 100 | | missing | | |
 | `valhalla/mjolnir/linkclassification.h` | 23 | | missing | | |
@@ -277,14 +278,14 @@ Test ports: `test/factory.cc` (1/1), `test/parse_request.cc` (67/78 — the 11 w
 | `valhalla/mjolnir/node_expander.h` | 255 | | missing | | |
 | `valhalla/mjolnir/osmaccess.h` | 234 | `mjolnir/src/osmaccess.rs` | ported | tests/countryaccess.rs | 16 B |
 | `valhalla/mjolnir/osmaccessrestriction.h` | 101 | `mjolnir/src/osmaccessrestriction.rs` | ported | tests/osm_structs.rs | 16 B |
-| `valhalla/mjolnir/osmadmindata.h` | 66 | | missing | | |
+| `valhalla/mjolnir/osmadmindata.h` | 66 | `mjolnir/src/pbfadminparser.rs` | ported | | |
 | `valhalla/mjolnir/osmdata.h` | 182 | `mjolnir/src/osmdata.rs` | ported | tests/osm_structs.rs | multimaps are `MultiMap<T>` (insertion order per key) |
 | `valhalla/mjolnir/osmlinguistic.h` | 94 | `mjolnir/src/osmlinguistic.rs` | ported | tests/osm_structs.rs | 8 B |
 | `valhalla/mjolnir/osmnode.h` | 512 | `mjolnir/src/osmnode.rs` | ported | tests/osm_structs.rs, graphparser.rs | 32 B |
 | `valhalla/mjolnir/osmnodelinguistic.h` | 346 | `mjolnir/src/osmnodelinguistic.rs` | ported | tests/osm_structs.rs | 72 B |
 | `valhalla/mjolnir/osmrestriction.h` | 181 | `mjolnir/src/osmrestriction.rs` | ported | tests/osm_structs.rs | 288 B |
 | `valhalla/mjolnir/osmway.h` | 2757 | `mjolnir/src/osmway.rs` | verified | tests/names.rs, osm_structs.rs, graphparser.rs | 320 B |
-| `valhalla/mjolnir/pbfadminparser.h` | 29 | | missing | | |
+| `valhalla/mjolnir/pbfadminparser.h` | 29 | `mjolnir/src/pbfadminparser.rs` | ported | | |
 | `valhalla/mjolnir/pbfgraphparser.h` | 89 | `mjolnir/src/pbfgraphparser.rs` | verified | tests/graphparser.rs | `PBFGraphParser::parse_*` + `*_with(&dyn TagTransform)` |
 | `valhalla/mjolnir/restrictionbuilder.h` | 28 | | missing | | |
 | `valhalla/mjolnir/servicedays.h` | 71 | | missing | | |
@@ -468,7 +469,7 @@ Test ports: `test/factory.cc` (1/1), `test/parse_request.cc` (67/78 — the 11 w
 
 | C++ file | Lines | Rust file | Status | Tests | Notes |
 |---|---|---|---|---|---|
-| `src/argparse_utils.h` | 77 | | missing | | |
+| `src/argparse_utils.h` | 77 | `cli/src/lib.rs` | ported | cli/tests/args.rs (3) | logs to stderr via tracing |
 | `src/config.cc` | 52 | `config/src/lib.rs` | verified | config/tests/configuration*.rs |  |
 | `src/exceptions.cc` | 194 | `errors/src/lib.rs, errors/src/tables.rs` | ported | errors unit tests | add_warning maps to errors::warning |
 | `src/filesystem_utils.cc` | 68 | | missing | | |

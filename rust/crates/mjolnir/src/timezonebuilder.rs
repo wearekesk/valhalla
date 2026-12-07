@@ -73,8 +73,7 @@ fn to_multipolygon(rings: &[PolygonRing<shapefile::Point>]) -> MultiPolygon<f64>
         let probe = inner
             .first()
             .copied()
-            .map(Point::from)
-            .unwrap_or_else(|| Point::new(0.0, 0.0));
+            .map_or_else(|| Point::new(0.0, 0.0), Point::from);
         let mother = exteriors.iter_mut().find(|(ext, _)| {
             bbox_within(&inner, &ext.0)
                 && (Polygon::new(ext.clone(), vec![]).contains(&probe)

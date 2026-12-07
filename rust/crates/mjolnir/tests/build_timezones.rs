@@ -1,5 +1,5 @@
 //! The timezone database build (`scripts/valhalla_build_timezones`): a shapefile in a release-like
-//! zip becomes a `tz_world` FlatGeobuf that the admin readers query.
+//! zip becomes a `tz_world` `FlatGeobuf` layer that the admin readers query.
 
 use std::io::Write;
 
@@ -73,4 +73,33 @@ fn build_timezones_from_zip() {
             (2, "Europe/Berlin".to_string())
         ]
     );
+}
+
+/// Builds from the real release archive named by `VALHALLA_TZ_ZIP` (e.g. the download of
+/// `valhalla_build_timezones`) and spot-checks a few lookups.
+#[test]
+#[ignore = "needs VALHALLA_TZ_ZIP pointing at timezones-with-oceans-1970.shapefile.zip"]
+fn build_timezones_from_release_zip() {
+    let zip = std::env::var("VALHALLA_TZ_ZIP").expect("VALHALLA_TZ_ZIP");
+    let dir = tempfile::tempdir().unwrap();
+    let out = dir.path().join("tz.fgb");
+    assert!(build_timezones(&zip, &out).unwrap() > 250);
+    let db = open_admin_source(&out).expect("tz db opens");
+    let at = |x: f64, y: f64| {
+        let tzs = db.timezones_in_bbox(&Aabb::new(x, y, x, y)).unwrap();
+        tzs.into_iter()
+            .filter(|t| {
+                mjolnir::admin::multipolygon_intersects_point(
+                    &t.geometry,
+                    geo_types::Coord { x, y },
+                )
+            })
+            .filter_map(|t| t.tzid)
+            .collect::<Vec<_>>()
+    };
+    let utrecht = at(5.1214, 52.0907);
+    assert_eq!(utrecht.len(), 1, "{utrecht:?}");
+    assert!(utrecht[0].starts_with("Europe/"), "{utrecht:?}");
+    assert_eq!(at(-73.98, 40.75), vec!["America/New_York".to_string()]);
+    assert_eq!(at(139.69, 35.68), vec!["Asia/Tokyo".to_string()]);
 }
