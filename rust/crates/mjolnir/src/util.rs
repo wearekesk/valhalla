@@ -685,3 +685,9 @@ pub fn set_tile_checksum(p: &Path) -> Result<()> {
         h.set_raw_checksum((u64::from(h.build_id()) << baldr::graphconstants::K_TILE_HASH_BITS) | hash);
     })
 }
+
+/// `mjolnir.concurrency` (default: the hardware concurrency), at least 1.
+pub fn concurrency(config: &config::Config) -> usize {
+    let hw = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
+    config.get_or::<usize>("mjolnir.concurrency", hw).max(1)
+}
