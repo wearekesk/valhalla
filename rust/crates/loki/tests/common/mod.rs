@@ -401,3 +401,35 @@ impl DynamicCost for TestCost {
         1.0
     }
 }
+
+/// Every `.gph` tile below `dir`, as `GraphReader` would load them from `mjolnir.tile_dir`.
+pub fn dir_reader(dir: &std::path::Path) -> TileMapReader {
+    fn walk(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return;
+        };
+        for e in entries.flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                walk(&p, out);
+            } else if p.extension().is_some_and(|x| x == "gph") {
+                out.push(p);
+            }
+        }
+    }
+    let mut files = Vec::new();
+    walk(dir, &mut files);
+    let tiles = files.into_iter().filter_map(|p| {
+        let id = GraphId::from_tile_path(&p.to_string_lossy()).ok()?;
+        let raw = std::fs::read(&p).ok()?;
+        GraphTile::new(id, Bytes::from(raw)).ok()
+    });
+    TileMapReader::new(tiles)
+}
+
+/// `test/data/utrecht_tiles`, built by `xtask fixtures`.
+pub fn utrecht_reader() -> TileMapReader {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../test/data/utrecht_tiles");
+    assert!(dir.is_dir(), "missing fixture {}", dir.display());
+    dir_reader(&dir)
+}

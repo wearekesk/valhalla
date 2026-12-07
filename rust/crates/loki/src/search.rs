@@ -966,6 +966,9 @@ impl BinHandler {
 
     fn search(&mut self, reader: &dyn GraphAccess, locations: &mut [Location], costing: &CostPtr) {
         self.costing = Some(costing.clone());
+        // wrappers of a search that wasn't followed by clear() point at other locations (UB in
+        // the C++), they are dropped
+        self.pps.clear();
 
         // get the unique set of input locations and the max reachability of them all
         self.pps.reserve(locations.len());
