@@ -1,4 +1,5 @@
 //! Port of `test/gurka/test_use.cc`.
+#![allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)]
 
 use std::sync::OnceLock;
 
