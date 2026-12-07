@@ -31,7 +31,8 @@ pub enum ExpansionType {
 pub type InterruptFn = Arc<dyn Fn() -> Result<(), ValhallaError> + Send + Sync>;
 
 /// `expansion_callback_t`: (reader, edge, previous edge, algorithm, status, duration,
-/// distance, cost, expansion type, flow sources, travel mode).
+/// distance, cost, expansion type, flow sources, travel mode). The travel mode is the raw
+/// `valhalla::TravelMode` value so [`TRAVEL_MODE_SENTINEL`] can be passed.
 pub type ExpansionCallback = Box<
     dyn FnMut(
             &GraphReader,
@@ -44,9 +45,13 @@ pub type ExpansionCallback = Box<
             f32,
             proto::expansion::ExpansionType,
             u8,
-            proto::TravelMode,
+            i32,
         ) + Send,
 >;
+
+/// `TravelMode::TravelMode_INT_MAX_SENTINEL_DO_NOT_USE_`: "no travel mode" for the expansion
+/// callback.
+pub const TRAVEL_MODE_SENTINEL: i32 = i32::MAX;
 
 /// `thor::PathInfo`: one edge of a path, passed from a path algorithm to the trip leg builder.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -417,10 +422,18 @@ impl<T> std::ops::DerefMut for QueueLabel<T> {
     }
 }
 
-/// The thor error for a C++ `std::logic_error` / `std::runtime_error` that reaches the worker
-/// (reported as an unknown exception, code 0 with the message).
+/// The error a C++ `std::exception` (logic_error, runtime_error, tile_gone_error_t) becomes when
+/// it reaches the thor worker: `valhalla_exception_t{499, e.what()}`.
 #[must_use]
-pub fn std_exception(message: impl Into<String>) -> ValhallaError {
-    let message = message.into();
-    ValhallaError::with_fields(0, message, 400, "Bad Request", "", "")
+pub fn std_exception(message: impl AsRef<str>) -> ValhallaError {
+    ValhallaError::new(499, message.as_ref())
+}
+
+/// `tile_gone_error_t(prefix, edgeid)`.
+#[must_use]
+pub fn tile_gone_error(prefix: &str, edgeid: GraphId) -> ValhallaError {
+    std_exception(format!(
+        "{prefix}, tile no longer available {}",
+        edgeid.tile_base()
+    ))
 }

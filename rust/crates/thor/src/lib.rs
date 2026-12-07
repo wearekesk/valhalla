@@ -23,6 +23,9 @@
     clippy::items_after_statements
 )]
 
+pub mod alternates;
 pub mod astarheuristic;
+pub mod bidirectional_astar;
 pub mod edgestatus;
 pub mod pathalgorithm;
+mod stdsort;
