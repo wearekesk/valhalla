@@ -332,23 +332,23 @@ Test ports: `test/factory.cc` (1/1), `test/parse_request.cc` (67/78 — the 11 w
 |---|---|---|---|---|---|
 | `src/thor/alternates.cc` | 199 | | missing | | |
 | `src/thor/bidirectional_astar.cc` | 1549 | | missing | | |
-| `src/thor/centroid.cc` | 261 | | missing | | |
-| `src/thor/costmatrix.cc` | 1463 | | missing | | |
-| `src/thor/dijkstras.cc` | 1007 | | missing | | |
-| `src/thor/expansion_action.cc` | 231 | | missing | | |
-| `src/thor/isochrone.cc` | 346 | | missing | | |
-| `src/thor/isochrone_action.cc` | 52 | | missing | | |
+| `src/thor/centroid.cc` | 261 | crates/thor/src/centroid.rs | ported | dijkstras.rs centroid_path_intersection_masks, centroid_meets_on_a_shared_edge | `1 << path_id` int shift reproduced (count mod 32, sign extended); the action is in route_action (C1) |
+| `src/thor/costmatrix.cc` | 1463 | crates/thor/src/costmatrix.rs | ported | matrix.rs (10 synthetic, 7 utrecht ignored); dijkstras.rs expansion_costmatrix_statuses_and_index | Reached maps as HashMap<edge, Vec<loc>>; costing only held during SourceToTarget so matrix_action can change it in place |
+| `src/thor/dijkstras.cc` | 1007 | crates/thor/src/dijkstras.rs | ported | dijkstras.rs, isochrone.rs | Virtuals via `DijkstrasHooks`; implements `loki::reach::ReachExpansion` (`DijkstrasReach`); multimodal changes the transit/pedestrian costing via `Arc::get_mut` |
+| `src/thor/expansion_action.cc` | 231 | crates/thor/src/expansion_action.rs | ported | dijkstras.rs expansion_* | A `run` closure installs the callback and runs the action; dedupe keeps the ankerl insertion order |
+| `src/thor/isochrone.cc` | 346 | crates/thor/src/isochrone.rs | ported | isochrone.rs 7 (+1 utrecht ignored) | GriddedData cannot be shifted in place: rebuilt on the shifted bounds (needs midgard `shift_tile_bounds`) |
+| `src/thor/isochrone_action.cc` | 52 | crates/thor/src/isochrone.rs | ported | isochrone.rs | Returns intervals + grid; contours, GroupContours and the pbf of isochrone_serializer.cc are in isochrone.rs, GeoJSON/GeoTIFF are tyr |
 | `src/thor/map_matcher.cc` | 307 | | missing | | |
-| `src/thor/matrix_action.cc` | 167 | | missing | | |
+| `src/thor/matrix_action.cc` | 167 | crates/thor/src/matrix_action.rs | ported | matrix.rs matrix_action_select_optimal | `check_hierarchy_limits` (worker.cc) injected as a callback |
 | `src/thor/multimodal_astar.cc` | 620 | | missing | | |
 | `src/thor/multimodal_transit.cc` | 838 | | missing | | |
-| `src/thor/optimized_route_action.cc` | 76 | | missing | | |
-| `src/thor/optimizer.cc` | 196 | | missing | | |
+| `src/thor/optimized_route_action.cc` | 76 | crates/thor/src/optimized_route_action.rs | ported | dijkstras.rs optimized_route_reorders_locations | `path_depart_at` injected as a closure; original hierarchy limits restored (2085e78) |
+| `src/thor/optimizer.cc` | 196 | crates/thor/src/optimizer.rs | verified | optimizer.rs 1/1 (+2) | mt19937_64 + libstdc++ generate_canonical<float,24>; libstdc++ std::shuffle seeded like random_device |
 | `src/thor/route_action.cc` | 780 | | missing | | |
 | `src/thor/route_matcher.cc` | 586 | | missing | | |
 | `src/thor/status_action.cc` | 16 | | missing | | |
-| `src/thor/timedistancebssmatrix.cc` | 558 | | missing | | |
-| `src/thor/timedistancematrix.cc` | 629 | | missing | | |
+| `src/thor/timedistancebssmatrix.cc` | 558 | crates/thor/src/timedistancebssmatrix.rs | ported | matrix_bss.rs (1 synthetic, 4 paris_bss ignored) | Shadowed opp_edge_id kept (invalid id to AllowedReverse/EdgeCost); extra empty date_times appended like C++ |
+| `src/thor/timedistancematrix.cc` | 629 | crates/thor/src/timedistancematrix.rs | ported | matrix.rs |  |
 | `src/thor/trace_attributes_action.cc` | 102 | | missing | | |
 | `src/thor/trace_route_action.cc` | 465 | | missing | | |
 | `src/thor/triplegbuilder.cc` | 2339 | | missing | | |
@@ -356,23 +356,23 @@ Test ports: `test/factory.cc` (1/1), `test/parse_request.cc` (67/78 — the 11 w
 | `src/thor/unidirectional_astar.cc` | 932 | | missing | | |
 | `src/thor/worker.cc` | 375 | | missing | | |
 | `valhalla/thor/alternates.h` | 23 | | missing | | |
-| `valhalla/thor/astarheuristic.h` | 88 | | missing | | |
+| `valhalla/thor/astarheuristic.h` | 88 | crates/thor/src/search_support.rs | ported |  | C2-local copy, dedup with C1 |
 | `valhalla/thor/bidirectional_astar.h` | 311 | | missing | | |
-| `valhalla/thor/centroid.h` | 182 | | missing | | |
-| `valhalla/thor/costmatrix.h` | 315 | | missing | | |
-| `valhalla/thor/dijkstras.h` | 288 | | missing | | |
-| `valhalla/thor/edgestatus.h` | 178 | | missing | | |
-| `valhalla/thor/isochrone.h` | 129 | | missing | | |
+| `valhalla/thor/centroid.h` | 182 | crates/thor/src/centroid.rs | ported |  |  |
+| `valhalla/thor/costmatrix.h` | 315 | crates/thor/src/costmatrix.rs | ported |  |  |
+| `valhalla/thor/dijkstras.h` | 288 | crates/thor/src/dijkstras.rs | ported |  |  |
+| `valhalla/thor/edgestatus.h` | 178 | crates/thor/src/search_support.rs | ported |  | C2-local copy, dedup with C1 |
+| `valhalla/thor/isochrone.h` | 129 | crates/thor/src/isochrone.rs | ported |  |  |
 | `valhalla/thor/map_matcher.h` | 45 | | missing | | |
-| `valhalla/thor/matrixalgorithm.h` | 285 | | missing | | |
+| `valhalla/thor/matrixalgorithm.h` | 285 | crates/thor/src/matrixalgorithm.rs | ported |  |  |
 | `valhalla/thor/multimodal_astar.h` | 172 | | missing | | |
 | `valhalla/thor/multimodal_transit.h` | 214 | | missing | | |
-| `valhalla/thor/optimizer.h` | 151 | | missing | | |
+| `valhalla/thor/optimizer.h` | 151 | crates/thor/src/optimizer.rs | verified | optimizer.rs |  |
 | `valhalla/thor/pathalgorithm.h` | 216 | | missing | | |
-| `valhalla/thor/pathinfo.h` | 64 | | missing | | |
+| `valhalla/thor/pathinfo.h` | 64 | crates/thor/src/search_support.rs | partial |  | C2-local PathInfo for the centroid; dedup with C1 |
 | `valhalla/thor/route_matcher.h` | 60 | | missing | | |
-| `valhalla/thor/timedistancebssmatrix.h` | 257 | | missing | | |
-| `valhalla/thor/timedistancematrix.h` | 281 | | missing | | |
+| `valhalla/thor/timedistancebssmatrix.h` | 257 | crates/thor/src/timedistancebssmatrix.rs | ported |  |  |
+| `valhalla/thor/timedistancematrix.h` | 281 | crates/thor/src/timedistancematrix.rs | ported |  |  |
 | `valhalla/thor/triplegbuilder.h` | 64 | | missing | | |
 | `valhalla/thor/unidirectional_astar.h` | 217 | | missing | | |
 | `valhalla/thor/worker.h` | 152 | | missing | | |
