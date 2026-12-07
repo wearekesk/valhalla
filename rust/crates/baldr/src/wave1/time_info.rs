@@ -39,7 +39,9 @@ fn etc_utc_index() -> i32 {
 }
 
 impl TimeInfo {
-    fn new(valid: bool, tz: u64, unix: u64, sow: u64, sfn: u64, neg: bool) -> Self {
+    /// Aggregate initialization `TimeInfo{valid, tz, unix_time, sow, sfn, negative}` with bitfield truncation.
+    #[must_use]
+    pub fn new(valid: bool, tz: u64, unix: u64, sow: u64, sfn: u64, neg: bool) -> Self {
         Self {
             valid,
             timezone_index: tz & TZ_BITS,
