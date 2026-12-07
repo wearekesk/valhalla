@@ -29,34 +29,20 @@ pub enum OSMWayStat {
     InvalidLevel,
 }
 
-/// The single point where `osmway.cc` reports to `build_stats`. `build_stats` lives in
-/// `crate::util`; route these to it when the two modules are merged.
+/// The single point where `osmway.cc` reports to `build_stats`.
 fn increment_stat(stat: OSMWayStat) {
-    tracing::debug!("build_stats: {stat:?}");
+    use crate::util::{BuildStats, Counter};
+    let counter = match stat {
+        OSMWayStat::ExceededMaxNodesPerWay => Counter::ExceededMaxNodesPerWay,
+        OSMWayStat::ExceededMaxOSMSpeed => Counter::ExceededMaxOSMSpeed,
+        OSMWayStat::ExceededMaxOSMSpeedLimit => Counter::ExceededMaxOSMSpeedLimit,
+        OSMWayStat::ExceededMaxOSMTruckSpeed => Counter::ExceededMaxOSMTruckSpeed,
+        OSMWayStat::InvalidLevel => Counter::InvalidLevel,
+    };
+    BuildStats::get().increment(counter);
 }
 
-/// `GetTagTokens(tag_value, delim)`: split on a char, keeping empty tokens (an empty input
-/// gives one empty token). Duplicate of the `util` helper so this module stands alone.
-pub(crate) fn get_tag_tokens(tag_value: &str, delim: char) -> Vec<String> {
-    tag_value.split(delim).map(str::to_string).collect()
-}
-
-/// `GetTagTokens(tag_value, delim_str)`: split on a string; an empty trailing token is dropped.
-pub(crate) fn get_tag_tokens_str(tag_value: &str, delim_str: &str) -> Vec<String> {
-    if delim_str.is_empty() {
-        return vec![tag_value.to_string()];
-    }
-    let mut tokens = Vec::new();
-    let mut start = 0;
-    while let Some(pos) = tag_value[start..].find(delim_str) {
-        tokens.push(tag_value[start..start + pos].to_string());
-        start += pos + delim_str.len();
-    }
-    if start < tag_value.len() {
-        tokens.push(tag_value[start..].to_string());
-    }
-    tokens
-}
+pub(crate) use crate::util::{get_tag_tokens, get_tag_tokens_str};
 
 /// `midgard::to_float<float>`: `std::from_chars` on the longest valid prefix, with a leading
 /// `+` allowed (but not `+-`). `None` where C++ throws `std::invalid_argument`.
