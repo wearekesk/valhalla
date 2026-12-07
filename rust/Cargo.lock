@@ -3414,9 +3414,12 @@ dependencies = [
  "graph-reader",
  "loki",
  "midgard",
+ "prost 0.14.6",
  "proto",
  "serde_json",
  "sif",
+ "tempfile",
+ "tile-store",
  "tracing",
 ]
 

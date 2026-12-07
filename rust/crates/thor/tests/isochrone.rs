@@ -115,13 +115,10 @@ fn isochrone_ring(reader: Arc<GraphReader>, mut request: Api) -> Vec<PointLL> {
 fn isochrones_origin_edge() {
     //   a-b-c   (gridsize 2000)
     let nodes = layout(&[(0.0, 0.0), (2.0, 0.0), (4.0, 0.0)], 2000.0);
-    let mut spec = GraphSpec {
-        nodes: nodes.clone(),
-        edges: Vec::new(),
-    };
+    let mut spec = GraphSpec::from_points(&nodes);
     spec.road(0, 1, "abc");
     spec.road(1, 2, "abc");
-    let reader = Arc::new(common::build(&spec));
+    let reader = Arc::new(spec.reader());
 
     let ring = isochrone_ring(reader, iso_request(CostingType::Pedestrian, nodes[1], time_contour(10.0)));
     assert!(point_in_poly(&nodes[1], &ring));
@@ -139,15 +136,12 @@ fn long_edge_map() -> (Arc<GraphReader>, Vec<PointLL>) {
         &[(6.0, 2.0), (8.0, 2.0), (10.0, 0.0), (15.0, 0.0), (23.0, 2.0)],
         100.0,
     );
-    let mut spec = GraphSpec {
-        nodes: nodes.clone(),
-        edges: Vec::new(),
-    };
+    let mut spec = GraphSpec::from_points(&nodes);
     spec.road(0, 1, "ab");
     spec.road(1, 2, "bc");
     spec.road(2, 3, "cd");
     spec.road(1, 4, "bf");
-    (Arc::new(common::build(&spec)), nodes)
+    (Arc::new(spec.reader()), nodes)
 }
 
 #[test]

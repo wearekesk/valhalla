@@ -114,10 +114,7 @@ fn grid() -> (Arc<GraphReader>, Vec<PointLL>) {
             nodes.push(PointLL::new(5.100 + f64::from(col) * 0.001, 52.100 + f64::from(row) * 0.001));
         }
     }
-    let mut spec = GraphSpec {
-        nodes: nodes.clone(),
-        edges: Vec::new(),
-    };
+    let mut spec = GraphSpec::from_points(&nodes);
     for row in 0..3 {
         for col in 0..4 {
             let i = row * 4 + col;
@@ -129,7 +126,7 @@ fn grid() -> (Arc<GraphReader>, Vec<PointLL>) {
             }
         }
     }
-    (Arc::new(common::build(&spec)), nodes)
+    (Arc::new(spec.reader()), nodes)
 }
 
 const GRID_SOURCES: [(f64, f64); 3] = [(5.1005, 52.1000), (5.1020, 52.1015), (5.1030, 52.1006)];

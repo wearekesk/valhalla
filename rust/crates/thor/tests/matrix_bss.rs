@@ -103,10 +103,7 @@ fn matrix_bss_walking_only_matches_pedestrian() {
             nodes.push(PointLL::new(2.36 + f64::from(col) * 0.001, 48.86 + f64::from(row) * 0.001));
         }
     }
-    let mut spec = GraphSpec {
-        nodes,
-        edges: Vec::new(),
-    };
+    let mut spec = GraphSpec::from_points(&nodes);
     for row in 0..3 {
         for col in 0..3 {
             let i = row * 3 + col;
@@ -118,7 +115,7 @@ fn matrix_bss_walking_only_matches_pedestrian() {
             }
         }
     }
-    let reader = Arc::new(common::build(&spec));
+    let reader = Arc::new(spec.reader());
     let sources = [(48.8600, 2.3605)];
     let targets = [(48.8615, 2.3620), (48.8620, 2.3605), (48.8608, 2.3610)];
 
