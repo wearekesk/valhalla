@@ -37,6 +37,7 @@ pub mod edgeinfobuilder;
 pub mod graphtilebuilder;
 pub mod restrictionbuilder;
 pub mod elevationbuilder;
+pub mod graphvalidator;
 pub mod seq;
 
 pub mod tags;
