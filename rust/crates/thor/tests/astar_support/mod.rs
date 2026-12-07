@@ -10,7 +10,7 @@ use baldr::{
     ComplexRestriction, DirectedEdge, GraphId, K_AUTO_ACCESS, RestrictionType, RoadClass,
     TileHierarchy,
 };
-use graph_reader::GraphReader;
+use graph_reader::{GraphReader, TileEdge};
 use midgard::PointLL;
 use proto::costing::Type;
 use proto::{Api, Location, Options};
@@ -93,7 +93,7 @@ impl AstarTile {
         reader: &GraphReader,
         way: &str,
         end_node: &str,
-    ) -> (GraphId, DirectedEdge, GraphId, DirectedEdge) {
+    ) -> (GraphId, TileEdge, GraphId, TileEdge) {
         let k = self.ways[way];
         let end = self.nodes[end_node];
         let forward = self.spec.edges[k].b == end;

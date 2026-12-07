@@ -340,7 +340,7 @@ impl Dijkstras {
                     pred.endnode(),
                     &pred,
                     predindex,
-                    opp_pred_edge.as_ref(),
+                    opp_pred_edge.as_deref(),
                     false,
                     &first_time,
                     hooks,
@@ -430,13 +430,13 @@ impl Dijkstras {
         self.edgestatus.get_ptr(base_edge, &tile, pred.path_id());
         for i in 0..nodeinfo.edge_count() {
             let edgeid = GraphId::new(node.tileid(), node.level(), nodeinfo.edge_index() + i);
-            let directededge = *tile.directededge(edgeid.id() as usize).map_err(std_error)?;
+            let directededge = tile.directededge(edgeid.id() as usize).map_err(std_error)?;
             let es = self.edgestatus.get(edgeid, pred.path_id());
             if directededge.is_shortcut()
                 || es.set() == EdgeSet::Permanent
                 || !costing
                     .base()
-                    .may_access(&directededge, forward, self.access_mode)
+                    .may_access(directededge, forward, self.access_mode)
             {
                 continue;
             }
@@ -444,15 +444,14 @@ impl Dijkstras {
             // only the reverse search needs the opposing edge up front
             let mut oppedgeid = GraphId::INVALID;
             let mut t2: Option<Arc<GraphTile>> = None;
-            let mut opp_edge: Option<DirectedEdge> = None;
+            let mut opp_edge: Option<&DirectedEdge> = None;
             if !forward {
-                let mut t = Some(tile.clone());
-                oppedgeid = reader.get_opposing_edge_id(edgeid, &mut t);
-                let Some(t) = t else {
+                t2 = Some(tile.clone());
+                oppedgeid = reader.get_opposing_edge_id(edgeid, &mut t2);
+                let Some(t) = &t2 else {
                     continue;
                 };
-                opp_edge = Some(*t.directededge(oppedgeid.id() as usize).map_err(std_error)?);
-                t2 = Some(t);
+                opp_edge = Some(t.directededge(oppedgeid.id() as usize).map_err(std_error)?);
             }
 
             let mut restriction_idx = K_INVALID_RESTRICTION;
@@ -465,7 +464,7 @@ impl Dijkstras {
             };
             let allowed = if forward {
                 costing.allowed(
-                    &directededge,
+                    directededge,
                     pred,
                     &tile,
                     edgeid,
@@ -477,7 +476,7 @@ impl Dijkstras {
                 )
             } else {
                 costing.allowed_reverse(
-                    &directededge,
+                    directededge,
                     pred,
                     opp_edge.as_ref().unwrap_or(&directededge),
                     t2.as_deref().unwrap_or(&tile),
@@ -491,7 +490,7 @@ impl Dijkstras {
             };
             if !allowed
                 || costing.base().restricted(
-                    &directededge,
+                    directededge,
                     pred,
                     &self.bdedgelabels,
                     &tile,
@@ -508,7 +507,7 @@ impl Dijkstras {
             let mut flow_sources = 0u8;
             let (transition_cost, newcost) = if forward {
                 let tc = costing.transition_cost(
-                    &directededge,
+                    directededge,
                     &nodeinfo,
                     pred,
                     &tile,
@@ -516,7 +515,7 @@ impl Dijkstras {
                     edge_destonly,
                 );
                 let ec = costing.edge_cost_at(
-                    &directededge,
+                    directededge,
                     edgeid,
                     &tile,
                     &offset_time,
@@ -574,17 +573,17 @@ impl Dijkstras {
                     pred_idx,
                     edgeid,
                     oppedgeid,
-                    &directededge,
+                    directededge,
                     newcost,
                     self.mode,
                     transition_cost,
                     path_dist,
                     false,
-                    pred.closure_pruning() || !costing.is_closed(&directededge, &tile),
+                    pred.closure_pruning() || !costing.is_closed(directededge, &tile),
                     (flow_sources & K_DEFAULT_FLOW_MASK) != 0,
                     costing
                         .base()
-                        .turn_type(pred.opp_local_idx(), &nodeinfo, &directededge, None),
+                        .turn_type(pred.opp_local_idx(), &nodeinfo, directededge, None),
                     restriction_idx,
                     pred.path_id(),
                     edge_destonly,
@@ -599,7 +598,7 @@ impl Dijkstras {
                     pred_idx,
                     edgeid,
                     oppedgeid,
-                    &directededge,
+                    directededge,
                     newcost,
                     self.mode,
                     transition_cost,
@@ -679,7 +678,7 @@ impl Dijkstras {
                 let Some(tile) = reader.get_graph_tile(edgeid) else {
                     continue;
                 };
-                let directededge = *tile.directededge(edgeid.id() as usize).map_err(std_error)?;
+                let directededge = tile.directededge(edgeid.id() as usize).map_err(std_error)?;
 
                 let mut opp_tile = None;
                 let opp_edge_id = reader.get_opposing_edge_id(edgeid, &mut opp_tile);
@@ -689,7 +688,7 @@ impl Dijkstras {
 
                 let mut flow_sources = 0u8;
                 let mut cost = costing.partial_edge_cost_at(
-                    &directededge,
+                    directededge,
                     edgeid,
                     &tile,
                     &time_info,
@@ -703,7 +702,7 @@ impl Dijkstras {
                 let idx = self.bdedgelabels.len() as u32;
                 let mut edge_destonly = false;
                 let destonly_restriction_mask = costing.base().get_exempted_access_restrictions(
-                    &directededge,
+                    directededge,
                     &tile,
                     edgeid,
                     if time_info.valid {
@@ -719,13 +718,13 @@ impl Dijkstras {
                     K_INVALID_LABEL,
                     edgeid,
                     opp_edge_id,
-                    &directededge,
+                    directededge,
                     cost,
                     self.mode,
                     Cost::default(),
                     path_dist as u32,
                     false,
-                    !costing.is_closed(&directededge, &tile),
+                    !costing.is_closed(directededge, &tile),
                     (flow_sources & K_DEFAULT_FLOW_MASK) != 0,
                     InternalTurn::NoTurn,
                     K_INVALID_RESTRICTION,
@@ -777,7 +776,7 @@ impl Dijkstras {
                 let Some(tile) = reader.get_graph_tile(edgeid) else {
                     continue;
                 };
-                let directededge = *tile.directededge(edgeid.id() as usize).map_err(std_error)?;
+                let directededge = tile.directededge(edgeid.id() as usize).map_err(std_error)?;
 
                 let mut opp_tile = Some(tile.clone());
                 let (opp_edge_id, opp_dir_edge) =
@@ -788,7 +787,7 @@ impl Dijkstras {
 
                 let mut flow_sources = 0u8;
                 let mut cost = costing.partial_edge_cost_at(
-                    &directededge,
+                    directededge,
                     edgeid,
                     &tile,
                     &time_info,
@@ -804,7 +803,7 @@ impl Dijkstras {
                 let restriction_idx = u8::MAX;
                 let mut edge_destonly = false;
                 let destonly_restriction_mask = costing.base().get_exempted_access_restrictions(
-                    &directededge,
+                    directededge,
                     &tile,
                     edgeid,
                     if time_info.valid {
@@ -826,7 +825,7 @@ impl Dijkstras {
                     Cost::default(),
                     path_dist as u32,
                     false,
-                    !costing.is_closed(&directededge, &tile),
+                    !costing.is_closed(directededge, &tile),
                     (flow_sources & K_DEFAULT_FLOW_MASK) != 0,
                     InternalTurn::NoTurn,
                     restriction_idx,
@@ -1054,7 +1053,7 @@ impl Dijkstras {
         self.edgestatus.get_ptr(base_edge, &tile, pred.path_id());
         for i in 0..nodeinfo.edge_count() {
             let edgeid = GraphId::new(node.tileid(), node.level(), nodeinfo.edge_index() + i);
-            let directededge = *tile.directededge(edgeid.id() as usize).map_err(std_error)?;
+            let directededge = tile.directededge(edgeid.id() as usize).map_err(std_error)?;
             let es = self.edgestatus.get(edgeid, pred.path_id());
             if directededge.is_shortcut() || es.set() == EdgeSet::Permanent {
                 continue;
@@ -1070,7 +1069,7 @@ impl Dijkstras {
             let mut destonly_restriction_mask = 0u8;
             if directededge.is_transit_line() {
                 if !tc.allowed(
-                    &directededge,
+                    directededge,
                     pred,
                     &tile,
                     edgeid,
@@ -1082,7 +1081,7 @@ impl Dijkstras {
                 ) {
                     continue;
                 }
-                if tc.is_excluded_edge(&tile, &directededge) {
+                if tc.is_excluded_edge(&tile, directededge) {
                     continue;
                 }
 
@@ -1138,7 +1137,7 @@ impl Dijkstras {
 
                 self.mode = TravelMode::PublicTransit;
                 newcost += tc.edge_cost_transit(
-                    &directededge,
+                    directededge,
                     departure.as_ref(),
                     offset_time.day_seconds(),
                 )?;
@@ -1158,7 +1157,7 @@ impl Dijkstras {
                 }
 
                 if !pc.allowed(
-                    &directededge,
+                    directededge,
                     pred,
                     &tile,
                     edgeid,
@@ -1172,7 +1171,7 @@ impl Dijkstras {
                     continue;
                 }
 
-                let mut c = pc.edge_cost(&directededge, edgeid, &tile);
+                let mut c = pc.edge_cost(directededge, edgeid, &tile);
                 c.cost *= pc.get_mode_factor();
                 newcost += c;
             }
@@ -1180,7 +1179,7 @@ impl Dijkstras {
             let mut transition_cost = Cost::default();
             if !mode_change {
                 transition_cost = cost_at(mode_costing, self.mode)?.transition_cost(
-                    &directededge,
+                    directededge,
                     &nodeinfo,
                     pred,
                     &tile,
@@ -1230,7 +1229,7 @@ impl Dijkstras {
             self.mmedgelabels.push(MMEdgeLabel::new(
                 pred_idx,
                 edgeid,
-                &directededge,
+                directededge,
                 newcost,
                 newcost.cost,
                 0.0,
@@ -1297,7 +1296,7 @@ impl Dijkstras {
                 let Some(tile) = reader.get_graph_tile(edgeid) else {
                     continue;
                 };
-                let directededge = *tile.directededge(edgeid.id() as usize).map_err(std_error)?;
+                let directededge = tile.directededge(edgeid.id() as usize).map_err(std_error)?;
 
                 let Some(endtile) = reader.get_graph_tile(directededge.endnode()) else {
                     continue;
@@ -1311,7 +1310,7 @@ impl Dijkstras {
                 }
 
                 let mut cost = costing.partial_edge_cost(
-                    &directededge,
+                    directededge,
                     edgeid,
                     &tile,
                     edge.percent_along as f32,
@@ -1323,7 +1322,7 @@ impl Dijkstras {
                 let mut edge_label = MMEdgeLabel::new(
                     K_INVALID_LABEL,
                     edgeid,
-                    &directededge,
+                    directededge,
                     cost,
                     cost.cost,
                     0.0,

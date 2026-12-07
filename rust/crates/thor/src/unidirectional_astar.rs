@@ -312,7 +312,7 @@ impl<const FORWARD: bool> UnidirectionalAStar<FORWARD> {
                 let Some(opp) = reader.get_opposing_edge(edgeid, &mut None) else {
                     continue;
                 };
-                opp_dir_edge = opp;
+                opp_dir_edge = *opp;
                 node_ll(&tile, opp_dir_edge.endnode())
             };
 

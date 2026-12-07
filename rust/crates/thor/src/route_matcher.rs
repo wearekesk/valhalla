@@ -657,7 +657,7 @@ impl RouteMatcher {
             };
 
             // Process directed edge and info
-            let de = begin_edge_tile.directed_edges()[graphid.id() as usize];
+            let de = &begin_edge_tile.directed_edges()[graphid.id() as usize];
             let Some(end_node_tile) = reader.walk_tile(de.endnode()) else {
                 return Err(runtime_error("End node tile is null"));
             };
@@ -683,7 +683,7 @@ impl RouteMatcher {
                 // Check if shape is within tolerance at the end node
                 if to_ll(&shape[index]).approximately_equal(&de_end_ll)
                     && de_remaining_length < length_comparison(length, true)
-                    && check_shape(&begin_edge_tile, &de, &shape, 0, index as u32)
+                    && check_shape(&begin_edge_tile, de, &shape, 0, index as u32)
                 {
                     // The first iteration has no node yet: the time is the start time
                     let offset_time_info = time_info;
@@ -691,7 +691,7 @@ impl RouteMatcher {
                     // Cost of traversing the edge
                     let mut flow_sources = 0u8;
                     elapsed += costing.partial_edge_cost_at(
-                        &de,
+                        de,
                         graphid,
                         &begin_edge_tile,
                         &offset_time_info,
@@ -709,7 +709,7 @@ impl RouteMatcher {
 
                     let mut prev_edge_label = walk_label(
                         graphid,
-                        &de,
+                        de,
                         mode,
                         (flow_sources & K_DEFAULT_FLOW_MASK) != 0,
                         InternalTurn::NoTurn,
@@ -770,14 +770,14 @@ impl RouteMatcher {
                     let Some(end_edge_tile) = reader.walk_tile(end_edge_graphid) else {
                         return Err(runtime_error("End edge tile is null"));
                     };
-                    let end_de = end_edge_tile.directed_edges()[end_edge_graphid.id() as usize];
+                    let end_de = &end_edge_tile.directed_edges()[end_edge_graphid.id() as usize];
 
                     // Cost of traversing the node and the remaining part of the edge
                     let nodeinfo = *end_edge_tile
                         .node_by_id(end_node)
                         .map_err(|e| runtime_error(&e.to_string()))?;
                     let transition_cost = costing.transition_cost(
-                        &end_de,
+                        end_de,
                         &nodeinfo,
                         &prev_edge_label,
                         &end_edge_tile,
@@ -787,7 +787,7 @@ impl RouteMatcher {
                     let mut flow_sources = 0u8;
                     elapsed += transition_cost
                         + costing.partial_edge_cost_at(
-                            &end_de,
+                            end_de,
                             end_edge_graphid,
                             &end_edge_tile,
                             &offset_time_info,
@@ -825,7 +825,7 @@ impl RouteMatcher {
                     if end.0.graph_id == edge.graph_id {
                         let mut flow_sources = 0u8;
                         elapsed += costing.partial_edge_cost_at(
-                            &de,
+                            de,
                             GraphId::from_value(edge.graph_id),
                             &begin_edge_tile,
                             &time_info,

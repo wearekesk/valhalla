@@ -11,7 +11,7 @@ use baldr::{
     K_INVALID_RESTRICTION, K_TRUCK_ACCESS, LimitedGraphReader, TimeInfo,
 };
 use config::Config;
-use graph_reader::GraphReader;
+use graph_reader::{GraphReader, TileEdge};
 use midgard::constants::K_MPH_TO_METERS_PER_SEC;
 use proto::matrix::Algorithm;
 use proto::{Api, Location, Options, ShapeFormat};
@@ -199,7 +199,7 @@ impl TimeDistanceMatrix {
         };
 
         // the edge leaving the node in the opposite direction of pred (or past the last edge)
-        let mut opp_pred_edge: Option<DirectedEdge> = None;
+        let mut opp_pred_edge: Option<&DirectedEdge> = None;
         if !forward {
             let mut idx = nodeinfo.edge_index();
             for _ in 0..nodeinfo.edge_count() {
@@ -209,14 +209,14 @@ impl TimeDistanceMatrix {
                 }
                 idx += 1;
             }
-            opp_pred_edge = tile.directededge(idx as usize).ok().copied();
+            opp_pred_edge = tile.directededge(idx as usize).ok();
         }
 
         let base_edge = GraphId::new(node.tileid(), node.level(), nodeinfo.edge_index());
         self.edgestatus.get_ptr(base_edge, &tile, 0);
         for i in 0..nodeinfo.edge_count() {
             let edgeid = GraphId::new(node.tileid(), node.level(), nodeinfo.edge_index() + i);
-            let directededge = *tile.directededge(edgeid.id() as usize).map_err(std_error)?;
+            let directededge = tile.directededge(edgeid.id() as usize).map_err(std_error)?;
             let es = self.edgestatus.get(edgeid, 0);
             if directededge.is_shortcut() || es.set() == EdgeSet::Permanent {
                 continue;
@@ -224,7 +224,7 @@ impl TimeDistanceMatrix {
 
             let mut t2: Option<Arc<GraphTile>> = None;
             let mut opp_edge_id = GraphId::INVALID;
-            let mut opp_edge: Option<DirectedEdge> = None;
+            let mut opp_edge: Option<&DirectedEdge> = None;
             if !forward {
                 t2 = if directededge.leaves_tile() {
                     reader.get_graph_tile(directededge.endnode())
@@ -234,11 +234,8 @@ impl TimeDistanceMatrix {
                 let Some(t) = &t2 else {
                     continue;
                 };
-                opp_edge_id = t.opposing_edge_id(&directededge).map_err(std_error)?;
-                opp_edge = Some(
-                    *t.directededge(opp_edge_id.id() as usize)
-                        .map_err(std_error)?,
-                );
+                opp_edge_id = t.opposing_edge_id(directededge).map_err(std_error)?;
+                opp_edge = Some(t.directededge(opp_edge_id.id() as usize).map_err(std_error)?);
             }
 
             let mut restriction_idx = K_INVALID_RESTRICTION;
@@ -247,7 +244,7 @@ impl TimeDistanceMatrix {
             let tz_index = nodeinfo.timezone();
             if forward {
                 if !costing.allowed(
-                    &directededge,
+                    directededge,
                     pred,
                     &tile,
                     edgeid,
@@ -257,7 +254,7 @@ impl TimeDistanceMatrix {
                     &mut destonly_restriction_mask,
                     Some(&mut edge_destonly),
                 ) || costing.base().restricted(
-                    &directededge,
+                    directededge,
                     pred,
                     &self.edgelabels,
                     &tile,
@@ -274,7 +271,7 @@ impl TimeDistanceMatrix {
                     continue;
                 };
                 if !costing.allowed_reverse(
-                    &directededge,
+                    directededge,
                     pred,
                     oe,
                     t,
@@ -285,7 +282,7 @@ impl TimeDistanceMatrix {
                     &mut destonly_restriction_mask,
                     Some(&mut edge_destonly),
                 ) || costing.base().restricted(
-                    &directededge,
+                    directededge,
                     pred,
                     &self.edgelabels,
                     &tile,
@@ -304,14 +301,14 @@ impl TimeDistanceMatrix {
             let transition_cost;
             if forward {
                 newcost = costing.edge_cost_at(
-                    &directededge,
+                    directededge,
                     edgeid,
                     &tile,
                     &offset_time,
                     &mut flow_sources,
                 );
                 transition_cost = costing.transition_cost(
-                    &directededge,
+                    directededge,
                     &nodeinfo,
                     pred,
                     &tile,
@@ -329,7 +326,7 @@ impl TimeDistanceMatrix {
                     directededge.localedgeidx(),
                     &nodeinfo,
                     oe,
-                    &ope,
+                    ope,
                     pred,
                     t,
                     limited,
@@ -366,17 +363,17 @@ impl TimeDistanceMatrix {
                 EdgeLabel::new(
                     pred_idx,
                     edgeid,
-                    &directededge,
+                    directededge,
                     newcost,
                     newcost.cost,
                     self.mode,
                     path_distance,
                     restriction_idx,
-                    pred.closure_pruning() || !costing.is_closed(&directededge, &tile),
+                    pred.closure_pruning() || !costing.is_closed(directededge, &tile),
                     (flow_sources & K_DEFAULT_FLOW_MASK) != 0,
                     costing
                         .base()
-                        .turn_type(pred.opp_local_idx(), &nodeinfo, &directededge, None),
+                        .turn_type(pred.opp_local_idx(), &nodeinfo, directededge, None),
                     0,
                     edge_destonly,
                     directededge.forwardaccess() & u32::from(K_TRUCK_ACCESS) != 0,
@@ -389,7 +386,7 @@ impl TimeDistanceMatrix {
                 EdgeLabel::new(
                     pred_idx,
                     edgeid,
-                    &directededge,
+                    directededge,
                     newcost,
                     newcost.cost,
                     self.mode,
@@ -401,7 +398,7 @@ impl TimeDistanceMatrix {
                         directededge.localedgeidx(),
                         &nodeinfo,
                         oe,
-                        opp_pred_edge.as_ref(),
+                        opp_pred_edge,
                     ),
                     0,
                     edge_destonly,
@@ -531,7 +528,7 @@ impl TimeDistanceMatrix {
                     let tile = reader
                         .get_graph_tile(pred.edgeid())
                         .ok_or_else(|| std_exception("Destination edge tile not found"))?;
-                    let edge = *tile
+                    let edge = tile
                         .directededge(pred.edgeid().id() as usize)
                         .map_err(std_error)?;
                     for &dest_id in &dests {
@@ -542,7 +539,7 @@ impl TimeDistanceMatrix {
                         origin,
                         &destinations,
                         &dests,
-                        &edge,
+                        edge,
                         &tile,
                         reader,
                         &pred,
@@ -643,7 +640,7 @@ impl TimeDistanceMatrix {
             let tile = reader
                 .get_graph_tile(edgeid)
                 .ok_or_else(|| std_exception("Origin edge tile not found"))?;
-            let directededge = *tile.directededge(edgeid.id() as usize).map_err(std_error)?;
+            let directededge = tile.directededge(edgeid.id() as usize).map_err(std_error)?;
 
             let Some(endtile) = reader.get_graph_tile(directededge.endnode()) else {
                 continue;
@@ -653,11 +650,11 @@ impl TimeDistanceMatrix {
             let mut cost;
             let dist: f32;
             let mut opp_edge_id = GraphId::INVALID;
-            let mut opp_dir_edge: Option<DirectedEdge> = None;
+            let mut opp_dir_edge: Option<TileEdge> = None;
             if forward {
                 let percent_along = 1.0 - edge.percent_along;
                 cost = costing.partial_edge_cost_at(
-                    &directededge,
+                    directededge,
                     edgeid,
                     &tile,
                     time_info,
@@ -676,7 +673,6 @@ impl TimeDistanceMatrix {
                 let Some(ode) = reader.get_opposing_edge(edgeid, &mut t) else {
                     continue;
                 };
-                opp_dir_edge = Some(ode);
                 cost = costing.partial_edge_cost_at(
                     &ode,
                     opp_edge_id,
@@ -687,13 +683,14 @@ impl TimeDistanceMatrix {
                     edge.percent_along as f32,
                 );
                 dist = (f64::from(directededge.length()) * edge.percent_along) as u32 as f32;
+                opp_dir_edge = Some(ode);
             }
 
             cost.cost = (f64::from(cost.cost) + edge.distance) as f32;
 
             let mut edge_destonly = false;
             let destonly_restriction_mask = costing.base().get_exempted_access_restrictions(
-                &directededge,
+                directededge,
                 &tile,
                 edgeid,
                 if time_info.valid {
@@ -707,18 +704,18 @@ impl TimeDistanceMatrix {
             let (label_id, label_edge) = if forward {
                 (edgeid, directededge)
             } else {
-                (opp_edge_id, opp_dir_edge.unwrap_or(directededge))
+                (opp_edge_id, opp_dir_edge.as_deref().unwrap_or(directededge))
             };
             let mut label = EdgeLabel::new(
                 K_INVALID_LABEL,
                 label_id,
-                &label_edge,
+                label_edge,
                 cost,
                 cost.cost,
                 self.mode,
                 dist as u32,
                 K_INVALID_RESTRICTION,
-                !costing.is_closed(&directededge, &tile),
+                !costing.is_closed(directededge, &tile),
                 (flow_sources & K_DEFAULT_FLOW_MASK) != 0,
                 InternalTurn::NoTurn,
                 0,
@@ -767,8 +764,8 @@ impl TimeDistanceMatrix {
                 let tile = reader
                     .get_graph_tile(edgeid)
                     .ok_or_else(|| std_exception("Destination edge tile not found"))?;
-                let directededge = *tile.directededge(edgeid.id() as usize).map_err(std_error)?;
-                let mut c = costing.edge_cost(&directededge, edgeid, &tile).cost;
+                let directededge = tile.directededge(edgeid.id() as usize).map_err(std_error)?;
+                let mut c = costing.edge_cost(directededge, edgeid, &tile).cost;
 
                 if !forward {
                     let mut t = None;

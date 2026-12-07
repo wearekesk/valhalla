@@ -27,9 +27,9 @@ pub mod request;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 
-use baldr::{DirectedEdge, GraphId, K_VEHICULAR_ACCESS};
+use baldr::{GraphId, K_VEHICULAR_ACCESS};
 use config::Config;
-use graph_reader::{GraphReader, GraphTilePtr};
+use graph_reader::GraphReader;
 use midgard::coord::Coord;
 use midgard::pointll::PointLL;
 use mjolnir::osmdata::OSMWayNode;
@@ -639,39 +639,7 @@ pub fn try_buildtiles_config(
     Ok(result)
 }
 
-/// A directed edge inside its tile, the `const DirectedEdge*` the C++ helpers return: it derefs to
-/// the tile's own record, so tile lookups keyed by the edge's address (`IsClosed`,
-/// `trafficspeed`, `GetSpeed`) work on it.
-#[derive(Clone)]
-pub struct TileEdge {
-    tile: GraphTilePtr,
-    index: usize,
-}
-
-impl TileEdge {
-    fn new(tile: GraphTilePtr, index: usize) -> Option<Self> {
-        (index < tile.directed_edges().len()).then_some(Self { tile, index })
-    }
-
-    /// The tile holding the edge.
-    pub fn tile(&self) -> &GraphTilePtr {
-        &self.tile
-    }
-}
-
-impl std::ops::Deref for TileEdge {
-    type Target = DirectedEdge;
-
-    fn deref(&self) -> &DirectedEdge {
-        &self.tile.directed_edges()[self.index]
-    }
-}
-
-impl std::fmt::Debug for TileEdge {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        (**self).fmt(f)
-    }
-}
+pub use graph_reader::TileEdge;
 
 /// The edge, its id, its opposing edge and that edge's id, as `findEdge` returns them; the edges
 /// are `None` when nothing matched.
@@ -758,10 +726,7 @@ pub fn find_edge_with(
                     return opposing(
                         reader,
                         forward_edge_id,
-                        TileEdge {
-                            tile: tile.clone(),
-                            index: i,
-                        },
+                        TileEdge::new(tile.clone(), i).expect("index from enumerate"),
                     );
                 }
             } else if tile
@@ -773,10 +738,7 @@ pub fn find_edge_with(
                 return opposing(
                     reader,
                     forward_edge_id,
-                    TileEdge {
-                        tile: tile.clone(),
-                        index: i,
-                    },
+                    TileEdge::new(tile.clone(), i).expect("index from enumerate"),
                 );
             }
         }
@@ -813,10 +775,7 @@ pub fn find_edge_by_nodes(
             }
             return (
                 edge_id,
-                TileEdge {
-                    tile: tile.clone(),
-                    index: i,
-                },
+                TileEdge::new(tile.clone(), i).expect("index from enumerate"),
             );
         }
     }

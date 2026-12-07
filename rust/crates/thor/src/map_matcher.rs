@@ -286,7 +286,7 @@ impl MapMatcher {
             let edge_tile = tile
                 .clone()
                 .ok_or_else(|| runtime_error("Edge tile is null"))?;
-            let directededge = *edge_tile
+            let directededge = edge_tile
                 .directededge_by_id(edge_id)
                 .map_err(|e| runtime_error(&e.to_string()))?;
 
@@ -333,14 +333,14 @@ impl MapMatcher {
                 && let Some(n) = &nodeinfo
             {
                 transition_cost =
-                    costing.transition_cost(&directededge, n, &pred, &edge_tile, reader, false);
+                    costing.transition_cost(directededge, n, &pred, &edge_tile, reader, false);
                 elapsed += transition_cost;
             }
 
             // Time along the edge, handling partial distance along the first and last edge
             let mut flow_sources = 0u8;
             elapsed += costing.partial_edge_cost_at(
-                &directededge,
+                directededge,
                 edge_id,
                 &edge_tile,
                 &offset_time_info,
@@ -367,7 +367,7 @@ impl MapMatcher {
             let turn = match &nodeinfo {
                 Some(n) => costing
                     .base()
-                    .turn_type(pred.opp_local_idx(), n, &directededge, None),
+                    .turn_type(pred.opp_local_idx(), n, directededge, None),
                 None => InternalTurn::NoTurn,
             };
 
@@ -375,7 +375,7 @@ impl MapMatcher {
             pred = EdgeLabel::new(
                 K_INVALID_LABEL,
                 edge_id,
-                &directededge,
+                directededge,
                 elapsed,
                 0.0,
                 mode,
