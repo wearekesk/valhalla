@@ -15,6 +15,7 @@ members = [
     "crates/skadi",
     "crates/valhalla",
     "crates/proto",
+    "crates/tile-store-backends",
 ]
 
 [workspace.package]
@@ -31,6 +32,31 @@ bytes = "1.7"
 tracing = "0.1"
 thiserror = "2.0"
 ahash = "0.8"
+# tile-store-backends
+memmap2 = "0.9"
+flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"] }
+moka = { version = "0.12", features = ["sync"] }
+arc-swap = "1.9"
+tokio = { version = "1", features = ["rt-multi-thread", "time", "sync", "macros", "net"] }
+futures = { version = "0.3", default-features = false, features = ["std", "async-await"] }
+# rustls-no-provider: the crypto provider is rustls-rustcrypto (pure Rust), not aws-lc-rs/ring.
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "http2"] }
+rustls = { version = "0.23", default-features = false, features = ["std", "tls12"] }
+rustls-rustcrypto = "0.1.0-pre.0"
+# *-base features: no aws-lc-rs; we supply a RustCrypto CryptoProvider.
+object_store = { version = "0.14", default-features = false, features = ["aws-base", "gcp-base", "azure-base", "http-base", "reqwest"] }
+sha2 = "0.10"
+hmac = "0.12"
+rsa = { version = "0.9", features = ["sha2"] }
+tar = { version = "0.4", default-features = false }
+fastrand = "2"
+base64 = "0.22"
+httpdate = "1"
+tempfile = "3"
+wiremock = "0.6"
+axum = "0.8"
+tower-http = { version = "0.6", features = ["fs"] }
+testcontainers = "0.28"
 
 [workspace.lints.clippy]
 all = { level = "warn" }
