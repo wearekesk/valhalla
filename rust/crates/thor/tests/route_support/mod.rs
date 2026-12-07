@@ -16,57 +16,23 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Arc;
 
-use baldr::{Admin, GraphId, GraphTileHeader};
+use baldr::GraphId;
 use graph_reader::GraphReader;
 use proto::costing::Type;
 use proto::{Api, Location, Options, PathEdge};
 
 use crate::common::{self, GraphSpec};
 
-/// Inserts admin records (country text, state text, country iso, state iso) into a serialized
-/// tile where the admin section belongs, appending their names to the text list.
-pub fn add_admins(buf: &mut Vec<u8>, admins: &[(&str, &str, &str, &str)]) {
-    let mut h: GraphTileHeader = *bytemuck::from_bytes(&buf[..272]);
-    let insert_at = h.complex_restriction_forward_offset() as usize;
-    let text_end = h.lane_connectivity_offset() as usize;
-    let text_len = text_end - h.textlist_offset() as usize;
-
-    let mut text: Vec<u8> = Vec::new();
-    let mut records: Vec<Admin> = Vec::new();
-    for (ct, st, ci, si) in admins {
-        let c = (text_len + text.len()) as u32;
-        text.extend_from_slice(ct.as_bytes());
-        text.push(0);
-        let s = (text_len + text.len()) as u32;
-        text.extend_from_slice(st.as_bytes());
-        text.push(0);
-        records.push(Admin::new(c, s, ci, si));
-    }
-    while !text.len().is_multiple_of(8) {
-        text.push(0);
-    }
-    let a = records.len() * std::mem::size_of::<Admin>();
-    let t = text.len();
-    let mut out = Vec::with_capacity(buf.len() + a + t);
-    out.extend_from_slice(&buf[..insert_at]);
-    out.extend_from_slice(bytemuck::cast_slice(&records));
-    out.extend_from_slice(&buf[insert_at..text_end]);
-    out.extend_from_slice(&text);
-    out.extend_from_slice(&buf[text_end..]);
-
-    h.set_admincount(records.len() as u32);
-    let shift = |o: u32, extra: usize| o + (a + extra) as u32;
-    h.set_complex_restriction_forward_offset(shift(h.complex_restriction_forward_offset(), 0));
-    h.set_complex_restriction_reverse_offset(shift(h.complex_restriction_reverse_offset(), 0));
-    h.set_edgeinfo_offset(shift(h.edgeinfo_offset(), 0));
-    h.set_textlist_offset(shift(h.textlist_offset(), 0));
-    h.set_lane_connectivity_offset(shift(h.lane_connectivity_offset(), t));
-    if h.predictedspeeds_count() > 0 {
-        h.set_predictedspeeds_offset(shift(h.predictedspeeds_offset(), t));
-    }
-    h.set_end_offset(shift(h.end_offset(), t));
-    out[..272].copy_from_slice(bytemuck::bytes_of(&h));
-    *buf = out;
+/// One admin record in every tile of a spec.
+pub fn build_tiles(spec: &GraphSpec) -> BTreeMap<GraphId, Vec<u8>> {
+    let mut tiles: Vec<GraphId> = spec.nodes.iter().map(|n| n.tile).collect();
+    tiles.sort_unstable();
+    tiles.dedup();
+    let admins: Vec<common::AdminList> = tiles
+        .into_iter()
+        .map(|t| (t, vec![("Netherlands", "Utrecht", "NL", "UT")]))
+        .collect();
+    spec.build_with_admins(&admins)
 }
 
 /// Tiles of a spec with one admin per tile, behind a reader.
@@ -76,10 +42,7 @@ pub struct Built {
 }
 
 pub fn build(spec: &GraphSpec) -> Built {
-    let mut tiles: BTreeMap<GraphId, Vec<u8>> = spec.build();
-    for buf in tiles.values_mut() {
-        add_admins(buf, &[("Netherlands", "Utrecht", "NL", "UT")]);
-    }
+    let tiles = build_tiles(spec);
     let tmp = tempfile::tempdir().unwrap();
     let dir = tmp.path().join("tiles");
     common::write_tiles(&dir, &tiles);

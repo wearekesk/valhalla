@@ -211,10 +211,7 @@ fn synthetic() -> (
 ) {
     let t = common::two_tiles();
     let built = route_support::build(&t.spec);
-    let mut tiles = t.spec.build();
-    for buf in tiles.values_mut() {
-        route_support::add_admins(buf, &[("Netherlands", "Utrecht", "NL", "UT")]);
-    }
+    let tiles = route_support::build_tiles(&t.spec);
     let config = make_config(&built.tmp.path().join("tiles"));
     let a = t.spec.nodes[t.a0].ll;
     let b = t.spec.nodes[t.b1].ll;
