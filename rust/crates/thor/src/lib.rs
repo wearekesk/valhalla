@@ -26,3 +26,4 @@
 pub mod astarheuristic;
 pub mod edgestatus;
 pub mod pathalgorithm;
+pub mod route_matcher;
