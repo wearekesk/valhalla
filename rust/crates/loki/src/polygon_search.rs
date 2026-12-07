@@ -335,14 +335,14 @@ pub fn edges_in_rings(
             let Some(t) = tile.clone() else {
                 continue;
             };
-            let Ok(edge) = t.directededge(edge_id.id() as usize).copied() else {
+            let Ok(edge) = t.directededge(edge_id.id() as usize) else {
                 continue;
             };
             let mut opp_tile = tile.clone();
             let mut opp_id = GraphId::INVALID;
 
             // bail if we wouldnt be allowed on this edge anyway, nor its opposing
-            if !costing.allowed_edge(&edge, &t, edge_id, 0) {
+            if !costing.allowed_edge(edge, &t, edge_id, 0) {
                 let (id, opp_edge) = reader.get_opposing_edge_with(edge_id, &mut opp_tile);
                 opp_id = id;
                 let allowed = match (opp_edge, &opp_tile) {
@@ -356,7 +356,7 @@ pub fn edges_in_rings(
 
             let mut exclude = false;
             let mut shape: Option<Vec<PointLL>> = None;
-            let edgeinfo = || t.edgeinfo(&edge).ok();
+            let edgeinfo = || t.edgeinfo(edge).ok();
             for &ring_loc in ring_locs {
                 // if intersect is false, the bin is entirely within the ring
                 let mut intersects = !intersect;

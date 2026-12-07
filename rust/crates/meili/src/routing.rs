@@ -680,7 +680,6 @@ impl Search<'_> {
             let Ok(directededge) = tile.directededge(edgeid.id() as usize) else {
                 break;
             };
-            let directededge = *directededge;
             if directededge.is_shortcut() || directededge.use_type() == Use::TransitConnection {
                 continue;
             }
@@ -688,7 +687,7 @@ impl Search<'_> {
             let mut restriction_idx: u8 = u8::MAX;
             let mut destonly_restriction_mask: u8 = 0;
             if !is_edge_allowed(
-                &directededge,
+                directededge,
                 edgeid,
                 self.costing,
                 &label,
@@ -701,7 +700,7 @@ impl Search<'_> {
 
             let mut turn_cost = label.turn_cost();
             if label.edgeid().is_valid() {
-                let outbound_hdg = get_outbound_edge_heading(&tile, &directededge, &nodeinfo);
+                let outbound_hdg = get_outbound_edge_heading(&tile, directededge, &nodeinfo);
                 let degree = midgard::util::get_turn_degree180(inbound_hdg, outbound_hdg)
                     .map_err(|e| Error::InvalidArgument(e.to_string()))?;
                 turn_cost += self.turn_cost_table[degree as usize];
@@ -714,7 +713,7 @@ impl Search<'_> {
                     for edge in edges(self.destinations[dest as usize]) {
                         if edge.graph_id == edgeid.value {
                             let length = f64::from(directededge.length());
-                            let secs = self.costing.edge_cost(&directededge, edgeid, &tile).secs;
+                            let secs = self.costing.edge_cost(directededge, edgeid, &tile).secs;
                             let cost = Cost::new(
                                 (f64::from(label.cost().cost) + length * edge.percent_along) as f32,
                                 (f64::from(label.cost().secs)
@@ -731,7 +730,7 @@ impl Search<'_> {
                                     turn_cost,
                                     cost.cost,
                                     label_idx,
-                                    &directededge,
+                                    directededge,
                                     self.travelmode,
                                     restriction_idx,
                                 )?;
@@ -750,7 +749,7 @@ impl Search<'_> {
             if let Some(endtile) = endtile {
                 let cost = Cost::new(
                     label.cost().cost + directededge.length() as f32,
-                    label.cost().secs + self.costing.edge_cost(&directededge, edgeid, &tile).secs,
+                    label.cost().secs + self.costing.edge_cost(directededge, edgeid, &tile).secs,
                 );
                 if self.within_limits(cost) {
                     let end_ll = endtile.node_ll(directededge.endnode()).unwrap_or_default();
@@ -764,7 +763,7 @@ impl Search<'_> {
                         turn_cost,
                         sortcost,
                         label_idx,
-                        &directededge,
+                        directededge,
                         self.travelmode,
                         restriction_idx,
                     )?;

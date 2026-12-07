@@ -425,10 +425,12 @@ fn astar_test_is_bridging_edge_restricted() {
         )
     };
 
-    let (nk, mut edge_nk, nk_opp, _) = g.find_edge(&reader, "nk", "k");
+    let (nk, edge_nk, nk_opp, _) = g.find_edge(&reader, "nk", "k");
+    let mut edge_nk = *edge_nk;
     edge_nk.set_complex_restriction(true);
     edge_labels_fwd.push(dijkstra_label(K_INVALID_LABEL, nk, nk_opp, &edge_nk));
-    let (kh, mut edge_kh, kh_opp, _) = g.find_edge(&reader, "kh", "h");
+    let (kh, edge_kh, kh_opp, _) = g.find_edge(&reader, "kh", "h");
+    let mut edge_kh = *edge_kh;
     edge_kh.set_complex_restriction(true);
     edge_labels_fwd.push(dijkstra_label(
         edge_labels_fwd.len() as u32 - 1,
@@ -437,11 +439,13 @@ fn astar_test_is_bridging_edge_restricted() {
         &edge_kh,
     ));
     // the fwd_pred of the bridging check
-    let (hi, mut edge_hi, ih, mut edge_ih) = g.find_edge(&reader, "hi", "i");
+    let (hi, edge_hi, ih, edge_ih) = g.find_edge(&reader, "hi", "i");
+    let (mut edge_hi, mut edge_ih) = (*edge_hi, *edge_ih);
     edge_hi.set_complex_restriction(true);
     let fwd_pred = astar_label(edge_labels_fwd.len() as u32 - 1, hi, ih, &edge_hi);
 
-    let (il, mut edge_il, il_opp, _) = g.find_edge(&reader, "il", "i");
+    let (il, edge_il, il_opp, _) = g.find_edge(&reader, "il", "i");
+    let mut edge_il = *edge_il;
     edge_il.set_complex_restriction(true);
     edge_labels_rev.push(dijkstra_label(K_INVALID_LABEL, il, il_opp, &edge_il));
     // the rev_pred of the bridging check (the opposing edge found with hi)

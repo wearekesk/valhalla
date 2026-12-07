@@ -11,7 +11,7 @@ use std::sync::{Arc, OnceLock};
 
 use baldr::edge_info::EdgeInfo;
 use baldr::edge_tracker::EdgeTracker;
-use baldr::graph_reader::{GraphTilePtr, LimitedGraphReader};
+use baldr::graph_reader::{GraphTilePtr, LimitedGraphReader, TileEdge};
 use baldr::graph_tile::align_bytes;
 use baldr::{
     DirectedEdge, GraphId, GraphTile, GraphTileHeader, NodeInfo, TileHierarchy, TrafficTile,
@@ -423,14 +423,11 @@ impl GraphReader {
         &self,
         edgeid: GraphId,
         tile: &mut Option<GraphTilePtr>,
-    ) -> Option<DirectedEdge> {
+    ) -> Option<TileEdge> {
         if !self.get_graph_tile_reuse(edgeid, tile) {
             return None;
         }
-        tile.as_ref()?
-            .directededge(edgeid.id() as usize)
-            .ok()
-            .copied()
+        TileEdge::new(Arc::clone(tile.as_ref()?), edgeid.id() as usize)
     }
 
     /// `nodeinfo(nodeid, tile)`.
@@ -448,7 +445,11 @@ impl GraphReader {
         opp_tile: &mut Option<GraphTilePtr>,
     ) -> GraphId {
         let mut tile = opp_tile.clone();
-        let Some(directededge) = self.directededge(edgeid, &mut tile) else {
+        if !self.get_graph_tile_reuse(edgeid, &mut tile) {
+            return GraphId::INVALID;
+        }
+        let Some(directededge) = tile.as_ref().and_then(|t| t.directededge(edgeid.id() as usize).ok())
+        else {
             return GraphId::INVALID;
         };
         if directededge.is_transit_line() {
@@ -467,14 +468,14 @@ impl GraphReader {
         &self,
         edgeid: GraphId,
         opp_tile: &mut Option<GraphTilePtr>,
-    ) -> (GraphId, Option<DirectedEdge>) {
+    ) -> (GraphId, Option<TileEdge>) {
         let opp_edgeid = self.get_opposing_edge_id(edgeid, opp_tile);
         if !opp_edgeid.is_valid() {
             return (opp_edgeid, None);
         }
         let opp_edge = opp_tile
             .as_ref()
-            .and_then(|t| t.directededge(opp_edgeid.id() as usize).ok().copied());
+            .and_then(|t| TileEdge::new(Arc::clone(t), opp_edgeid.id() as usize));
         (opp_edgeid, opp_edge)
     }
 
@@ -483,7 +484,7 @@ impl GraphReader {
         &self,
         edgeid: GraphId,
         opp_tile: &mut Option<GraphTilePtr>,
-    ) -> Option<DirectedEdge> {
+    ) -> Option<TileEdge> {
         self.get_opposing_edge_with(edgeid, opp_tile).1
     }
 
@@ -492,13 +493,12 @@ impl GraphReader {
         &self,
         edge: &DirectedEdge,
         opp_tile: &mut Option<GraphTilePtr>,
-    ) -> Option<DirectedEdge> {
+    ) -> Option<TileEdge> {
         let node = self.nodeinfo(edge.endnode(), opp_tile)?;
-        opp_tile
-            .as_ref()?
-            .directededge((node.edge_index() + edge.opp_index()) as usize)
-            .ok()
-            .copied()
+        TileEdge::new(
+            Arc::clone(opp_tile.as_ref()?),
+            (node.edge_index() + edge.opp_index()) as usize,
+        )
     }
 
     /// `GetEndNode(edge, end_node_tile)`.
@@ -668,7 +668,7 @@ impl GraphReader {
         let mut node: Option<NodeInfo> = None;
         let mut opp_tile = None;
         let first = match self.get_opposing_edge_with(id, &mut opp_tile) {
-            (fid, Some(de)) => Some((fid, de)),
+            (fid, Some(de)) => Some((fid, *de)),
             _ => None,
         };
         loop {

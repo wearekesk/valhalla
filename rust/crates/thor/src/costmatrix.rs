@@ -12,7 +12,7 @@ use baldr::{
     K_INVALID_RESTRICTION, K_NO_FLOW_MASK, K_TRUCK_ACCESS, LimitedGraphReader, NodeInfo, TimeInfo,
 };
 use config::Config;
-use graph_reader::GraphReader;
+use graph_reader::{GraphReader, TileEdge};
 use midgard::PointLL;
 use midgard::encoded::encode;
 use midgard::util::trim_shape;
@@ -135,8 +135,8 @@ struct LocationStatus {
 
 /// `EdgeMetadata` with the status looked up by id.
 #[derive(Debug, Clone, Copy)]
-struct Meta {
-    edge: DirectedEdge,
+struct Meta<'a> {
+    edge: &'a DirectedEdge,
     edge_id: GraphId,
 }
 
@@ -676,7 +676,7 @@ impl CostMatrix {
         opp_pred_edge: Option<&DirectedEdge>,
         nodeinfo: &NodeInfo,
         pred_idx: u32,
-        meta: &Meta,
+        meta: &Meta<'_>,
         shortcuts: &mut u32,
         tile: &Arc<GraphTile>,
         time_info: &TimeInfo,
@@ -702,7 +702,7 @@ impl CostMatrix {
                 let Some(t) = t2.as_ref() else {
                     return Ok(false);
                 };
-                *opp_edge_id = t.opposing_edge_id(&meta.edge).map_err(std_error)?;
+                *opp_edge_id = t.opposing_edge_id(meta.edge).map_err(std_error)?;
                 Ok(true)
             };
 
@@ -726,11 +726,11 @@ impl CostMatrix {
             return Ok(true);
         }
 
-        let mut opp_edge: Option<DirectedEdge> = None;
+        let mut opp_edge: Option<TileEdge> = None;
         if !forward {
             if !costing
                 .base()
-                .may_access(&meta.edge, false, self.access_mode)
+                .may_access(meta.edge, false, self.access_mode)
             {
                 return Ok(false);
             }
@@ -738,10 +738,8 @@ impl CostMatrix {
                 return Ok(false);
             }
             if let Some(t) = &t2 {
-                opp_edge = Some(
-                    *t.directededge(opp_edge_id.id() as usize)
-                        .map_err(std_error)?,
-                );
+                t.directededge(opp_edge_id.id() as usize).map_err(std_error)?;
+                opp_edge = TileEdge::new(Arc::clone(t), opp_edge_id.id() as usize);
             }
         }
 
@@ -755,7 +753,7 @@ impl CostMatrix {
             let es = &mut status_all[fw][idx_u];
             let allowed = if forward {
                 costing.allowed(
-                    &meta.edge,
+                    meta.edge,
                     pred,
                     tile,
                     meta.edge_id,
@@ -770,7 +768,7 @@ impl CostMatrix {
                     return Ok(false);
                 };
                 costing.allowed_reverse(
-                    &meta.edge,
+                    meta.edge,
                     pred,
                     oe,
                     t,
@@ -789,7 +787,7 @@ impl CostMatrix {
                 let _ = es.update(id, EdgeSet::UnreachedOrReset, 0);
             };
             if costing.base().restricted(
-                &meta.edge,
+                meta.edge,
                 pred,
                 edgelabels,
                 tile,
@@ -806,7 +804,7 @@ impl CostMatrix {
         let mut flow_sources = 0u8;
         let mut newcost = *pred.cost()
             + if forward {
-                costing.edge_cost_at(&meta.edge, meta.edge_id, tile, time_info, &mut flow_sources)
+                costing.edge_cost_at(meta.edge, meta.edge_id, tile, time_info, &mut flow_sources)
             } else {
                 let (Some(oe), Some(t)) = (opp_edge.as_ref(), t2.as_ref()) else {
                     return Ok(false);
@@ -814,7 +812,7 @@ impl CostMatrix {
                 costing.edge_cost_at(oe, opp_edge_id, t, time_info, &mut flow_sources)
             };
         let tc = if forward {
-            costing.transition_cost(&meta.edge, nodeinfo, pred, tile, limited, edge_destonly)
+            costing.transition_cost(meta.edge, nodeinfo, pred, tile, limited, edge_destonly)
         } else {
             let (Some(oe), Some(t), Some(ope)) = (opp_edge.as_ref(), t2.as_ref(), opp_pred_edge)
             else {
@@ -874,17 +872,17 @@ impl CostMatrix {
                 pred_idx,
                 meta.edge_id,
                 opp_edge_id,
-                &meta.edge,
+                meta.edge,
                 newcost,
                 self.mode,
                 tc,
                 pred_dist,
                 not_thru_pruning,
-                pred.closure_pruning() || !costing.is_closed(&meta.edge, tile),
+                pred.closure_pruning() || !costing.is_closed(meta.edge, tile),
                 (flow_sources & K_DEFAULT_FLOW_MASK) != 0,
                 costing
                     .base()
-                    .turn_type(pred.opp_local_idx(), nodeinfo, &meta.edge, None),
+                    .turn_type(pred.opp_local_idx(), nodeinfo, meta.edge, None),
                 restriction_idx,
                 0,
                 edge_destonly,
@@ -897,7 +895,7 @@ impl CostMatrix {
                 pred_idx,
                 meta.edge_id,
                 opp_edge_id,
-                &meta.edge,
+                meta.edge,
                 newcost,
                 self.mode,
                 tc,
@@ -1076,7 +1074,7 @@ impl CostMatrix {
                 &nodeinfo,
                 pred_idx,
                 &Meta {
-                    edge: opp_edge,
+                    edge: &opp_edge,
                     edge_id: opp_edge_id,
                 },
                 &mut shortcuts,
@@ -1086,13 +1084,13 @@ impl CostMatrix {
         }
 
         let mut disable_uturn = false;
-        let mut uturn_meta: Option<Meta> = None;
+        let mut uturn_meta: Option<Meta<'_>> = None;
         let base_edge = GraphId::new(node.tileid(), node.level(), nodeinfo.edge_index());
         self.edgestatus[fw][idx_u].get_ptr(base_edge, &tile, 0);
         for i in 0..nodeinfo.edge_count() {
             let edge_id = GraphId::new(node.tileid(), node.level(), nodeinfo.edge_index() + i);
             let meta = Meta {
-                edge: *tile
+                edge: tile
                     .directededge(edge_id.id() as usize)
                     .map_err(std_error)?,
                 edge_id,
@@ -1156,7 +1154,7 @@ impl CostMatrix {
                         trans_node.edge_index() + i,
                     );
                     let trans_meta = Meta {
-                        edge: *trans_tile
+                        edge: trans_tile
                             .directededge(edge_id.id() as usize)
                             .map_err(std_error)?,
                         edge_id,
@@ -1465,12 +1463,12 @@ impl CostMatrix {
                     .get_graph_tile(edgeid)
                     .ok_or_else(|| tile_gone_error("CostMatrix::SetSources failed", edgeid))?;
                 let mut opp_tile = Some(tile.clone());
-                let directededge = *tile.directededge(edgeid.id() as usize).map_err(std_error)?;
+                let directededge = tile.directededge(edgeid.id() as usize).map_err(std_error)?;
                 let oppedgeid = reader.get_opposing_edge_id(edgeid, &mut opp_tile);
 
                 let mut flow_sources = 0u8;
                 let mut edgecost = costing.partial_edge_cost_at(
-                    &directededge,
+                    directededge,
                     edgeid,
                     &tile,
                     &time_info,
@@ -1486,7 +1484,7 @@ impl CostMatrix {
 
                 let mut edge_destonly = false;
                 let destonly_restriction_mask = costing.base().get_exempted_access_restrictions(
-                    &directededge,
+                    directededge,
                     &tile,
                     edgeid,
                     if time_info.valid {
@@ -1502,17 +1500,17 @@ impl CostMatrix {
                     K_INVALID_LABEL,
                     edgeid,
                     oppedgeid,
-                    &directededge,
+                    directededge,
                     edgecost,
                     self.mode,
                     distance_penalty,
                     d,
                     !directededge.not_thru(),
-                    !costing.is_closed(&directededge, &tile),
+                    !costing.is_closed(directededge, &tile),
                     (flow_sources & K_DEFAULT_FLOW_MASK) != 0,
                     InternalTurn::NoTurn,
                     K_INVALID_RESTRICTION,
-                    u8::from(costing.allowed_edge(&directededge, &tile, edgeid, 0)),
+                    u8::from(costing.allowed_edge(directededge, &tile, edgeid, 0)),
                     edge_destonly,
                     directededge.forwardaccess() & u32::from(K_TRUCK_ACCESS) != 0,
                     destonly_restriction_mask,
@@ -1583,7 +1581,7 @@ impl CostMatrix {
                 let tile = reader
                     .get_graph_tile(edgeid)
                     .ok_or_else(|| tile_gone_error("CostMatrix::SetTargets failed", edgeid))?;
-                let directededge = *tile.directededge(edgeid.id() as usize).map_err(std_error)?;
+                let directededge = tile.directededge(edgeid.id() as usize).map_err(std_error)?;
 
                 let mut opp_tile = Some(tile.clone());
                 let opp_edge_id = reader.get_opposing_edge_id(edgeid, &mut opp_tile);
@@ -1598,7 +1596,7 @@ impl CostMatrix {
 
                 let mut flow_sources = 0u8;
                 let mut edgecost = costing.partial_edge_cost_at(
-                    &directededge,
+                    directededge,
                     edgeid,
                     &tile,
                     time_info,
@@ -1613,7 +1611,7 @@ impl CostMatrix {
 
                 let mut edge_destonly = false;
                 let destonly_restriction_mask = costing.base().get_exempted_access_restrictions(
-                    &directededge,
+                    directededge,
                     &tile,
                     edgeid,
                     if time_info.valid {
@@ -1635,11 +1633,11 @@ impl CostMatrix {
                     distance_penalty,
                     d,
                     !opp_dir_edge.not_thru(),
-                    !costing.is_closed(&directededge, &tile),
+                    !costing.is_closed(directededge, &tile),
                     (flow_sources & K_DEFAULT_FLOW_MASK) != 0,
                     InternalTurn::NoTurn,
                     K_INVALID_RESTRICTION,
-                    u8::from(costing.allowed_edge(&directededge, &tile, edgeid, 0)),
+                    u8::from(costing.allowed_edge(directededge, &tile, edgeid, 0)),
                     edge_destonly,
                     directededge.forwardaccess() & u32::from(K_TRUCK_ACCESS) != 0,
                     destonly_restriction_mask,
