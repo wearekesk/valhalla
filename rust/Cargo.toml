@@ -19,6 +19,7 @@ members = [
     "crates/skadi",
     "crates/valhalla",
     "crates/proto",
+    "crates/tile-store-backends",
 ]
 
 [workspace.package]
@@ -39,6 +40,25 @@ memmap2 = "0.9"
 flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"] }
 lz4_flex = { version = "0.14", default-features = false, features = ["frame", "std"] }
 tempfile = "3"
+# tile-store-backends
+moka = { version = "0.12", features = ["sync"] }
+arc-swap = "1.9"
+tokio = { version = "1", features = ["rt-multi-thread", "time", "sync", "macros", "net"] }
+futures = { version = "0.3", default-features = false, features = ["std", "async-await"] }
+# TLS/crypto: rustls with the `ring` provider (the one allowed C dependency); never aws-lc-rs.
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "http2"] }
+rustls = { version = "0.23", default-features = false, features = ["std", "tls12", "ring"] }
+# *-base + ring: object_store signs with ring instead of its default aws-lc-rs.
+object_store = { version = "0.14", default-features = false, features = ["aws-base", "gcp-base", "azure-base", "http-base", "reqwest", "ring"] }
+tar = { version = "0.4", default-features = false }
+fastrand = "2"
+base64 = "0.22"
+httpdate = "1"
+wiremock = "0.6"
+axum = "0.8"
+tower-http = { version = "0.6", features = ["fs"] }
+testcontainers = { version = "0.28", features = ["blocking"] }
+tower = { version = "0.5", features = ["util"] }
 
 [workspace.lints.clippy]
 all = { level = "warn" }
