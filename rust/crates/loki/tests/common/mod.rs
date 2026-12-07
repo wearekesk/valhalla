@@ -15,7 +15,6 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
-use baldr::LimitedGraphReader;
 use baldr::graph_tile_header::{K_BIN_COUNT, VALHALLA_VERSION};
 use baldr::{
     DirectedEdge, EdgeInfoInner, GraphId, GraphTile, GraphTileHeader, K_ALL_ACCESS, NameInfo,
@@ -23,9 +22,9 @@ use baldr::{
 };
 use bytes::Bytes;
 use config::Config;
-use loki::geo::{PointLL, Tiles, distance, ll};
-use loki::graph::TileMapReader;
+use graph_reader::GraphReader;
 use loki::worker::CostingFactory;
+use midgard::PointLL;
 use proto::costing::Type as CostingType;
 use proto::{Costing, Options};
 use sif::ModeCosting;
@@ -123,7 +122,7 @@ pub fn encode7(points: &[PointLL]) -> Vec<u8> {
 
 /// The coordinate after a shape7 round trip.
 pub fn quantize(p: PointLL) -> PointLL {
-    ll(
+    PointLL::new(
         f64::from(round_coord(p.lng())) * 1e-6,
         f64::from(round_coord(p.lat())) * 1e-6,
     )
@@ -138,8 +137,8 @@ struct TileData {
     shapes: Vec<Vec<PointLL>>,
 }
 
-pub fn build(spec: &GraphSpec) -> TileMapReader {
-    let tiles = Tiles::local();
+pub fn build(spec: &GraphSpec) -> GraphReader {
+    let tiles = &loki::local_level().tiles;
     // renumber nodes into tiles
     let mut tile_nodes: BTreeMap<u32, Vec<usize>> = BTreeMap::new();
     let mut node_ids = Vec::new();
@@ -160,7 +159,7 @@ pub fn build(spec: &GraphSpec) -> TileMapReader {
     let mut data: BTreeMap<u32, TileData> = BTreeMap::new();
     for (&tile, nodes) in &tile_nodes {
         let base = tiles.base(tile as i32);
-        let base = ll(f64::from(base.lng() as f32), f64::from(base.lat() as f32));
+        let base = PointLL::new(f64::from(base.lng() as f32), f64::from(base.lat() as f32));
         let mut infos = Vec::new();
         for &n in nodes {
             let mut ni = NodeInfo::default();
@@ -207,7 +206,7 @@ pub fn build(spec: &GraphSpec) -> TileMapReader {
         if !forward {
             stored.reverse();
         }
-        let len: f64 = shape.windows(2).map(|w| distance(&w[0], &w[1])).sum();
+        let len: f64 = shape.windows(2).map(|w| w[0].distance(&w[1])).sum();
 
         // the opposing edge: same nodes reversed, local index at the end node
         let opp_k = out_edges[b]
@@ -353,14 +352,16 @@ pub fn build(spec: &GraphSpec) -> TileMapReader {
         h.set_lane_connectivity_offset(buf.len() as u32);
         h.set_end_offset(buf.len() as u32);
         buf[..272].copy_from_slice(bytemuck::bytes_of(&h));
-        reader_tiles.push(GraphTile::new(id, Bytes::from(buf)).expect("valid tile"));
+        let buf = Bytes::from(buf);
+        GraphTile::new(id, buf.clone()).expect("valid tile");
+        reader_tiles.push((id, buf));
     }
-    TileMapReader::new(reader_tiles)
+    GraphReader::in_memory(reader_tiles).expect("in-memory reader")
 }
 
 /// The node `i` of the spec as stored (7 digit lat/lon offsets).
-pub fn node_id(reader: &TileMapReader, p: &PointLL) -> GraphId {
-    let tile = Tiles::local().tile_id(p) as u32;
+pub fn node_id(reader: &GraphReader, p: &PointLL) -> GraphId {
+    let tile = loki::local_level().tiles.tile_id(p) as u32;
     let t = reader
         .get_graph_tile(GraphId::new(tile, LEVEL, 0))
         .expect("tile");
@@ -453,33 +454,19 @@ impl DynamicCost for TestCost {
     }
 }
 
-/// Every `.gph` tile below `dir`, as `GraphReader` would load them from `mjolnir.tile_dir`.
-pub fn dir_reader(dir: &std::path::Path) -> TileMapReader {
-    fn walk(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
-        let Ok(entries) = std::fs::read_dir(dir) else {
-            return;
-        };
-        for e in entries.flatten() {
-            let p = e.path();
-            if p.is_dir() {
-                walk(&p, out);
-            } else if p.extension().is_some_and(|x| x == "gph") {
-                out.push(p);
-            }
-        }
-    }
-    let mut files = Vec::new();
-    walk(dir, &mut files);
-    let tiles = files.into_iter().filter_map(|p| {
-        let id = GraphId::from_tile_path(&p.to_string_lossy()).ok()?;
-        let raw = std::fs::read(&p).ok()?;
-        GraphTile::new(id, Bytes::from(raw)).ok()
-    });
-    TileMapReader::new(tiles)
+/// A reader over `mjolnir.tile_dir = dir`.
+pub fn dir_reader(dir: &std::path::Path) -> GraphReader {
+    GraphReader::from_json(&serde_json::json!({"tile_dir": dir.display().to_string()}))
+        .expect("tile dir reader")
+}
+
+/// A reader without tiles.
+pub fn empty_reader() -> GraphReader {
+    GraphReader::in_memory([]).expect("in-memory reader")
 }
 
 /// `test/data/utrecht_tiles`, built by `xtask fixtures`.
-pub fn utrecht_reader() -> TileMapReader {
+pub fn utrecht_reader() -> GraphReader {
     let dir =
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../test/data/utrecht_tiles");
     assert!(dir.is_dir(), "missing fixture {}", dir.display());

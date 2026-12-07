@@ -4,7 +4,7 @@
 
 use proto::{LatLng, Location, Options, SearchFilter, lat_lng, location, options, search_filter};
 
-use crate::geo::{PointLL, ll};
+use midgard::PointLL;
 
 macro_rules! oneof_accessors {
     ($trait:ident for $ty:ty { $( $field:ident : $variant:path => $get:ident, $set:ident, $has:ident : $t:ty = $default:expr ; )* }) => {
@@ -82,14 +82,14 @@ oneof_accessors!(OptionsExt for Options {
     has_expansion_action: options::HasExpansionAction::ExpansionAction => expansion_action, set_expansion_action, has_expansion_action_case: i32 = 0;
 });
 
-/// `ll()` of a location, the default instance when unset.
+/// `PointLL::new()` of a location, the default instance when unset.
 pub fn loc_ll(location: &Location) -> LatLng {
     location.ll.unwrap_or_default()
 }
 
 /// `PointLL(latlng.lng(), latlng.lat())`.
 pub fn point_ll(latlng: &LatLng) -> PointLL {
-    ll(latlng.lng(), latlng.lat())
+    PointLL::new(latlng.lng(), latlng.lat())
 }
 
 /// `to_ll(location)` of `proto_conversions.h`.

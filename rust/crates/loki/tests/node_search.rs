@@ -11,14 +11,14 @@ mod common;
 
 use std::sync::OnceLock;
 
-use loki::geo::{BBox, ll};
-use loki::graph::TileMapReader;
+use graph_reader::GraphReader;
 use loki::node_search::nodes_in_bbox;
+use midgard::{AABB2, PointLL};
 
 use common::{EdgeSpec, GraphSpec};
 
-fn make_tile() -> &'static TileMapReader {
-    static READER: OnceLock<TileMapReader> = OnceLock::new();
+fn make_tile() -> &'static GraphReader {
+    static READER: OnceLock<GraphReader> = OnceLock::new();
     READER.get_or_init(|| {
         let mut spec = GraphSpec::default();
         let rows = 100u32;
@@ -28,7 +28,7 @@ fn make_tile() -> &'static TileMapReader {
         let col_stride = ((maxx - minx) / f64::from(cols - 1)) as f32;
         for row in 0..rows {
             for col in 0..cols {
-                spec.nodes.push(ll(
+                spec.nodes.push(PointLL::new(
                     minx + f64::from(col_stride * col as f32),
                     miny + f64::from(row_stride * row as f32),
                 ));
@@ -58,7 +58,7 @@ fn make_tile() -> &'static TileMapReader {
 fn search_test_single_node() {
     let reader = make_tile();
     // this should only find the node a 0,0
-    let bbox = BBox::new(-0.0025, -0.0025, 0.0025, 0.0025);
+    let bbox = AABB2::new(-0.0025, -0.0025, 0.0025, 0.0025);
     let nodes = nodes_in_bbox(&bbox, reader);
     assert_eq!(nodes.len(), 1, "Expecting to find one node");
 }
@@ -69,7 +69,7 @@ fn search_test_small_node_block() {
     // this should find the four nodes which form a square at the lower left of the grid. note
     // that the definition of AABB2::Contains would exclude nodes which lie on the right or top
     // boundaries.
-    let bbox = BBox::new(0.0, 0.0, 0.0051, 0.0051);
+    let bbox = AABB2::new(0.0, 0.0, 0.0051, 0.0051);
     let nodes = nodes_in_bbox(&bbox, reader);
     assert_eq!(nodes.len(), 4, "Expecting to find four nodes");
 }
@@ -78,7 +78,7 @@ fn search_test_small_node_block() {
 fn search_test_node_at_tile_boundary() {
     let reader = make_tile();
     // this should find node which is at the tile boundary
-    let bbox = BBox::new(0.0, 0.250, 0.001, 0.253);
+    let bbox = AABB2::new(0.0, 0.250, 0.001, 0.253);
     let nodes = nodes_in_bbox(&bbox, reader);
     assert_eq!(nodes.len(), 1, "Expecting to find one node");
 }
@@ -88,7 +88,7 @@ fn search_test_opposite_in_another_tile() {
     // the start node of a "tweener" edge whose end node is in another tile is found through the
     // end node's tile, at the top right corner of the grid of tiles
     let reader = make_tile();
-    let bbox = BBox::new(0.5, 0.5, 0.51, 0.51);
+    let bbox = AABB2::new(0.5, 0.5, 0.51, 0.51);
     let nodes = nodes_in_bbox(&bbox, reader);
     assert_eq!(nodes.len(), 1, "Expecting to find one node");
 }
