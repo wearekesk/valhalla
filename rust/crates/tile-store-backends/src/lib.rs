@@ -6,10 +6,17 @@
 
 pub mod provisional;
 
+pub mod blocking;
+pub mod failures;
 pub mod header;
+pub mod http;
 pub mod integrity;
+pub mod object;
+pub mod remote_tar;
 pub mod tar;
 pub mod tilepath;
+pub mod tileset;
+pub mod tls;
 
 pub use provisional::{
     AsyncTileSource, DirSource, GraphId, SourceInfo, SourceKind, StoreError, TileBytes, TileKey, TileSource,
