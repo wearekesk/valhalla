@@ -309,7 +309,7 @@ Test ports: `test/factory.cc` (1/1), `test/parse_request.cc` (67/78 — the 11 w
 | `src/loki/matrix_action.cc` | 163 | crates/loki/src/worker.rs | ported | loki_service_test_failure_requests, loki_worker_matrix_and_isochrone | valhalla_exception_t kept (dfd20a9) |
 | `src/loki/node_search.cc` | 469 | crates/loki/src/node_search.rs | verified | node_search.rs (4/4) |  |
 | `src/loki/polygon_search.cc` | 475 | crates/loki/src/polygon_search.rs | ported | polygon_search.rs (synthetic) | flatbush -> static_aabb2d_index; flood fill start bin depends on hash order like C++ |
-| `src/loki/reach.cc` | 252 | crates/loki/src/reach.rs | ported | reach.rs (check_all_reach ignored: utrecht fixture) | `exact` drives `thor::Dijkstras` through the `ReachExpansion` trait; ankerl swap-erase order kept (`DenseSet`) |
+| `src/loki/reach.cc` | 252 | crates/loki/src/reach.rs | ported | reach.rs; thor tests/reach.rs (check_all_reach, with `DijkstrasReach`; utrecht fixture) | `exact` drives `thor::Dijkstras` through the `ReachExpansion` trait; ankerl swap-erase order kept (`DenseSet`) |
 | `src/loki/route_action.cc` | 184 | crates/loki/src/worker.rs | ported | loki_service_test_failure_requests, test_hierarchy_warning, loki_worker_with_configured_deps | `graph_reader::ConnectivityMap` from `LokiDeps` |
 | `src/loki/search.cc` | 1214 | crates/loki/src/search.rs | ported | search.rs (synthetic, 14) | pps grouped by tile id instead of tile pointer; stable sorts |
 | `src/loki/status_action.cc` | 78 | crates/loki/src/worker.rs | ported | loki_worker_status | draining/shutting down (102) is the service's |

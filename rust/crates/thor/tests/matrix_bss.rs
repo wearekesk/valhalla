@@ -28,12 +28,13 @@ use proto::costing::Type as CostingType;
 use proto::options::Action;
 use proto::{Api, Location, Options};
 use sif::{ModeCosting, TravelMode};
+use thor::dijkstras::DijkstrasReach;
 use thor::matrixalgorithm::K_MAX_COST;
 use thor::search_support::adjust_locations;
 use thor::timedistancebssmatrix::TimeDistanceBSSMatrix;
 use thor::timedistancematrix::TimeDistanceMatrix;
 
-use common::{ALL_ACTIONS, GraphSpec, TestFactory, make_config};
+use common::{ALL_ACTIONS, GraphSpec, make_config};
 
 /// `kDistancePercentThreshold`
 const K_DISTANCE_PERCENT_THRESHOLD: f32 = 0.04;
@@ -75,7 +76,7 @@ fn matrix_request(costing: CostingType, sources: &[(f64, f64)], targets: &[(f64,
 
 fn correlate(reader: &Arc<GraphReader>, request: &mut Api, radius: Option<u32>) {
     let deps = LokiDeps {
-        factory: Arc::new(TestFactory),
+        factory: Arc::new(sif::CostFactory::default()),
         connectivity: None,
         sample: None,
         route_matcher: None,
@@ -85,10 +86,13 @@ fn correlate(reader: &Arc<GraphReader>, request: &mut Api, radius: Option<u32>) 
         json["loki"]["service_defaults"]["radius"] = serde_json::json!(r);
     }
     let config = config::Config::from_value(json).unwrap();
-    LokiWorker::new(&config, reader.clone(), deps)
-        .expect("worker")
-        .matrix(request)
-        .expect("loki matrix");
+    let mut worker = LokiWorker::new(&config, reader.clone(), deps).expect("worker");
+    // `loki::Reach` is a `thor::Dijkstras`
+    worker
+        .search_mut()
+        .reach_mut()
+        .set_exact_expansion(Some(Box::new(DijkstrasReach::default())));
+    worker.matrix(request).expect("loki matrix");
     adjust_locations(request);
 }
 

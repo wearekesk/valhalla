@@ -26,16 +26,17 @@ use loki::worker::{LokiDeps, LokiWorker};
 use midgard::PointLL;
 use proto::costing::Type as CostingType;
 use proto::options::Action;
-use proto::{Api, Costing, Location, Options};
+use proto::{Api, Location, Options};
 use sif::hierarchy_limits::{K_DEFAULT_EXPANSION_WITHIN_DIST_BIDIR, K_DEFAULT_MAX_UP_TRANSITIONS};
 use sif::{CostPtr, ModeCosting, TravelMode};
 use thor::costmatrix::CostMatrix;
+use thor::dijkstras::DijkstrasReach;
 use thor::matrix_action::MatrixWorker;
 use thor::matrixalgorithm::K_MAX_COST;
 use thor::search_support::adjust_locations;
 use thor::timedistancematrix::TimeDistanceMatrix;
 
-use common::{ALL_ACTIONS, GraphSpec, SimpleCost, TestFactory, make_config};
+use common::{ALL_ACTIONS, GraphSpec, SimpleCost, make_config};
 
 const K_THRESHOLD: u32 = 1;
 
@@ -48,12 +49,18 @@ fn loc(lng: f64, lat: f64) -> Location {
 
 fn loki(reader: Arc<GraphReader>) -> LokiWorker {
     let deps = LokiDeps {
-        factory: Arc::new(TestFactory),
+        factory: Arc::new(sif::CostFactory::default()),
         connectivity: None,
         sample: None,
         route_matcher: None,
     };
-    LokiWorker::new(&make_config(&ALL_ACTIONS), reader, deps).expect("worker")
+    let mut worker = LokiWorker::new(&make_config(&ALL_ACTIONS), reader, deps).expect("worker");
+    // `loki::Reach` is a `thor::Dijkstras`
+    worker
+        .search_mut()
+        .reach_mut()
+        .set_exact_expansion(Some(Box::new(DijkstrasReach::default())));
+    worker
 }
 
 fn matrix_request(sources: &[(f64, f64)], targets: &[(f64, f64)]) -> Api {
@@ -64,13 +71,15 @@ fn matrix_request(sources: &[(f64, f64)], targets: &[(f64, f64)]) -> Api {
         targets: targets.iter().map(|&(x, y)| loc(x, y)).collect(),
         ..Default::default()
     };
-    options.costings.insert(
-        CostingType::Auto as i32,
-        Costing {
-            r#type: CostingType::Auto as i32,
-            ..Default::default()
-        },
-    );
+    // the default costing options `ParseApi` fills in
+    let mut warnings = Vec::new();
+    sif::parse_costing_options(
+        &serde_json::json!({}),
+        "/costing_options",
+        &mut options,
+        &mut warnings,
+    )
+    .expect("costing options");
     options.has_matrix_locations = Some(proto::options::HasMatrixLocations::MatrixLocations(
         u32::MAX,
     ));
@@ -693,9 +702,9 @@ fn matrix_test_matrix_osrm() {
 
     let check = |m: &proto::Matrix, algo: &str| {
         assert!((f64::from(m.distances[0]) - 28.0).abs() <= 1.0, "{algo}");
-        assert_eq!(m.times[0].round() as i64, 28, "{algo}");
+        assert_eq!(m.times[0] as u64, 28, "{algo}");
         assert!((f64::from(m.distances[15]) - 1680.0).abs() <= 1.0, "{algo}");
-        assert_eq!(m.times[15].round() as i64, 1825, "{algo}");
+        assert_eq!(m.times[15] as u64, 1825, "{algo}");
     };
     CostMatrix::default()
         .source_to_target(
@@ -751,7 +760,7 @@ fn matrix_partial_matrix_utrecht() {
 }
 
 /// `default_matrix` / `slim_matrix`: the first cell of the auto matrix through the matrix
-/// action with the real auto costing (5.88 km, 473 s).
+/// action with the real auto costing (5.88 km, 473 s). tyr serializes times truncated.
 fn auto_matrix(sources: &[(f64, f64)], targets: &[(f64, f64)]) -> proto::Matrix {
     let reader = utrecht();
     let mut request = matrix_request(sources, targets);
@@ -787,8 +796,8 @@ fn auto_matrix(sources: &[(f64, f64)], targets: &[(f64, f64)]) -> proto::Matrix 
 #[ignore = "needs utrecht_tiles fixture (xtask fixtures)"]
 fn matrix_default_matrix() {
     let m = auto_matrix(&[(5.06813, 52.103948)], &TEST_TARGETS);
-    assert!((f64::from(m.distances[0]) / 1000.0 - 5.88).abs() < 0.01);
-    assert_eq!(m.times[0].round() as i64, 473);
+    assert!((f64::from(m.distances[0]) / 1000.0 - 5.88).abs() < 0.0001);
+    assert_eq!(m.times[0] as u64, 473);
     assert_eq!(m.to_indices[0], 0);
     assert_eq!(m.from_indices[0], 0);
 }
@@ -801,6 +810,6 @@ fn matrix_slim_matrix() {
         &TEST_TARGETS[..3],
     );
     assert_eq!(m.distances.len(), 6);
-    assert!((f64::from(m.distances[0]) / 1000.0 - 5.88).abs() < 0.01);
-    assert_eq!(m.times[0].round() as i64, 473);
+    assert!((f64::from(m.distances[0]) / 1000.0 - 5.88).abs() < 0.0001);
+    assert_eq!(m.times[0] as u64, 473);
 }
