@@ -2224,6 +2224,13 @@ mod tests {
         }
     }
 
+    fn en_us() -> Options {
+        Options {
+            has_language: Some(HasLanguage::Language("en-US".into())),
+            ..Default::default()
+        }
+    }
+
     #[test]
     fn voice_instructions_distances_along_the_step() {
         let leg = voice_leg();
@@ -2233,7 +2240,7 @@ mod tests {
         assert!((distance_along_geometry(&prev, &leg, 3000.0, 10) - 277.777_8).abs() < 1e-3);
         assert!((distance_along_geometry(&prev, &leg, 3000.0, 35) - 972.222_2).abs() < 1e-3);
 
-        let v = voice_instructions(&prev, &next, 3000.0, 2, &leg, &Options::default());
+        let v = voice_instructions(&prev, &next, 3000.0, 2, &leg, &en_us());
         let s = v.to_string();
         assert!(s.starts_with(
             r#"[{"distanceAlongGeometry":2990.0,"announcement":"Continue for 2 kilometers.","ssmlAnnouncement":"<speak>Continue for 2 kilometers.<\/speak>"}"#
@@ -2245,13 +2252,16 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "needs odin (D1)"]
     fn voice_instructions_alert_approach() {
         let leg = voice_leg();
         let prev = maneuver_with(108.0, "Drive east.", "", 0, 3);
         let next = maneuver_with(0.0, "Turn left.", "Turn left.", 3, 3);
-        let v = voice_instructions(&prev, &next, 3000.0, 2, &leg, &Options::default());
-        assert_eq!(v.len(), 3);
+        let v = voice_instructions(&prev, &next, 3000.0, 2, &leg, &en_us());
+        assert_eq!(v.len(), 3, "{v}");
+        assert!(
+            v.to_string().contains(r#"{"distanceAlongGeometry":972.2,"announcement":"In 1 kilometer, Turn left.""#),
+            "{v}"
+        );
     }
 
     #[test]

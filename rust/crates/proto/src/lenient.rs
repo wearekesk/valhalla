@@ -24,19 +24,19 @@ fn fields(type_name: &str) -> Option<&'static [Field]> {
         .map(|i| MESSAGES[i].1)
 }
 
-fn read_varint(buf: &[u8], pos: &mut usize) -> Result<u64, DecodeError> {
+fn read_varint(buf: &[u8], pos: &mut usize) -> Option<u64> {
     let mut value = 0u64;
     for shift in (0..64).step_by(7) {
         let Some(&byte) = buf.get(*pos) else {
-            return Err(DecodeError::new("truncated varint"));
+            return None;
         };
         *pos += 1;
         value |= u64::from(byte & 0x7f) << shift;
         if byte & 0x80 == 0 {
-            return Ok(value);
+            return Some(value);
         }
     }
-    Err(DecodeError::new("invalid varint"))
+    None
 }
 
 fn write_varint(out: &mut Vec<u8>, mut value: u64) {
@@ -47,18 +47,18 @@ fn write_varint(out: &mut Vec<u8>, mut value: u64) {
     out.push(value as u8);
 }
 
-fn advance(buf: &[u8], pos: &mut usize, n: u64) -> Result<(), DecodeError> {
+fn advance(buf: &[u8], pos: &mut usize, n: u64) -> Option<()> {
     let end = usize::try_from(n)
         .ok()
         .and_then(|n| pos.checked_add(n))
         .filter(|&end| end <= buf.len())
-        .ok_or_else(|| DecodeError::new("buffer underflow"))?;
+        ?;
     *pos = end;
-    Ok(())
+    Some(())
 }
 
 /// Skips the value of a field with `wire_type`; a group up to its end tag.
-fn skip(buf: &[u8], pos: &mut usize, number: u64, wire_type: u64) -> Result<(), DecodeError> {
+fn skip(buf: &[u8], pos: &mut usize, number: u64, wire_type: u64) -> Option<()> {
     match wire_type {
         0 => read_varint(buf, pos).map(|_| ()),
         1 => advance(buf, pos, 8),
@@ -71,25 +71,25 @@ fn skip(buf: &[u8], pos: &mut usize, number: u64, wire_type: u64) -> Result<(), 
             let (inner_number, inner_wire) = (key >> 3, key & 7);
             if inner_wire == 4 {
                 if inner_number == number {
-                    return Ok(());
+                    return Some(());
                 }
-                return Err(DecodeError::new("unexpected end group tag"));
+                return None;
             }
             skip(buf, pos, inner_number, inner_wire)?;
         },
         5 => advance(buf, pos, 4),
-        _ => Err(DecodeError::new("invalid wire type")),
+        _ => None,
     }
 }
 
-fn filter(buf: &[u8], type_name: &str, out: &mut Vec<u8>) -> Result<(), DecodeError> {
+fn filter(buf: &[u8], type_name: &str, out: &mut Vec<u8>) -> Option<()> {
     let schema = fields(type_name);
     let mut pos = 0;
     while pos < buf.len() {
         let key = read_varint(buf, &mut pos)?;
         let (number, wire_type) = (key >> 3, key & 7);
         if number == 0 {
-            return Err(DecodeError::new("invalid tag value: 0"));
+            return None;
         }
         let start = pos;
         skip(buf, &mut pos, number, wire_type)?;
@@ -114,7 +114,7 @@ fn filter(buf: &[u8], type_name: &str, out: &mut Vec<u8>) -> Result<(), DecodeEr
             _ => out.extend_from_slice(&buf[start..pos]),
         }
     }
-    Ok(())
+    Some(())
 }
 
 /// Decodes `buf` as `M` with C++ `ParseFromString` semantics: fields of a wire type the schema
@@ -124,7 +124,10 @@ fn filter(buf: &[u8], type_name: &str, out: &mut Vec<u8>) -> Result<(), DecodeEr
 /// The input is not a well formed protobuf message, or prost rejects the remaining fields.
 pub fn decode<M: Message + Name + Default>(buf: &[u8]) -> Result<M, DecodeError> {
     let mut filtered = Vec::with_capacity(buf.len());
-    filter(buf, &format!(".{}", M::full_name()), &mut filtered)?;
+    if filter(buf, &format!(".{}", M::full_name()), &mut filtered).is_none() {
+        // malformed: prost reports why
+        return M::decode(buf);
+    }
     M::decode(filtered.as_slice())
 }
 
