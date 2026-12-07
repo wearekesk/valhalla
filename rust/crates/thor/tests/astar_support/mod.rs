@@ -178,10 +178,10 @@ pub fn astar_tile() -> AstarTile {
     // edge), the reverse search on h -> k (keyed by its from edge, vias and to opposing)
     let (kh, hi, il) = (ways["kh"], ways["hi"], ways["il"]);
     spec.modify(il, true, |de| {
-        de.set_end_restriction(u32::from(K_AUTO_ACCESS))
+        de.set_end_restriction(u32::from(K_AUTO_ACCESS));
     });
     spec.modify(kh, false, |de| {
-        de.set_start_restriction(u32::from(K_AUTO_ACCESS))
+        de.set_start_restriction(u32::from(K_AUTO_ACCESS));
     });
     for k in [kh, hi, il] {
         for dir in [true, false] {

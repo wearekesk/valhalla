@@ -451,7 +451,7 @@ impl MultimodalAStar {
                     edgeid: pred.edgeid(),
                     prev_edgeid: prev,
                     algorithm: "multimodal_a*",
-                    status: status,
+                    status,
                     duration: pred.cost().secs,
                     distance: pred.distance() as u32,
                     cost: pred.cost().cost,
@@ -577,7 +577,7 @@ impl MultimodalAStar {
                     cb,
                     reader,
                     &ExpansionEvent {
-                        edgeid: edgeid,
+                        edgeid,
                         prev_edgeid: GraphId::INVALID,
                         algorithm: "multimodal_a*",
                         status: proto::expansion::EdgeStatus::Reached,

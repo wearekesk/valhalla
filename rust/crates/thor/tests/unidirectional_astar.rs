@@ -402,10 +402,10 @@ fn complex_restriction_forward_and_reverse() {
     let mut g = detour();
     let (ab, bc, ce) = (g.ab, g.bc, g.ce);
     g.spec.modify(ce, true, |de| {
-        de.set_end_restriction(u32::from(K_AUTO_ACCESS))
+        de.set_end_restriction(u32::from(K_AUTO_ACCESS));
     });
     g.spec.modify(ab, false, |de| {
-        de.set_start_restriction(u32::from(K_AUTO_ACCESS))
+        de.set_start_restriction(u32::from(K_AUTO_ACCESS));
     });
     g.spec.complex.push(common::ComplexSpec {
         from: (ab, true),

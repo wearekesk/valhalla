@@ -588,7 +588,7 @@ fn shift_local_indices(spec: &mut GraphSpec, node: usize) {
             }
             if to == node {
                 spec.modify(k, forward, |de| {
-                    de.set_opp_local_idx(de.opp_local_idx() + 1)
+                    de.set_opp_local_idx(de.opp_local_idx() + 1);
                 });
             }
         }
@@ -683,19 +683,19 @@ fn recost_map() -> ShortcutMap {
         }
     });
     way(&mut spec, "AX", "A", "X", |de, _| {
-        base_edge(de, 70, RoadClass::Motorway)
+        base_edge(de, 70, RoadClass::Motorway);
     });
     way(&mut spec, "XY", "X", "Y", |de, _| {
-        base_edge(de, 70, RoadClass::Trunk)
+        base_edge(de, 70, RoadClass::Trunk);
     });
     way(&mut spec, "YE", "Y", "E", |de, _| {
-        base_edge(de, 80, RoadClass::Primary)
+        base_edge(de, 80, RoadClass::Primary);
     });
     way(&mut spec, "1A", "1", "A2", |de, _| {
-        base_edge(de, 50, RoadClass::Secondary)
+        base_edge(de, 50, RoadClass::Secondary);
     });
     way(&mut spec, "E2", "E2", "2", |de, _| {
-        base_edge(de, 50, RoadClass::Secondary)
+        base_edge(de, 50, RoadClass::Secondary);
     });
     shift_local_indices(&mut spec, nodes["A"]);
     shift_local_indices(&mut spec, nodes["E"]);
@@ -852,10 +852,10 @@ fn recost_map_2() -> ShortcutMap {
         }
     });
     way(&mut spec, "BC", "B", "C", |de, _| {
-        base_edge(de, 80, RoadClass::Primary)
+        base_edge(de, 80, RoadClass::Primary);
     });
     way(&mut spec, "CD", "C", "D", |de, _| {
-        base_edge(de, 80, RoadClass::Primary)
+        base_edge(de, 80, RoadClass::Primary);
     });
     way(&mut spec, "DE", "D", "E", |de, fwd| {
         base_edge(de, 80, RoadClass::Primary);
@@ -864,10 +864,10 @@ fn recost_map_2() -> ShortcutMap {
         }
     });
     way(&mut spec, "XZ", "X", "Z", |de, _| {
-        base_edge(de, 40, RoadClass::Primary)
+        base_edge(de, 40, RoadClass::Primary);
     });
     way(&mut spec, "ZY", "Z", "Y", |de, _| {
-        base_edge(de, 30, RoadClass::Primary)
+        base_edge(de, 30, RoadClass::Primary);
     });
     way(&mut spec, "YE", "Y", "E", |de, fwd| {
         base_edge(de, 30, RoadClass::Primary);
@@ -876,10 +876,10 @@ fn recost_map_2() -> ShortcutMap {
         }
     });
     way(&mut spec, "1A", "1", "A2", |de, _| {
-        base_edge(de, 50, RoadClass::Secondary)
+        base_edge(de, 50, RoadClass::Secondary);
     });
     way(&mut spec, "E2", "E2", "2", |de, _| {
-        base_edge(de, 50, RoadClass::Secondary)
+        base_edge(de, 50, RoadClass::Secondary);
     });
     shift_local_indices(&mut spec, nodes["A"]);
     shift_local_indices(&mut spec, nodes["E"]);

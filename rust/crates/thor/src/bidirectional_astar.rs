@@ -620,7 +620,7 @@ impl BidirectionalAStar {
                         } else {
                             ExpType::Reverse
                         },
-                        flow_sources: flow_sources,
+                        flow_sources,
                         mode: TRAVEL_MODE_SENTINEL,
                         expansion_index: 0,
                     },
@@ -1148,7 +1148,7 @@ impl BidirectionalAStar {
                     cb,
                     reader,
                     &ExpansionEvent {
-                        edgeid: edgeid,
+                        edgeid,
                         prev_edgeid: GraphId::default(),
                         algorithm: "bidirectional_astar",
                         status: ExpEdgeStatus::Reached,
@@ -1156,7 +1156,7 @@ impl BidirectionalAStar {
                         distance: (edge.distance + 0.5) as u32,
                         cost: cost.cost,
                         expansion_type: ExpType::Forward,
-                        flow_sources: flow_sources,
+                        flow_sources,
                         mode: TRAVEL_MODE_SENTINEL,
                         expansion_index: 0,
                     },
@@ -1304,7 +1304,7 @@ impl BidirectionalAStar {
                     cb,
                     reader,
                     &ExpansionEvent {
-                        edgeid: edgeid,
+                        edgeid,
                         prev_edgeid: GraphId::default(),
                         algorithm: "bidirectional_astar",
                         status: ExpEdgeStatus::Reached,
@@ -1312,7 +1312,7 @@ impl BidirectionalAStar {
                         distance: (edge.distance + 0.5) as u32,
                         cost: cost.cost,
                         expansion_type: ExpType::Reverse,
-                        flow_sources: flow_sources,
+                        flow_sources,
                         mode: TRAVEL_MODE_SENTINEL,
                         expansion_index: 0,
                     },

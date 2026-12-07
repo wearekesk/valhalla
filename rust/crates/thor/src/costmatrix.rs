@@ -84,7 +84,7 @@ fn find_correlated_edge(location: &Location, edge_id: GraphId) -> Result<&PathEd
 
 /// `check_invariant_reverse_time`
 fn check_invariant_reverse_time(options: &Options) -> bool {
-    if !(options.date_time_type == proto::options::DateTimeType::Invariant as i32)
+    if options.date_time_type != proto::options::DateTimeType::Invariant as i32
         || options.sources.is_empty()
         || options.sources[0].date_time.is_empty()
     {
