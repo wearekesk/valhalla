@@ -1,0 +1,37 @@
+[package]
+name = "gurka"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+description = "Port of the gurka end-to-end test framework (test/gurka/gurka.h) and its tests"
+
+[lints]
+workspace = true
+
+[features]
+# `do_action`, `convert_to_json` and the osrm assertions run requests through `valhalla::Actor`.
+actor = ["dep:valhalla", "dep:tyr"]
+
+[dependencies]
+baldr = { path = "../../crates/baldr" }
+midgard = { path = "../../crates/midgard" }
+mjolnir = { path = "../../crates/mjolnir" }
+graph-reader = { path = "../../crates/graph-reader" }
+config = { path = "../../crates/config" }
+json = { path = "../../crates/json" }
+proto = { path = "../../crates/proto" }
+test-utils = { path = "../../crates/test-utils" }
+valhalla = { path = "../../crates/valhalla", optional = true }
+tyr = { path = "../../crates/tyr", optional = true }
+prost.workspace = true
+flate2.workspace = true
+serde_json = { workspace = true, features = ["preserve_order"] }
+serde.workspace = true
+
+[build-dependencies]
+prost-build = "0.14"
+protox = "0.10"
+
+[dev-dependencies]
+osmpbf = { version = "0.3", default-features = false, features = ["rust-zlib"] }
