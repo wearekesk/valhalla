@@ -15,6 +15,7 @@ midgard = { path = "../../crates/midgard" }
 mjolnir = { path = "../../crates/mjolnir" }
 graph-reader = { path = "../../crates/graph-reader" }
 config = { path = "../../crates/config" }
+errors = { path = "../../crates/errors" }
 json = { path = "../../crates/json" }
 proto = { path = "../../crates/proto" }
 test-utils = { path = "../../crates/test-utils" }
@@ -36,3 +37,4 @@ sif = { path = "../../crates/sif" }
 thor = { path = "../../crates/thor" }
 worker = { path = "../../crates/worker" }
 skadi = { path = "../../crates/skadi" }
+odin = { path = "../../crates/odin" }

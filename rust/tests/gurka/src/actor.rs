@@ -41,6 +41,17 @@ pub fn do_action(
     reader: Option<Arc<GraphReader>>,
     response: Option<&mut String>,
 ) -> proto::Api {
+    try_do_action(action, map, request_json, reader, response).unwrap_or_else(|e| panic!("{e}"))
+}
+
+/// [`do_action`] returning the `valhalla_exception_t` the C++ version throws.
+pub fn try_do_action(
+    action: Action,
+    map: &Map,
+    request_json: &str,
+    reader: Option<Arc<GraphReader>>,
+    response: Option<&mut String>,
+) -> Result<proto::Api, errors::ValhallaError> {
     eprintln!("[          ] Valhalla request is: {request_json}");
     let reader = reader_or_clean(map, reader);
     let mut actor = actor(map, reader);
@@ -61,11 +72,11 @@ pub fn do_action(
         Action::Tile => actor.tile(request_json, None, Some(&mut api)),
         other => panic!("Unsupported action {other:?}"),
     };
-    let body = result.unwrap_or_else(|e| panic!("{e}"));
+    let body = result.map_err(|e| e.into_valhalla(0))?;
     if let Some(response) = response {
         *response = bytes_to_string(body);
     }
-    api
+    Ok(api)
 }
 
 /// `do_action(action, map, waypoints, costing, options, reader, json, stop_type, request_json)`.
@@ -80,6 +91,32 @@ pub fn do_action_waypoints<S: AsRef<str>, K: AsRef<str>, V: AsRef<str>>(
     stop_type: &str,
     request_json: Option<&mut String>,
 ) -> proto::Api {
+    try_do_action_waypoints(
+        action,
+        map,
+        waypoints,
+        costing,
+        options,
+        reader,
+        response,
+        stop_type,
+        request_json,
+    )
+    .unwrap_or_else(|e| panic!("{e}"))
+}
+
+/// [`do_action_waypoints`] returning the `valhalla_exception_t` the C++ version throws.
+pub fn try_do_action_waypoints<S: AsRef<str>, K: AsRef<str>, V: AsRef<str>>(
+    action: Action,
+    map: &Map,
+    waypoints: &[S],
+    costing: &str,
+    options: impl IntoIterator<Item = (K, V)>,
+    reader: Option<Arc<GraphReader>>,
+    response: Option<&mut String>,
+    stop_type: &str,
+    request_json: Option<&mut String>,
+) -> Result<proto::Api, errors::ValhallaError> {
     let reader = reader_or_clean(map, reader);
     let names: Vec<&str> = waypoints.iter().map(AsRef::as_ref).collect();
     eprintln!(
@@ -102,7 +139,7 @@ pub fn do_action_waypoints<S: AsRef<str>, K: AsRef<str>, V: AsRef<str>>(
     if let Some(r) = request_json {
         r.clone_from(&request);
     }
-    do_action(action, map, &request, Some(reader), response)
+    try_do_action(action, map, &request, Some(reader), response)
 }
 
 /// `do_action(action, map, sources, targets, costing, options, reader, response, request_json)`

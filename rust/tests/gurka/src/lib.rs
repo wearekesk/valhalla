@@ -904,7 +904,7 @@ pub fn dump_geojson_graph(graph: &Map) -> String {
 mod actor;
 pub use actor::{
     convert_to_json, do_action, do_action_api, do_action_matrix, do_action_tile,
-    do_action_waypoints,
+    do_action_waypoints, try_do_action, try_do_action_waypoints,
 };
 
 pub mod assert {
