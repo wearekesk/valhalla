@@ -32,6 +32,8 @@ pub trait Backend: Send {
     fn narrate(&self, api: &mut Api) -> Result<(), ValhallaError>;
     /// `odin_worker_t::cleanup`
     fn cleanup(&mut self) {}
+    /// `odin_worker_t::set_interrupt`
+    fn set_interrupt(&mut self, _interrupt: Option<InterruptFn>) {}
     fn serialize_directions(&self, api: &mut Api) -> Vec<u8>;
     fn serialize_matrix(&self, api: &mut Api) -> Vec<u8>;
     /// # Errors
@@ -155,8 +157,10 @@ impl Actor {
         self.backend.cleanup();
     }
 
-    fn set_interrupts(&mut self, interrupt: Option<InterruptFn>) {
-        self.thor.set_interrupt(interrupt);
+    /// `set_interrupts`: thor's algorithms (and through thor the graph reader) and odin.
+    pub fn set_interrupts(&mut self, interrupt: Option<InterruptFn>) {
+        self.thor.set_interrupt(interrupt.clone());
+        self.backend.set_interrupt(interrupt);
     }
 
     /// The body of every action: interrupts, parsing, the work, and the cleanup.

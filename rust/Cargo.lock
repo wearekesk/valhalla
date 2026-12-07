@@ -609,10 +609,12 @@ dependencies = [
  "reqwest",
  "rustls",
  "serde_json",
+ "service",
  "tempfile",
  "tile-store",
  "tracing",
  "tracing-subscriber",
+ "valhalla",
 ]
 
 [[package]]
@@ -3447,6 +3449,30 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.9",
+]
+
+[[package]]
+name = "service"
+version = "0.1.0"
+dependencies = [
+ "axum 0.8.9",
+ "baldr",
+ "bytes",
+ "config",
+ "errors",
+ "form_urlencoded",
+ "graph-reader",
+ "http-body-util",
+ "midgard",
+ "prost 0.14.6",
+ "proto",
+ "serde_json",
+ "thor",
+ "tokio",
+ "tower 0.5.3",
+ "tracing",
+ "valhalla",
+ "worker",
 ]
 
 [[package]]

@@ -22,6 +22,7 @@ members = [
     "xtask",
     "crates/cli",
     "crates/worker",
+    "crates/service",
 ]
 
 [workspace.package]
