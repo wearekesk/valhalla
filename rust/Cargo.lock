@@ -1027,6 +1027,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "graph-reader"
+version = "0.1.0"
+dependencies = [
+ "arc-swap",
+ "baldr",
+ "bytemuck",
+ "bytes",
+ "config",
+ "errors",
+ "graph-reader",
+ "json",
+ "memmap2",
+ "midgard",
+ "prost 0.14.6",
+ "proto",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+ "tile-store",
+ "tokio",
+ "tracing",
+ "wiremock",
+]
+
+[[package]]
 name = "h2"
 version = "0.4.20"
 source = "registry+https://github.com/rust-lang/crates.io-index"

@@ -1,0 +1,43 @@
+[package]
+name = "graph-reader"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+description = "baldr::GraphReader over pluggable tile storage: tile cache, graph traversal helpers, incidents, connectivity map and edge merging"
+
+[lib]
+name = "graph_reader"
+
+[lints]
+workspace = true
+
+[features]
+default = []
+http = ["tile-store/http"]
+s3 = ["tile-store/s3"]
+gcs = ["tile-store/gcs"]
+azure = ["tile-store/azure"]
+
+[dependencies]
+baldr = { path = "../baldr" }
+midgard = { path = "../midgard" }
+tile-store = { path = "../tile-store" }
+errors = { path = "../errors" }
+config = { path = "../config" }
+json = { path = "../json" }
+proto = { path = "../proto" }
+prost.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+arc-swap.workspace = true
+memmap2.workspace = true
+
+[dev-dependencies]
+graph-reader = { path = ".", features = ["http"] }
+tempfile.workspace = true
+wiremock.workspace = true
+tokio.workspace = true
+bytemuck.workspace = true
+bytes.workspace = true
