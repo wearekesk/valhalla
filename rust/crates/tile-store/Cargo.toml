@@ -1,0 +1,17 @@
+[package]
+name = "tile-store"
+version = "0.1.0"
+edition.workspace = true
+publish.workspace = true
+description = "Pluggable graph tile storage backends"
+
+[lints]
+workspace = true
+
+[dependencies]
+baldr = { path = "../baldr" }
+bytes.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"] }

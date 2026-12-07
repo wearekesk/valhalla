@@ -1,25 +1,27 @@
+//! Valhalla sif: the costing interface. The individual costing models build on
+//! [`DynamicCostBase`] and implement [`DynamicCost`].
+
+// Integer/float conversions deliberately mirror the C++ implicit conversions and bitfield
+// truncation, so the pedantic cast lints are off for the whole crate.
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    clippy::cast_possible_wrap,
+    clippy::cast_precision_loss,
+    clippy::cast_lossless,
+    clippy::doc_markdown,
+    clippy::must_use_candidate,
+    clippy::missing_errors_doc,
+    clippy::return_self_not_must_use,
+    clippy::similar_names,
+    clippy::unreadable_literal
+)]
+
 pub mod cost_constants;
-pub mod cost_factory;
 pub mod dynamic_cost;
 pub mod edge_label;
+pub mod hierarchy_limits;
 
-mod auto_costing;
-mod bicycle_costing;
-mod pedestrian_costing;
-
-// Re-export key types from cost_constants at crate root.
-pub use cost_constants::{
-    BicycleType, Cost, CostModel, CostPtr, InternalTurn, ModeCosting, PedestrianType, TransitType,
-    TravelMode, VehicleType, K_DENSITY_FACTOR, K_MAX_FACTOR, K_MAX_PENALTY, K_MIN_FACTOR,
-    K_SPEED_FACTOR,
-};
-
-// Re-export EdgeLabel variants from edge_label.
-pub use edge_label::{
-    BDEdgeLabel, EdgeIdsInComplexRestriction, EdgeLabel, MMEdgeLabel, PathEdgeLabel,
-};
-
-// Re-export costing structs (public for thor to use).
-pub use auto_costing::AutoCost;
-pub use bicycle_costing::BicycleCost;
-pub use pedestrian_costing::PedestrianCost;
+pub use cost_constants::{AvoidEdge, BicycleType, Cost, InternalTurn, PedestrianType, TravelMode, VehicleType};
+pub use dynamic_cost::{CostPtr, DynamicCost, DynamicCostBase, ModeCosting, TransitionPredecessor};
+pub use edge_label::{BDEdgeLabel, EdgeLabel, MMEdgeLabel, PathEdgeLabel};

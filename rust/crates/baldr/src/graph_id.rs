@@ -1,199 +1,304 @@
-// GraphId from valhalla/baldr/graphid.h
-// 64-bit identifier: 3-bit level + 22-bit tile ID + 21-bit ID within tile.
+//! Port of `valhalla/baldr/graphid.h` and `src/baldr/graphid.cc`.
 
-use crate::constants::*;
-use std::hash::{Hash, Hasher};
+use crate::error::{Error, Result};
+use crate::graphconstants::{K_MAX_GRAPH_ID, K_MAX_GRAPH_TILE_ID};
+use crate::tile_hierarchy::TileHierarchy;
 
-/// Maximum of 8 (0-7) graph hierarchies supported.
-pub const K_MAX_GRAPH_HIERARCHY_ID: u32 = 7;
-
-/// Invalid GraphId value (all non-spare bits set)
-pub const K_INVALID_GRAPH_ID: u64 = 0x3fffffffffff;
-
-/// Value used to increment an Id by 1
+pub const K_MAX_GRAPH_HIERARCHY: u32 = 7;
+pub const K_INVALID_GRAPH_ID: u64 = 0x3fff_ffff_ffff;
 pub const K_ID_INCREMENT: u64 = 1 << 25;
 
-/// Identifier of a node or edge within the tiled, hierarchical graph.
+/// Identifier of a tile, node or edge: 3-bit level | 22-bit tile id | 21-bit id.
 ///
-/// Bit layout (64-bit little-endian, matching C++ GCC/Clang):
-///   bits  0-2: hierarchy level (3 bits)
-///   bits 3-24: tile ID (22 bits)
-///   bits 25-45: ID within tile (21 bits)
-///   bits 46-63: spare
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+/// Ordering and equality are on the packed value, as in C++.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, bytemuck::Pod, bytemuck::Zeroable)]
+#[repr(transparent)]
 pub struct GraphId {
     pub value: u64,
 }
 
+const _: () = assert!(std::mem::size_of::<GraphId>() == 8);
+
+impl Default for GraphId {
+    fn default() -> Self {
+        Self::INVALID
+    }
+}
+
 impl GraphId {
-    /// Default constructor — invalid ID.
-    #[inline]
-    pub fn new() -> Self {
-        Self {
-            value: K_INVALID_GRAPH_ID,
+    pub const INVALID: Self = Self { value: K_INVALID_GRAPH_ID };
+
+    /// Builds an id from its parts. Errors with the C++ `logic_error` text when out of range.
+    pub const fn try_new(tileid: u32, level: u32, id: u32) -> Result<Self, &'static str> {
+        if tileid > K_MAX_GRAPH_TILE_ID {
+            return Err("Tile id out of valid range");
+        }
+        if level > K_MAX_GRAPH_HIERARCHY {
+            return Err("Level out of valid range");
+        }
+        if id > K_MAX_GRAPH_ID {
+            return Err("Id out of valid range");
+        }
+        Ok(Self { value: level as u64 | ((tileid as u64) << 3) | ((id as u64) << 25) })
+    }
+
+    /// Builds an id from its parts.
+    ///
+    /// # Panics
+    /// When a part is out of range (a C++ `logic_error`); use [`GraphId::try_new`] for untrusted input.
+    #[must_use]
+    pub const fn new(tileid: u32, level: u32, id: u32) -> Self {
+        match Self::try_new(tileid, level, id) {
+            Ok(g) => g,
+            Err(msg) => panic!("{}", msg),
         }
     }
 
-    /// Constructor with tileid, level, and id.
-    #[inline]
-    pub fn from_parts(tileid: u32, level: u32, id: u32) -> Self {
-        if tileid as u64 > K_MAX_GRAPH_TILE_ID as u64 {
-            panic!("Tile id out of valid range");
+    /// Port of the validating `explicit GraphId(uint64_t)` constructor.
+    pub const fn try_from_value(value: u64) -> Result<Self, &'static str> {
+        let g = Self { value };
+        if g.tileid() > K_MAX_GRAPH_TILE_ID {
+            return Err("Tile id out of valid range");
         }
-        if level > K_MAX_GRAPH_HIERARCHY_ID {
-            panic!("Level out of valid range");
+        if g.level() > K_MAX_GRAPH_HIERARCHY {
+            return Err("Level out of valid range");
         }
-        if id as u64 > K_MAX_GRAPH_ID as u64 {
-            panic!("Id out of valid range");
+        if g.id() > K_MAX_GRAPH_ID {
+            return Err("Id out of valid range");
         }
-        Self {
-            value: (level as u64) | ((tileid as u64) << 3) | ((id as u64) << 25),
-        }
+        Ok(g)
     }
 
-    /// Constructor from raw 64-bit value.
+    /// Wraps a packed value without validation. Every value below 2^46 is a valid id, which is
+    /// what tile fields hold.
     #[inline]
-    pub fn from_raw(value: u64) -> Self {
-        let tileid = (value & 0x1fffff8) >> 3;
-        let level = value & 0x7;
-        let id = (value & 0x3ffffe000000) >> 25;
-        if tileid > K_MAX_GRAPH_TILE_ID as u64 {
-            panic!("Tile id out of valid range");
-        }
-        if level > K_MAX_GRAPH_HIERARCHY_ID as u64 {
-            panic!("Level out of valid range");
-        }
-        if id > K_MAX_GRAPH_ID as u64 {
-            panic!("Id out of valid range");
-        }
+    #[must_use]
+    pub const fn from_value(value: u64) -> Self {
         Self { value }
     }
 
-    /// Get the tile ID.
     #[inline]
-    pub fn tileid(&self) -> u32 {
-        ((self.value & 0x1fffff8) >> 3) as u32
+    #[must_use]
+    pub const fn tileid(self) -> u32 {
+        ((self.value & 0x1ff_fff8) >> 3) as u32
     }
 
-    /// Get the hierarchy level.
     #[inline]
-    pub fn level(&self) -> u32 {
+    #[must_use]
+    pub const fn level(self) -> u32 {
         (self.value & 0x7) as u32
     }
 
-    /// Get the identifier within the hierarchy level.
     #[inline]
-    pub fn id(&self) -> u32 {
-        ((self.value & 0x3ffffe000000) >> 25) as u32
+    #[must_use]
+    pub const fn id(self) -> u32 {
+        ((self.value & 0x3fff_fe00_0000) >> 25) as u32
     }
 
-    /// Set the ID portion.
     #[inline]
     pub fn set_id(&mut self, id: u32) {
-        self.value = (self.value & 0x1ffffff) | ((id as u64 & 0x1fffff) << 25);
+        self.value = (self.value & 0x1ff_ffff) | (u64::from(id & 0x1f_ffff) << 25);
     }
 
-    /// Returns true if the ID is valid.
     #[inline]
-    pub fn is_valid(&self) -> bool {
+    #[must_use]
+    pub const fn is_valid(self) -> bool {
         self.value != K_INVALID_GRAPH_ID
     }
 
-    /// Returns a GraphId omitting the id within the level (tile_base).
     #[inline]
-    pub fn tile_base(&self) -> Self {
-        Self {
-            value: self.value & 0x1ffffff,
+    #[must_use]
+    pub const fn tile_base(self) -> Self {
+        Self { value: self.value & 0x1ff_ffff }
+    }
+
+    #[inline]
+    #[must_use]
+    pub const fn tile_value(self) -> u32 {
+        (self.value & 0x1ff_ffff) as u32
+    }
+
+    /// `operator++`: advance the id by one (no range check, like C++).
+    #[inline]
+    pub fn increment(&mut self) {
+        self.value = self.value.wrapping_add(K_ID_INCREMENT);
+    }
+
+    /// `operator+`: a new id `offset` further along in the same tile.
+    ///
+    /// # Panics
+    /// When the resulting id is out of range, as the C++ constructor throws.
+    #[must_use]
+    pub fn offset(self, offset: u64) -> Self {
+        let id = u64::from(self.id()) + offset;
+        let id = u32::try_from(id).unwrap_or(u32::MAX);
+        Self::new(self.tileid(), self.level(), id)
+    }
+
+    /// `operator+=`: wraps within the 21-bit id field like `set_id`.
+    pub fn add_assign(&mut self, offset: u32) {
+        self.set_id(self.id().wrapping_add(offset));
+    }
+
+    /// `GraphId::cache_comparator`: level, then tile, then id.
+    #[must_use]
+    pub fn cache_cmp(a: &Self, b: &Self) -> std::cmp::Ordering {
+        a.level().cmp(&b.level()).then(a.tileid().cmp(&b.tileid())).then(a.id().cmp(&b.id()))
+    }
+
+    /// The value `std::hash<GraphId>` produces (murmur3 finalizer).
+    #[inline]
+    #[must_use]
+    pub const fn hash_value(self) -> u64 {
+        let mut v = self.value;
+        v ^= v >> 33;
+        v = v.wrapping_mul(0xff51_afd7_ed55_8ccd);
+        v ^= v >> 33;
+        v = v.wrapping_mul(0xc4ce_b9fe_1a85_ec53);
+        v ^= v >> 33;
+        v
+    }
+
+    /// Port of `explicit GraphId(const std::string&)`: parses `level/tileid/id`.
+    pub fn from_string(value: &str) -> Result<Self> {
+        let parts: Vec<&str> = value.split('/').collect();
+        let mut values = Vec::with_capacity(parts.len());
+        for p in parts {
+            values.push(stoul(p).ok_or_else(|| Error::logic("stoul"))?);
         }
-    }
-
-    /// Returns a 32-bit value of level + tileid.
-    #[inline]
-    pub fn tile_value(&self) -> u32 {
-        (self.value & 0x1ffffff) as u32
-    }
-
-    /// Post-increment.
-    #[inline]
-    pub fn next(&self) -> Self {
-        Self {
-            value: self.value + K_ID_INCREMENT,
+        if values.len() != 3 {
+            return Err(Error::logic("Tile string format does not match level/tile/id"));
         }
+        Self::try_new(values[1], values[0], values[2]).map_err(Error::logic)
     }
 
-    /// Advance the id by offset.
-    #[inline]
-    pub fn advance(&self, offset: u32) -> Self {
-        Self::from_parts(self.tileid(), self.level(), self.id() + offset)
-    }
-
-    /// Less than for sorting.
-    #[inline]
-    pub fn lt(&self, rhs: &Self) -> bool {
-        self.value < rhs.value
-    }
-
-    /// Returns the raw 64-bit value.
-    #[inline]
-    pub fn value(&self) -> u64 {
-        self.value
-    }
-
-    /// Cache-friendly comparison: by level, then tileid, then id.
-    pub fn cache_comparator(a: Self, b: Self) -> bool {
-        let a_level = a.level();
-        let b_level = b.level();
-        if a_level != b_level {
-            return a_level < b_level;
+    /// Port of `GraphId::FromTilePath`: recovers the tile id from a path such as
+    /// `foo/2/000/791/317.gph.gz`. Only `/` is a separator.
+    pub fn from_tile_path(path: &str) -> Result<Self> {
+        let invalid = || Error::runtime(format!("Invalid tile path: {path}"));
+        let fname = path.as_bytes();
+        let mut pos = fname.iter().rposition(|&c| c == b'/').ok_or_else(invalid)?;
+        while pos < fname.len() && (fname[pos] == b'/' || fname[pos].is_ascii_digit()) {
+            pos += 1;
         }
-        let a_tile = a.tileid();
-        let b_tile = b.tileid();
-        if a_tile != b_tile {
-            return a_tile < b_tile;
+        if pos != fname.len() && fname[pos] != b'.' {
+            return Err(invalid());
         }
-        a.id() < b.id()
+
+        let mut digits: Vec<u32> = Vec::new();
+        let mut last = pos;
+        // Walk backwards over `ddd/ddd/.../l` groups; `pos` wraps below zero to end the loop like
+        // the unsigned arithmetic in the C++.
+        loop {
+            pos = pos.wrapping_sub(1);
+            if pos >= last {
+                break;
+            }
+            let c = fname[pos];
+            if !c.is_ascii_digit() {
+                return Err(invalid());
+            }
+            if pos == 0 || fname[pos - 1] == b'/' {
+                let dist = last - pos;
+                if dist != 3 && dist != 1 {
+                    return Err(invalid());
+                }
+                digits.push(atoi(&fname[pos..last]));
+                if dist == 1 {
+                    break;
+                }
+                // a 3-digit group at the very start has no level before it
+                if pos == 0 {
+                    return Err(invalid());
+                }
+                pos -= 1;
+                last = pos;
+            }
+        }
+
+        let level = *digits.last().ok_or_else(invalid)?;
+        let transit = TileHierarchy::transit_level();
+        if level as usize >= TileHierarchy::levels().len() && level != u32::from(transit.level) {
+            return Err(invalid());
+        }
+        digits.pop();
+        let tile_level =
+            if level == u32::from(transit.level) { transit } else { &TileHierarchy::levels()[level as usize] };
+        let max_id = tile_level.max_tile_id();
+        let parts = suffix_digit_groups(max_id);
+        if digits.len() != parts {
+            return Err(invalid());
+        }
+        let mut multiplier: u64 = 1;
+        let mut id: u64 = 0;
+        for digit in digits {
+            id += u64::from(digit) * multiplier;
+            multiplier *= 1000;
+        }
+        if id > u64::from(max_id) {
+            return Err(invalid());
+        }
+        Self::try_new(id as u32, level, 0).map_err(Error::logic)
+    }
+}
+
+/// Number of 3-digit groups needed to print `max_id`.
+pub(crate) fn suffix_digit_groups(max_id: u32) -> usize {
+    let mut parts = (f64::from(max_id.max(1))).log10() as usize + 1;
+    if !parts.is_multiple_of(3) {
+        parts += 3 - (parts % 3);
+    }
+    parts / 3
+}
+
+fn atoi(bytes: &[u8]) -> u32 {
+    bytes.iter().fold(0u32, |acc, &b| acc.wrapping_mul(10).wrapping_add(u32::from(b - b'0')))
+}
+
+/// `std::stoul` on a whole component: leading whitespace, optional sign, then digits; trailing
+/// garbage is ignored.
+fn stoul(s: &str) -> Option<u32> {
+    let t = s.trim_start();
+    let t = t.strip_prefix('+').unwrap_or(t);
+    let end = t.bytes().position(|b| !b.is_ascii_digit()).unwrap_or(t.len());
+    if end == 0 {
+        return None;
+    }
+    t[..end].parse::<u64>().ok().and_then(|v| u32::try_from(v).ok())
+}
+
+impl std::hash::Hash for GraphId {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        state.write_u64(self.value);
     }
 }
 
 impl std::fmt::Display for GraphId {
+    /// `level/tileid/id`, honouring width/fill/alignment like `std::format`.
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}/{}/{}", self.level(), self.tileid(), self.id())
+        f.pad(&format!("{}/{}/{}", self.level(), self.tileid(), self.id()))
+    }
+}
+
+impl std::fmt::Debug for GraphId {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        if self.is_valid() {
+            write!(f, "GraphId({self})")
+        } else {
+            f.write_str("GraphId(invalid)")
+        }
     }
 }
 
 impl From<GraphId> for u64 {
-    fn from(id: GraphId) -> Self {
-        id.value
+    fn from(g: GraphId) -> u64 {
+        g.value
     }
 }
 
-impl From<u64> for GraphId {
-    fn from(value: u64) -> Self {
-        Self::from_raw(value)
-    }
-}
-
-impl Hash for GraphId {
-    fn hash<H: Hasher>(&self, state: &mut H) {
-        // Simplified murmur3 hash for 64-bit, matching C++ std::hash specialization.
-        let mut v = self.value;
-        v ^= v >> 33;
-        v = v.wrapping_mul(0xff51afd7ed558ccd_u64);
-        v ^= v >> 33;
-        v = v.wrapping_mul(0xc4ceb9fe1a85ec53_u64);
-        v ^= v >> 33;
-        state.write_u64(v);
-    }
-}
-
-impl Ord for GraphId {
-    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
-        self.value.cmp(&other.value)
-    }
-}
-
-impl PartialOrd for GraphId {
-    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
-        Some(self.cmp(other))
+impl std::str::FromStr for GraphId {
+    type Err = Error;
+    fn from_str(s: &str) -> Result<Self> {
+        Self::from_string(s)
     }
 }

@@ -6,6 +6,10 @@ exclude = ["crates/meili"]
 members = [
     "crates/midgard",
     "crates/baldr",
+    "crates/errors",
+    "crates/json",
+    "crates/config",
+    "crates/tile-store",
     "crates/sif",
     "crates/mjolnir",
     "crates/loki",

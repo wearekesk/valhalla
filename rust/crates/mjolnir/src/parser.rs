@@ -8,7 +8,7 @@ use crate::util::BuildStage;
 
 // Re-export from baldr for convenience — these are the authoritative types
 // (defined in baldr::constants and used throughout the tile format).
-pub use baldr::constants::{NodeType, Surface};
+pub use baldr::{NodeType, Surface};
 pub use baldr::{RoadClass, Use};
 
 // ─────────────────────────────────────────────────────────────────────────────

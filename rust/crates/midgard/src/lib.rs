@@ -30,10 +30,7 @@ pub use sequence::Sequence;
 
 // --- Re-export commonly used sub-modules ---
 pub use distance::DistanceApproximator;
-pub use encoding::{
-    decode_shape5, decode_shape7, encode_shape5, encode_shape7, zigzag_decode_i32,
-    zigzag_encode_i32, ShapeDecoder,
-};
+pub use encoding::{Shape5Decoder, Shape7Decoder, zigzag_decode_i32, zigzag_encode_i32};
 pub use tiling::{PointTileIndex, TileCoord, Tiles};
 
 // --- Re-export sub-modules for direct path access (C++ style) ---
