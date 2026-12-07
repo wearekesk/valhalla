@@ -1,7 +1,8 @@
 [package]
 name = "loki"
 version = "0.1.0"
-edition = "2021"
+edition.workspace = true
+publish.workspace = true
 description = "Location correlation for the Valhalla routing engine"
 
 [lints]
@@ -12,3 +13,22 @@ midgard = { path = "../midgard" }
 baldr = { path = "../baldr" }
 proto = { path = "../proto" }
 sif = { path = "../sif" }
+errors = { path = "../errors" }
+config = { path = "../config" }
+prost.workspace = true
+bytes.workspace = true
+tracing.workspace = true
+# street_name: utf8proc's COMPAT | DECOMPOSE | CASEFOLD and its general categories
+unicode-normalization = "0.1.25"
+caseless = "0.2"
+unicode-general-category = "1.1"
+# polygon_search: flatbush
+static_aabb2d_index = "2.1"
+
+[build-dependencies]
+prost-build = "0.14"
+protox = "0.10"
+
+[dev-dependencies]
+bytemuck.workspace = true
+tempfile.workspace = true

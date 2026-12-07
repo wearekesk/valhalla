@@ -301,30 +301,30 @@ Test ports: `test/factory.cc` (1/1), `test/parse_request.cc` (67/78 — the 11 w
 
 | C++ file | Lines | Rust file | Status | Tests | Notes |
 |---|---|---|---|---|---|
-| `src/loki/height_action.cc` | 92 | | missing | | |
-| `src/loki/isochrone_action.cc` | 82 | | missing | | |
-| `src/loki/linear_cost_factors.cc` | 184 | | missing | | |
-| `src/loki/locate_action.cc` | 49 | | missing | | |
-| `src/loki/matrix_action.cc` | 163 | | missing | | |
-| `src/loki/node_search.cc` | 469 | | missing | | |
-| `src/loki/polygon_search.cc` | 475 | | missing | | |
-| `src/loki/reach.cc` | 252 | | missing | | |
-| `src/loki/route_action.cc` | 184 | | missing | | |
-| `src/loki/search.cc` | 1214 | | missing | | |
-| `src/loki/status_action.cc` | 78 | | missing | | |
-| `src/loki/street_name.cc` | 290 | | missing | | |
-| `src/loki/tile_action.cc` | 950 | | missing | | |
-| `src/loki/trace_route_action.cc` | 249 | | missing | | |
-| `src/loki/transit_available_action.cc` | 48 | | missing | | |
-| `src/loki/worker.cc` | 656 | | missing | | |
-| `valhalla/loki/linear_cost_factors.h` | 35 | | missing | | |
-| `valhalla/loki/node_search.h` | 32 | | missing | | |
-| `valhalla/loki/polygon_search.h` | 27 | | missing | | |
-| `valhalla/loki/reach.h` | 107 | | missing | | |
-| `valhalla/loki/search.h` | 54 | | missing | | |
-| `valhalla/loki/street_name.h` | 39 | | missing | | |
-| `valhalla/loki/tiles.h` | 1712 | | missing | | |
-| `valhalla/loki/worker.h` | 141 | | missing | | |
+| `src/loki/height_action.cc` | 92 | crates/loki/src/worker.rs | ported | loki_worker_height | `tyr::serializeHeight` renders `(heights, ranges)`; `skadi::sample` injected (`ElevationSampler`) |
+| `src/loki/isochrone_action.cc` | 82 | crates/loki/src/worker.rs | ported | loki_worker_matrix_and_isochrone |  |
+| `src/loki/linear_cost_factors.cc` | 184 | crates/loki/src/linear_cost_factors.rs | ported |  | `thor::RouteMatcher::FormPath` injected (`RouteMatcher`); failed lines warn 216 (53821e1) |
+| `src/loki/locate_action.cc` | 49 | crates/loki/src/worker.rs | ported | loki_worker_locate_and_trace | `tyr::serializeLocate` (incl. verbose) is D2's |
+| `src/loki/matrix_action.cc` | 163 | crates/loki/src/worker.rs | ported | loki_service_test_failure_requests, loki_worker_matrix_and_isochrone | valhalla_exception_t kept (dfd20a9) |
+| `src/loki/node_search.cc` | 469 | crates/loki/src/node_search.rs | verified | node_search.rs (4/4) |  |
+| `src/loki/polygon_search.cc` | 475 | crates/loki/src/polygon_search.rs | ported | polygon_search.rs (synthetic) | flatbush -> static_aabb2d_index; flood fill start bin depends on hash order like C++ |
+| `src/loki/reach.cc` | 252 | crates/loki/src/reach.rs | ported | reach.rs (check_all_reach ignored: utrecht) | `exact` drives `thor::Dijkstras` through the `ReachExpansion` trait; ankerl swap-erase order kept (`DenseSet`) |
+| `src/loki/route_action.cc` | 184 | crates/loki/src/worker.rs | ported | loki_service_test_failure_requests, test_hierarchy_warning | connectivity_map injected |
+| `src/loki/search.cc` | 1214 | crates/loki/src/search.rs | ported | search.rs (synthetic, 14) | pps grouped by tile id instead of tile pointer; stable sorts |
+| `src/loki/status_action.cc` | 78 | crates/loki/src/worker.rs | ported | loki_worker_status | draining/shutting down (102) is the service's |
+| `src/loki/street_name.cc` | 290 | crates/loki/src/street_name.rs | verified | street_name_hint.rs (19/19) | utf8proc -> caseless + unicode-normalization + unicode-general-category |
+| `src/loki/tile_action.cc` | 950 | crates/loki/src/tile.rs, mvt.rs | ported | tile.rs (synthetic, 8) | vtzero-ordered writer over prost vector_tile.proto; boost line/box intersection rounds to the grid |
+| `src/loki/trace_route_action.cc` | 249 | crates/loki/src/worker.rs | ported | loki_worker_locate_and_trace |  |
+| `src/loki/transit_available_action.cc` | 48 | crates/loki/src/worker.rs | ported |  | `tyr::serializeTransitAvailable` is D2's |
+| `src/loki/worker.cc` | 656 | crates/loki/src/worker.rs | ported | loki_service.rs (10, osrm ignored) | config/limits/parse_location/parse_costing; `work`/`run_service` are D3's; CostFactory injected |
+| `valhalla/loki/linear_cost_factors.h` | 35 | crates/loki/src/linear_cost_factors.rs | ported |  |  |
+| `valhalla/loki/node_search.h` | 32 | crates/loki/src/node_search.rs | verified |  |  |
+| `valhalla/loki/polygon_search.h` | 27 | crates/loki/src/polygon_search.rs | ported |  |  |
+| `valhalla/loki/reach.h` | 107 | crates/loki/src/reach.rs | ported |  |  |
+| `valhalla/loki/search.h` | 54 | crates/loki/src/search.rs | ported |  |  |
+| `valhalla/loki/street_name.h` | 39 | crates/loki/src/street_name.rs | verified |  |  |
+| `valhalla/loki/tiles.h` | 1712 | crates/loki/src/tile.rs | ported |  | attribute tables, layer builders, mvt_local_path, make_temp_name |
+| `valhalla/loki/worker.h` | 141 | crates/loki/src/worker.rs | ported |  | `GraphAccess` (crates/loki/src/graph.rs) stands in for GraphReader |
 
 ## thor (46 files, 18145 lines)
 
