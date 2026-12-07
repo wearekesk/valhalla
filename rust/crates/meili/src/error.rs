@@ -22,3 +22,14 @@ pub enum Error {
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
+
+/// A meili error reaching a worker: `valhalla_exception_t` as is, the C++ `std::` exceptions as
+/// the 499 the workers turn them into.
+impl From<Error> for errors::ValhallaError {
+    fn from(e: Error) -> Self {
+        match e {
+            Error::Valhalla(v) => v,
+            other => Self::new(499, &other.to_string()),
+        }
+    }
+}

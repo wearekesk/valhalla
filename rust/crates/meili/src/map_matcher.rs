@@ -379,7 +379,7 @@ impl MapMatcher {
 
             let mut best_path: Vec<MatchResult> = Vec::with_capacity(measurements.len());
             for time in 0..original_state_ids.len() {
-                best_path.push(results[time].clone());
+                best_path.push(results[time]);
                 let Some(interp) = interpolated.get(&(time as u32)) else {
                     continue;
                 };

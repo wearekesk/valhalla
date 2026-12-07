@@ -21,7 +21,7 @@ pub enum MatchResultType {
 }
 
 /// `MatchResult`: where a measurement was matched.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct MatchResult {
     pub lnglat: PointLL,
     pub distance_from: f64,
@@ -33,6 +33,24 @@ pub struct MatchResult {
     pub begins_discontinuity: bool,
     pub ends_discontinuity: bool,
     pub edge_index: usize,
+}
+
+/// The value-initialized aggregate: no edge, no state, no edge index.
+impl Default for MatchResult {
+    fn default() -> Self {
+        Self {
+            lnglat: PointLL::default(),
+            distance_from: 0.0,
+            edgeid: GraphId::INVALID,
+            distance_along: 0.0,
+            epoch_time: 0.0,
+            stateid: StateId::default(),
+            is_break_point: false,
+            begins_discontinuity: false,
+            ends_discontinuity: false,
+            edge_index: K_INVALID_EDGE_INDEX,
+        }
+    }
 }
 
 impl MatchResult {
@@ -98,7 +116,7 @@ impl fmt::Display for MatchResult {
 }
 
 /// `EdgeSegment`: the matched part `[source, target]` of an edge.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct EdgeSegment {
     pub edgeid: GraphId,
     pub source: f64,
