@@ -58,3 +58,9 @@ pub use narrative_builder::NarrativeBuilder;
 pub use narrative_builder_factory::{
     NarrativeBuilderFactory, form_verbal_alert_approach_instruction,
 };
+
+pub mod directions_builder;
+pub mod worker;
+
+pub use directions_builder::DirectionsBuilder;
+pub use worker::OdinWorker;
