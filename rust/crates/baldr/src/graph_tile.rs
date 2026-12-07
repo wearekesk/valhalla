@@ -19,6 +19,7 @@ use crate::lane_connectivity::LaneConnectivity;
 use crate::node_info::NodeInfo;
 use crate::node_transition::NodeTransition;
 use crate::sign::Sign;
+use crate::predicted_speeds::K_COEFFICIENT_COUNT;
 use crate::tile_hierarchy::{TileHierarchy, TileLevel};
 use crate::traffic_tile::TrafficTile;
 use crate::transit::{TransitDeparture, TransitRoute, TransitSchedule, TransitStop, TransitTransfer};
@@ -28,8 +29,6 @@ pub const SUFFIX_NON_COMPRESSED: &str = ".gph";
 pub const SUFFIX_COMPRESSED: &str = ".gph.gz";
 /// Placeholder in `tile_url` replaced by the tile's file suffix.
 pub const K_TILE_PATH_PATTERN: &str = "{tilePath}";
-/// `kCoefficientCount` from `predictedspeeds.h`: DCT coefficients per predicted-speed profile.
-pub const K_COEFFICIENT_COUNT: usize = 200;
 
 /// An 8-byte aligned copy of tile bytes, used when the input buffer is misaligned.
 struct AlignedBuf {
@@ -221,7 +220,7 @@ impl GraphTile {
             s.predicted_offsets = section(p, h.directededgecount() as usize, 4, len, "predicted_offsets")?;
             s.predicted_profiles = section(
                 s.predicted_offsets.end,
-                h.predictedspeeds_count() as usize * K_COEFFICIENT_COUNT,
+                h.predictedspeeds_count() as usize * K_COEFFICIENT_COUNT as usize,
                 2,
                 len,
                 "predicted_profiles",
@@ -283,16 +282,15 @@ impl GraphTile {
     /// `GraphTile::FileSuffix`: e.g. `2/000/756/425.gph`. The tile id is zero padded to a multiple
     /// of 3 digits and split into directories of 1000. `tiles` overrides the level description.
     pub fn file_suffix(graphid: GraphId, suffix: &str, tiles: Option<&TileLevel>) -> Result<String> {
-        let invalid_level = tiles.is_some_and(|t| u32::from(t.level) != graphid.level())
-            || (tiles.is_none() && TileHierarchy::get_tiling(graphid.level()).is_none());
-        if invalid_level {
+        let level = match tiles {
+            Some(t) if u32::from(t.level) == graphid.level() => Some(&t.tiles),
+            Some(_) => None,
+            None => u8::try_from(graphid.level()).ok().and_then(|l| TileHierarchy::get_tiling(l).ok()),
+        };
+        let Some(level) = level else {
             return Err(Error::runtime(format!(
                 "Could not compute FileSuffix for GraphId with invalid level: {graphid}"
             )));
-        }
-        let level = match tiles {
-            Some(t) => t,
-            None => TileHierarchy::get_tiling(graphid.level()).ok_or_else(|| Error::runtime("unreachable"))?,
         };
         let max_id = level.max_tile_id();
         if graphid.tileid() > max_id {

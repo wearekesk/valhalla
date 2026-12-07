@@ -217,13 +217,8 @@ impl GraphId {
         }
 
         let level = *digits.last().ok_or_else(invalid)?;
-        let transit = TileHierarchy::transit_level();
-        if level as usize >= TileHierarchy::levels().len() && level != u32::from(transit.level) {
-            return Err(invalid());
-        }
+        let tile_level = u8::try_from(level).ok().and_then(|l| TileHierarchy::get_tiling(l).ok()).ok_or_else(invalid)?;
         digits.pop();
-        let tile_level =
-            if level == u32::from(transit.level) { transit } else { &TileHierarchy::levels()[level as usize] };
         let max_id = tile_level.max_tile_id();
         let parts = suffix_digit_groups(max_id);
         if digits.len() != parts {

@@ -45,59 +45,59 @@ Initial status is `missing`; Gemini-era Rust files are re-triaged by each crate 
 |---|---|---|---|---|---|
 | `src/baldr/accessrestriction.cc` | 123 | `baldr/src/access_restriction.rs` | verified | access_restriction.rs | json() not ported |
 | `src/baldr/admin.cc` | 116 | `baldr/src/admin.rs` | ported |  |  |
-| `src/baldr/attributes_controller.cc` | 300 | | missing | | |
+| `src/baldr/attributes_controller.cc` | 300 | `baldr/src/attributes_controller.rs` | verified | attributes_controller.rs | keys generated into attribute_keys.rs |
 | `src/baldr/boundingcircle.cc` | 168 | `baldr/src/bounding_circle.rs` | partial |  | read side only |
-| `src/baldr/compression_utils.cc` | 125 | | missing | | |
+| `src/baldr/compression_utils.cc` | 125 | `baldr/src/compression_utils.rs` | verified | compression.rs |  |
 | `src/baldr/connectivity_map.cc` | 261 | | missing | | |
 | `src/baldr/curler.cc` | 275 | | missing | | |
-| `src/baldr/datetime.cc` | 981 | | missing | | |
+| `src/baldr/datetime.cc` | 981 | `baldr/src/datetime.rs` | verified | datetime.rs 14/14 | tzdata 2026f via pinned jiff-tzdb 1.0.0; link table + index map generated from tzdata/datetime.cc |
 | `src/baldr/directededge.cc` | 647 | `baldr/src/directed_edge.rs` | verified | directededge.rs, proptest_layout.rs | json() not ported |
 | `src/baldr/edgeinfo.cc` | 653 | `baldr/src/edge_info.rs` | verified | edgeinfo.rs | json() not ported |
-| `src/baldr/edgetracker.cc` | 36 | | missing | | |
+| `src/baldr/edgetracker.cc` | 36 | `baldr/src/edge_tracker.rs` | ported |  |  |
 | `src/baldr/graphid.cc` | 145 | `baldr/src/graph_id.rs` | verified | graphid.rs, graphtile.rs (graphtile_id_from_string) |  |
 | `src/baldr/graphreader.cc` | 1171 | | missing | | |
 | `src/baldr/graphtile.cc` | 1215 | `baldr/src/graph_tile.rs` | partial | graphtile.rs, real_tiles.rs | Initialize and DecompressTile ported; CacheTileURL/download in tile-store (Wave 1) |
 | `src/baldr/graphtileheader.cc` | 84 | `baldr/src/graph_tile_header.rs` | verified | graphtileheader.rs |  |
 | `src/baldr/incident_singleton.h` | 385 | | missing | | |
 | `src/baldr/laneconnectivity.cc` | 91 | `baldr/src/lane_connectivity.rs` | verified | laneconnectivity.rs |  |
-| `src/baldr/merge.cc` | 284 | | missing | | |
+| `src/baldr/merge.cc` | 284 | `baldr/src/merge.rs` | partial |  | see merge.h |
 | `src/baldr/nodeinfo.cc` | 281 | `baldr/src/node_info.rs` | verified | nodeinfo.rs, proptest_layout.rs | json() not ported |
-| `src/baldr/predictedspeeds.cc` | 118 | | missing | | |
+| `src/baldr/predictedspeeds.cc` | 118 | `baldr/src/predicted_speeds.rs` | verified | predictedspeeds.rs | C++ may FMA-contract the DCT sum; Rust never does |
 | `src/baldr/shortcut_recovery.h` | 241 | | missing | | |
-| `src/baldr/streetname.cc` | 66 | | missing | | |
-| `src/baldr/streetname_us.cc` | 61 | | missing | | |
-| `src/baldr/streetnames.cc` | 172 | | missing | | |
-| `src/baldr/streetnames_factory.cc` | 33 | | missing | | |
-| `src/baldr/streetnames_us.cc` | 123 | | missing | | |
-| `src/baldr/tilehierarchy.cc` | 141 | `baldr/src/tile_hierarchy.rs` | partial |  |  |
-| `src/baldr/timedomain.cc` | 160 | | missing | | |
+| `src/baldr/streetname.cc` | 66 | `baldr/src/street_name.rs` | verified | streetname.rs |  |
+| `src/baldr/streetname_us.cc` | 61 | `baldr/src/street_name.rs` | verified | streetname_us.rs |  |
+| `src/baldr/streetnames.cc` | 172 | `baldr/src/street_name.rs` | verified | streetnames.rs |  |
+| `src/baldr/streetnames_factory.cc` | 33 | `baldr/src/street_name.rs` | verified | streetnames_factory.rs |  |
+| `src/baldr/streetnames_us.cc` | 123 | `baldr/src/street_name.rs` | verified | streetnames_us.rs |  |
+| `src/baldr/tilehierarchy.cc` | 141 | `baldr/src/tile_hierarchy.rs` | verified | tilehierarchy.rs, graphtile.rs |  |
+| `src/baldr/timedomain.cc` | 160 | `baldr/src/time_domain.rs` | ported | via datetime.rs | `Display` = to_string() |
 | `src/baldr/transitdeparture.cc` | 164 | `baldr/src/transit.rs` | verified | transitdeparture.rs |  |
 | `src/baldr/transitroute.cc` | 62 | `baldr/src/transit.rs` | verified | transitroute.rs |  |
 | `src/baldr/transitschedule.cc` | 37 | `baldr/src/transit.rs` | verified | transitschedule.rs |  |
 | `src/baldr/transittransfer.cc` | 53 | `baldr/src/transit.rs` | ported |  |  |
-| `src/baldr/turn.cc` | 55 | `baldr/src/turn.rs` | verified | turn.rs |  |
-| `src/baldr/tz_alt.cpp` | 4153 | | missing | | |
-| `src/baldr/verbal_text_formatter.cc` | 95 | | missing | | |
-| `src/baldr/verbal_text_formatter_factory.cc` | 25 | | missing | | |
-| `src/baldr/verbal_text_formatter_us.cc` | 262 | | missing | | |
-| `src/baldr/verbal_text_formatter_us_co.cc` | 26 | | missing | | |
-| `src/baldr/verbal_text_formatter_us_tx.cc` | 31 | | missing | | |
+| `src/baldr/turn.cc` | 55 | `baldr/src/turn.rs` | verified | turn.rs 2/2 |  |
+| `src/baldr/tz_alt.cpp` | 4153 | `baldr/src/datetime.rs` | ported |  | replaced by jiff TZif evaluation; date::choose::latest / gap semantics reimplemented |
+| `src/baldr/verbal_text_formatter.cc` | 95 | `baldr/src/verbal_text_formatter.rs` | verified |  |  |
+| `src/baldr/verbal_text_formatter_factory.cc` | 25 | `baldr/src/verbal_text_formatter.rs` | ported |  |  |
+| `src/baldr/verbal_text_formatter_us.cc` | 262 | `baldr/src/verbal_text_formatter.rs` | verified |  |  |
+| `src/baldr/verbal_text_formatter_us_co.cc` | 26 | `baldr/src/verbal_text_formatter.rs` | verified |  |  |
+| `src/baldr/verbal_text_formatter_us_tx.cc` | 31 | `baldr/src/verbal_text_formatter.rs` | verified |  |  |
 | `valhalla/baldr/accessrestriction.h` | 96 | `baldr/src/access_restriction.rs` | verified | access_restriction.rs, proptest_layout.rs | json() not ported |
 | `valhalla/baldr/admin.h` | 74 | `baldr/src/admin.rs` | ported | real_tiles.rs |  |
-| `valhalla/baldr/admininfo.h` | 90 | | missing | | |
-| `valhalla/baldr/attributes_controller.h` | 288 | | missing | | |
+| `valhalla/baldr/admininfo.h` | 90 | `baldr/src/admin_info.rs` | ported |  |  |
+| `valhalla/baldr/attributes_controller.h` | 288 | `baldr/src/attributes_controller.rs` | verified | attributes_controller.rs 10/10 | Options fields passed directly |
 | `valhalla/baldr/boundingcircle.h` | 91 | `baldr/src/bounding_circle.rs` | partial |  | layout, radii and get(); the builder constructor needs DistanceApproximator (Wave 1) |
 | `valhalla/baldr/complexrestriction.h` | 246 | `baldr/src/complex_restriction.rs` | verified | complexrestriction.rs, graphtile.rs (view tests), proptest_layout.rs |  |
-| `valhalla/baldr/compression_utils.h` | 31 | | missing | | |
+| `valhalla/baldr/compression_utils.h` | 31 | `baldr/src/compression_utils.rs` | verified | compression.rs 3/3 (+1) | miniz_oxide; z_stream callbacks -> closures; output not byte-identical to zlib |
 | `valhalla/baldr/conditional_speed_limit.h` | 20 | `baldr/src/conditional_speed_limit.rs` | ported | proptest_layout.rs |  |
 | `valhalla/baldr/connectivity_map.h` | 87 | | missing | | |
 | `valhalla/baldr/curl_tilegetter.h` | 83 | | missing | | |
 | `valhalla/baldr/curler.h` | 135 | | missing | | |
-| `valhalla/baldr/datetime.h` | 349 | | missing | | |
+| `valhalla/baldr/datetime.h` | 349 | `baldr/src/datetime.rs` | verified | datetime.rs | tz handles are `&TimeZone` (link-resolved); sys_info cache keyed by zone name |
 | `valhalla/baldr/directededge.h` | 1319 | `baldr/src/directed_edge.rs` | verified | directededge.rs, proptest_layout.rs, real_tiles.rs | json() not ported |
-| `valhalla/baldr/double_bucket_queue.h` | 270 |  | missing |  | Gemini stub removed; Wave 1 |
+| `valhalla/baldr/double_bucket_queue.h` | 270 | `baldr/src/double_bucket_queue.rs` | verified | double_bucket_queue.rs 5/6 | EdgeLabel sizeof test belongs to sif (Wave 0); labels passed as slice |
 | `valhalla/baldr/edgeinfo.h` | 383 | `baldr/src/edge_info.rs` | verified | edgeinfo.rs, real_tiles.rs | json() not ported |
-| `valhalla/baldr/edgetracker.h` | 84 | | missing | | |
+| `valhalla/baldr/edgetracker.h` | 84 | `baldr/src/edge_tracker.rs` | partial |  | bitset + tracker ported; create(tiles, reader) is from_tile_counts (reader wiring with A3) |
 | `valhalla/baldr/graphconstants.h` | 894 | `baldr/src/graphconstants.rs` | ported | graphconstants unit tests | enums are C-like newtypes that keep out-of-range values |
 | `valhalla/baldr/graphid.h` | 286 | `baldr/src/graph_id.rs` | verified | graphid.rs, graphtile.rs | json() not ported |
 | `valhalla/baldr/graphmemory.h` | 21 | | missing | | |
@@ -106,40 +106,40 @@ Initial status is `missing`; Gemini-era Rust files are re-triaged by each crate 
 | `valhalla/baldr/graphtileheader.h` | 763 | `baldr/src/graph_tile_header.rs` | verified | graphtileheader.rs, proptest_layout.rs |  |
 | `valhalla/baldr/graphtileptr.h` | 20 | | missing | | |
 | `valhalla/baldr/json.h` | 238 | `json/src/value.rs, json/src/fmt.rs` | verified | json/tests/json.rs |  |
-| `valhalla/baldr/landmark.h` | 155 | | missing | | |
+| `valhalla/baldr/landmark.h` | 155 | `baldr/src/landmark.rs` | ported |  |  |
 | `valhalla/baldr/laneconnectivity.h` | 111 | `baldr/src/lane_connectivity.rs` | verified | laneconnectivity.rs |  |
 | `valhalla/baldr/location.h` | 73 | | missing | | |
-| `valhalla/baldr/merge.h` | 144 | | missing | | |
+| `valhalla/baldr/merge.h` | 144 | `baldr/src/merge.rs` | partial |  | segment/path ported; edge_collapser + merge() need GraphReader (A3) |
 | `valhalla/baldr/nodeinfo.h` | 552 | `baldr/src/node_info.rs` | verified | nodeinfo.rs, proptest_layout.rs, real_tiles.rs | json() not ported |
 | `valhalla/baldr/nodetransition.h` | 57 | `baldr/src/node_transition.rs` | verified | nodetransition.rs |  |
-| `valhalla/baldr/openlr.h` | 453 | | missing | | |
-| `valhalla/baldr/predictedspeeds.h` | 103 | | missing | | |
+| `valhalla/baldr/openlr.h` | 453 | `baldr/src/openlr.rs` | ported | openlr.rs 7/10 | 3 TripLeg tests need tyr::route_references (Wave 4) |
+| `valhalla/baldr/predictedspeeds.h` | 103 | `baldr/src/predicted_speeds.rs` | verified | predictedspeeds.rs 6/6 | includes midgard encode64/decode64 |
 | `valhalla/baldr/rapidjson_fwd.h` | 22 | | missing | | |
 | `valhalla/baldr/rapidjson_utils.h` | 391 | `json/src/writer.rs, config` | partial | json/tests/rapidjson_writer.rs | writer + ptree loading; JSON-pointer helpers and PrettyWriter serialize not ported |
 | `valhalla/baldr/sign.h` | 121 | `baldr/src/sign.rs` | ported |  |  |
-| `valhalla/baldr/signinfo.h` | 115 | | missing | | |
-| `valhalla/baldr/streetname.h` | 70 | | missing | | |
-| `valhalla/baldr/streetname_us.h` | 44 | | missing | | |
-| `valhalla/baldr/streetnames.h` | 49 | | missing | | |
-| `valhalla/baldr/streetnames_factory.h` | 29 | | missing | | |
-| `valhalla/baldr/streetnames_us.h` | 39 | | missing | | |
+| `valhalla/baldr/signinfo.h` | 115 | `baldr/src/sign_info.rs` | ported |  | generic over Sign::Type (Wave 0); test/signinfo.cc is a mjolnir GraphBuilder test |
+| `valhalla/baldr/streetname.h` | 70 | `baldr/src/street_name.rs` | verified | streetname.rs 9/9 |  |
+| `valhalla/baldr/streetname_us.h` | 44 | `baldr/src/street_name.rs` | verified | streetname_us.rs 9/9 | subclass = NameLocale::Us |
+| `valhalla/baldr/streetnames.h` | 49 | `baldr/src/street_name.rs` | verified | streetnames.rs 5/5 | proto ctor takes (value, is_route_number, pronunciation) triples |
+| `valhalla/baldr/streetnames_factory.h` | 29 | `baldr/src/street_name.rs` | verified | streetnames_factory.rs 1/1 | RTTI check -> locale tag |
+| `valhalla/baldr/streetnames_us.h` | 39 | `baldr/src/street_name.rs` | verified | streetnames_us.rs 5/5 |  |
 | `valhalla/baldr/tilegetter.h` | 92 | | missing | | |
-| `valhalla/baldr/tilehierarchy.h` | 110 | `baldr/src/tile_hierarchy.rs` | partial | graphtile.rs | levels, transit level, get_level, base; GetGraphId/GetGraphIds/parent need midgard Tiles (Wave 1) |
-| `valhalla/baldr/time_info.h` | 278 | `baldr/src/time_info.rs` | partial |  | data fields and invalid(); make/forward/reverse need the tz database |
-| `valhalla/baldr/timedomain.h` | 343 | `baldr/src/time_domain.rs` | partial |  | 64-bit layout and getters; validating setters and to_string are Wave 1 |
+| `valhalla/baldr/tilehierarchy.h` | 110 | `baldr/src/tile_hierarchy.rs` | verified | tilehierarchy.rs 3/3, graphtile.rs, real_tiles.rs | own exact `LevelTiles` (subset of midgard::Tiles, C++ float/double mix) until midgard::Tiles lands |
+| `valhalla/baldr/time_info.h` | 278 | `baldr/src/time_info.rs` | verified | time_tracking.rs 3/3 (graph-free part of gurka test_time_tracking) | d1a1876 local-time diff; cache passed to forward/reverse; Location/GraphReader overload is make_from_candidates |
+| `valhalla/baldr/timedomain.h` | 343 | `baldr/src/time_domain.rs` | verified | via datetime.rs | Pod 8-byte layout via `bitfield!`; validating setters return Result instead of throwing; `TzConditionalEvaluator` evaluates by tz index |
 | `valhalla/baldr/traffictile.h` | 228 | `baldr/src/traffic_tile.rs` | verified | traffictile.rs | speeds read with AtomicU64 relaxed loads |
 | `valhalla/baldr/transitdeparture.h` | 226 | `baldr/src/transit.rs` | verified | transitdeparture.rs |  |
 | `valhalla/baldr/transitroute.h` | 140 | `baldr/src/transit.rs` | verified | transitroute.rs |  |
 | `valhalla/baldr/transitschedule.h` | 93 | `baldr/src/transit.rs` | verified | transitschedule.rs |  |
 | `valhalla/baldr/transitstop.h` | 83 | `baldr/src/transit.rs` | verified | transitstop.rs |  |
 | `valhalla/baldr/transittransfer.h` | 65 | `baldr/src/transit.rs` | ported |  |  |
-| `valhalla/baldr/turn.h` | 51 | `baldr/src/turn.rs` | verified | turn.rs |  |
+| `valhalla/baldr/turn.h` | 51 | `baldr/src/turn.rs` | verified | turn.rs 2/2 | `TurnType::from_degree` = GetType, `as_str` = GetTypeString |
 | `valhalla/baldr/turnlanes.h` | 212 | `baldr/src/turn_lanes.rs` | ported | proptest_layout.rs |  |
-| `valhalla/baldr/verbal_text_formatter.h` | 69 | | missing | | |
-| `valhalla/baldr/verbal_text_formatter_factory.h` | 37 | | missing | | |
-| `valhalla/baldr/verbal_text_formatter_us.h` | 72 | | missing | | |
-| `valhalla/baldr/verbal_text_formatter_us_co.h` | 31 | | missing | | |
-| `valhalla/baldr/verbal_text_formatter_us_tx.h` | 47 | | missing | | |
+| `valhalla/baldr/verbal_text_formatter.h` | 69 | `baldr/src/verbal_text_formatter.rs` | verified | verbal_text_formatter.rs 2/2 | std::regex -> regex::bytes with (?-u); odin MarkupFormatter is a trait |
+| `valhalla/baldr/verbal_text_formatter_factory.h` | 37 | `baldr/src/verbal_text_formatter.rs` | ported |  |  |
+| `valhalla/baldr/verbal_text_formatter_us.h` | 72 | `baldr/src/verbal_text_formatter.rs` | verified | verbal_text_formatter_us.rs 9/9 |  |
+| `valhalla/baldr/verbal_text_formatter_us_co.h` | 31 | `baldr/src/verbal_text_formatter.rs` | verified | verbal_text_formatter_us_co.rs 2/2 |  |
+| `valhalla/baldr/verbal_text_formatter_us_tx.h` | 47 | `baldr/src/verbal_text_formatter.rs` | verified | verbal_text_formatter_us_tx.rs 3/3 |  |
 
 ## sif (25 files, 12024 lines)
 

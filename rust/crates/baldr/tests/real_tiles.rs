@@ -31,11 +31,12 @@ fn check_tile(tileid: u32) {
     assert!(h.directededgecount() > 0);
 
     let level = TileHierarchy::get_tiling(2).unwrap();
-    let base = level.base(tileid);
+    let base = level.base(tileid.cast_signed());
     assert!((tile.base_ll().lng() - base.lng()).abs() < 1e-5);
     assert!((tile.base_ll().lat() - base.lat()).abs() < 1e-5);
     let (min_x, min_y) = (base.lng(), base.lat());
-    let (max_x, max_y) = (min_x + level.tile_size, min_y + level.tile_size);
+    let size = f64::from(level.tile_size());
+    let (max_x, max_y) = (min_x + size, min_y + size);
 
     // node -> edge ranges are contiguous and cover every edge
     let nodes = tile.nodes();
