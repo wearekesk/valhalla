@@ -37,6 +37,7 @@ mod locales {
     include!(concat!(env!("OUT_DIR"), "/locales.rs"));
 }
 
+pub mod enhanced_trip_path;
 pub mod maneuver;
 pub mod sign;
 pub mod signs;
