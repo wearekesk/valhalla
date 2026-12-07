@@ -163,6 +163,7 @@ impl GraphTile {
 
     /// Builds the view over `memory` (copied to an aligned buffer if needed) and attaches the
     /// traffic tile.
+    #[allow(clippy::too_many_lines)]
     pub fn with_traffic(graphid: GraphId, memory: Bytes, traffic: TrafficTile) -> Result<Self> {
         let memory = align_bytes(memory);
         let len = memory.len();
@@ -265,12 +266,12 @@ impl GraphTile {
             None
         } else {
             let r = &s.lane_connectivity;
-            let n = r.len() / std::mem::size_of::<LaneConnectivity>();
-            let bytes = &memory[r.start..r.start + n * std::mem::size_of::<LaneConnectivity>()];
             Some(
-                bytes
-                    .chunks_exact(std::mem::size_of::<LaneConnectivity>())
-                    .map(bytemuck::pod_read_unaligned::<LaneConnectivity>)
+                memory[r.clone()]
+                    .as_chunks::<{ std::mem::size_of::<LaneConnectivity>() }>()
+                    .0
+                    .iter()
+                    .map(|c| bytemuck::pod_read_unaligned::<LaneConnectivity>(c))
                     .collect(),
             )
         };

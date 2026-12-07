@@ -45,43 +45,6 @@ use crate::util::{BuildStats, Counter, K_MINOR, K_STOP_SIGN, K_YIELD_SIGN, compu
 
 pub use crate::refs::get_ref;
 
-const K_HILBERT_BITS: u32 = 16;
-const K_HILBERT_STEPS: u32 = 1 << K_HILBERT_BITS;
-
-/// `HilbertIndex` (`hilbert.h`).
-fn hilbert_index(mut x: u32, mut y: u32, bits: u32) -> u32 {
-    let side = 1u32 << bits;
-    let mut d = 0u32;
-    let mut s = side >> 1;
-    while s > 0 {
-        let rx = u32::from(x & s != 0);
-        let ry = u32::from(y & s != 0);
-        d = d.wrapping_add(s.wrapping_mul(s).wrapping_mul((3 * rx) ^ ry));
-        if ry == 0 {
-            if rx == 1 {
-                x = side - 1 - x;
-                y = side - 1 - y;
-            }
-            std::mem::swap(&mut x, &mut y);
-        }
-        s >>= 1;
-    }
-    d
-}
-
-/// `TileHilbertIndex` (`hilbert.h`).
-fn tile_hilbert_index(ll: &PointLL, tiling: &Tiles<PointLL>, tileid: i32) -> u32 {
-    let base = tiling.base(tileid);
-    let step = f64::from(tiling.tile_size()) / f64::from(K_HILBERT_STEPS);
-    let quantize = |offset: f64| -> u32 {
-        let steps = offset / step;
-        if steps <= 0.0 {
-            return 0;
-        }
-        if steps >= f64::from(K_HILBERT_STEPS - 1) { K_HILBERT_STEPS - 1 } else { steps as u32 }
-    };
-    hilbert_index(quantize(ll.lng() - base.lng()), quantize(ll.lat() - base.lat()), K_HILBERT_BITS)
-}
 
 /// `GetSortKey`: key used to sort nodes spatially within a tile.
 pub fn get_sort_key(node: &OSMNode, tiling: &Tiles<PointLL>) -> u32 {
@@ -91,7 +54,7 @@ pub fn get_sort_key(node: &OSMNode, tiling: &Tiles<PointLL>) -> u32 {
         tracing::error!("GetSortKey: Invalid tile id, node osm id = {}", node.osmid_);
         return 0;
     }
-    tile_hilbert_index(&ll, tiling, tile_id)
+    crate::hilbert::tile_hilbert_index(&ll, tiling, tile_id)
 }
 
 fn p(path: &Path) -> String {

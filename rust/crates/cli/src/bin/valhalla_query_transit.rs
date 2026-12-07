@@ -26,10 +26,10 @@ struct Args {
     /// Destination longitude
     #[arg(long = "d_lng", allow_negative_numbers = true, default_value_t = 0.0)]
     d_lng: f64,
-    /// Origin OneStop ID
+    /// Origin `OneStop` ID
     #[arg(short = 'o', long = "o_onestop_id")]
     o_onestop_id: Option<String>,
-    /// Destination OneStop ID
+    /// Destination `OneStop` ID
     #[arg(short = 'd', long = "d_onestop_id", default_value = "")]
     d_onestop_id: String,
     /// Trip ID

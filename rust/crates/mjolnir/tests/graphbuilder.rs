@@ -220,9 +220,13 @@ fn graphbuilder_test_de_builder_length() {
 }
 
 #[test]
-#[ignore = "needs the test/data/tz.sqlite fixture built by valhalla_build_timezones (cargo xtask fixtures)"]
+#[ignore = "needs the tz fixture: run `cargo xtask fixtures build_timezones` first"]
 fn graphbuilder_new_timezones() {
-    let db = open_admin_source(&source("build/test/data/tz.sqlite")).expect("tz db");
+    let root = std::env::var_os("VALHALLA_FIXTURES_DIR").map_or_else(
+        || std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/fixtures"),
+        std::path::PathBuf::from,
+    );
+    let db = open_admin_source(&root.join("test/data/tz.sqlite")).expect("tz db");
     let tzdb = baldr::datetime::get_tz_db();
     let idx = |n: &str| tzdb.to_index(n).unwrap() as u32;
     let mut node = NodeInfo::default();

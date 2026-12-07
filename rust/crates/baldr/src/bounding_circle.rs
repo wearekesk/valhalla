@@ -9,6 +9,7 @@ pub const K_RADII_BITS: u32 = 32 - K_COORDINATE_BITS * 2;
 pub const K_RADII_COUNT: usize = 1 << K_RADII_BITS;
 pub const K_MAX_OFFSET_VALUE: u32 = (1 << K_COORDINATE_BITS) - 1;
 pub const K_MAX_CIRCLE_RADIUS: f64 = 2500.0;
+#[allow(clippy::approx_constant)]
 pub const K_MAX_CIRCLE_BBOX: f64 = 2.0 * 1.414_213_56 * K_MAX_CIRCLE_RADIUS + 1.0;
 
 /// `midgard::kMetersPerDegreeLat`.

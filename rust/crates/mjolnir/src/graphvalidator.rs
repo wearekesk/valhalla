@@ -10,6 +10,7 @@
 //! The dataset id of empty tweener tiles comes from the first tile of the sorted tile set (C++
 //! takes the first tile of an `mt19937(3)` shuffle; every tile of a build has the same id).
 
+pub use crate::util::shapes_match;
 use std::collections::{BTreeMap, BTreeSet};
 
 use baldr::graphconstants::{IntersectionType, K_ALL_ACCESS, Use};
@@ -31,21 +32,6 @@ fn err(e: impl std::fmt::Display) -> MjolnirError {
 /// `graphid_less`: level descending, then tile id, then id.
 fn graphid_cmp(a: GraphId, b: GraphId) -> std::cmp::Ordering {
     b.level().cmp(&a.level()).then(a.tileid().cmp(&b.tileid())).then(a.id().cmp(&b.id()))
-}
-
-/// `shapes_match` (util.cc): same shape in either direction.
-pub fn shapes_match(shape1: &[PointLL], shape2: &[PointLL]) -> bool {
-    if shape1.len() != shape2.len() {
-        return false;
-    }
-    if shape1.first() == shape2.first() {
-        shape1.iter().zip(shape2.iter()).all(|(a, b)| a == b)
-    } else if shape1.first() == shape2.last() {
-        shape1.iter().zip(shape2.iter().rev()).all(|(a, b)| a == b)
-    } else {
-        tracing::warn!("Neither end of the shape matches");
-        false
-    }
 }
 
 struct OppResult {

@@ -35,9 +35,13 @@ fn approx_eq(a: &AABB2<PointLL>, b: &AABB2<PointLL>) -> bool {
 }
 
 #[test]
-#[ignore = "needs the utrecht_tiles fixture (cargo xtask fixtures) in test/data/utrecht_tiles"]
+#[ignore = "needs the utrecht_tiles fixture: run `cargo xtask fixtures utrecht_tiles` first"]
 fn min_bb_utrecht_bb() {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../test/data/utrecht_tiles");
+    let root = std::env::var_os("VALHALLA_FIXTURES_DIR").map_or_else(
+        || Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/fixtures"),
+        std::path::PathBuf::from,
+    );
+    let dir = root.join("test/data/utrecht_tiles");
     let r = reader(dir.to_str().unwrap());
     let bb = data_bb(&r);
     assert!(bb.minpt().is_valid());

@@ -31,13 +31,7 @@ impl EdgeInfoBuilder {
         self.ei.set_extended_wayid1(((wayid >> 40) & 0xFF) as u8);
         self.extended_wayid2 = ((wayid >> 48) & 0xFF) as u8;
         self.extended_wayid3 = ((wayid >> 56) & 0xFF) as u8;
-        let size = if self.extended_wayid3 > 0 {
-            2
-        } else if self.extended_wayid2 > 0 {
-            1
-        } else {
-            0
-        };
+        let size = if self.extended_wayid3 > 0 { 2 } else { u32::from(self.extended_wayid2 > 0) };
         self.ei.set_extended_wayid_size(size);
     }
 

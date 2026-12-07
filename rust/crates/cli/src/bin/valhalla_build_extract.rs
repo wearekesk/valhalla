@@ -21,7 +21,7 @@ struct Args {
     /// Inline JSON config, will override --config JSON if present
     #[arg(short = 'i', long = "inline-config", default_value = "{}")]
     inline_config: String,
-    /// If specified, will build an extract from an existing tar file at 'mjolnir.tile_extract' and save it to this specified path.
+    /// If specified, will build an extract from an existing tar file at `mjolnir.tile_extract` and save it to this specified path.
     #[arg(short = 'e', long = "extract-tar")]
     extract_tar: Option<PathBuf>,
     /// Overwrites an output tar file
@@ -30,7 +30,7 @@ struct Args {
     /// Flag to add a traffic.tar skeleton
     #[arg(short = 't', long = "with-traffic")]
     with_traffic: bool,
-    /// If specified, will only archive tiles which are intersecting this bbox. In 'minx,miny,maxx,maxy' format.
+    /// If specified, will only archive tiles which are intersecting this bbox. In `minx,miny,maxx,maxy` format.
     #[arg(short = 'b', long = "bbox", conflicts_with_all = ["geojson_dir", "region"])]
     bbox: Option<String>,
     /// Directory with .geojson files used to cut the tile set (not supported by the Rust port)

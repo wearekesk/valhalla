@@ -4,8 +4,8 @@
 //! The C++ test parses `test/data/amsterdam.osm.pbf`, builds tiles (`GraphBuilder`), checks the
 //! default access of some ways in tile 2/820099, runs `GraphEnhancer::Enhance` (which applies
 //! `SetCountryAccess` with the Netherlands overrides from `netherlands_admin.sqlite`) and checks
-//! the access again. That needs the graph build stages, so [`basic`] is ignored until then; the
-//! enhancer-side expectations it checks are reproduced on single edges below.
+//! the access again. That needs the graph build stages, checked by [`basic`]; the
+//! enhancer-side expectations are also reproduced on single edges below.
 
 use baldr::DirectedEdge;
 use baldr::graphconstants::{
@@ -29,21 +29,97 @@ const TRUCK: u32 = K_TRUCK_ACCESS as u32;
 const BUS: u32 = K_BUS_ACCESS as u32;
 const MOTORCYCLE: u32 = K_MOTORCYCLE_ACCESS as u32;
 
+/// `(wayid, forward, forward access, reverse access)` of every edge in tile 2/820099.
+fn edge_access(tile_dir: &std::path::Path) -> Vec<(u64, bool, u32, u32)> {
+    let id = baldr::GraphId::new(820_099, 2, 0);
+    let b = mjolnir::graphtilebuilder::GraphTileBuilder::new(tile_dir, id, true, true).unwrap();
+    let tile = b.tile().unwrap();
+    let mut out = Vec::new();
+    for node in tile.nodes() {
+        for j in 0..node.edge_count() as usize {
+            let e = b.directededges_ref()[node.edge_index() as usize + j];
+            let wayid = tile.edgeinfo(&e).unwrap().wayid();
+            out.push((wayid, e.forward(), e.forwardaccess(), e.reverseaccess()));
+        }
+    }
+    out
+}
+
 #[test]
-#[ignore = "needs Wave 3 graph build"]
 fn basic() {
-    // Defaults after GraphBuilder::Build (tile 2/820099):
-    //   way 7047088 (cycleway): forward = reverse = Bicycle|Moped
-    //   way 35600238 (oneway cycleway): Bicycle in the edge direction, 0 against it
-    //   way 139156014 (trunk, motorroad): Auto|HOV|Taxi|Pedestrian|Wheelchair|Bicycle|Truck|Bus|
-    //     Moped|Motorcycle along, Pedestrian|Wheelchair against
-    //   way 512688404 (motorroad): Auto|HOV|Taxi|Truck|Bus along, 0 against
-    // After GraphEnhancer::Enhance:
-    //   way 7047088: forward = reverse = Pedestrian|Wheelchair|Bicycle|Moped
-    //   way 31976259 (oneway cycleway): Pedestrian|Wheelchair|Bicycle|Moped along,
-    //     Pedestrian|Wheelchair against
-    //   way 139156014: Auto|HOV|Taxi|Truck|Bus|Motorcycle along, 0 against
-    panic!("GraphBuilder / GraphEnhancer are not part of the parse stage");
+    let dir = tempfile::tempdir().unwrap();
+    let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let tile_dir = dir.path().join("amsterdam_tiles");
+    let conf = config::Config::from_value(serde_json::json!({"mjolnir": {
+        "concurrency": 1,
+        "id_table_size": 1000,
+        "tile_dir": tile_dir.to_str().unwrap(),
+        "admin": src.join("test/data/netherlands_admin.sqlite").to_str().unwrap(),
+        "timezone": src.join("test/data/not_needed.sqlite").to_str().unwrap(),
+    }}))
+    .unwrap();
+    let mj = conf.get_child("mjolnir").unwrap();
+    let f = |n: &str| dir.path().join(n);
+    let s = |p: &std::path::Path| p.to_str().unwrap().to_string();
+    let pbf = vec![s(&src.join("test/data/amsterdam.osm.pbf"))];
+    let mut osmdata = mjolnir::pbfgraphparser::PBFGraphParser::parse_ways(&mj, &pbf, &s(&f("ways.bin")), &s(&f("way_nodes.bin")), &s(&f("access.bin"))).unwrap();
+    mjolnir::pbfgraphparser::PBFGraphParser::parse_relations(&mj, &pbf, &s(&f("cr_from.bin")), &s(&f("cr_to.bin")), &mut osmdata).unwrap();
+    mjolnir::pbfgraphparser::PBFGraphParser::parse_nodes(&mj, &pbf, &s(&f("way_nodes.bin")), &s(&f("bss.bin")), &s(&f("ling.bin")), &mut osmdata).unwrap();
+    let tiles = mjolnir::graphbuilder::build_edges(&conf, &f("ways.bin"), &f("way_nodes.bin"), &f("nodes.bin"), &f("edges.bin")).unwrap();
+    mjolnir::graphbuilder::build(
+        &conf, &osmdata, &f("ways.bin"), &f("way_nodes.bin"), &f("nodes.bin"), &f("edges.bin"),
+        &f("shapes.bin"), &f("node_ids.bin"), &f("cr_from.bin"), &f("cr_to.bin"), &f("ling.bin"), &tiles,
+    )
+    .unwrap();
+
+    let mut seen = 0;
+    for (wayid, fwd, forward, reverse) in edge_access(&tile_dir) {
+        let (along, against) = if fwd { (forward, reverse) } else { (reverse, forward) };
+        match wayid {
+            7047088 => {
+                assert_eq!(forward, BIKE | MOPED, "Defaults: Access is not correct for way 7047088.");
+                assert_eq!(reverse, BIKE | MOPED, "Defaults: Access is not correct for way 7047088.");
+            }
+            35600238 => {
+                assert_eq!(along, BIKE, "Defaults: access is not correct for way 35600238.");
+                assert_eq!(against, 0, "Defaults: access is not correct for way 35600238.");
+            }
+            139156014 => {
+                assert_eq!(along, AUTO | HOV | TAXI | PED | WHEEL | BIKE | TRUCK | BUS | MOPED | MOTORCYCLE);
+                assert_eq!(against, PED | WHEEL);
+            }
+            512688404 => {
+                assert_eq!(along, AUTO | HOV | TAXI | TRUCK | BUS);
+                assert_eq!(against, 0);
+            }
+            _ => continue,
+        }
+        seen += 1;
+    }
+    assert!(seen > 0, "none of the test ways is in tile 2/820099");
+
+    mjolnir::graphenhancer::enhance(&conf, &osmdata, &f("access.bin")).unwrap();
+    let mut seen = 0;
+    for (wayid, fwd, forward, reverse) in edge_access(&tile_dir) {
+        let (along, against) = if fwd { (forward, reverse) } else { (reverse, forward) };
+        match wayid {
+            7047088 => {
+                assert_eq!(forward, PED | WHEEL | BIKE | MOPED, "Enhanced: Access is not correct for way 7047088.");
+                assert_eq!(reverse, PED | WHEEL | BIKE | MOPED, "Enhanced: Access is not correct for way 7047088.");
+            }
+            31976259 => {
+                assert_eq!(along, PED | WHEEL | BIKE | MOPED);
+                assert_eq!(against, PED | WHEEL);
+            }
+            139156014 => {
+                assert_eq!(along, AUTO | HOV | TAXI | TRUCK | BUS | MOTORCYCLE);
+                assert_eq!(against, 0);
+            }
+            _ => continue,
+        }
+        seen += 1;
+    }
+    assert!(seen > 0);
 }
 
 #[test]

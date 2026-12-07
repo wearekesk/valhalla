@@ -812,7 +812,7 @@ impl GraphTileBuilder {
         )
     }
 
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, clippy::needless_pass_by_value)]
     fn add_edge_info_impl(
         &mut self,
         edgeindex: u32,
@@ -1280,15 +1280,15 @@ impl GraphTileBuilder {
 
     /// `OpposingEdgeInfoDiffers`.
     pub fn opposing_edge_info_differs(tile: &GraphTile, edge: &DirectedEdge) -> bool {
-        if edge.endnode().tile_value() == tile.header().graphid().tile_value() {
-            if let Ok(node) = tile.node(edge.endnode().id() as usize) {
-                let start = node.edge_index() as usize;
-                for i in 0..node.edge_count() as usize {
-                    if let Ok(de) = tile.directededge(start + i)
-                        && de.edgeinfo_offset() == edge.edgeinfo_offset()
-                    {
-                        return false;
-                    }
+        if edge.endnode().tile_value() == tile.header().graphid().tile_value()
+            && let Ok(node) = tile.node(edge.endnode().id() as usize)
+        {
+            let start = node.edge_index() as usize;
+            for i in 0..node.edge_count() as usize {
+                if let Ok(de) = tile.directededge(start + i)
+                    && de.edgeinfo_offset() == edge.edgeinfo_offset()
+                {
+                    return false;
                 }
             }
         }

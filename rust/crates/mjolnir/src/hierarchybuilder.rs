@@ -9,7 +9,7 @@ use std::path::Path;
 
 use baldr::graphconstants::{RoadClass, Use};
 use baldr::{AccessRestriction, DirectedEdge, GraphId, NodeTransition, TileHierarchy};
-use midgard::{PointLL, Tiles};
+use midgard::PointLL;
 
 use crate::error::{MjolnirError, Result};
 use crate::graphtilebuilder::{GraphTileBuilder, tile_path};
@@ -65,46 +65,6 @@ impl NewToOldNode {
     }
 }
 
-const K_HILBERT_BITS: u32 = 16;
-const K_HILBERT_STEPS: u32 = 1 << K_HILBERT_BITS;
-
-/// `HilbertIndex(x, y)` from `hilbert.h`.
-fn hilbert_index(mut x: u32, mut y: u32) -> u32 {
-    let side = 1u32 << K_HILBERT_BITS;
-    let mut d = 0u32;
-    let mut s = side >> 1;
-    while s > 0 {
-        let rx = u32::from(x & s != 0);
-        let ry = u32::from(y & s != 0);
-        d = d.wrapping_add(s.wrapping_mul(s).wrapping_mul((3 * rx) ^ ry));
-        if ry == 0 {
-            if rx == 1 {
-                x = side - 1 - x;
-                y = side - 1 - y;
-            }
-            std::mem::swap(&mut x, &mut y);
-        }
-        s >>= 1;
-    }
-    d
-}
-
-/// `TileHilbertIndex(ll, tiling, tileid)` from `hilbert.h`.
-fn tile_hilbert_index(ll: PointLL, tiling: &Tiles<PointLL>, tileid: i32) -> u32 {
-    let base = tiling.base(tileid);
-    let step = f64::from(tiling.tile_size()) / f64::from(K_HILBERT_STEPS);
-    let quantize = |offset: f64| -> u32 {
-        let steps = offset / step;
-        if steps <= 0.0 {
-            0
-        } else if steps >= f64::from(K_HILBERT_STEPS - 1) {
-            K_HILBERT_STEPS - 1
-        } else {
-            steps as u32
-        }
-    };
-    hilbert_index(quantize(ll.lng() - base.lng()), quantize(ll.lat() - base.lat()))
-}
 
 fn get_hierarchy_level(de: &DirectedEdge) -> u8 {
     if de.is_shortcut() {
@@ -466,7 +426,7 @@ fn create_node_associations(reader: &mut TileCache, new_to_old_file: &Path, old_
                 new_to_old.push_back(NewToOldNode::new(
                     GraphId::new(tileid as u32, hl, 0),
                     basenode,
-                    tile_hilbert_index(ll, &highway_level.tiles, tileid),
+                    crate::hilbert::tile_hilbert_index(&ll, &highway_level.tiles, tileid),
                 ))?;
             }
             if levels_present[1] {
@@ -474,7 +434,7 @@ fn create_node_associations(reader: &mut TileCache, new_to_old_file: &Path, old_
                 new_to_old.push_back(NewToOldNode::new(
                     GraphId::new(tileid as u32, al, 0),
                     basenode,
-                    tile_hilbert_index(ll, &arterial_level.tiles, tileid),
+                    crate::hilbert::tile_hilbert_index(&ll, &arterial_level.tiles, tileid),
                 ))?;
             }
             if levels_present[2] {
@@ -571,17 +531,4 @@ pub fn build(pt: &config::Config, new_to_old_file: &Path, old_to_new_file: &Path
     }
     tracing::info!("Done HierarchyBuilder");
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn hilbert_curve_corners() {
-        assert_eq!(hilbert_index(0, 0), 0);
-        assert_eq!(hilbert_index(0, 1), 3);
-        assert_eq!(hilbert_index(1, 1), 2);
-        assert_eq!(hilbert_index(1, 0), 1);
-    }
 }

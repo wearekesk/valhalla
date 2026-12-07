@@ -1,4 +1,5 @@
 //! Port of `test/graphtilebuilder.cc`, plus a byte round trip of the committed C++ tiles.
+#![allow(clippy::cast_possible_truncation, clippy::cast_precision_loss, clippy::cast_sign_loss, clippy::cast_lossless, clippy::items_after_statements)]
 
 use std::path::{Path, PathBuf};
 
@@ -103,7 +104,7 @@ fn load(dir: &Path, id: GraphId) -> GraphTile {
 }
 
 fn assert_tile_equalish(a: &GraphTile, b: &GraphTile, difference: usize, bins: &Bins, bounding_circles: bool) {
-    let padded = difference % 8 != 0;
+    let padded = !difference.is_multiple_of(8);
     let (ah, bh) = (a.header(), b.header());
     assert_eq!(ah.end_offset() as usize + difference + if padded { 4 } else { 0 }, bh.end_offset() as usize);
     let hs = std::mem::size_of::<GraphTileHeader>();
@@ -329,7 +330,7 @@ fn fake_tile(encoded_shape5: &str) -> GraphTile {
     let eo = 272 + body.len() as u32;
     body.extend_from_slice(bytemuck::bytes_of(&inner));
     body.extend_from_slice(&e);
-    while body.len() % 8 != 0 {
+    while !body.len().is_multiple_of(8) {
         body.push(0);
     }
     let end = 272 + body.len() as u32;

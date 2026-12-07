@@ -32,6 +32,9 @@ struct Args {
     /// Write the database here instead of to stdout.
     #[arg(short = 'o', long = "output")]
     output: Option<PathBuf>,
+    /// Only download the shapefile zip to this path (for caching), build nothing.
+    #[arg(long = "download-only", value_name = "ZIP", conflicts_with_all = ["zip", "output"])]
+    download_only: Option<PathBuf>,
 }
 
 fn download(dest: &std::path::Path) -> Result<(), String> {
@@ -57,6 +60,9 @@ fn download(dest: &std::path::Path) -> Result<(), String> {
 }
 
 fn run(args: &Args) -> Result<(), String> {
+    if let Some(dest) = &args.download_only {
+        return download(dest);
+    }
     let tmp = tempfile::tempdir().map_err(|e| e.to_string())?;
     let zip = if let Some(z) = &args.zip {
         z.clone()
