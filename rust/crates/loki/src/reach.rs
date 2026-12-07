@@ -159,7 +159,7 @@ impl ReachVisitor for Reach {
     }
 
     fn should_expand(&self) -> bool {
-        self.done.len() - self.transitions < self.max_reach as usize
+        self.done.len().wrapping_sub(self.transitions) < self.max_reach as usize
     }
 
     fn expansion_hints(&self) -> (u32, u32) {
@@ -252,8 +252,10 @@ impl Reach {
         }
     }
 
+    // size_t arithmetic: re-enqueuing an already queued transition end node still counts as a
+    // transition, so the subtraction can wrap
     fn count(&self) -> usize {
-        self.queue.len() + self.done.len() - self.transitions
+        (self.queue.len() + self.done.len()).wrapping_sub(self.transitions)
     }
 
     /// `operator()`: the in and outbound reach of `edge`, at most `max_reach`.
@@ -452,11 +454,13 @@ impl Reach {
             // the C++ tests `direction | kOutbound`, which is always true, so both run
             self.clear();
             expansion.compute(&locations, reader, costing, true, self);
-            reach.outbound = ((self.done.len() - self.transitions) as u32).min(max_reach) as u16;
+            reach.outbound =
+                (self.done.len().wrapping_sub(self.transitions) as u32).min(max_reach) as u16;
 
             self.clear();
             expansion.compute(&locations, reader, costing, false, self);
-            reach.inbound = ((self.done.len() - self.transitions) as u32).min(max_reach) as u16;
+            reach.inbound =
+                (self.done.len().wrapping_sub(self.transitions) as u32).min(max_reach) as u16;
         }
         self.exact_expansion = Some(expansion);
         reach
