@@ -1,5 +1,12 @@
 //! Port of `test/gurka/test_speeds.cc`.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::clone_on_copy,
+    clippy::trivially_copy_pass_by_ref,
+    clippy::too_many_lines
+)]
+
 use std::sync::{Mutex, MutexGuard, OnceLock};
 
 use baldr::K_MAX_ASSUMED_SPEED;

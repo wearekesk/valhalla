@@ -1,5 +1,12 @@
 //! Port of `test/gurka/test_elevation.cc`.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    clippy::too_many_lines,
+    clippy::assert_is_empty
+)]
+
 use std::collections::{BTreeMap, HashSet};
 
 use baldr::{GraphId, K_NO_ELEVATION_DATA, TileEdge, Use};

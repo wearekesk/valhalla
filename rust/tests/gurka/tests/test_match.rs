@@ -1,5 +1,7 @@
 //! Port of `test/gurka/test_match.cc`.
 
+#![allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+
 use baldr::predicted_speeds::K_BUCKETS_PER_WEEK;
 use baldr::{
     K_CONSTRAINED_FLOW_MASK, K_CURRENT_FLOW_MASK, K_FREE_FLOW_MASK, K_PREDICTED_FLOW_MASK,
