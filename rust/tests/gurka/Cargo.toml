@@ -38,3 +38,4 @@ thor = { path = "../../crates/thor" }
 worker = { path = "../../crates/worker" }
 skadi = { path = "../../crates/skadi" }
 odin = { path = "../../crates/odin" }
+gtfs-structures = { version = "0.52", default-features = false }

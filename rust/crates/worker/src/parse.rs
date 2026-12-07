@@ -1488,9 +1488,73 @@ pub fn parse_api_action(request: &str, action: i32, api: &mut Api) -> Result<()>
     let mut document = if request.is_empty() {
         Value::Object(Map::new())
     } else {
-        serde_json::from_str::<Value>(request).map_err(|_| ValhallaError::from_code(100))?
+        from_slice_first_wins(request.as_bytes())?
     };
     from_json(&mut document, action, api)
+}
+
+/// `from_string`: parses json keeping the first of duplicate object keys, the member rapidjson's
+/// lookups find, where serde_json keeps the last.
+fn from_slice_first_wins(json: &[u8]) -> Result<Value> {
+    use serde::de::{DeserializeSeed, MapAccess, SeqAccess, Visitor};
+
+    struct FirstWins;
+
+    impl<'de> DeserializeSeed<'de> for FirstWins {
+        type Value = Value;
+        fn deserialize<D: serde::Deserializer<'de>>(self, d: D) -> Result<Value, D::Error> {
+            d.deserialize_any(self)
+        }
+    }
+
+    impl<'de> Visitor<'de> for FirstWins {
+        type Value = Value;
+        fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+            f.write_str("json")
+        }
+        fn visit_bool<E>(self, v: bool) -> Result<Value, E> {
+            Ok(Value::Bool(v))
+        }
+        fn visit_i64<E>(self, v: i64) -> Result<Value, E> {
+            Ok(Value::from(v))
+        }
+        fn visit_u64<E>(self, v: u64) -> Result<Value, E> {
+            Ok(Value::from(v))
+        }
+        fn visit_f64<E>(self, v: f64) -> Result<Value, E> {
+            Ok(Value::from(v))
+        }
+        fn visit_str<E>(self, v: &str) -> Result<Value, E> {
+            Ok(Value::String(v.to_owned()))
+        }
+        fn visit_string<E>(self, v: String) -> Result<Value, E> {
+            Ok(Value::String(v))
+        }
+        fn visit_unit<E>(self) -> Result<Value, E> {
+            Ok(Value::Null)
+        }
+        fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Value, A::Error> {
+            let mut v = Vec::new();
+            while let Some(e) = seq.next_element_seed(FirstWins)? {
+                v.push(e);
+            }
+            Ok(Value::Array(v))
+        }
+        fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Value, A::Error> {
+            let mut m = Map::new();
+            while let Some(k) = map.next_key::<String>()? {
+                let v = map.next_value_seed(FirstWins)?;
+                m.entry(k).or_insert(v);
+            }
+            Ok(Value::Object(m))
+        }
+    }
+
+    let mut de = serde_json::Deserializer::from_slice(json);
+    let parsed = FirstWins
+        .deserialize(&mut de)
+        .and_then(|v| de.end().map(|()| v));
+    parsed.map_err(|_| ValhallaError::from_code(100).into())
 }
 
 /// The parts of an http request `ParseApi` looks at.
@@ -1540,11 +1604,8 @@ pub fn parse_http_api(request: &HttpRequest<'_>, api: &mut Api) -> Result<()> {
         .find(|(k, _)| k == "json")
         .map(|(_, v)| v.as_str());
     let mut document = match json {
-        Some(j) if !j.is_empty() => {
-            serde_json::from_str::<Value>(j).map_err(|_| ValhallaError::from_code(100))?
-        }
-        _ if !request.body.is_empty() => serde_json::from_slice::<Value>(request.body)
-            .map_err(|_| ValhallaError::from_code(100))?,
+        Some(j) if !j.is_empty() => from_slice_first_wins(j.as_bytes())?,
+        _ if !request.body.is_empty() => from_slice_first_wins(request.body)?,
         _ => Value::Object(Map::new()),
     };
 
