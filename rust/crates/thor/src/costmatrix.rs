@@ -13,9 +13,9 @@ use baldr::{
 };
 use config::Config;
 use graph_reader::GraphReader;
+use midgard::PointLL;
 use midgard::encoded::encode;
 use midgard::util::trim_shape;
-use midgard::PointLL;
 use proto::expansion::{EdgeStatus as ExpansionEdgeStatus, ExpansionType as ProtoExpansionType};
 use proto::matrix::Algorithm;
 use proto::{Api, HierarchyLimits, Location, Options, PathEdge, ShapeFormat};
@@ -24,13 +24,16 @@ use sif::hierarchy_limits::{K_UNLIMITED_TRANSITIONS, stop_expanding_at};
 use sif::recost::recost_forward;
 use sif::{BDEdgeLabel, Cost, CostPtr, InternalTurn, ModeCosting, PathEdgeLabel, TravelMode};
 
+use crate::astarheuristic::AStarHeuristic;
+use crate::edgestatus::{EdgeSet, EdgeStatus};
 use crate::matrixalgorithm::{K_MAX_COST, MatrixBase, reserve_pbf_arrays};
-use crate::search_support::{
-    AStarHeuristic, EdgeSet, EdgeStatus, EdgeStatusInfo, ExpansionEvent, K_BUCKET_COUNT,
-    K_INTERRUPT_ITERATIONS_INTERVAL, K_TRAVEL_MODE_SENTINEL, Queued, Result, ThorError,
-    correlated_edges, emit, location_ll, opt_is_invariant, opt_shape_format, opt_verbose,
-    path_edge_ll, time_info_make, tile_gone,
+use crate::pathalgorithm::{
+    ExpansionEvent, K_BUCKET_COUNT, K_INTERRUPT_ITERATIONS_INTERVAL, Result, TRAVEL_MODE_SENTINEL,
+    correlated_edges, emit, make_time_info, path_edge_ll, std_error, std_exception,
+    tile_gone_error,
 };
+use errors::ValhallaError;
+use loki::pbf::OptionsExt;
 
 const K_MAX_MATRIX_ITERATIONS: u32 = 2_000_000;
 const K_MAX_THRESHOLD: i32 = i32::MAX;
@@ -58,7 +61,12 @@ fn is_super_trivial(edge: &PathEdge, other_edges: &HashMap<u64, Vec<f64>>) -> bo
 }
 
 /// `GetThreshold`
-fn get_threshold(mode: TravelMode, label_count: u32, max_iterations: u32, min_iterations: u32) -> i32 {
+fn get_threshold(
+    mode: TravelMode,
+    label_count: u32,
+    max_iterations: u32,
+    min_iterations: u32,
+) -> i32 {
     if mode == TravelMode::Drive {
         max_iterations.min(min_iterations.max(label_count / 3)) as i32
     } else {
@@ -71,12 +79,15 @@ fn find_correlated_edge(location: &Location, edge_id: GraphId) -> Result<&PathEd
     correlated_edges(location)
         .iter()
         .find(|e| e.graph_id == edge_id.value)
-        .ok_or_else(|| ThorError::logic("Could not find candidate edge used for label"))
+        .ok_or_else(|| std_exception("Could not find candidate edge used for label"))
 }
 
 /// `check_invariant_reverse_time`
 fn check_invariant_reverse_time(options: &Options) -> bool {
-    if !opt_is_invariant(options) || options.sources.is_empty() || options.sources[0].date_time.is_empty() {
+    if !(options.date_time_type == proto::options::DateTimeType::Invariant as i32)
+        || options.sources.is_empty()
+        || options.sources[0].date_time.is_empty()
+    {
         return false;
     }
     options.sources[1..]
@@ -147,7 +158,7 @@ pub struct CostMatrix {
     locs_status: [Vec<LocationStatus>; 2],
     hierarchy_limits: [Vec<Vec<HierarchyLimits>>; 2],
     adjacency: [Vec<DoubleBucketQueue>; 2],
-    edgelabel: [Vec<Vec<Queued<BDEdgeLabel>>>; 2],
+    edgelabel: [Vec<Vec<BDEdgeLabel>>; 2],
     edgestatus: [Vec<EdgeStatus>; 2],
     astar_heuristics: [Vec<AStarHeuristic>; 2],
     best_connection: Vec<BestCandidate>,
@@ -181,8 +192,10 @@ impl CostMatrix {
                 "max_reserved_labels_count_bidir_dijkstras",
                 K_INITIAL_EDGE_LABEL_COUNT_BIDIR_DIJKSTRA,
             ),
-            max_reserved_locations_count: config
-                .get_or("costmatrix.max_reserved_locations", K_MAX_LOCATION_RESERVATION),
+            max_reserved_locations_count: config.get_or(
+                "costmatrix.max_reserved_locations",
+                K_MAX_LOCATION_RESERVATION,
+            ),
             check_reverse_connection: config.get_or("costmatrix.check_reverse_connection", true),
             min_iterations: config
                 .get_or("costmatrix.min_iterations", K_DEFAULT_MIN_ITERATIONS)
@@ -190,7 +203,8 @@ impl CostMatrix {
             max_iterations: config
                 .get_or("costmatrix.max_iterations", K_DEFAULT_MAX_ITERATIONS)
                 .max(1),
-            dijkstra_distance: config.get_or("costmatrix.dijkstra_distance", K_DEFAULT_DIJKSTRA_DISTANCE),
+            dijkstra_distance: config
+                .get_or("costmatrix.dijkstra_distance", K_DEFAULT_DIJKSTRA_DISTANCE),
             access_mode: u32::from(baldr::K_AUTO_ACCESS),
             mode: TravelMode::Drive,
             costing: None,
@@ -319,7 +333,9 @@ impl CostMatrix {
     }
 
     fn costing(&self) -> Result<CostPtr> {
-        self.costing.clone().ok_or_else(|| ThorError::runtime("No costing"))
+        self.costing
+            .clone()
+            .ok_or_else(|| std_exception("No costing"))
     }
 
     /// `SourceToTarget`: fills `request.matrix`; false if a connection was not found.
@@ -331,15 +347,18 @@ impl CostMatrix {
         mode: TravelMode,
         max_matrix_distance: f32,
     ) -> Result<bool> {
-        request.matrix.get_or_insert_with(Default::default).algorithm = Algorithm::CostMatrix as i32;
+        request
+            .matrix
+            .get_or_insert_with(Default::default)
+            .algorithm = Algorithm::CostMatrix as i32;
         let options = request.options.get_or_insert_with(Options::default);
-        let invariant = opt_is_invariant(options);
+        let invariant = options.date_time_type == proto::options::DateTimeType::Invariant as i32;
 
         self.mode = mode;
         let costing = mode_costing
             .get(mode.0 as usize)
             .and_then(Clone::clone)
-            .ok_or_else(|| ThorError::runtime("No costing for travel mode"))?;
+            .ok_or_else(|| std_exception("No costing for travel mode"))?;
         self.access_mode = costing.access_mode();
         self.costing = Some(costing.clone());
 
@@ -348,7 +367,7 @@ impl CostMatrix {
         let time_infos: Vec<TimeInfo> = options
             .sources
             .iter_mut()
-            .map(|s| time_info_make(s, reader))
+            .map(|s| make_time_info(s, reader))
             .collect();
 
         let mut reverse_time_info = TimeInfo::invalid();
@@ -365,10 +384,15 @@ impl CostMatrix {
         self.initialize(&options.sources, &options.targets, &matrix)?;
 
         self.set_sources(reader, &options.sources, &time_infos, &options.targets)?;
-        self.set_targets(reader, &options.targets, &reverse_time_info, &options.sources)?;
+        self.set_targets(
+            reader,
+            &options.targets,
+            &reverse_time_info,
+            &options.sources,
+        )?;
 
         let mut n: u32 = 0;
-        let mut interrupt_n: u32 = 0;
+        let mut interrupt_n: usize = 0;
         loop {
             for i in 0..self.locs_count[REV] {
                 let iu = i as usize;
@@ -428,7 +452,7 @@ impl CostMatrix {
             }
 
             if n >= K_MAX_MATRIX_ITERATIONS {
-                return Err(ThorError::code(430));
+                return Err(ValhallaError::from_code(430));
             }
             if self.base.interrupt.is_some() {
                 let check = interrupt_n.is_multiple_of(K_INTERRUPT_ITERATIONS_INTERVAL);
@@ -440,7 +464,7 @@ impl CostMatrix {
             n += 1;
         }
 
-        let verbose = opt_verbose(&options);
+        let verbose = options.verbose();
         let pass = costing.pass();
         {
             let matrix = request.matrix.get_or_insert_with(Default::default);
@@ -478,7 +502,7 @@ impl CostMatrix {
             if time < K_MAX_COST && verbose {
                 let out_tz = match self.edgelabel[REV][target_idx as usize].first() {
                     None => 0,
-                    Some(l) => crate::search_support::get_timezone_from_edge(reader, l.edgeid()),
+                    Some(l) => reader.get_timezone_from_edge(l.edgeid(), &mut None),
                 };
                 let dt_info = dt::offset_date(
                     &options.sources[source_idx as usize].date_time,
@@ -529,8 +553,16 @@ impl CostMatrix {
         for is_fwd in [FORW, REV] {
             let count = self.locs_count[is_fwd] as usize;
             let other_count = self.locs_count[1 - is_fwd] as usize;
-            let locations = if is_fwd == FORW { source_locations } else { target_locations };
-            let other_locations = if is_fwd == FORW { target_locations } else { source_locations };
+            let locations = if is_fwd == FORW {
+                source_locations
+            } else {
+                target_locations
+            };
+            let other_locations = if is_fwd == FORW {
+                target_locations
+            } else {
+                source_locations
+            };
 
             self.locs_status[is_fwd].reserve(count);
             self.hierarchy_limits[is_fwd].resize(count, Vec::new());
@@ -549,25 +581,32 @@ impl CostMatrix {
 
             for i in 0..count {
                 let labels = &mut self.edgelabel[is_fwd][i];
-                labels.reserve_exact((self.max_reserved_labels_count as usize).saturating_sub(labels.len()));
+                labels.reserve_exact(
+                    (self.max_reserved_labels_count as usize).saturating_sub(labels.len()),
+                );
                 self.hierarchy_limits[is_fwd][i].clone_from(&hlimits);
-                let ll = location_ll(&locations[i]);
+                let ll = loki::pbf::to_ll(&locations[i]);
                 self.astar_heuristics[1 - is_fwd][i].init(&ll, costing.a_star_cost_factor());
 
                 let mut min_heuristic = f32::MAX;
                 for other in other_locations.iter().take(other_count) {
-                    let heuristic = self.astar_heuristics[1 - is_fwd][i].get(&location_ll(other));
+                    let heuristic =
+                        self.astar_heuristics[1 - is_fwd][i].get(&loki::pbf::to_ll(other));
                     if heuristic < min_heuristic {
                         min_heuristic = heuristic;
                     }
                 }
                 self.adjacency[is_fwd][i]
                     .reuse(
-                        if self.dijkstra_distance != 0 { 0.0 } else { min_heuristic },
+                        if self.dijkstra_distance != 0 {
+                            0.0
+                        } else {
+                            min_heuristic
+                        },
                         range,
                         bucketsize,
                     )
-                    .map_err(|e| ThorError::runtime(e.to_string()))?;
+                    .map_err(|e| std_exception(e.to_string()))?;
             }
         }
 
@@ -578,22 +617,37 @@ impl CostMatrix {
         for i in 0..self.locs_count[FORW] {
             for j in 0..self.locs_count[REV] {
                 let connection_idx = (i * target_locations.len() as u32 + j) as usize;
-                let found_before =
-                    costing.pass() > 0 && !matrix.second_pass.get(connection_idx).copied().unwrap_or(false);
+                let found_before = costing.pass() > 0
+                    && !matrix
+                        .second_pass
+                        .get(connection_idx)
+                        .copied()
+                        .unwrap_or(false);
                 if found_before {
                     let mut c = BestCandidate::new(
                         empty,
                         empty,
-                        Cost::new(0.0, matrix.times.get(connection_idx).copied().unwrap_or(0.0)),
+                        Cost::new(
+                            0.0,
+                            matrix.times.get(connection_idx).copied().unwrap_or(0.0),
+                        ),
                         matrix.distances.get(connection_idx).copied().unwrap_or(0),
                     );
                     c.found = true;
                     self.best_connection.push(c);
                 } else {
-                    self.best_connection
-                        .push(BestCandidate::new(empty, empty, max_cost, K_MAX_COST as u32));
-                    self.locs_status[FORW][i as usize].unfound_connections.insert(j);
-                    self.locs_status[REV][j as usize].unfound_connections.insert(i);
+                    self.best_connection.push(BestCandidate::new(
+                        empty,
+                        empty,
+                        max_cost,
+                        K_MAX_COST as u32,
+                    ));
+                    self.locs_status[FORW][i as usize]
+                        .unfound_connections
+                        .insert(j);
+                    self.locs_status[REV][j as usize]
+                        .unfound_connections
+                        .insert(i);
                 }
             }
         }
@@ -638,25 +692,29 @@ impl CostMatrix {
 
         let mut t2: Option<Arc<GraphTile>> = None;
         let mut opp_edge_id = GraphId::INVALID;
-        let get_opp_edge_data = |t2: &mut Option<Arc<GraphTile>>, opp_edge_id: &mut GraphId| -> Result<bool> {
-            *t2 = if meta.edge.leaves_tile() {
-                reader.get_graph_tile(meta.edge.endnode())
-            } else {
-                Some(tile.clone())
+        let get_opp_edge_data =
+            |t2: &mut Option<Arc<GraphTile>>, opp_edge_id: &mut GraphId| -> Result<bool> {
+                *t2 = if meta.edge.leaves_tile() {
+                    reader.get_graph_tile(meta.edge.endnode())
+                } else {
+                    Some(tile.clone())
+                };
+                let Some(t) = t2.as_ref() else {
+                    return Ok(false);
+                };
+                *opp_edge_id = t.opposing_edge_id(&meta.edge).map_err(std_error)?;
+                Ok(true)
             };
-            let Some(t) = t2.as_ref() else {
-                return Ok(false);
-            };
-            *opp_edge_id = t.opposing_edge_id(&meta.edge)?;
-            Ok(true)
-        };
 
         if meta.edge.is_shortcut() {
             if self.ignore_hierarchy_limits || !get_opp_edge_data(&mut t2, &mut opp_edge_id)? {
                 return Ok(false);
             }
             let level = meta.edge_id.level() as usize + 1;
-            if stop_expanding_at(&self.hierarchy_limits[fw][idx_u][level], pred.path_distance() as f32) {
+            if stop_expanding_at(
+                &self.hierarchy_limits[fw][idx_u][level],
+                pred.path_distance() as f32,
+            ) {
                 *shortcuts |= meta.edge.shortcut();
             } else {
                 return Ok(false);
@@ -670,14 +728,20 @@ impl CostMatrix {
 
         let mut opp_edge: Option<DirectedEdge> = None;
         if !forward {
-            if !costing.base().may_access(&meta.edge, false, self.access_mode) {
+            if !costing
+                .base()
+                .may_access(&meta.edge, false, self.access_mode)
+            {
                 return Ok(false);
             }
             if t2.is_none() && !get_opp_edge_data(&mut t2, &mut opp_edge_id)? {
                 return Ok(false);
             }
             if let Some(t) = &t2 {
-                opp_edge = Some(*t.directededge(opp_edge_id.id() as usize)?);
+                opp_edge = Some(
+                    *t.directededge(opp_edge_id.id() as usize)
+                        .map_err(std_error)?,
+                );
             }
         }
 
@@ -752,7 +816,8 @@ impl CostMatrix {
         let tc = if forward {
             costing.transition_cost(&meta.edge, nodeinfo, pred, tile, limited, edge_destonly)
         } else {
-            let (Some(oe), Some(t), Some(ope)) = (opp_edge.as_ref(), t2.as_ref(), opp_pred_edge) else {
+            let (Some(oe), Some(t), Some(ope)) = (opp_edge.as_ref(), t2.as_ref(), opp_pred_edge)
+            else {
                 return Ok(false);
             };
             costing.transition_cost_reverse(
@@ -775,7 +840,7 @@ impl CostMatrix {
         let status = self.edgestatus[fw][idx_u].get(meta.edge_id, 0);
         if status.set() == EdgeSet::Temporary {
             let li = status.index();
-            let lab = self.edgelabel[fw][idx_u][li as usize].0;
+            let lab = self.edgelabel[fw][idx_u][li as usize];
             if newcost.cost < lab.cost().cost {
                 let newsortcost = lab.sortcost() - (lab.cost().cost - newcost.cost);
                 self.adjacency[fw][idx_u].decrease(&self.edgelabel[fw][idx_u], li, newsortcost);
@@ -794,7 +859,7 @@ impl CostMatrix {
         if t2.is_none() && !get_opp_edge_data(&mut t2, &mut opp_edge_id)? {
             return Ok(false);
         }
-        let t2 = t2.ok_or_else(|| ThorError::runtime("No end node tile"))?;
+        let t2 = t2.ok_or_else(|| std_exception("No end node tile"))?;
 
         let not_thru_pruning = if self.base.not_thru_pruning {
             pred.not_thru_pruning() || !meta.edge.not_thru()
@@ -803,7 +868,7 @@ impl CostMatrix {
         };
 
         let idx = self.edgelabel[fw][idx_u].len() as u32;
-        self.edgestatus[fw][idx_u].set_info(meta.edge_id, EdgeStatusInfo::new(EdgeSet::Temporary, idx), tile, 0);
+        self.edgestatus[fw][idx_u].set(meta.edge_id, EdgeSet::Temporary, idx, tile, 0);
         let mut label = if forward {
             BDEdgeLabel::with_path_distance(
                 pred_idx,
@@ -817,7 +882,9 @@ impl CostMatrix {
                 not_thru_pruning,
                 pred.closure_pruning() || !costing.is_closed(&meta.edge, tile),
                 (flow_sources & K_DEFAULT_FLOW_MASK) != 0,
-                costing.base().turn_type(pred.opp_local_idx(), nodeinfo, &meta.edge, None),
+                costing
+                    .base()
+                    .turn_type(pred.opp_local_idx(), nodeinfo, &meta.edge, None),
                 restriction_idx,
                 0,
                 edge_destonly,
@@ -825,7 +892,7 @@ impl CostMatrix {
                 destonly_restriction_mask,
             )
         } else {
-            let oe = opp_edge.ok_or_else(|| ThorError::runtime("No opposing edge"))?;
+            let oe = opp_edge.ok_or_else(|| std_exception("No opposing edge"))?;
             BDEdgeLabel::with_path_distance(
                 pred_idx,
                 meta.edge_id,
@@ -848,15 +915,26 @@ impl CostMatrix {
                 destonly_restriction_mask,
             )
         };
-        let newsortcost = self.get_astar_heuristic(forward, index, &t2.node_ll(meta.edge.endnode())?, pred_dist);
+        let newsortcost = self.get_astar_heuristic(
+            forward,
+            index,
+            &t2.node_ll(meta.edge.endnode()).map_err(std_error)?,
+            pred_dist,
+        );
         label.set_sortcost(newcost.cost + newsortcost);
-        self.edgelabel[fw][idx_u].push(Queued(label));
+        self.edgelabel[fw][idx_u].push(label);
         self.adjacency[fw][idx_u].add(&self.edgelabel[fw][idx_u], idx);
 
         if !forward {
-            self.targets.entry(meta.edge_id.value).or_default().push(index);
+            self.targets
+                .entry(meta.edge_id.value)
+                .or_default()
+                .push(index);
         } else if self.check_reverse_connection {
-            self.sources.entry(meta.edge_id.value).or_default().push(index);
+            self.sources
+                .entry(meta.edge_id.value)
+                .or_default()
+                .push(index);
         }
 
         if let Some(cb) = &self.base.expansion_callback {
@@ -873,7 +951,7 @@ impl CostMatrix {
                     cost: newcost.cost,
                     expansion_type: expansion_type(forward),
                     flow_sources,
-                    mode: K_TRAVEL_MODE_SENTINEL,
+                    mode: TRAVEL_MODE_SENTINEL,
                     expansion_index: index,
                 },
             );
@@ -907,13 +985,15 @@ impl CostMatrix {
             return Ok(false);
         }
 
-        let mut pred = self.edgelabel[fw][idx_u][pred_idx as usize].0;
+        let mut pred = self.edgelabel[fw][idx_u][pred_idx as usize];
         if pred.path_distance() as f32 > self.current_pathdist_threshold {
             self.locs_status[fw][idx_u].threshold = 0;
             return Ok(false);
         }
 
-        self.edgestatus[fw][idx_u].update(pred.edgeid(), EdgeSet::Permanent, 0)?;
+        self.edgestatus[fw][idx_u]
+            .update(pred.edgeid(), EdgeSet::Permanent, 0)
+            .map_err(std_error)?;
         if let Some(cb) = &self.base.expansion_callback {
             let prev_pred = if pred.predecessor() == K_INVALID_LABEL {
                 GraphId::INVALID
@@ -933,7 +1013,7 @@ impl CostMatrix {
                     cost: pred.cost().cost,
                     expansion_type: expansion_type(forward),
                     flow_sources: K_NO_FLOW_MASK,
-                    mode: K_TRAVEL_MODE_SENTINEL,
+                    mode: TRAVEL_MODE_SENTINEL,
                     expansion_index: index,
                 },
             );
@@ -955,7 +1035,7 @@ impl CostMatrix {
         let Some(tile) = reader.get_graph_tile(node) else {
             return Ok(false);
         };
-        let nodeinfo = *tile.node(node.id() as usize)?;
+        let nodeinfo = *tile.node(node.id() as usize).map_err(std_error)?;
 
         let seconds_offset = if invariant { 0.0 } else { pred.cost().secs };
         let tz = nodeinfo.timezone() as i32;
@@ -970,18 +1050,23 @@ impl CostMatrix {
             let Some(rev_pred_tile) = reader.get_graph_tile(pred.opp_edgeid()) else {
                 return Ok(false);
             };
-            opp_pred_edge = Some(*rev_pred_tile.directededge(pred.opp_edgeid().id() as usize)?);
+            opp_pred_edge = Some(
+                *rev_pred_tile
+                    .directededge(pred.opp_edgeid().id() as usize)
+                    .map_err(std_error)?,
+            );
         }
 
         let mut shortcuts: u32 = 0;
         if !costing.allowed_node(&nodeinfo) {
             let mut opp_tile = Some(tile.clone());
-            let (opp_edge_id, opp_edge) = reader.get_opposing_edge_with(pred.edgeid(), &mut opp_tile);
+            let (opp_edge_id, opp_edge) =
+                reader.get_opposing_edge_with(pred.edgeid(), &mut opp_tile);
             pred.set_deadend(true);
             let (Some(opp_edge), Some(opp_tile)) = (opp_edge, opp_tile) else {
                 return Ok(false);
             };
-            self.edgestatus[fw][idx_u].ensure(opp_edge_id, &opp_tile, 0);
+            self.edgestatus[fw][idx_u].get_ptr(opp_edge_id, &opp_tile, 0);
             return self.expand_inner(
                 forward,
                 reader,
@@ -1003,11 +1088,13 @@ impl CostMatrix {
         let mut disable_uturn = false;
         let mut uturn_meta: Option<Meta> = None;
         let base_edge = GraphId::new(node.tileid(), node.level(), nodeinfo.edge_index());
-        self.edgestatus[fw][idx_u].ensure(base_edge, &tile, 0);
+        self.edgestatus[fw][idx_u].get_ptr(base_edge, &tile, 0);
         for i in 0..nodeinfo.edge_count() {
             let edge_id = GraphId::new(node.tileid(), node.level(), nodeinfo.edge_index() + i);
             let meta = Meta {
-                edge: *tile.directededge(edge_id.id() as usize)?,
+                edge: *tile
+                    .directededge(edge_id.id() as usize)
+                    .map_err(std_error)?,
                 edge_id,
             };
             let is_uturn = pred.opp_local_idx() == meta.edge.localedgeidx();
@@ -1032,7 +1119,10 @@ impl CostMatrix {
         }
 
         if nodeinfo.transition_count() > 0 {
-            let transitions: Vec<_> = tile.node_transitions(&nodeinfo)?.to_vec();
+            let transitions: Vec<_> = tile
+                .node_transitions(&nodeinfo)
+                .map_err(std_error)?
+                .to_vec();
             for trans in transitions {
                 if !trans.up()
                     && !self.ignore_hierarchy_limits
@@ -1049,13 +1139,15 @@ impl CostMatrix {
 
                 let hl = &mut self.hierarchy_limits[fw][idx_u][node.level() as usize];
                 hl.up_transition_count += u32::from(trans.up());
-                let trans_node = *trans_tile.node(trans.endnode().id() as usize)?;
+                let trans_node = *trans_tile
+                    .node(trans.endnode().id() as usize)
+                    .map_err(std_error)?;
                 let trans_base = GraphId::new(
                     trans.endnode().tileid(),
                     trans.endnode().level(),
                     trans_node.edge_index(),
                 );
-                self.edgestatus[fw][idx_u].ensure(trans_base, &trans_tile, 0);
+                self.edgestatus[fw][idx_u].get_ptr(trans_base, &trans_tile, 0);
                 let mut trans_shortcuts: u32 = 0;
                 for i in 0..trans_node.edge_count() {
                     let edge_id = GraphId::new(
@@ -1064,7 +1156,9 @@ impl CostMatrix {
                         trans_node.edge_index() + i,
                     );
                     let trans_meta = Meta {
-                        edge: *trans_tile.directededge(edge_id.id() as usize)?,
+                        edge: *trans_tile
+                            .directededge(edge_id.id() as usize)
+                            .map_err(std_error)?,
                         edge_id,
                     };
                     disable_uturn = self.expand_inner(
@@ -1126,7 +1220,11 @@ impl CostMatrix {
         }
 
         let opp_edgeid = pred.opp_edgeid();
-        let map = if forward { &self.targets } else { &self.sources };
+        let map = if forward {
+            &self.targets
+        } else {
+            &self.sources
+        };
         let Some(opp_locs) = map.get(&opp_edgeid.value).cloned() else {
             return Ok(());
         };
@@ -1139,7 +1237,9 @@ impl CostMatrix {
                 continue;
             }
 
-            if self.best_connection[idx].max_iterations > 0 && n > self.best_connection[idx].max_iterations {
+            if self.best_connection[idx].max_iterations > 0
+                && n > self.best_connection[idx].max_iterations
+            {
                 self.best_connection[idx].found = true;
                 self.update_status(forward, loc_idx, opp_loc_idx);
                 continue;
@@ -1152,7 +1252,8 @@ impl CostMatrix {
 
             let edgelabels = &self.edgelabel[fw][loc_idx as usize];
             let opp_edgelabels = &self.edgelabel[1 - fw][opp_loc_idx as usize];
-            let Some(opp_label) = opp_edgelabels.get(opp_edgestatus.index() as usize).map(|l| l.0) else {
+            let Some(opp_label) = opp_edgelabels.get(opp_edgestatus.index() as usize).copied()
+            else {
                 continue;
             };
             let opp_predidx = opp_label.predecessor();
@@ -1164,14 +1265,23 @@ impl CostMatrix {
 
                 let (source_edge, target_edge, traversed_portion, opp_traversed_portion);
                 if forward {
-                    source_edge = find_correlated_edge(&options.sources[loc_idx as usize], pred.edgeid())?;
-                    target_edge = find_correlated_edge(&options.targets[opp_loc_idx as usize], pred.edgeid())?;
+                    source_edge =
+                        find_correlated_edge(&options.sources[loc_idx as usize], pred.edgeid())?;
+                    target_edge = find_correlated_edge(
+                        &options.targets[opp_loc_idx as usize],
+                        pred.edgeid(),
+                    )?;
                     traversed_portion = (1.0 - source_edge.percent_along) as f32;
                     opp_traversed_portion = target_edge.percent_along as f32;
                 } else {
-                    source_edge =
-                        find_correlated_edge(&options.sources[opp_loc_idx as usize], opp_label.edgeid())?;
-                    target_edge = find_correlated_edge(&options.targets[loc_idx as usize], opp_label.edgeid())?;
+                    source_edge = find_correlated_edge(
+                        &options.sources[opp_loc_idx as usize],
+                        opp_label.edgeid(),
+                    )?;
+                    target_edge = find_correlated_edge(
+                        &options.targets[loc_idx as usize],
+                        opp_label.edgeid(),
+                    )?;
                     traversed_portion = target_edge.percent_along as f32;
                     opp_traversed_portion = (1.0 - source_edge.percent_along) as f32;
                 }
@@ -1183,8 +1293,11 @@ impl CostMatrix {
                 let partial_primary_cost = *pred.cost() - pred.transition_cost();
                 let partial_opposing_cost = *opp_label.cost() - opp_label.transition_cost();
 
-                let traversed_fraction = (target_edge.percent_along - source_edge.percent_along) as f32;
-                let partial_cost = ((partial_primary_cost * (1.0 / traversed_portion) * traversed_fraction)
+                let traversed_fraction =
+                    (target_edge.percent_along - source_edge.percent_along) as f32;
+                let partial_cost = ((partial_primary_cost
+                    * (1.0 / traversed_portion)
+                    * traversed_fraction)
                     + (partial_opposing_cost * (1.0 / opp_traversed_portion) * traversed_fraction)
                     + pred.transition_cost()
                     + opp_label.transition_cost())
@@ -1193,8 +1306,9 @@ impl CostMatrix {
                 let mut tile = None;
                 let de = reader
                     .directededge(GraphId::from_value(source_edge.graph_id), &mut tile)
-                    .ok_or_else(|| ThorError::runtime("Source edge not found"))?;
-                let d = (pred.path_distance() as i32 + opp_label.path_distance() as i32 - de.length() as i32)
+                    .ok_or_else(|| std_exception("Source edge not found"))?;
+                let d = (pred.path_distance() as i32 + opp_label.path_distance() as i32
+                    - de.length() as i32)
                     .unsigned_abs();
                 let cost = if traversed_fraction == 0.0 {
                     (pred.transition_cost() + opp_label.transition_cost()) * 0.5
@@ -1221,10 +1335,10 @@ impl CostMatrix {
                 let opp_connecting_label = if opp_predidx == K_INVALID_LABEL {
                     opp_label
                 } else {
-                    opp_edgelabels[opp_predidx as usize].0
+                    opp_edgelabels[opp_predidx as usize]
                 };
                 let pred_connecting_label = if opp_predidx == K_INVALID_LABEL {
-                    edgelabels[pred.predecessor() as usize].0
+                    edgelabels[pred.predecessor() as usize]
                 } else {
                     *pred
                 };
@@ -1237,8 +1351,8 @@ impl CostMatrix {
                         opp_label.transition_cost()
                     };
                 if total_cost.cost < self.best_connection[idx].cost.cost {
-                    let total_dist =
-                        pred_connecting_label.path_distance() + opp_connecting_label.path_distance();
+                    let total_dist = pred_connecting_label.path_distance()
+                        + opp_connecting_label.path_distance();
                     let threshold = get_threshold(
                         self.mode,
                         (edgelabels.len() + opp_edgelabels.len()) as u32,
@@ -1277,7 +1391,7 @@ impl CostMatrix {
                         cost: pred.cost().cost,
                         expansion_type: expansion_type(forward),
                         flow_sources: K_NO_FLOW_MASK,
-                        mode: K_TRAVEL_MODE_SENTINEL,
+                        mode: TRAVEL_MODE_SENTINEL,
                         expansion_index: loc_idx,
                     },
                 );
@@ -1292,10 +1406,15 @@ impl CostMatrix {
             let same = (direction == FORW) == forward;
             let index = if same { loc_idx } else { opp_loc_idx } as usize;
             let counter_index = if same { opp_loc_idx } else { loc_idx };
-            let label_count =
-                (self.edgelabel[direction][index].len() + self.edgelabel[1 - direction][counter_index as usize].len())
-                    as u32;
-            let threshold = get_threshold(self.mode, label_count, self.max_iterations, self.min_iterations);
+            let label_count = (self.edgelabel[direction][index].len()
+                + self.edgelabel[1 - direction][counter_index as usize].len())
+                as u32;
+            let threshold = get_threshold(
+                self.mode,
+                label_count,
+                self.max_iterations,
+                self.min_iterations,
+            );
             let status = &mut self.locs_status[direction][index];
             if status.unfound_connections.remove(&counter_index)
                 && status.unfound_connections.is_empty()
@@ -1318,7 +1437,10 @@ impl CostMatrix {
         let mut target_edges: HashMap<u64, Vec<f64>> = HashMap::new();
         for t in targets {
             for e in correlated_edges(t) {
-                target_edges.entry(e.graph_id).or_default().push(e.percent_along);
+                target_edges
+                    .entry(e.graph_id)
+                    .or_default()
+                    .push(e.percent_along);
             }
         }
 
@@ -1332,15 +1454,18 @@ impl CostMatrix {
                     continue;
                 }
                 let edgeid = GraphId::from_value(edge.graph_id);
-                if costing.base().avoid_as_origin_edge(edgeid, edge.percent_along as f32) {
+                if costing
+                    .base()
+                    .avoid_as_origin_edge(edgeid, edge.percent_along as f32)
+                {
                     continue;
                 }
 
                 let tile = reader
                     .get_graph_tile(edgeid)
-                    .ok_or_else(|| ThorError::runtime(tile_gone("CostMatrix::SetSources failed", edgeid)))?;
+                    .ok_or_else(|| tile_gone_error("CostMatrix::SetSources failed", edgeid))?;
                 let mut opp_tile = Some(tile.clone());
-                let directededge = *tile.directededge(edgeid.id() as usize)?;
+                let directededge = *tile.directededge(edgeid.id() as usize).map_err(std_error)?;
                 let oppedgeid = reader.get_opposing_edge_id(edgeid, &mut opp_tile);
 
                 let mut flow_sources = 0u8;
@@ -1353,7 +1478,8 @@ impl CostMatrix {
                     edge.percent_along as f32,
                     1.0,
                 );
-                let d = (f64::from(directededge.length()) * (1.0 - edge.percent_along)).round() as u32;
+                let d =
+                    (f64::from(directededge.length()) * (1.0 - edge.percent_along)).round() as u32;
 
                 let distance_penalty = Cost::new(edge.distance as f32, 0.0);
                 edgecost += distance_penalty;
@@ -1363,7 +1489,11 @@ impl CostMatrix {
                     &directededge,
                     &tile,
                     edgeid,
-                    if time_info.valid { time_info.unix_time } else { 0 },
+                    if time_info.valid {
+                        time_info.unix_time
+                    } else {
+                        0
+                    },
                     time_info.timezone_index as u32,
                     Some(&mut edge_destonly),
                 );
@@ -1387,19 +1517,28 @@ impl CostMatrix {
                     directededge.forwardaccess() & u32::from(K_TRUCK_ACCESS) != 0,
                     destonly_restriction_mask,
                 );
-                let opp_tile =
-                    opp_tile.ok_or_else(|| ThorError::runtime(tile_gone("CostMatrix::SetSources failed", edgeid)))?;
-                let newsortcost =
-                    self.get_astar_heuristic(true, index as u32, &opp_tile.node_ll(directededge.endnode())?, d);
+                let opp_tile = opp_tile
+                    .ok_or_else(|| tile_gone_error("CostMatrix::SetSources failed", edgeid))?;
+                let newsortcost = self.get_astar_heuristic(
+                    true,
+                    index as u32,
+                    &opp_tile
+                        .node_ll(directededge.endnode())
+                        .map_err(std_error)?,
+                    d,
+                );
                 edge_label.set_sortcost(edgecost.cost + newsortcost);
                 edge_label.set_not_thru(false);
 
                 let idx = self.edgelabel[FORW][index].len() as u32;
-                self.edgelabel[FORW][index].push(Queued(edge_label));
+                self.edgelabel[FORW][index].push(edge_label);
                 self.adjacency[FORW][index].add(&self.edgelabel[FORW][index], idx);
                 self.edgestatus[FORW][index].set(edgeid, EdgeSet::Temporary, idx, &tile, 0);
                 if self.check_reverse_connection {
-                    self.sources.entry(edgeid.value).or_default().push(index as u32);
+                    self.sources
+                        .entry(edgeid.value)
+                        .or_default()
+                        .push(index as u32);
                 }
             }
         }
@@ -1418,7 +1557,10 @@ impl CostMatrix {
         let mut source_edges: HashMap<u64, Vec<f64>> = HashMap::new();
         for s in sources {
             for e in correlated_edges(s) {
-                source_edges.entry(e.graph_id).or_default().push(e.percent_along);
+                source_edges
+                    .entry(e.graph_id)
+                    .or_default()
+                    .push(e.percent_along);
             }
         }
 
@@ -1440,17 +1582,19 @@ impl CostMatrix {
 
                 let tile = reader
                     .get_graph_tile(edgeid)
-                    .ok_or_else(|| ThorError::runtime(tile_gone("CostMatrix::SetTargets failed", edgeid)))?;
-                let directededge = *tile.directededge(edgeid.id() as usize)?;
+                    .ok_or_else(|| tile_gone_error("CostMatrix::SetTargets failed", edgeid))?;
+                let directededge = *tile.directededge(edgeid.id() as usize).map_err(std_error)?;
 
                 let mut opp_tile = Some(tile.clone());
                 let opp_edge_id = reader.get_opposing_edge_id(edgeid, &mut opp_tile);
                 if !opp_edge_id.is_valid() {
                     continue;
                 }
-                let opp_tile =
-                    opp_tile.ok_or_else(|| ThorError::runtime(tile_gone("CostMatrix::SetTargets failed", edgeid)))?;
-                let opp_dir_edge = *opp_tile.directededge(opp_edge_id.id() as usize)?;
+                let opp_tile = opp_tile
+                    .ok_or_else(|| tile_gone_error("CostMatrix::SetTargets failed", edgeid))?;
+                let opp_dir_edge = *opp_tile
+                    .directededge(opp_edge_id.id() as usize)
+                    .map_err(std_error)?;
 
                 let mut flow_sources = 0u8;
                 let mut edgecost = costing.partial_edge_cost_at(
@@ -1472,7 +1616,11 @@ impl CostMatrix {
                     &directededge,
                     &tile,
                     edgeid,
-                    if time_info.valid { time_info.unix_time } else { 0 },
+                    if time_info.valid {
+                        time_info.unix_time
+                    } else {
+                        0
+                    },
                     time_info.timezone_index as u32,
                     Some(&mut edge_destonly),
                 );
@@ -1496,16 +1644,23 @@ impl CostMatrix {
                     directededge.forwardaccess() & u32::from(K_TRUCK_ACCESS) != 0,
                     destonly_restriction_mask,
                 );
-                let newsortcost =
-                    self.get_astar_heuristic(false, index as u32, &tile.node_ll(opp_dir_edge.endnode())?, d);
+                let newsortcost = self.get_astar_heuristic(
+                    false,
+                    index as u32,
+                    &tile.node_ll(opp_dir_edge.endnode()).map_err(std_error)?,
+                    d,
+                );
                 edge_label.set_sortcost(edgecost.cost + newsortcost);
                 edge_label.set_not_thru(false);
 
                 let idx = self.edgelabel[REV][index].len() as u32;
-                self.edgelabel[REV][index].push(Queued(edge_label));
+                self.edgelabel[REV][index].push(edge_label);
                 self.adjacency[REV][index].add(&self.edgelabel[REV][index], idx);
                 self.edgestatus[REV][index].set(opp_edge_id, EdgeSet::Temporary, idx, &opp_tile, 0);
-                self.targets.entry(opp_edge_id.value).or_default().push(index as u32);
+                self.targets
+                    .entry(opp_edge_id.value)
+                    .or_default()
+                    .push(index as u32);
             }
         }
         Ok(())
@@ -1526,8 +1681,9 @@ impl CostMatrix {
         invariant: bool,
     ) -> Result<String> {
         let options = request.options.clone().unwrap_or_default();
-        let shape_format = opt_shape_format(&options);
-        let verbose = opt_verbose(&options);
+        let shape_format =
+            ShapeFormat::try_from(options.shape_format()).unwrap_or(ShapeFormat::Polyline6);
+        let verbose = options.verbose();
         if (!self.base.has_time && shape_format == ShapeFormat::NoShape && !verbose)
             || connection.distance as f32 == K_MAX_COST
         {
@@ -1550,7 +1706,9 @@ impl CostMatrix {
             let edgelabel = &source_labels[l as usize];
             let edge = reader
                 .directededge(edgelabel.edgeid(), &mut tile)
-                .ok_or_else(|| ThorError::runtime(tile_gone("CostMatrix::RecostPaths failed", edgelabel.edgeid())))?;
+                .ok_or_else(|| {
+                    tile_gone_error("CostMatrix::RecostPaths failed", edgelabel.edgeid())
+                })?;
             if edge.is_shortcut() {
                 let superseded = reader.recover_shortcut(edgelabel.edgeid());
                 path_edges.extend(superseded.iter().rev());
@@ -1565,9 +1723,11 @@ impl CostMatrix {
         let mut l = target_labels[connedge_idx2 as usize].predecessor();
         while l != K_INVALID_LABEL {
             let edgelabel = &target_labels[l as usize];
-            let (opp_edge_id, opp_edge) = reader.get_opposing_edge_with(edgelabel.edgeid(), &mut tile);
-            let opp_edge = opp_edge
-                .ok_or_else(|| ThorError::runtime(tile_gone("CostMatrix::RecostPaths failed", edgelabel.edgeid())))?;
+            let (opp_edge_id, opp_edge) =
+                reader.get_opposing_edge_with(edgelabel.edgeid(), &mut tile);
+            let opp_edge = opp_edge.ok_or_else(|| {
+                tile_gone_error("CostMatrix::RecostPaths failed", edgelabel.edgeid())
+            })?;
             if opp_edge.is_shortcut() {
                 path_edges.extend(reader.recover_shortcut(opp_edge_id));
             } else {
@@ -1579,8 +1739,10 @@ impl CostMatrix {
         let (Some(&front), Some(&back)) = (path_edges.first(), path_edges.last()) else {
             return Ok(String::new());
         };
-        let source_edge = find_correlated_edge(&options.sources[source_idx as usize], front)?.clone();
-        let target_edge = find_correlated_edge(&options.targets[target_idx as usize], back)?.clone();
+        let source_edge =
+            find_correlated_edge(&options.sources[source_idx as usize], front)?.clone();
+        let target_edge =
+            find_correlated_edge(&options.targets[target_idx as usize], back)?.clone();
         let source_pct = source_edge.percent_along as f32;
         let target_pct = target_edge.percent_along as f32;
 
@@ -1638,11 +1800,15 @@ impl CostMatrix {
 
             let de = reader
                 .directededge(*path_edge, &mut tile)
-                .ok_or_else(|| ThorError::runtime(tile_gone("CostMatrix::RecostPaths failed", *path_edge)))?;
+                .ok_or_else(|| tile_gone_error("CostMatrix::RecostPaths failed", *path_edge))?;
             let t = tile
                 .as_ref()
-                .ok_or_else(|| ThorError::runtime(tile_gone("CostMatrix::RecostPaths failed", *path_edge)))?;
-            let mut edge_shp = t.edgeinfo(&de)?.shape()?;
+                .ok_or_else(|| tile_gone_error("CostMatrix::RecostPaths failed", *path_edge))?;
+            let mut edge_shp = t
+                .edgeinfo(&de)
+                .map_err(std_error)?
+                .shape()
+                .map_err(std_error)?;
 
             if is_first_edge || is_last_edge {
                 if !de.forward() {
@@ -1650,10 +1816,22 @@ impl CostMatrix {
                 }
                 let total = de.length() as f32;
                 if is_first_edge && is_last_edge {
-                    trim_shape(source_pct * total, source_vertex, target_pct * total, target_vertex, &mut edge_shp);
+                    trim_shape(
+                        source_pct * total,
+                        source_vertex,
+                        target_pct * total,
+                        target_vertex,
+                        &mut edge_shp,
+                    );
                 } else if is_first_edge {
                     let back = *edge_shp.last().unwrap_or(&PointLL::default());
-                    trim_shape(source_pct * total, source_vertex, total, back, &mut edge_shp);
+                    trim_shape(
+                        source_pct * total,
+                        source_vertex,
+                        total,
+                        back,
+                        &mut edge_shp,
+                    );
                 } else {
                     let front = *edge_shp.first().unwrap_or(&PointLL::default());
                     trim_shape(0.0, front, target_pct * total, target_vertex, &mut edge_shp);
@@ -1667,12 +1845,22 @@ impl CostMatrix {
             }
         }
 
-        let precision = if shape_format == ShapeFormat::Polyline5 { 100_000 } else { 1_000_000 };
+        let precision = if shape_format == ShapeFormat::Polyline5 {
+            100_000
+        } else {
+            1_000_000
+        };
         Ok(encode(&points, precision))
     }
 
     /// `GetAstarHeuristic<expansion_direction>`
-    fn get_astar_heuristic(&self, forward: bool, loc_idx: u32, ll: &PointLL, path_distance: u32) -> f32 {
+    fn get_astar_heuristic(
+        &self,
+        forward: bool,
+        loc_idx: u32,
+        ll: &PointLL,
+        path_distance: u32,
+    ) -> f32 {
         let fw = usize::from(forward);
         let status = &self.locs_status[fw][loc_idx as usize];
         if path_distance < self.dijkstra_distance || status.unfound_connections.is_empty() {

@@ -10,7 +10,8 @@ use crate::costmatrix::CostMatrix;
 use crate::matrix_action::{HierarchyLimitsCheck, cost_mut};
 use crate::matrixalgorithm::{K_MAX_COST, check_matrix_time};
 use crate::optimizer::Optimizer;
-use crate::search_support::{Interrupt, Result, ThorError, adjust_locations};
+use crate::pathalgorithm::{InterruptFn, Result};
+use errors::ValhallaError;
 
 /// `thor_worker_t::optimized_route`. `route` is `path_depart_at` (the route action), run on the
 /// reordered `options.locations` with the original hierarchy limits restored.
@@ -22,11 +23,11 @@ pub fn optimized_route(
     mode_costing: &mut ModeCosting,
     mode: TravelMode,
     max_matrix_distance: f32,
-    interrupt: Option<Interrupt>,
+    interrupt: Option<InterruptFn>,
     hierarchy_check: HierarchyLimitsCheck<'_>,
     route: &mut dyn FnMut(&mut Api, &mut ModeCosting) -> Result<()>,
 ) -> Result<()> {
-    adjust_locations(request);
+    crate::worker::ThorWorker::adjust_locations(request);
     let options = request.options.clone().unwrap_or_default();
 
     costmatrix.release_costing();
@@ -57,7 +58,7 @@ pub fn optimized_route(
     for (i, &t) in tds.iter().enumerate() {
         if i % n == 0 {
             if !reachable {
-                return Err(ThorError::code_with(441, &format!(" at index {}", i / n)));
+                return Err(ValhallaError::new(441, &format!(" at index {}", i / n)));
             }
             reachable = false;
         }
@@ -72,7 +73,10 @@ pub fn optimized_route(
         .iter()
         .map(|&i| correlated[i as usize].clone())
         .collect();
-    request.options.get_or_insert_with(Default::default).locations = locations;
+    request
+        .options
+        .get_or_insert_with(Default::default)
+        .locations = locations;
 
     cost_mut(mode_costing, mode)?
         .base_mut()

@@ -23,14 +23,12 @@ use sif::{
 use crate::astarheuristic::AStarHeuristic;
 use crate::edgestatus::{EdgeSet, EdgeStatus};
 use crate::pathalgorithm::{
-    EdgeMetadata, K_BUCKET_COUNT, K_INTERRUPT_ITERATIONS_INTERVAL, PathAlgorithm,
-    PathAlgorithmBase, PathInfo, QueueLabel, correlated_edges, is_trivial, path_edge_ll,
-    std_exception,
+    EdgeMetadata, ExpansionEvent, K_BUCKET_COUNT, K_INTERRUPT_ITERATIONS_INTERVAL, PathAlgorithm,
+    PathAlgorithmBase, PathInfo, correlated_edges, emit, is_trivial, path_edge_ll, std_exception,
 };
 
 /// Number of iterations to allow with no convergence to the destination.
 const K_MAX_ITERATIONS_WITHOUT_CONVERGENCE: u32 = 200_000;
-
 
 /// The costing of a mode; C++ dereferences the (possibly null) `mode_costing` entry.
 pub(crate) fn mode_cost(
@@ -56,7 +54,7 @@ pub struct MultimodalAStar {
     end_astarheuristic: AStarHeuristic,
     start_costing: Option<CostPtr>,
     other_costing: Option<CostPtr>,
-    edgelabels: Vec<QueueLabel<BDEdgeLabel>>,
+    edgelabels: Vec<BDEdgeLabel>,
     adjacencylist: DoubleBucketQueue,
     edge_status: [EdgeStatus; 2],
     hierarchy_limits: [Vec<HierarchyLimits>; 2],
@@ -332,7 +330,7 @@ impl MultimodalAStar {
             }
 
             let idx = self.edgelabels.len() as u32;
-            self.edgelabels.push(QueueLabel(BDEdgeLabel::new(
+            self.edgelabels.push(BDEdgeLabel::new(
                 pred_idx,
                 cur.edge_id,
                 GraphId::default(),
@@ -351,23 +349,27 @@ impl MultimodalAStar {
                 false,
                 false,
                 0,
-            )));
+            ));
             *self.edge_status[es_idx].at_mut(cur.edge_status) =
                 crate::edgestatus::EdgeStatusInfo::new(EdgeSet::Temporary, idx);
             self.adjacencylist.add(&self.edgelabels, idx);
-            if let Some(cb) = self.base.expansion_callback.as_mut() {
-                cb(
+            if let Some(cb) = &self.base.expansion_callback {
+                emit(
+                    cb,
                     reader,
-                    cur.edge_id,
-                    pred.edgeid(),
-                    "multimodal_a*",
-                    proto::expansion::EdgeStatus::Reached,
-                    newcost.secs,
-                    dist as u32,
-                    newcost.cost,
-                    proto::expansion::ExpansionType::Forward,
-                    K_NO_FLOW_MASK,
-                    i32::from(current_mode.0),
+                    &ExpansionEvent {
+                        edgeid: cur.edge_id,
+                        prev_edgeid: pred.edgeid(),
+                        algorithm: "multimodal_a*",
+                        status: proto::expansion::EdgeStatus::Reached,
+                        duration: newcost.secs,
+                        distance: dist as u32,
+                        cost: newcost.cost,
+                        expansion_type: proto::expansion::ExpansionType::Forward,
+                        flow_sources: K_NO_FLOW_MASK,
+                        mode: i32::from(current_mode.0),
+                        expansion_index: 0,
+                    },
                 );
             }
         }
@@ -441,19 +443,23 @@ impl MultimodalAStar {
         } else {
             self.edgelabels[pred.predecessor() as usize].edgeid()
         };
-        if let Some(cb) = self.base.expansion_callback.as_mut() {
-            cb(
+        if let Some(cb) = &self.base.expansion_callback {
+            emit(
+                cb,
                 reader,
-                pred.edgeid(),
-                prev,
-                "multimodal_a*",
-                status,
-                pred.cost().secs,
-                pred.distance() as u32,
-                pred.cost().cost,
-                proto::expansion::ExpansionType::Forward,
-                K_NO_FLOW_MASK,
-                i32::from(pred.mode().0),
+                &ExpansionEvent {
+                    edgeid: pred.edgeid(),
+                    prev_edgeid: prev,
+                    algorithm: "multimodal_a*",
+                    status: status,
+                    duration: pred.cost().secs,
+                    distance: pred.distance() as u32,
+                    cost: pred.cost().cost,
+                    expansion_type: proto::expansion::ExpansionType::Forward,
+                    flow_sources: K_NO_FLOW_MASK,
+                    mode: i32::from(pred.mode().0),
+                    expansion_index: 0,
+                },
             );
         }
     }
@@ -564,21 +570,25 @@ impl MultimodalAStar {
             edge_label.set_path_distance(d as f32);
 
             let idx = self.edgelabels.len() as u32;
-            self.edgelabels.push(QueueLabel(edge_label));
+            self.edgelabels.push(edge_label);
             self.adjacencylist.add(&self.edgelabels, idx);
-            if let Some(cb) = self.base.expansion_callback.as_mut() {
-                cb(
+            if let Some(cb) = &self.base.expansion_callback {
+                emit(
+                    cb,
                     reader,
-                    edgeid,
-                    GraphId::INVALID,
-                    "multimodal_a*",
-                    proto::expansion::EdgeStatus::Reached,
-                    cost.secs,
-                    d,
-                    cost.cost,
-                    proto::expansion::ExpansionType::Forward,
-                    K_NO_FLOW_MASK,
-                    i32::from(self.start_mode.0),
+                    &ExpansionEvent {
+                        edgeid: edgeid,
+                        prev_edgeid: GraphId::INVALID,
+                        algorithm: "multimodal_a*",
+                        status: proto::expansion::EdgeStatus::Reached,
+                        duration: cost.secs,
+                        distance: d,
+                        cost: cost.cost,
+                        expansion_type: proto::expansion::ExpansionType::Forward,
+                        flow_sources: K_NO_FLOW_MASK,
+                        mode: i32::from(self.start_mode.0),
+                        expansion_index: 0,
+                    },
                 );
             }
         }
@@ -778,7 +788,7 @@ impl PathAlgorithm for MultimodalAStar {
             }
 
             // copy the label for use in costing
-            let pred = self.edgelabels[predindex as usize].0;
+            let pred = self.edgelabels[predindex as usize];
 
             if pred.mode() == self.end_mode && self.destinations.contains_key(&pred.edgeid().value)
             {

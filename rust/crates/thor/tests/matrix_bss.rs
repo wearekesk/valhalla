@@ -29,11 +29,11 @@ use proto::options::Action;
 use proto::{Api, Location, Options};
 use sif::{ModeCosting, TravelMode};
 use thor::matrixalgorithm::K_MAX_COST;
-use thor::search_support::adjust_locations;
 use thor::timedistancebssmatrix::TimeDistanceBSSMatrix;
 use thor::timedistancematrix::TimeDistanceMatrix;
 
 use common::{ALL_ACTIONS, GraphSpec, TestFactory, make_config};
+use thor::worker::ThorWorker;
 
 /// `kDistancePercentThreshold`
 const K_DISTANCE_PERCENT_THRESHOLD: f32 = 0.04;
@@ -54,12 +54,19 @@ fn matrix_request(costing: CostingType, sources: &[(f64, f64)], targets: &[(f64,
         costing_type: costing as i32,
         sources: sources.iter().map(|&(lat, lon)| loc(lat, lon)).collect(),
         targets: targets.iter().map(|&(lat, lon)| loc(lat, lon)).collect(),
-        has_matrix_locations: Some(proto::options::HasMatrixLocations::MatrixLocations(u32::MAX)),
+        has_matrix_locations: Some(proto::options::HasMatrixLocations::MatrixLocations(
+            u32::MAX,
+        )),
         ..Default::default()
     };
     let mut warnings = Vec::new();
-    sif::parse_costing_options(&serde_json::json!({}), "/costing_options", &mut options, &mut warnings)
-        .expect("costing options");
+    sif::parse_costing_options(
+        &serde_json::json!({}),
+        "/costing_options",
+        &mut options,
+        &mut warnings,
+    )
+    .expect("costing options");
     Api {
         options: Some(options),
         ..Default::default()
@@ -82,7 +89,7 @@ fn correlate(reader: &Arc<GraphReader>, request: &mut Api, radius: Option<u32>) 
         .expect("worker")
         .matrix(request)
         .expect("loki matrix");
-    adjust_locations(request);
+    ThorWorker::adjust_locations(request);
 }
 
 fn mode_costing(request: &Api) -> ModeCosting {
@@ -100,7 +107,10 @@ fn matrix_bss_walking_only_matches_pedestrian() {
     let mut nodes = Vec::new();
     for row in 0..3 {
         for col in 0..3 {
-            nodes.push(PointLL::new(2.36 + f64::from(col) * 0.001, 48.86 + f64::from(row) * 0.001));
+            nodes.push(PointLL::new(
+                2.36 + f64::from(col) * 0.001,
+                48.86 + f64::from(row) * 0.001,
+            ));
         }
     }
     let mut spec = GraphSpec::from_points(&nodes);
@@ -123,22 +133,42 @@ fn matrix_bss_walking_only_matches_pedestrian() {
     correlate(&reader, &mut bss, None);
     let bss_costing = mode_costing(&bss);
     TimeDistanceBSSMatrix::default()
-        .source_to_target(&mut bss, &reader, &bss_costing, TravelMode::Pedestrian, 400_000.0)
+        .source_to_target(
+            &mut bss,
+            &reader,
+            &bss_costing,
+            TravelMode::Pedestrian,
+            400_000.0,
+        )
         .unwrap();
 
     let mut ped = matrix_request(CostingType::Pedestrian, &sources, &targets);
     correlate(&reader, &mut ped, None);
     let ped_costing = mode_costing(&ped);
     TimeDistanceMatrix::default()
-        .source_to_target(&mut ped, &reader, &ped_costing, TravelMode::Pedestrian, 400_000.0)
+        .source_to_target(
+            &mut ped,
+            &reader,
+            &ped_costing,
+            TravelMode::Pedestrian,
+            400_000.0,
+        )
         .unwrap();
 
     let (b, p) = (bss.matrix.unwrap(), ped.matrix.unwrap());
-    assert_eq!(b.algorithm, proto::matrix::Algorithm::TimeDistanceMatrix as i32);
+    assert_eq!(
+        b.algorithm,
+        proto::matrix::Algorithm::TimeDistanceMatrix as i32
+    );
     for i in 0..targets.len() {
         assert!(p.times[i] < K_MAX_COST);
         assert_eq!(b.distances[i], p.distances[i], "{i}");
-        assert!((b.times[i] - (p.times[i] + 0.5)).abs() < 1e-2, "{i}: {} vs {}", b.times[i], p.times[i]);
+        assert!(
+            (b.times[i] - (p.times[i] + 0.5)).abs() < 1e-2,
+            "{i}: {} vs {}",
+            b.times[i],
+            p.times[i]
+        );
     }
     // the C++ appends one more empty date time per destination after reserving them
     assert_eq!(b.date_times.len(), 2 * targets.len());
@@ -162,18 +192,29 @@ const TARGETS: [(f64, f64); 4] = [
 ];
 
 fn paris() -> Arc<GraphReader> {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../test/data/paris_bss_tiles");
+    let dir =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../test/data/paris_bss_tiles");
     assert!(dir.is_dir(), "missing fixture {}", dir.display());
     Arc::new(common::dir_reader(&dir))
 }
 
 /// The matrix of `sources` x `targets` from the bikeshare matrix.
-fn bss_matrix(reader: &Arc<GraphReader>, sources: &[(f64, f64)], targets: &[(f64, f64)]) -> proto::Matrix {
+fn bss_matrix(
+    reader: &Arc<GraphReader>,
+    sources: &[(f64, f64)],
+    targets: &[(f64, f64)],
+) -> proto::Matrix {
     let mut request = matrix_request(CostingType::Bikeshare, sources, targets);
     correlate(reader, &mut request, Some(10));
     let costing = mode_costing(&request);
     TimeDistanceBSSMatrix::default()
-        .source_to_target(&mut request, reader, &costing, TravelMode::Pedestrian, 400_000.0)
+        .source_to_target(
+            &mut request,
+            reader,
+            &costing,
+            TravelMode::Pedestrian,
+            400_000.0,
+        )
         .unwrap();
     request.matrix.unwrap()
 }
@@ -188,7 +229,10 @@ fn test(sources: &[(f64, f64)], targets: &[(f64, f64)]) {
             assert!(m.times[idx] < K_MAX_COST, "{i} -> {j} not found");
             // the same cell computed one to one
             let single = bss_matrix(&reader, &sources[i..=i], &targets[j..=j]);
-            assert!((m.times[idx] - single.times[0]).abs() <= K_TIME_THRESHOLD, "{i} -> {j}");
+            assert!(
+                (m.times[idx] - single.times[0]).abs() <= K_TIME_THRESHOLD,
+                "{i} -> {j}"
+            );
             let d = single.distances[0] as f32;
             assert!(
                 (m.distances[idx] as f32 - d).abs() <= d * K_DISTANCE_PERCENT_THRESHOLD,

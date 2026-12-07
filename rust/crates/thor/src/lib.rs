@@ -50,7 +50,6 @@ pub mod optimizer;
 pub mod pathalgorithm;
 pub mod route_action;
 pub mod route_matcher;
-pub mod search_support;
 mod stdsort;
 pub mod timedep_forward;
 pub mod timedep_reverse;

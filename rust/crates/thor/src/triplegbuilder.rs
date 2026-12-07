@@ -27,10 +27,12 @@ use proto::{LatLng, Location, Options, StreetName, TripLeg, TripSign, TripSignEl
 use sif::{CostFactory, DynamicCost, ModeCosting, PathEdgeLabel, TravelMode};
 
 use crate::pathalgorithm::{
-    InterruptFn, PathInfo, correlated_edges, make_time_info, std_exception,
+    InterruptFn, PathInfo, correlated_edges, make_time_info, std_error, std_exception,
+    tile_gone_error,
 };
 use crate::triplegbuilder_utils as u;
-use crate::triplegbuilder_utils::{LinguisticMap, MultimodalBuilder};
+use crate::triplegbuilder_utils::MultimodalBuilder;
+use baldr::graph_tile::LinguisticMap;
 
 /// Arbitrary times of the week to obtain free flow / constrained speeds from `GetSpeed`.
 const K_FREE_FLOW_SECONDS_OF_WEEK: u64 = 0;
@@ -51,18 +53,6 @@ pub struct EdgeTrimmingInfo {
 /// `thor::TripLegBuilder`
 #[derive(Debug)]
 pub struct TripLegBuilder;
-
-fn tile_err(e: &baldr::Error) -> ValhallaError {
-    std_exception(e.to_string())
-}
-
-/// `tile_gone_error_t(prefix, edgeid)`
-fn tile_gone(prefix: &str, id: GraphId) -> ValhallaError {
-    std_exception(format!(
-        "{prefix}, tile no longer available {}",
-        id.tile_base()
-    ))
-}
 
 fn latlng(lng: f64, lat: f64) -> LatLng {
     LatLng {
@@ -129,7 +119,11 @@ fn country_code_from_edge(tile: Option<&GraphTilePtr>, de: &DirectedEdge) -> Str
     };
     tile.node(de.endnode().id() as usize)
         .ok()
-        .and_then(|n| u::admininfo(tile, n.admin_index() as usize).ok())
+        .and_then(|n| {
+            tile.admininfo(n.admin_index() as usize)
+                .map_err(std_error)
+                .ok()
+        })
         .map_or_else(String::new, |a| a.country_iso().to_owned())
 }
 
@@ -551,7 +545,7 @@ fn add_landmarks(
     if !controller.enabled(k::K_EDGE_LANDMARKS) {
         return Ok(());
     }
-    let tags = edgeinfo.get_tags().map_err(|e| tile_err(&e))?;
+    let tags = edgeinfo.get_tags().map_err(std_error)?;
     for (_, value) in tags.iter().filter(|(t, _)| *t == TaggedValue::Landmark) {
         let lan = baldr::Landmark::from_bytes(value).map_err(|e| std_exception(e.to_string()))?;
         let landmark_point = PointLL::new(lan.lng, lan.lat);
@@ -686,7 +680,7 @@ fn set_elevation(
     reader: &GraphReader,
 ) -> Result<(), ValhallaError> {
     let h1 = start_node.elevation();
-    let edgeinfo = tile.edgeinfo(edge).map_err(|e| tile_err(&e))?;
+    let edgeinfo = tile.edgeinfo(edge).map_err(std_error)?;
     let (encoded, interval) = edgeinfo.encoded_elevation(edge.length());
     let mut h2 = h1;
     if let Some(end_tile) = reader.get_graph_tile(edge.endnode())
@@ -791,15 +785,13 @@ fn add_trip_intersecting_edge(
         ie.curr_name_consistency = directededge.name_consistency_at(local_edge_index);
     }
     if controller.enabled(k::K_EDGE_NAMES) {
-        let edgeinfo = tile.edgeinfo(intersecting_de).map_err(|e| tile_err(&e))?;
-        let mut names_and_types = edgeinfo
-            .get_names_and_types(true)
-            .map_err(|e| tile_err(&e))?;
+        let edgeinfo = tile.edgeinfo(intersecting_de).map_err(std_error)?;
+        let mut names_and_types = edgeinfo.get_names_and_types(true).map_err(std_error)?;
         if blind_instructions {
             filter_unneeded_street_numbers(&mut names_and_types);
         }
         ie.name.reserve(names_and_types.len());
-        let linguistics = edgeinfo.get_linguistic_map().map_err(|e| tile_err(&e))?;
+        let linguistics = edgeinfo.get_linguistic_map().map_err(std_error)?;
         for (name_index, nt) in names_and_types.iter().enumerate() {
             if nt.2 == K_NOT_TAGGED {
                 ie.name
@@ -820,7 +812,9 @@ fn add_trip_intersecting_edge(
     }
     if controller.enabled(k::K_NODE_INTERSECTING_EDGE_SIGN_INFO) && intersecting_de.sign() {
         let mut linguistics = LinguisticMap::new();
-        let edge_signs = u::get_signs(tile, intersecting_idx, &mut linguistics, false)?;
+        let edge_signs = tile
+            .get_signs(intersecting_idx, &mut linguistics, false)
+            .map_err(std_error)?;
         if !edge_signs.is_empty() {
             let sign = ie.sign.get_or_insert_with(Default::default);
             add_sign_info(controller, &edge_signs, &linguistics, sign);
@@ -872,17 +866,13 @@ fn add_intersecting_edges(
     }
 
     if node.transition_count() > 0 {
-        let transitions = start_tile
-            .node_transitions(node)
-            .map_err(|e| tile_err(&e))?;
+        let transitions = start_tile.node_transitions(node).map_err(std_error)?;
         for trans in transitions {
             let endnode = trans.endnode();
             let Some(endtile) = reader.get_graph_tile(endnode) else {
                 continue;
             };
-            let ni2 = *endtile
-                .node(endnode.id() as usize)
-                .map_err(|e| tile_err(&e))?;
+            let ni2 = *endtile.node(endnode.id() as usize).map_err(std_error)?;
             let first2 = ni2.edge_index();
             for idx2 in 0..ni2.edge_count() {
                 let ie2 = &endtile.directed_edges()[(first2 + idx2) as usize];
@@ -936,14 +926,12 @@ fn add_trip_edge(
     let mut te = trip_leg::Edge::default();
 
     if controller.enabled(k::K_EDGE_NAMES) {
-        let mut names_and_types = edgeinfo
-            .get_names_and_types(true)
-            .map_err(|e| tile_err(&e))?;
+        let mut names_and_types = edgeinfo.get_names_and_types(true).map_err(std_error)?;
         if blind_instructions {
             filter_unneeded_street_numbers(&mut names_and_types);
         }
         te.name.reserve(names_and_types.len());
-        let linguistics = edgeinfo.get_linguistic_map().map_err(|e| tile_err(&e))?;
+        let linguistics = edgeinfo.get_linguistic_map().map_err(std_error)?;
         for (name_index, nt) in names_and_types.iter().enumerate() {
             match nt.2 {
                 K_NOT_TAGGED => te
@@ -959,7 +947,7 @@ fn add_trip_edge(
     }
 
     if controller.enabled(k::K_EDGE_TAGGED_VALUES) {
-        let tags = edgeinfo.get_tags().map_err(|e| tile_err(&e))?;
+        let tags = edgeinfo.get_tags().map_err(std_error)?;
         te.tagged_value.reserve(tags.len());
         for (t, v) in tags {
             te.tagged_value.push(proto::TaggedValue {
@@ -971,7 +959,9 @@ fn add_trip_edge(
 
     if directededge.sign() {
         let mut linguistics = LinguisticMap::new();
-        let edge_signs = u::get_signs(graphtile, idx, &mut linguistics, false)?;
+        let edge_signs = graphtile
+            .get_signs(idx, &mut linguistics, false)
+            .map_err(std_error)?;
         if !edge_signs.is_empty() {
             let sign = te.sign.get_or_insert_with(Default::default);
             add_sign_info(controller, &edge_signs, &linguistics, sign);
@@ -980,7 +970,9 @@ fn add_trip_edge(
 
     if has_junction_name && let Some(start_tile) = start_tile {
         let mut linguistics = LinguisticMap::new();
-        let node_signs = u::get_signs(start_tile, start_node_idx, &mut linguistics, true)?;
+        let node_signs = start_tile
+            .get_signs(start_node_idx, &mut linguistics, true)
+            .map_err(std_error)?;
         if !node_signs.is_empty() {
             let trip_sign = te.sign.get_or_insert_with(Default::default);
             for (sign_index, sign) in node_signs.iter().enumerate() {
@@ -1244,7 +1236,7 @@ fn add_trip_edge(
     let begin_osm = controller.enabled(k::K_EDGE_BEGIN_OSM_NODE_ID);
     let end_osm = controller.enabled(k::K_EDGE_END_OSM_NODE_ID);
     if begin_osm || end_osm {
-        let osm_ids = edgeinfo.osm_node_ids().map_err(|e| tile_err(&e))?;
+        let osm_ids = edgeinfo.osm_node_ids().map_err(std_error)?;
         if let (Some(&front), Some(&back)) = (osm_ids.first(), osm_ids.last()) {
             let forward = directededge.forward();
             if begin_osm {
@@ -1288,7 +1280,7 @@ fn add_trip_edge(
         te.lane_count = directededge.lanecount();
     }
     if directededge.laneconnectivity() && controller.enabled(k::K_EDGE_LANE_CONNECTIVITY) {
-        let lcs = u::get_lane_connectivity(graphtile, idx);
+        let lcs = graphtile.get_lane_connectivity(idx);
         te.lane_connectivity.reserve(lcs.len());
         for l in lcs {
             te.lane_connectivity.push(trip_leg::LaneConnectivity {
@@ -1331,9 +1323,7 @@ fn add_trip_edge(
         te.speed_limit = edgeinfo.speed_limit();
     }
     if controller.enabled(k::K_EDGE_CONDITIONAL_SPEED_LIMITS) {
-        let limits = edgeinfo
-            .conditional_speed_limits()
-            .map_err(|e| tile_err(&e))?;
+        let limits = edgeinfo.conditional_speed_limits().map_err(std_error)?;
         te.conditional_speed_limits.reserve(limits.len());
         for limit in limits {
             let td = baldr::TimeDomain::from_value(limit.time_domain_value());
@@ -1383,25 +1373,28 @@ fn add_trip_edge(
         if controller.enabled(k::K_EDGE_TRANSIT_ROUTE_INFO_TRIP_ID) {
             info.trip_id = path_info.trip_id;
         }
-        let departure = u::get_transit_departure(
-            graphtile,
-            directededge.lineid(),
-            path_info.trip_id,
-            (time_info.second_of_week % u64::from(K_SECONDS_PER_DAY)) as u32,
-        );
+        let departure = graphtile
+            .get_transit_departure(
+                directededge.lineid(),
+                path_info.trip_id,
+                (time_info.second_of_week % u64::from(K_SECONDS_PER_DAY)) as u32,
+            )
+            .map_err(std_error)?;
         if let Some(d) = departure {
-            if controller.enabled(k::K_EDGE_TRANSIT_ROUTE_INFO_HEADSIGN)
-                && d.dep.headsign_offset() != 0
+            if controller.enabled(k::K_EDGE_TRANSIT_ROUTE_INFO_HEADSIGN) && d.headsign_offset() != 0
             {
-                info.headsign = u::get_name(graphtile, d.dep.headsign_offset())?;
+                info.headsign = graphtile.get_name(d.headsign_offset()).map_err(std_error)?;
             }
-            if let Some(route) = u::get_transit_route(graphtile, d.dep.routeindex())? {
+            if let Some(route) = graphtile
+                .get_transit_route(d.routeindex())
+                .map_err(std_error)?
+            {
                 if controller.enabled(k::K_EDGE_TRANSIT_TYPE) {
                     te.transit_type = u::transit_type(route.route_type());
                 }
                 let name = |enabled: &str, offset: u32| -> Result<Option<String>, ValhallaError> {
                     if controller.enabled(enabled) && offset != 0 {
-                        u::get_name(graphtile, offset).map(Some)
+                        graphtile.get_name(offset).map_err(std_error).map(Some)
                     } else {
                         Ok(None)
                     }
@@ -1630,7 +1623,7 @@ impl TripLegBuilder {
         let mut begin_tile: Option<GraphTilePtr> = None;
         let opp_edge = reader
             .get_opposing_edge(path[0].edgeid, &mut begin_tile)
-            .ok_or_else(|| tile_gone("TripLegBuilder::Build failed", path[0].edgeid))?;
+            .ok_or_else(|| tile_gone_error("TripLegBuilder::Build failed", path[0].edgeid))?;
         let mut startnode = opp_edge.endnode();
 
         // partial edge at the start and side of street
@@ -1705,12 +1698,11 @@ impl TripLegBuilder {
         for (edge_index, edge_itr) in path.iter().enumerate() {
             let edge = edge_itr.edgeid;
             if !reader.get_graph_tile_reuse(edge, &mut graphtile) {
-                return Err(tile_gone("TripLegBuilder::Build failed", edge));
+                return Err(tile_gone_error("TripLegBuilder::Build failed", edge));
             }
             let gt: GraphTilePtr = graphtile.clone().expect("tile held");
-            let directededge: &DirectedEdge = gt
-                .directededge(edge.id() as usize)
-                .map_err(|e| tile_err(&e))?;
+            let directededge: &DirectedEdge =
+                gt.directededge(edge.id() as usize).map_err(std_error)?;
             let mode = edge_itr.mode;
             let travel_type = travel_types[mode.0 as usize];
             let costing = mode_costing[mode.0 as usize].as_ref().ok_or_else(|| {
@@ -1739,12 +1731,12 @@ impl TripLegBuilder {
 
             let mut start_tile_opt = graphtile.clone();
             if !reader.get_graph_tile_reuse(startnode, &mut start_tile_opt) {
-                return Err(tile_gone("TripLegBuilder::Build failed", startnode));
+                return Err(tile_gone_error("TripLegBuilder::Build failed", startnode));
             }
             let start_tile = start_tile_opt.expect("tile held");
             let node: NodeInfo = *start_tile
                 .node(startnode.id() as usize)
-                .map_err(|e| tile_err(&e))?;
+                .map_err(std_error)?;
 
             if osmchangeset == 0 && controller.enabled(k::K_OSM_CHANGESET) {
                 osmchangeset = start_tile.header().dataset_id();
@@ -1786,7 +1778,9 @@ impl TripLegBuilder {
             }
             if controller.enabled(k::K_NODE_ADMIN_INDEX) {
                 trip_node.admin_index = get_admin_index(
-                    u::admininfo(&start_tile, node.admin_index() as usize)?,
+                    start_tile
+                        .admininfo(node.admin_index() as usize)
+                        .map_err(std_error)?,
                     &mut admin_info_map,
                     &mut admin_info_list,
                 );
@@ -1838,8 +1832,8 @@ impl TripLegBuilder {
             } else {
                 (trip_shape.len() as u32).wrapping_sub(1)
             };
-            let edgeinfo = gt.edgeinfo(directededge).map_err(|e| tile_err(&e))?;
-            let levels = edgeinfo.levels().map_err(|e| tile_err(&e))?;
+            let edgeinfo = gt.edgeinfo(directededge).map_err(std_error)?;
+            let levels = edgeinfo.levels().map_err(std_error)?;
             let blind =
                 travel_type == sif::PedestrianType::Blind.0 && mode == TravelMode::Pedestrian;
             let mut trip_edge = add_trip_edge(
@@ -2116,13 +2110,8 @@ impl TripLegBuilder {
                 let Some(t2) = t2 else {
                     continue;
                 };
-                let oppedge = t2
-                    .opposing_edge_id(directededge)
-                    .map_err(|e| tile_err(&e))?;
-                prev_de = Some(
-                    *t2.directededge(oppedge.id() as usize)
-                        .map_err(|e| tile_err(&e))?,
-                );
+                let oppedge = t2.opposing_edge_id(directededge).map_err(std_error)?;
+                prev_de = Some(*t2.directededge(oppedge.id() as usize).map_err(std_error)?);
             }
 
             prior_opp_local_index = directededge.opp_local_idx();
@@ -2133,12 +2122,12 @@ impl TripLegBuilder {
         if controller.enabled(k::K_NODE_ADMIN_INDEX) {
             let last_tile = reader
                 .get_graph_tile(startnode)
-                .ok_or_else(|| tile_gone("TripLegBuilder::Build failed", startnode))?;
-            let n = last_tile
-                .node(startnode.id() as usize)
-                .map_err(|e| tile_err(&e))?;
+                .ok_or_else(|| tile_gone_error("TripLegBuilder::Build failed", startnode))?;
+            let n = last_tile.node(startnode.id() as usize).map_err(std_error)?;
             last.admin_index = get_admin_index(
-                u::admininfo(&last_tile, n.admin_index() as usize)?,
+                last_tile
+                    .admininfo(n.admin_index() as usize)
+                    .map_err(std_error)?,
                 &mut admin_info_map,
                 &mut admin_info_list,
             );

@@ -8,7 +8,7 @@ use proto::matrix::Algorithm;
 use proto::{Api, Matrix};
 use sif::Cost;
 
-use crate::search_support::{ExpansionCallback, Interrupt, Result};
+use crate::pathalgorithm::{ExpansionCallback, InterruptFn, Result};
 
 /// `thor::kAllLocations`
 pub const K_ALL_LOCATIONS: u32 = u32::MAX;
@@ -30,7 +30,7 @@ pub fn matrix_algo_to_string(algo: Algorithm) -> &'static str {
 /// The state of the `MatrixAlgorithm` base class.
 #[derive(Clone)]
 pub struct MatrixBase {
-    pub interrupt: Option<Interrupt>,
+    pub interrupt: Option<InterruptFn>,
     pub has_time: bool,
     pub not_thru_pruning: bool,
     pub expansion_callback: Option<ExpansionCallback>,

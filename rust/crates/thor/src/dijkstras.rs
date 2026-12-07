@@ -19,12 +19,15 @@ use loki::reach::{ReachExpansion, ReachVisitor};
 use proto::expansion::{EdgeStatus as ExpansionEdgeStatus, ExpansionType as ProtoExpansionType};
 use proto::{Api, Location, Options};
 use sif::edge_label::K_INITIAL_EDGE_LABEL_COUNT_DIJKSTRAS;
-use sif::{BDEdgeLabel, Cost, CostPtr, DynamicCost, EdgeLabel, InternalTurn, MMEdgeLabel, ModeCosting, OptionsExt, TravelMode};
+use sif::{
+    BDEdgeLabel, Cost, CostPtr, DynamicCost, EdgeLabel, InternalTurn, MMEdgeLabel, ModeCosting,
+    OptionsExt, TravelMode,
+};
 
-use crate::search_support::{
-    EdgeSet, EdgeStatus, EdgeStatusInfo, ExpansionCallback, ExpansionEvent, ExpansionType,
-    K_TRAVEL_MODE_SENTINEL, Queued, Result, ThorError, correlated_edges, emit, get_next_departure,
-    get_transit_operator_id, time_info_make,
+use crate::edgestatus::{EdgeSet, EdgeStatus};
+use crate::pathalgorithm::{
+    ExpansionCallback, ExpansionEvent, ExpansionType, Result, TRAVEL_MODE_SENTINEL,
+    correlated_edges, emit, make_time_info, std_error, std_exception,
 };
 
 /// `thor::ExpansionRecommendation`
@@ -69,19 +72,22 @@ pub trait DijkstrasHooks {
 
 /// Mutable access to a costing of the mode costing array, which the multimodal expansion
 /// changes in place (the C++ mutates through the shared pointer).
-fn cost_mut(mode_costing: &mut ModeCosting, mode: TravelMode) -> Result<&mut (dyn DynamicCost + 'static)> {
+fn cost_mut(
+    mode_costing: &mut ModeCosting,
+    mode: TravelMode,
+) -> Result<&mut (dyn DynamicCost + 'static)> {
     let slot = mode_costing
         .get_mut(mode.0 as usize)
         .and_then(Option::as_mut)
-        .ok_or_else(|| ThorError::runtime("No costing for travel mode"))?;
-    Arc::get_mut(slot).ok_or_else(|| ThorError::runtime("Costing is shared and cannot be modified"))
+        .ok_or_else(|| std_exception("No costing for travel mode"))?;
+    Arc::get_mut(slot).ok_or_else(|| std_exception("Costing is shared and cannot be modified"))
 }
 
 fn cost_at(mode_costing: &ModeCosting, mode: TravelMode) -> Result<CostPtr> {
     mode_costing
         .get(mode.0 as usize)
         .and_then(Clone::clone)
-        .ok_or_else(|| ThorError::runtime("No costing for travel mode"))
+        .ok_or_else(|| std_exception("No costing for travel mode"))
 }
 
 /// `thor::Dijkstras`.
@@ -102,8 +108,8 @@ pub struct Dijkstras {
 
     costing: Option<CostPtr>,
 
-    pub bdedgelabels: Vec<Queued<BDEdgeLabel>>,
-    pub mmedgelabels: Vec<Queued<MMEdgeLabel>>,
+    pub bdedgelabels: Vec<BDEdgeLabel>,
+    pub mmedgelabels: Vec<MMEdgeLabel>,
     pub max_reserved_labels_count: u32,
     pub clear_reserved_memory: bool,
 
@@ -154,8 +160,10 @@ impl Dijkstras {
             costing: None,
             bdedgelabels: Vec::new(),
             mmedgelabels: Vec::new(),
-            max_reserved_labels_count: config
-                .get_or("max_reserved_labels_count_dijkstras", K_INITIAL_EDGE_LABEL_COUNT_DIJKSTRAS),
+            max_reserved_labels_count: config.get_or(
+                "max_reserved_labels_count_dijkstras",
+                K_INITIAL_EDGE_LABEL_COUNT_DIJKSTRAS,
+            ),
             clear_reserved_memory: config.get_or("clear_reserved_memory", false),
             adjacencylist: DoubleBucketQueue::default(),
             mmadjacencylist: DoubleBucketQueue::default(),
@@ -206,14 +214,14 @@ impl Dijkstras {
         let range = bucket_count.wrapping_mul(bucket_size) as f32;
         queue
             .reuse(0.0, range, bucket_size)
-            .map_err(|e| ThorError::runtime(e.to_string()))
+            .map_err(|e| std_exception(e.to_string()))
     }
 
     /// `SetTime`
     fn set_time(locations: &mut [Location], reader: &GraphReader) -> Vec<TimeInfo> {
         locations
             .iter_mut()
-            .map(|l| time_info_make(l, reader))
+            .map(|l| make_time_info(l, reader))
             .collect()
     }
 
@@ -240,8 +248,14 @@ impl Dijkstras {
             ),
             ExpansionType::Multimodal => {
                 let mut locations = std::mem::take(&mut options.locations);
-                let r =
-                    self.compute_multimodal(&mut locations, reader, mode_costing, mode, options, hooks);
+                let r = self.compute_multimodal(
+                    &mut locations,
+                    reader,
+                    mode_costing,
+                    mode,
+                    options,
+                    hooks,
+                );
                 options.locations = locations;
                 r
             }
@@ -279,7 +293,10 @@ impl Dijkstras {
         } else {
             self.set_destination_locations(reader, locations, &time_infos, &costing)?;
         }
-        let first_time = time_infos.first().copied().unwrap_or_else(TimeInfo::invalid);
+        let first_time = time_infos
+            .first()
+            .copied()
+            .unwrap_or_else(TimeInfo::invalid);
         let route_type = if forward {
             ExpansionType::Forward
         } else {
@@ -293,9 +310,10 @@ impl Dijkstras {
                 break;
             }
 
-            let pred = self.bdedgelabels[predindex as usize].0;
+            let pred = self.bdedgelabels[predindex as usize];
             self.edgestatus
-                .update(pred.edgeid(), EdgeSet::Permanent, pred.path_id())?;
+                .update(pred.edgeid(), EdgeSet::Permanent, pred.path_id())
+                .map_err(std_error)?;
 
             let mut opp_pred_edge = None;
             if !forward {
@@ -348,7 +366,7 @@ impl Dijkstras {
                             ProtoExpansionType::Reverse
                         },
                         flow_sources: K_NO_FLOW_MASK,
-                        mode: K_TRAVEL_MODE_SENTINEL,
+                        mode: TRAVEL_MODE_SENTINEL,
                         expansion_index: 0,
                     },
                 );
@@ -374,7 +392,7 @@ impl Dijkstras {
         let Some(tile) = reader.get_graph_tile(node) else {
             return Ok(());
         };
-        let nodeinfo = *tile.node(node.id() as usize)?;
+        let nodeinfo = *tile.node(node.id() as usize).map_err(std_error)?;
 
         if !from_transition {
             let previous = (pred.predecessor() != K_INVALID_LABEL)
@@ -393,7 +411,7 @@ impl Dijkstras {
         let costing = self
             .costing
             .clone()
-            .ok_or_else(|| ThorError::runtime("No costing"))?;
+            .ok_or_else(|| std_exception("No costing"))?;
         if !costing.allowed_node(&nodeinfo) {
             return Ok(());
         }
@@ -409,14 +427,16 @@ impl Dijkstras {
 
         let limited: &dyn LimitedGraphReader = reader;
         let base_edge = GraphId::new(node.tileid(), node.level(), nodeinfo.edge_index());
-        self.edgestatus.ensure(base_edge, &tile, pred.path_id());
+        self.edgestatus.get_ptr(base_edge, &tile, pred.path_id());
         for i in 0..nodeinfo.edge_count() {
             let edgeid = GraphId::new(node.tileid(), node.level(), nodeinfo.edge_index() + i);
-            let directededge = *tile.directededge(edgeid.id() as usize)?;
+            let directededge = *tile.directededge(edgeid.id() as usize).map_err(std_error)?;
             let es = self.edgestatus.get(edgeid, pred.path_id());
             if directededge.is_shortcut()
                 || es.set() == EdgeSet::Permanent
-                || !costing.base().may_access(&directededge, forward, self.access_mode)
+                || !costing
+                    .base()
+                    .may_access(&directededge, forward, self.access_mode)
             {
                 continue;
             }
@@ -431,7 +451,7 @@ impl Dijkstras {
                 let Some(t) = t else {
                     continue;
                 };
-                opp_edge = Some(*t.directededge(oppedgeid.id() as usize)?);
+                opp_edge = Some(*t.directededge(oppedgeid.id() as usize).map_err(std_error)?);
                 t2 = Some(t);
             }
 
@@ -495,7 +515,13 @@ impl Dijkstras {
                     limited,
                     edge_destonly,
                 );
-                let ec = costing.edge_cost_at(&directededge, edgeid, &tile, &offset_time, &mut flow_sources);
+                let ec = costing.edge_cost_at(
+                    &directededge,
+                    edgeid,
+                    &tile,
+                    &offset_time,
+                    &mut flow_sources,
+                );
                 (tc, *pred.cost() + ec + tc)
             } else {
                 let (Some(opp_edge), Some(t2), Some(opp_pred_edge)) =
@@ -515,17 +541,19 @@ impl Dijkstras {
                     pred.internal_turn(),
                     edge_destonly,
                 );
-                let ec = costing.edge_cost_at(opp_edge, oppedgeid, t2, &offset_time, &mut flow_sources);
+                let ec =
+                    costing.edge_cost_at(opp_edge, oppedgeid, t2, &offset_time, &mut flow_sources);
                 (tc, *pred.cost() + ec + tc)
             };
             let path_dist = pred.path_distance() + directededge.length();
 
             if es.set() == EdgeSet::Temporary {
                 let idx = es.index();
-                let lab = self.bdedgelabels[idx as usize].0;
+                let lab = self.bdedgelabels[idx as usize];
                 if newcost.cost < lab.cost().cost {
                     let newsortcost = lab.sortcost() - (lab.cost().cost - newcost.cost);
-                    self.adjacencylist.decrease(&self.bdedgelabels, idx, newsortcost);
+                    self.adjacencylist
+                        .decrease(&self.bdedgelabels, idx, newsortcost);
                     self.bdedgelabels[idx as usize].update_with_distance(
                         pred_idx,
                         newcost,
@@ -539,12 +567,8 @@ impl Dijkstras {
             }
 
             let idx = self.bdedgelabels.len() as u32;
-            self.edgestatus.set_info(
-                edgeid,
-                EdgeStatusInfo::new(EdgeSet::Temporary, idx),
-                &tile,
-                pred.path_id(),
-            );
+            self.edgestatus
+                .set(edgeid, EdgeSet::Temporary, idx, &tile, pred.path_id());
             let label = if forward {
                 BDEdgeLabel::with_path_distance(
                     pred_idx,
@@ -596,12 +620,15 @@ impl Dijkstras {
                     destonly_restriction_mask,
                 )
             };
-            self.bdedgelabels.push(Queued(label));
+            self.bdedgelabels.push(label);
             self.adjacencylist.add(&self.bdedgelabels, idx);
         }
 
         if !from_transition && nodeinfo.transition_count() > 0 {
-            let transitions: Vec<_> = tile.node_transitions(&nodeinfo)?.to_vec();
+            let transitions: Vec<_> = tile
+                .node_transitions(&nodeinfo)
+                .map_err(std_error)?
+                .to_vec();
             for trans in transitions {
                 self.expand_inner(
                     forward,
@@ -628,7 +655,7 @@ impl Dijkstras {
         costing: &CostPtr,
     ) -> Result<()> {
         if self.multipath && locations.len() > usize::from(K_MAX_MULTI_PATH_ID) {
-            return Err(ThorError::runtime("Max number of locations exceeded"));
+            return Err(std_exception("Max number of locations exceeded"));
         }
 
         let mut loc_idx: u8 = u8::MAX;
@@ -652,7 +679,7 @@ impl Dijkstras {
                 let Some(tile) = reader.get_graph_tile(edgeid) else {
                     continue;
                 };
-                let directededge = *tile.directededge(edgeid.id() as usize)?;
+                let directededge = *tile.directededge(edgeid.id() as usize).map_err(std_error)?;
 
                 let mut opp_tile = None;
                 let opp_edge_id = reader.get_opposing_edge_id(edgeid, &mut opp_tile);
@@ -679,7 +706,11 @@ impl Dijkstras {
                     &directededge,
                     &tile,
                     edgeid,
-                    if time_info.valid { time_info.unix_time } else { 0 },
+                    if time_info.valid {
+                        time_info.unix_time
+                    } else {
+                        0
+                    },
                     time_info.timezone_index as u32,
                     Some(&mut edge_destonly),
                 );
@@ -704,7 +735,7 @@ impl Dijkstras {
                     destonly_restriction_mask,
                 );
                 label.set_origin();
-                self.bdedgelabels.push(Queued(label));
+                self.bdedgelabels.push(label);
                 self.adjacencylist.add(&self.bdedgelabels, idx);
                 self.edgestatus
                     .set(edgeid, EdgeSet::Temporary, idx, &tile, path_id);
@@ -722,7 +753,7 @@ impl Dijkstras {
         costing: &CostPtr,
     ) -> Result<()> {
         if self.multipath && locations.len() > usize::from(K_MAX_MULTI_PATH_ID) {
-            return Err(ThorError::runtime("Max number of locations exceeded"));
+            return Err(std_exception("Max number of locations exceeded"));
         }
 
         let mut loc_idx: u8 = u8::MAX;
@@ -746,10 +777,11 @@ impl Dijkstras {
                 let Some(tile) = reader.get_graph_tile(edgeid) else {
                     continue;
                 };
-                let directededge = *tile.directededge(edgeid.id() as usize)?;
+                let directededge = *tile.directededge(edgeid.id() as usize).map_err(std_error)?;
 
                 let mut opp_tile = Some(tile.clone());
-                let (opp_edge_id, opp_dir_edge) = reader.get_opposing_edge_with(edgeid, &mut opp_tile);
+                let (opp_edge_id, opp_dir_edge) =
+                    reader.get_opposing_edge_with(edgeid, &mut opp_tile);
                 let (Some(opp_dir_edge), Some(opp_tile)) = (opp_dir_edge, opp_tile) else {
                     continue;
                 };
@@ -775,7 +807,11 @@ impl Dijkstras {
                     &directededge,
                     &tile,
                     edgeid,
-                    if time_info.valid { time_info.unix_time } else { 0 },
+                    if time_info.valid {
+                        time_info.unix_time
+                    } else {
+                        0
+                    },
                     time_info.timezone_index as u32,
                     Some(&mut edge_destonly),
                 );
@@ -799,7 +835,7 @@ impl Dijkstras {
                     directededge.forwardaccess() & u32::from(K_TRUCK_ACCESS) != 0,
                     destonly_restriction_mask,
                 );
-                self.bdedgelabels.push(Queued(label));
+                self.bdedgelabels.push(label);
                 self.adjacencylist.add(&self.bdedgelabels, idx);
                 self.edgestatus
                     .set(opp_edge_id, EdgeSet::Temporary, idx, &opp_tile, path_id);
@@ -818,7 +854,10 @@ impl Dijkstras {
         options: &Options,
         hooks: &mut dyn DijkstrasHooks,
     ) -> Result<()> {
-        if origin_locations.first().is_none_or(|l| l.date_time.is_empty()) {
+        if origin_locations
+            .first()
+            .is_none_or(|l| l.date_time.is_empty())
+        {
             tracing::error!("No date time set on the origin location");
             return Ok(());
         }
@@ -856,7 +895,10 @@ impl Dijkstras {
         self.operators.clear();
         self.processed_tiles.clear();
 
-        let first_time = time_infos.first().copied().unwrap_or_else(TimeInfo::invalid);
+        let first_time = time_infos
+            .first()
+            .copied()
+            .unwrap_or_else(TimeInfo::invalid);
         let mut cb_decision = ExpansionRecommendation::ContinueExpansion;
         while cb_decision != ExpansionRecommendation::StopExpansion {
             let predindex = self.mmadjacencylist.pop(&self.mmedgelabels);
@@ -864,9 +906,10 @@ impl Dijkstras {
                 break;
             }
 
-            let pred = self.mmedgelabels[predindex as usize].0;
+            let pred = self.mmedgelabels[predindex as usize];
             self.edgestatus
-                .update(pred.edgeid(), EdgeSet::Permanent, pred.path_id())?;
+                .update(pred.edgeid(), EdgeSet::Permanent, pred.path_id())
+                .map_err(std_error)?;
 
             let previous = (pred.predecessor() != K_INVALID_LABEL)
                 .then(|| self.mmedgelabels[pred.predecessor() as usize].base);
@@ -893,7 +936,7 @@ impl Dijkstras {
                             cost: pred.cost().cost,
                             expansion_type: ProtoExpansionType::Forward,
                             flow_sources: K_NO_FLOW_MASK,
-                            mode: K_TRAVEL_MODE_SENTINEL,
+                            mode: TRAVEL_MODE_SENTINEL,
                             expansion_index: 0,
                         },
                     );
@@ -929,7 +972,7 @@ impl Dijkstras {
         let Some(tile) = reader.get_graph_tile(node) else {
             return Ok(());
         };
-        let nodeinfo = *tile.node(node.id() as usize)?;
+        let nodeinfo = *tile.node(node.id() as usize).map_err(std_error)?;
 
         if !from_transition {
             let previous = (pred.predecessor() != K_INVALID_LABEL)
@@ -952,7 +995,8 @@ impl Dijkstras {
                 cost_mut(mode_costing, TravelMode::PublicTransit)?.add_to_exclude_list(&tile);
                 self.processed_tiles.insert(tile.id().tileid());
             }
-            if cost_at(mode_costing, TravelMode::PublicTransit)?.is_excluded_node(&tile, &nodeinfo) {
+            if cost_at(mode_costing, TravelMode::PublicTransit)?.is_excluded_node(&tile, &nodeinfo)
+            {
                 return Ok(());
             }
         }
@@ -991,7 +1035,8 @@ impl Dijkstras {
             prior_stop = node;
 
             if !self.date_set {
-                self.date = dt::days_from_pivot_date(dt::get_formatted_date(&self.origin_date_time));
+                self.date =
+                    dt::days_from_pivot_date(dt::get_formatted_date(&self.origin_date_time));
                 self.dow = dt::day_of_week_mask(&self.origin_date_time);
                 let date_created = tile.header().date_created();
                 if self.date < date_created {
@@ -1006,10 +1051,10 @@ impl Dijkstras {
         let mut mode_change = false;
 
         let base_edge = GraphId::new(node.tileid(), node.level(), nodeinfo.edge_index());
-        self.edgestatus.ensure(base_edge, &tile, pred.path_id());
+        self.edgestatus.get_ptr(base_edge, &tile, pred.path_id());
         for i in 0..nodeinfo.edge_count() {
             let edgeid = GraphId::new(node.tileid(), node.level(), nodeinfo.edge_index() + i);
-            let directededge = *tile.directededge(edgeid.id() as usize)?;
+            let directededge = *tile.directededge(edgeid.id() as usize).map_err(std_error)?;
             let es = self.edgestatus.get(edgeid, pred.path_id());
             if directededge.is_shortcut() || es.set() == EdgeSet::Permanent {
                 continue;
@@ -1041,16 +1086,17 @@ impl Dijkstras {
                     continue;
                 }
 
-                let mut departure = get_next_departure(
-                    &tile,
-                    directededge.lineid(),
-                    offset_time.day_seconds(),
-                    self.day,
-                    self.dow,
-                    self.date_before_tile,
-                    tc.wheelchair(),
-                    tc.bicycle(),
-                );
+                let mut departure = tile
+                    .get_next_departure(
+                        directededge.lineid(),
+                        offset_time.day_seconds(),
+                        self.day,
+                        self.dow,
+                        self.date_before_tile,
+                        tc.wheelchair(),
+                        tc.bicycle(),
+                    )
+                    .map_err(std_error)?;
                 let Some(dep) = departure else {
                     continue;
                 };
@@ -1063,22 +1109,25 @@ impl Dijkstras {
                     operator_id = pred.transit_operator();
                 } else {
                     if pred.tripid() > 0 && offset_time.day_seconds() + 30 > dep.departure_time() {
-                        departure = get_next_departure(
-                            &tile,
-                            directededge.lineid(),
-                            offset_time.day_seconds() + 30,
-                            self.day,
-                            self.dow,
-                            self.date_before_tile,
-                            tc.wheelchair(),
-                            tc.bicycle(),
-                        );
+                        departure = tile
+                            .get_next_departure(
+                                directededge.lineid(),
+                                offset_time.day_seconds() + 30,
+                                self.day,
+                                self.dow,
+                                self.date_before_tile,
+                                tc.wheelchair(),
+                                tc.bicycle(),
+                            )
+                            .map_err(std_error)?;
                         if departure.is_none() {
                             continue;
                         }
                     }
                     let routeindex = departure.map_or(0, |d| d.routeindex());
-                    operator_id = get_transit_operator_id(&tile, routeindex, &mut self.operators)?;
+                    operator_id = tile
+                        .get_transit_operator_id(routeindex, &mut self.operators)
+                        .map_err(std_error)?;
 
                     if pred.transit_operator() > 0 && pred.transit_operator() != operator_id {
                         newcost.cost += 300.0;
@@ -1155,7 +1204,7 @@ impl Dijkstras {
 
             if es.set() == EdgeSet::Temporary {
                 let idx = es.index();
-                let lab = self.mmedgelabels[idx as usize].0;
+                let lab = self.mmedgelabels[idx as usize];
                 if newcost.cost < lab.cost().cost {
                     let newsortcost = lab.sortcost() - (lab.cost().cost - newcost.cost);
                     self.mmadjacencylist
@@ -1176,13 +1225,9 @@ impl Dijkstras {
             }
 
             let idx = self.mmedgelabels.len() as u32;
-            self.edgestatus.set_info(
-                edgeid,
-                EdgeStatusInfo::new(EdgeSet::Temporary, idx),
-                &tile,
-                pred.path_id(),
-            );
-            self.mmedgelabels.push(Queued(MMEdgeLabel::new(
+            self.edgestatus
+                .set(edgeid, EdgeSet::Temporary, idx, &tile, pred.path_id());
+            self.mmedgelabels.push(MMEdgeLabel::new(
                 pred_idx,
                 edgeid,
                 &directededge,
@@ -1201,12 +1246,15 @@ impl Dijkstras {
                 restriction_idx,
                 pred.path_id(),
                 false,
-            )));
+            ));
             self.mmadjacencylist.add(&self.mmedgelabels, idx);
         }
 
         if !from_transition && nodeinfo.transition_count() > 0 {
-            let transitions: Vec<_> = tile.node_transitions(&nodeinfo)?.to_vec();
+            let transitions: Vec<_> = tile
+                .node_transitions(&nodeinfo)
+                .map_err(std_error)?
+                .to_vec();
             for trans in transitions {
                 self.expand_forward_multimodal(
                     reader,
@@ -1249,13 +1297,17 @@ impl Dijkstras {
                 let Some(tile) = reader.get_graph_tile(edgeid) else {
                     continue;
                 };
-                let directededge = *tile.directededge(edgeid.id() as usize)?;
+                let directededge = *tile.directededge(edgeid.id() as usize).map_err(std_error)?;
 
                 let Some(endtile) = reader.get_graph_tile(directededge.endnode()) else {
                     continue;
                 };
                 if closest_ni.is_none() {
-                    closest_ni = Some(*endtile.node(directededge.endnode().id() as usize)?);
+                    closest_ni = Some(
+                        *endtile
+                            .node(directededge.endnode().id() as usize)
+                            .map_err(std_error)?,
+                    );
                 }
 
                 let mut cost = costing.partial_edge_cost(
@@ -1291,9 +1343,10 @@ impl Dijkstras {
                 edge_label.set_origin();
 
                 let idx = self.mmedgelabels.len() as u32;
-                self.mmedgelabels.push(Queued(edge_label));
+                self.mmedgelabels.push(edge_label);
                 self.mmadjacencylist.add(&self.mmedgelabels, idx);
-                self.edgestatus.set(edgeid, EdgeSet::Temporary, idx, &tile, 0);
+                self.edgestatus
+                    .set(edgeid, EdgeSet::Temporary, idx, &tile, 0);
             }
 
             if let Some(ni) = closest_ni

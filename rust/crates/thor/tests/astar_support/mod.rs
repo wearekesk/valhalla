@@ -177,8 +177,12 @@ pub fn astar_tile() -> AstarTile {
     // no_right_turn from kh via hi to il: the forward search sees it on i -> l (keyed by its to
     // edge), the reverse search on h -> k (keyed by its from edge, vias and to opposing)
     let (kh, hi, il) = (ways["kh"], ways["hi"], ways["il"]);
-    spec.modify(il, true, |de| de.set_end_restriction(u32::from(K_AUTO_ACCESS)));
-    spec.modify(kh, false, |de| de.set_start_restriction(u32::from(K_AUTO_ACCESS)));
+    spec.modify(il, true, |de| {
+        de.set_end_restriction(u32::from(K_AUTO_ACCESS))
+    });
+    spec.modify(kh, false, |de| {
+        de.set_start_restriction(u32::from(K_AUTO_ACCESS))
+    });
     for k in [kh, hi, il] {
         for dir in [true, false] {
             spec.modify(k, dir, |de| de.set_complex_restriction(true));
@@ -238,12 +242,19 @@ pub fn make_tile(g: &AstarTile) -> (Fixture, GraphReader) {
         28,
         "test-tiles does not contain expected number of edges"
     );
-    assert!(reader.get_graph_tile(GraphId::new(tile_id().tileid(), 2, 0)).is_some());
+    assert!(
+        reader
+            .get_graph_tile(GraphId::new(tile_id().tileid(), 2, 0))
+            .is_some()
+    );
     (fx, reader)
 }
 
 /// `create_costing_options` + `CreateModeCosting`.
-pub fn mode_costing(costing: Type, costing_options: &serde_json::Value) -> (Options, ModeCosting, TravelMode) {
+pub fn mode_costing(
+    costing: Type,
+    costing_options: &serde_json::Value,
+) -> (Options, ModeCosting, TravelMode) {
     let mut options = Options {
         costing_type: costing as i32,
         ..Default::default()
@@ -251,7 +262,9 @@ pub fn mode_costing(costing: Type, costing_options: &serde_json::Value) -> (Opti
     let doc = serde_json::json!({ "costing_options": costing_options });
     let mut warnings = Vec::new();
     parse_costing_options(&doc, "/costing_options", &mut options, &mut warnings).unwrap();
-    let (mc, mode) = CostFactory::default().create_mode_costing(&options).unwrap();
+    let (mc, mode) = CostFactory::default()
+        .create_mode_costing(&options)
+        .unwrap();
     (options, mc, mode)
 }
 
@@ -287,9 +300,15 @@ pub fn location_at(ll: PointLL) -> Location {
 }
 
 /// `loki_worker.locate(request)` for points: loki's candidate search over `reader`.
-pub fn locate(reader: &GraphReader, points: &[PointLL], mc: &ModeCosting, mode: TravelMode) -> Vec<Location> {
+pub fn locate(
+    reader: &GraphReader,
+    points: &[PointLL],
+    mc: &ModeCosting,
+    mode: TravelMode,
+) -> Vec<Location> {
     let dir = reader.tile_dir().to_string();
-    let search_reader = Arc::new(GraphReader::new(&common::dir_config(std::path::Path::new(&dir))).unwrap());
+    let search_reader =
+        Arc::new(GraphReader::new(&common::dir_config(std::path::Path::new(&dir))).unwrap());
     let mut locations: Vec<Location> = points.iter().map(|&p| location_at(p)).collect();
     let mut search = loki::search::Search::new(search_reader);
     search
@@ -420,9 +439,8 @@ pub fn parse_route_request(request: &str) -> Api {
             s.clone_into(&mut loc.street);
         }
         if let Some(r) = l["minimum_reachability"].as_u64() {
-            loc.has_minimum_reachability = Some(
-                proto::location::HasMinimumReachability::MinimumReachability(r as u32),
-            );
+            loc.has_minimum_reachability =
+                Some(proto::location::HasMinimumReachability::MinimumReachability(r as u32));
         }
         options.locations.push(loc);
     }

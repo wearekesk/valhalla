@@ -21,12 +21,12 @@ use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
 
 use astar_support::{
-    AstarTile, RouteTester, astar_tile, fixture_dir, leg_street_names, locate, make_config,
-    locate_spec, make_tile, mode_costing, set_hierarchy_limits, tile_id,
+    AstarTile, RouteTester, astar_tile, fixture_dir, leg_street_names, locate, locate_spec,
+    make_config, make_tile, mode_costing, set_hierarchy_limits, tile_id,
 };
 use baldr::{
-    DirectedEdge, GraphId, GraphTile, K_AUTO_ACCESS, K_INVALID_LABEL, NodeInfo,
-    RoadClass, Surface, TileHierarchy, TimeInfo, TransitDeparture,
+    DirectedEdge, GraphId, GraphTile, K_AUTO_ACCESS, K_INVALID_LABEL, NodeInfo, RoadClass, Surface,
+    TileHierarchy, TimeInfo, TransitDeparture,
 };
 use common::GraphSpec;
 use errors::ValhallaError;
@@ -38,7 +38,7 @@ use sif::{
     TravelMode,
 };
 use thor::bidirectional_astar::{BidirectionalAStar, is_bridging_edge_restricted};
-use thor::pathalgorithm::{PathAlgorithm, PathInfo, QueueLabel, make_time_info};
+use thor::pathalgorithm::{PathAlgorithm, PathInfo, make_time_info};
 use thor::timedep_forward::TimeDepForward;
 use thor::timedep_reverse::TimeDepReverse;
 use thor::worker::ThorWorker;
@@ -95,11 +95,22 @@ fn assert_is_trivial_path(
         TrivialPathTest::PartialEdge(edgeid, start, end) => {
             let edge = tile.directededge(edgeid.id() as usize).unwrap();
             let mut flow = 0u8;
-            cost.partial_edge_cost_at(edge, edgeid, &tile, &time_info, &mut flow, start as f32, end as f32)
-                .secs as i32
+            cost.partial_edge_cost_at(
+                edge,
+                edgeid,
+                &tile,
+                &time_info,
+                &mut flow,
+                start as f32,
+                end as f32,
+            )
+            .secs as i32
         }
     };
-    assert_ne!(expected_time, 0, "Expected time is 0, your test probably has a logic error");
+    assert_ne!(
+        expected_time, 0,
+        "Expected time is 0, your test probably has a logic error"
+    );
     assert!(
         (time - expected_time).abs() <= 1,
         "time in seconds: {time} vs {expected_time}"
@@ -187,7 +198,14 @@ fn test_partial_duration(astar: &mut dyn PathAlgorithm) -> (Vec<GraphId>, i32) {
     let mut locs = locate_spec(&g.spec, &[g.points["1"], g.points["3"]]);
     let (o, d) = locs.split_at_mut(1);
     let paths = astar
-        .get_best_path(&mut o[0], &mut d[0], &reader, &mc, mode, &Options::default())
+        .get_best_path(
+            &mut o[0],
+            &mut d[0],
+            &reader,
+            &mc,
+            mode,
+            &Options::default(),
+        )
         .unwrap();
     let path = &paths[0];
     assert_eq!(path.len(), 2);
@@ -220,7 +238,10 @@ fn test_partial_duration(astar: &mut dyn PathAlgorithm) -> (Vec<GraphId>, i32) {
             percent_along(&d[0], bd) as f32,
         )
         .secs;
-    assert!(time as f32 + 1.0 >= first + (first + second), "{time} {first} {second}");
+    assert!(
+        time as f32 + 1.0 >= first + (first + second),
+        "{time} {first} {second}"
+    );
     (path.iter().map(|p| p.edgeid).collect(), time)
 }
 
@@ -230,7 +251,10 @@ fn astar_test_partial_duration_forward() {
     let (edges, time) = test_partial_duration(&mut TimeDepForward::default());
     assert_eq!(
         edges,
-        vec![g.spec.edge_id(g.ways["ab"], true), g.spec.edge_id(g.ways["bd"], true)]
+        vec![
+            g.spec.edge_id(g.ways["ab"], true),
+            g.spec.edge_id(g.ways["bd"], true)
+        ]
     );
     let (_, rtime) = test_partial_duration(&mut TimeDepReverse::default());
     assert!((time - rtime).abs() <= 1, "{time} vs {rtime}");
@@ -242,7 +266,10 @@ fn astar_test_partial_duration_reverse() {
     let (edges, _) = test_partial_duration(&mut TimeDepReverse::default());
     assert_eq!(
         edges,
-        vec![g.spec.edge_id(g.ways["ab"], true), g.spec.edge_id(g.ways["bd"], true)]
+        vec![
+            g.spec.edge_id(g.ways["ab"], true),
+            g.spec.edge_id(g.ways["bd"], true)
+        ]
     );
 }
 
@@ -254,7 +281,11 @@ fn astar_test_backtrack_complex_restriction_forward_detour_after_restriction() {
     let (_fx, reader) = make_tile(&g);
     let verify_paths = |paths: &[PathInfo]| {
         let walked: Vec<&str> = paths.iter().map(|p| g.way_name(p.edgeid)).collect();
-        assert_eq!(walked, vec!["kh", "hi", "ij", "mj", "lm", "il"], "Wrong path");
+        assert_eq!(
+            walked,
+            vec!["kh", "hi", "ij", "mj", "lm", "il"],
+            "Wrong path"
+        );
     };
     let (_, mut mc, mode) = mode_costing(Type::Auto, &serde_json::Value::Null);
     set_hierarchy_limits(&mut mc, mode, "bidirectional_astar");
@@ -265,7 +296,14 @@ fn astar_test_backtrack_complex_restriction_forward_detour_after_restriction() {
         let mut origin = locs[0].clone();
         let mut dest = locs[1].clone();
         let paths = astar
-            .get_best_path(&mut origin, &mut dest, &reader, &mc, mode, &Options::default())
+            .get_best_path(
+                &mut origin,
+                &mut dest,
+                &reader,
+                &mc,
+                mode,
+                &Options::default(),
+            )
             .unwrap();
         paths.into_iter().next().unwrap()
     };
@@ -289,28 +327,48 @@ fn astar_test_complex_restriction_short_path_fake() {
 
     let mut astar = BidirectionalAStar::default();
     let paths = astar
-        .get_best_path(&mut origin, &mut dest, &reader, &mc, mode, &Options::default())
+        .get_best_path(
+            &mut origin,
+            &mut dest,
+            &reader,
+            &mc,
+            mode,
+            &Options::default(),
+        )
         .unwrap();
     let visited: Vec<u32> = paths.iter().flatten().map(|p| p.edgeid.id()).collect();
     let expected: Vec<u32> = [("nk", "k"), ("kh", "h"), ("hi", "i")]
         .iter()
         .map(|(w, n)| g.find_edge(&reader, w, n).0.id())
         .collect();
-    assert_eq!(visited, expected, "Unexpected edges in case 1 of bidirectional a*");
+    assert_eq!(
+        visited, expected,
+        "Unexpected edges in case 1 of bidirectional a*"
+    );
 
     // switch origin and destination: the reversed path
     astar.clear();
     let mut origin = locs[1].clone();
     let mut dest = locs[0].clone();
     let paths = astar
-        .get_best_path(&mut origin, &mut dest, &reader, &mc, mode, &Options::default())
+        .get_best_path(
+            &mut origin,
+            &mut dest,
+            &reader,
+            &mc,
+            mode,
+            &Options::default(),
+        )
         .unwrap();
     let visited: Vec<u32> = paths.iter().flatten().map(|p| p.edgeid.id()).collect();
     let expected: Vec<u32> = [("hi", "h"), ("kh", "k"), ("nk", "n")]
         .iter()
         .map(|(w, n)| g.find_edge(&reader, w, n).0.id())
         .collect();
-    assert_eq!(visited, expected, "Unexpected edges in case 1 of bidirectional a*");
+    assert_eq!(
+        visited, expected,
+        "Unexpected edges in case 1 of bidirectional a*"
+    );
 }
 
 #[test]
@@ -320,11 +378,11 @@ fn astar_test_is_bridging_edge_restricted() {
     let (_fx, reader) = make_tile(&g);
     let (_, mc, mode) = mode_costing(Type::Auto, &serde_json::Value::Null);
     let costing = mc[mode.0 as usize].as_ref().unwrap();
-    let mut edge_labels_fwd: Vec<QueueLabel<BDEdgeLabel>> = Vec::new();
-    let mut edge_labels_rev: Vec<QueueLabel<BDEdgeLabel>> = Vec::new();
+    let mut edge_labels_fwd: Vec<BDEdgeLabel> = Vec::new();
+    let mut edge_labels_rev: Vec<BDEdgeLabel> = Vec::new();
 
     let dijkstra_label = |pred: u32, id: GraphId, opp: GraphId, edge: &DirectedEdge| {
-        QueueLabel(BDEdgeLabel::with_path_distance(
+        BDEdgeLabel::with_path_distance(
             pred,
             id,
             opp,
@@ -342,7 +400,7 @@ fn astar_test_is_bridging_edge_restricted() {
             false,
             false,
             0,
-        ))
+        )
     };
     let astar_label = |pred: u32, id: GraphId, opp: GraphId, edge: &DirectedEdge| {
         BDEdgeLabel::new(
@@ -432,7 +490,11 @@ fn complex_restriction_walk_vias() {
 
     let locs = locate_spec(&g.spec, &[g.points["V"]]);
     let v_edges = &locs[0].correlation.as_ref().unwrap().edges;
-    assert_eq!(v_edges.len(), 2, "Expected only 2 edges in snapping response");
+    assert_eq!(
+        v_edges.len(),
+        2,
+        "Expected only 2 edges in snapping response"
+    );
     let mut expected_vias = Vec::new();
     for pe in [&v_edges[0], &v_edges[v_edges.len() - 1]] {
         let id = GraphId::from_value(pe.graph_id);
@@ -444,7 +506,10 @@ fn complex_restriction_walk_vias() {
             expected_vias.push(id);
         }
     }
-    assert!(expected_vias.len() <= 2, "Found too many edges - max should be 2");
+    assert!(
+        expected_vias.len() <= 2,
+        "Found too many edges - max should be 2"
+    );
     assert!(!expected_vias.is_empty(), "Failed to find the via edge");
 
     // walk all vias
@@ -454,7 +519,10 @@ fn complex_restriction_walk_vias() {
         baldr::complex_restriction::WalkingVia::KeepWalking
     });
     assert_eq!(walked_vias.len(), 1);
-    assert!(expected_vias.contains(&walked_vias[0]), "Did not walk expected vias");
+    assert!(
+        expected_vias.contains(&walked_vias[0]),
+        "Did not walk expected vias"
+    );
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -487,12 +555,19 @@ fn shortcut_hierarchy_limits() -> serde_json::Value {
 }
 
 /// The nodes on the line through the map, with level 2 copies of 1 A E 2.
-fn shortcut_nodes(spec: &mut GraphSpec, layout: &[(&'static str, f64, f64)]) -> std::collections::HashMap<&'static str, usize> {
+fn shortcut_nodes(
+    spec: &mut GraphSpec,
+    layout: &[(&'static str, f64, f64)],
+) -> std::collections::HashMap<&'static str, usize> {
     let t1 = common::tile_at(5.2, 52.1, 1);
     let t2 = common::tile_at(5.2, 52.1, 2);
     let mut nodes = std::collections::HashMap::new();
     for &(name, lng, lat) in layout {
-        let tile = if matches!(name, "1" | "2" | "A2" | "E2") { t2 } else { t1 };
+        let tile = if matches!(name, "1" | "2" | "A2" | "E2") {
+            t2
+        } else {
+            t1
+        };
         nodes.insert(name, spec.node(tile, lng, lat));
     }
     spec.nodes[nodes["A2"]].transitions.push(nodes["A"]);
@@ -512,7 +587,9 @@ fn shift_local_indices(spec: &mut GraphSpec, node: usize) {
                 spec.modify(k, forward, |de| de.set_localedgeidx(de.localedgeidx() + 1));
             }
             if to == node {
-                spec.modify(k, forward, |de| de.set_opp_local_idx(de.opp_local_idx() + 1));
+                spec.modify(k, forward, |de| {
+                    de.set_opp_local_idx(de.opp_local_idx() + 1)
+                });
             }
         }
     }
@@ -552,20 +629,31 @@ fn recost_map() -> ShortcutMap {
     let mut ways = std::collections::HashMap::new();
     // shortcuts first so they are the first edges of their begin nodes (local index 0 at A
     // and E, mask 1; at C the shortcut C -> E is index 0 / mask 1 and C -> A index 1 / mask 2)
-    let ce = spec.edge_with(n("C"), n("E"), length(&spec, n("C"), n("D")) + length(&spec, n("D"), n("E")), |de, _| {
-        base_edge(de, 80, RoadClass::Primary);
-        de.set_shortcut(1);
-    });
-    let ac = spec.edge_with(n("A"), n("C"), length(&spec, n("A"), n("B")) + length(&spec, n("B"), n("C")), |de, fwd| {
-        base_edge(de, 80, RoadClass::Motorway);
-        de.set_shortcut(if fwd { 1 } else { 2 });
-    });
+    let ce = spec.edge_with(
+        n("C"),
+        n("E"),
+        length(&spec, n("C"), n("D")) + length(&spec, n("D"), n("E")),
+        |de, _| {
+            base_edge(de, 80, RoadClass::Primary);
+            de.set_shortcut(1);
+        },
+    );
+    let ac = spec.edge_with(
+        n("A"),
+        n("C"),
+        length(&spec, n("A"), n("B")) + length(&spec, n("B"), n("C")),
+        |de, fwd| {
+            base_edge(de, 80, RoadClass::Motorway);
+            de.set_shortcut(if fwd { 1 } else { 2 });
+        },
+    );
     ways.insert("CDE", ce);
     ways.insert("ABC", ac);
-    let mut way = |spec: &mut GraphSpec, name: &'static str, a: &str, b: &str, attrs: common::EdgeFn| {
-        let l = length(spec, n(a), n(b));
-        ways.insert(name, spec.edge_with(n(a), n(b), l, attrs));
-    };
+    let mut way =
+        |spec: &mut GraphSpec, name: &'static str, a: &str, b: &str, attrs: common::EdgeFn| {
+            let l = length(spec, n(a), n(b));
+            ways.insert(name, spec.edge_with(n(a), n(b), l, attrs));
+        };
     way(&mut spec, "AB", "A", "B", |de, fwd| {
         base_edge(de, 80, RoadClass::Motorway);
         de.set_constrained_flow_speed(10);
@@ -594,17 +682,35 @@ fn recost_map() -> ShortcutMap {
             de.set_superseded(1);
         }
     });
-    way(&mut spec, "AX", "A", "X", |de, _| base_edge(de, 70, RoadClass::Motorway));
-    way(&mut spec, "XY", "X", "Y", |de, _| base_edge(de, 70, RoadClass::Trunk));
-    way(&mut spec, "YE", "Y", "E", |de, _| base_edge(de, 80, RoadClass::Primary));
-    way(&mut spec, "1A", "1", "A2", |de, _| base_edge(de, 50, RoadClass::Secondary));
-    way(&mut spec, "E2", "E2", "2", |de, _| base_edge(de, 50, RoadClass::Secondary));
+    way(&mut spec, "AX", "A", "X", |de, _| {
+        base_edge(de, 70, RoadClass::Motorway)
+    });
+    way(&mut spec, "XY", "X", "Y", |de, _| {
+        base_edge(de, 70, RoadClass::Trunk)
+    });
+    way(&mut spec, "YE", "Y", "E", |de, _| {
+        base_edge(de, 80, RoadClass::Primary)
+    });
+    way(&mut spec, "1A", "1", "A2", |de, _| {
+        base_edge(de, 50, RoadClass::Secondary)
+    });
+    way(&mut spec, "E2", "E2", "2", |de, _| {
+        base_edge(de, 50, RoadClass::Secondary)
+    });
     shift_local_indices(&mut spec, nodes["A"]);
     shift_local_indices(&mut spec, nodes["E"]);
     ShortcutMap { spec, ways }
 }
 
-fn route_shortcut_map(m: &ShortcutMap) -> (common::Fixture, graph_reader::GraphReader, Vec<PathInfo>, ModeCosting, TravelMode) {
+fn route_shortcut_map(
+    m: &ShortcutMap,
+) -> (
+    common::Fixture,
+    graph_reader::GraphReader,
+    Vec<PathInfo>,
+    ModeCosting,
+    TravelMode,
+) {
     let fx = common::write_fixture(&m.spec);
     let reader = common::reader(&fx);
     let (_, mc, mode) = mode_costing(Type::Auto, &shortcut_hierarchy_limits());
@@ -614,7 +720,14 @@ fn route_shortcut_map(m: &ShortcutMap) -> (common::Fixture, graph_reader::GraphR
     let mut dest = common::location(vec![common::spec_path_edge(&m.spec, two, true, 1.0)]);
     let mut astar = BidirectionalAStar::default();
     let path = astar
-        .get_best_path(&mut origin, &mut dest, &reader, &mc, mode, &Options::default())
+        .get_best_path(
+            &mut origin,
+            &mut dest,
+            &reader,
+            &mc,
+            mode,
+            &Options::default(),
+        )
         .unwrap()
         .into_iter()
         .next()
@@ -637,7 +750,10 @@ fn bidi_astar_test_recost_path() {
     // the final path doesn't contain shortcuts
     for info in &path {
         assert!(
-            !reader.directededge(info.edgeid, &mut None).unwrap().is_shortcut(),
+            !reader
+                .directededge(info.edgeid, &mut None)
+                .unwrap()
+                .is_shortcut(),
             "Final path shouldn't contain shortcuts"
         );
     }
@@ -648,14 +764,27 @@ fn bidi_astar_test_recost_path() {
     let edge_duration = |id: GraphId| {
         let tile = reader.get_graph_tile(id).unwrap();
         let edge = tile.directededge(id.id() as usize).unwrap();
-        let speed_meters_per_sec = (1000.0f32 / 3600.0) * tile.get_speed(edge, cost.base().flow_mask(), baldr::time_info::K_INVALID_SECONDS_OF_WEEK, false, None, 0) as f32;
+        let speed_meters_per_sec = (1000.0f32 / 3600.0)
+            * tile.get_speed(
+                edge,
+                cost.base().flow_mask(),
+                baldr::time_info::K_INVALID_SECONDS_OF_WEEK,
+                false,
+                None,
+                0,
+            ) as f32;
         edge.length() as f32 / speed_meters_per_sec
     };
     for (i, way) in ["AB", "BC", "CD", "DE"].iter().enumerate() {
         let id = m.spec.edge_id(m.ways[way], true);
         assert_eq!(path[i + 1].edgeid, id, "Not expected edge in the path");
-        let d = (path[i + 1].elapsed_cost - path[i].elapsed_cost - path[i + 1].transition_cost).secs;
-        assert!((d - edge_duration(id)).abs() < 0.1, "{way}: {d} vs {}", edge_duration(id));
+        let d =
+            (path[i + 1].elapsed_cost - path[i].elapsed_cost - path[i + 1].transition_cost).secs;
+        assert!(
+            (d - edge_duration(id)).abs() < 0.1,
+            "{way}: {d} vs {}",
+            edge_duration(id)
+        );
     }
 }
 
@@ -687,7 +816,11 @@ fn recost_map_2() -> ShortcutMap {
         ],
     );
     let n = |s: &str| nodes[s];
-    let sum = |spec: &GraphSpec, ns: &[&str]| ns.windows(2).map(|w| length(spec, n(w[0]), n(w[1]))).sum::<u32>();
+    let sum = |spec: &GraphSpec, ns: &[&str]| {
+        ns.windows(2)
+            .map(|w| length(spec, n(w[0]), n(w[1])))
+            .sum::<u32>()
+    };
     let mut ways = std::collections::HashMap::new();
     let l1 = sum(&spec, &["A", "B", "C", "D", "E"]);
     let l2 = sum(&spec, &["A", "X", "Z", "Y", "E"]);
@@ -701,10 +834,11 @@ fn recost_map_2() -> ShortcutMap {
     });
     ways.insert("ABCDE", s1);
     ways.insert("AXZYE", s2);
-    let mut way = |spec: &mut GraphSpec, name: &'static str, a: &str, b: &str, attrs: common::EdgeFn| {
-        let l = length(spec, n(a), n(b));
-        ways.insert(name, spec.edge_with(n(a), n(b), l, attrs));
-    };
+    let mut way =
+        |spec: &mut GraphSpec, name: &'static str, a: &str, b: &str, attrs: common::EdgeFn| {
+            let l = length(spec, n(a), n(b));
+            ways.insert(name, spec.edge_with(n(a), n(b), l, attrs));
+        };
     way(&mut spec, "AB", "A", "B", |de, fwd| {
         base_edge(de, 80, RoadClass::Primary);
         if fwd {
@@ -717,24 +851,36 @@ fn recost_map_2() -> ShortcutMap {
             de.set_superseded(2);
         }
     });
-    way(&mut spec, "BC", "B", "C", |de, _| base_edge(de, 80, RoadClass::Primary));
-    way(&mut spec, "CD", "C", "D", |de, _| base_edge(de, 80, RoadClass::Primary));
+    way(&mut spec, "BC", "B", "C", |de, _| {
+        base_edge(de, 80, RoadClass::Primary)
+    });
+    way(&mut spec, "CD", "C", "D", |de, _| {
+        base_edge(de, 80, RoadClass::Primary)
+    });
     way(&mut spec, "DE", "D", "E", |de, fwd| {
         base_edge(de, 80, RoadClass::Primary);
         if !fwd {
             de.set_superseded(1);
         }
     });
-    way(&mut spec, "XZ", "X", "Z", |de, _| base_edge(de, 40, RoadClass::Primary));
-    way(&mut spec, "ZY", "Z", "Y", |de, _| base_edge(de, 30, RoadClass::Primary));
+    way(&mut spec, "XZ", "X", "Z", |de, _| {
+        base_edge(de, 40, RoadClass::Primary)
+    });
+    way(&mut spec, "ZY", "Z", "Y", |de, _| {
+        base_edge(de, 30, RoadClass::Primary)
+    });
     way(&mut spec, "YE", "Y", "E", |de, fwd| {
         base_edge(de, 30, RoadClass::Primary);
         if !fwd {
             de.set_superseded(2);
         }
     });
-    way(&mut spec, "1A", "1", "A2", |de, _| base_edge(de, 50, RoadClass::Secondary));
-    way(&mut spec, "E2", "E2", "2", |de, _| base_edge(de, 50, RoadClass::Secondary));
+    way(&mut spec, "1A", "1", "A2", |de, _| {
+        base_edge(de, 50, RoadClass::Secondary)
+    });
+    way(&mut spec, "E2", "E2", "2", |de, _| {
+        base_edge(de, 50, RoadClass::Secondary)
+    });
     shift_local_indices(&mut spec, nodes["A"]);
     shift_local_indices(&mut spec, nodes["E"]);
     ShortcutMap { spec, ways }
@@ -752,7 +898,11 @@ fn bidi_astar_test_recost_path_2() {
         .unwrap();
     assert!(s1.is_shortcut(), "Expected ABCDE to be a shortcut");
     assert!(s2.is_shortcut(), "Expected AXYE to be a shortcut");
-    assert_ne!(s1.shortcut(), s2.shortcut(), "Expected different shortcut masks");
+    assert_ne!(
+        s1.shortcut(),
+        s2.shortcut(),
+        "Expected different shortcut masks"
+    );
     assert!(s1.speed() > s2.speed());
     assert_eq!(
         reader.recover_shortcut(m.spec.edge_id(m.ways["ABCDE"], true)),
@@ -767,7 +917,10 @@ fn bidi_astar_test_recost_path_2() {
         .iter()
         .map(|info| {
             assert!(
-                !reader.directededge(info.edgeid, &mut None).unwrap().is_shortcut(),
+                !reader
+                    .directededge(info.edgeid, &mut None)
+                    .unwrap()
+                    .is_shortcut(),
                 "Final path shouldn't contain shortcuts"
             );
             *m.ways
@@ -782,7 +935,8 @@ fn bidi_astar_test_recost_path_2() {
 
 #[test]
 fn bidi_astar_test_clear_reserved_memory() {
-    let config = config::Config::from_value(serde_json::json!({"clear_reserved_memory": true})).unwrap();
+    let config =
+        config::Config::from_value(serde_json::json!({"clear_reserved_memory": true})).unwrap();
     let mut astar = BidirectionalAStar::new(&config);
     astar.clear();
     assert_eq!(astar.edgelabels_capacity(), (0, 0));
@@ -879,7 +1033,9 @@ impl DynamicCost for SimpleCost {
         _departure: Option<&TransitDeparture>,
         _curr_time: u32,
     ) -> sif::Result<Cost> {
-        Err(sif::Error::Runtime("We shouldnt be testing transit edges".to_string()))
+        Err(sif::Error::Runtime(
+            "We shouldnt be testing transit edges".to_string(),
+        ))
     }
     fn edge_cost_at(
         &self,
@@ -925,7 +1081,13 @@ impl DynamicCost for SimpleCost {
     fn a_star_cost_factor(&self) -> f32 {
         0.1
     }
-    fn allowed_edge(&self, edge: &DirectedEdge, _tile: &GraphTile, _edgeid: GraphId, _mask: u16) -> bool {
+    fn allowed_edge(
+        &self,
+        edge: &DirectedEdge,
+        _tile: &GraphTile,
+        _edgeid: GraphId,
+        _mask: u16,
+    ) -> bool {
         let access_mask = if self.base.ignore_access {
             u32::from(baldr::K_ALL_ACCESS)
         } else {
@@ -1005,8 +1167,13 @@ fn stand_alone_astar_reverse_time_tracking_test() {
             ..Default::default()
         };
         let mut warnings = Vec::new();
-        sif::parse_costing_options(&serde_json::Value::Null, "/costing_options", &mut options, &mut warnings)
-            .unwrap();
+        sif::parse_costing_options(
+            &serde_json::Value::Null,
+            "/costing_options",
+            &mut options,
+            &mut warnings,
+        )
+        .unwrap();
         let (mut origin, mut dest) = locations();
         options.locations = vec![origin.clone(), dest.clone()];
         let mut api = Api {
@@ -1021,7 +1188,8 @@ fn stand_alone_astar_reverse_time_tracking_test() {
         let mut cost = SimpleCost::new(&options.costings[&options.costing_type]);
         {
             let config = config::Config::default();
-            let hl_config = thor::worker::parse_hierarchy_limits_from_config(&config, "costmatrix", true);
+            let hl_config =
+                thor::worker::parse_hierarchy_limits_from_config(&config, "costmatrix", true);
             let mut limits = cost.base().hierarchy_limits().to_vec();
             thor::worker::check_hierarchy_limits(
                 &mut limits,
@@ -1038,7 +1206,14 @@ fn stand_alone_astar_reverse_time_tracking_test() {
         mode_costing[0] = Some(Arc::clone(&cost) as sif::CostPtr);
         let mut astar = BidirectionalAStar::default();
         let paths = astar
-            .get_best_path(&mut origin, &mut dest, &reader, &mode_costing, TravelMode::Drive, &options)
+            .get_best_path(
+                &mut origin,
+                &mut dest,
+                &reader,
+                &mode_costing,
+                TravelMode::Drive,
+                &options,
+            )
             .unwrap();
         assert_ne!(paths.len(), 0);
         time_info_stats(&cost)
@@ -1079,7 +1254,12 @@ fn astar_test_trivial_path_no_uturns() {
         .unwrap();
     // upstream: directions().routes(0).legs(0).summary().time() == 0 (within 0.001)
     let leg = &api.trip.unwrap().routes[0].legs[0];
-    let secs = leg.node.last().and_then(|n| n.cost.as_ref()).and_then(|c| c.elapsed_cost.as_ref()).map_or(0.0, |c| c.seconds);
+    let secs = leg
+        .node
+        .last()
+        .and_then(|n| n.cost.as_ref())
+        .and_then(|c| c.elapsed_cost.as_ref())
+        .map_or(0.0, |c| c.seconds);
     assert!(secs.abs() < 0.001, "{secs}");
 }
 
@@ -1094,7 +1274,10 @@ fn astar_test_oneway() {
     let trip = api.trip.unwrap();
     assert_eq!(trip.routes[0].legs.len(), 1);
     // upstream maneuver street names: {"Quay Street", ""}
-    assert_eq!(leg_street_names(&trip.routes[0].legs[0]), vec!["Quay Street"]);
+    assert_eq!(
+        leg_street_names(&trip.routes[0].legs[0]),
+        vec!["Quay Street"]
+    );
 }
 
 #[test]
@@ -1217,7 +1400,12 @@ fn test_route_allowed(costing: &str, hour: i16) {
     let trip = api.trip.unwrap();
     assert_eq!(trip.routes[0].legs.len(), 1, "Should have 1 leg");
     let leg = &trip.routes[0].legs[0];
-    let secs = leg.node.last().and_then(|n| n.cost.as_ref()).and_then(|c| c.elapsed_cost.as_ref()).map_or(0.0, |c| c.seconds);
+    let secs = leg
+        .node
+        .last()
+        .and_then(|n| n.cost.as_ref())
+        .and_then(|c| c.elapsed_cost.as_ref())
+        .map_or(0.0, |c| c.seconds);
     assert!(secs != 0.0, "Time shouldn't be 0");
 }
 
@@ -1235,18 +1423,28 @@ fn test_backtrack_complex_restriction(date_time_type: i32) {
     let mut t = tester("bayfront_singapore_tiles");
     let request = match date_time_type {
         // bidirectional search
-        0 => r#"{"locations":[{"lat":1.282185,"lon":103.859650,"street":"Sheares Link"},{"lat":1.282493,"lon":103.859421,"street":"Sheares Link"}],"costing":"auto"}"#,
+        0 => {
+            r#"{"locations":[{"lat":1.282185,"lon":103.859650,"street":"Sheares Link"},{"lat":1.282493,"lon":103.859421,"street":"Sheares Link"}],"costing":"auto"}"#
+        }
         // forward search
-        1 => r#"{"locations":[{"lat":1.282185,"lon":103.859650,"street":"Sheares Link"},{"lat":1.282493,"lon":103.859421,"street":"Sheares Link"}],"costing":"auto","date_time":{"type":1,"value":"2019-05-02T15:00"}}"#,
+        1 => {
+            r#"{"locations":[{"lat":1.282185,"lon":103.859650,"street":"Sheares Link"},{"lat":1.282493,"lon":103.859421,"street":"Sheares Link"}],"costing":"auto","date_time":{"type":1,"value":"2019-05-02T15:00"}}"#
+        }
         // backward search with slightly different coordinates
-        _ => r#"{"locations":[{"lat":1.282366,"lon":-256.140661,"street":"Sheares Link","minimum_reachability":0},{"lat":1.282355,"lon":-256.140414,"street":"Sheares Link"}],"costing":"auto","date_time":{"type":2,"value":"2019-05-02T15:00"}}"#,
+        _ => {
+            r#"{"locations":[{"lat":1.282366,"lon":-256.140661,"street":"Sheares Link","minimum_reachability":0},{"lat":1.282355,"lon":-256.140414,"street":"Sheares Link"}],"costing":"auto","date_time":{"type":2,"value":"2019-05-02T15:00"}}"#
+        }
     };
     let api = t.test(request).unwrap();
     let trip = api.trip.unwrap();
     let leg = &trip.routes[0].legs[0];
     let correct_shape = match date_time_type {
-        0 | 1 => "kggmA_{abeEyDbIaBtCp@Z|d@pYfGdCp]xRnCzArDlB{C`FqDyBwC_BsYmP}KoGsAw@wJmGcUcLo@[qFaDz@aB",
-        _ => "wrgmAsgabeEy@hBqFaDkBcA_WcNkBw@iX_OuJ}EcIgFcVgL}ZgJoVeE^yEy@uBb@PvQfE|b@bLdIpDd`@|Sh\\vQ~XxNfB~@pC}E",
+        0 | 1 => {
+            "kggmA_{abeEyDbIaBtCp@Z|d@pYfGdCp]xRnCzArDlB{C`FqDyBwC_BsYmP}KoGsAw@wJmGcUcLo@[qFaDz@aB"
+        }
+        _ => {
+            "wrgmAsgabeEy@hBqFaDkBcA_WcNkBw@iX_OuJ}EcIgFcVgL}ZgJoVeE^yEy@uBb@PvQfE|b@bLdIpDd`@|Sh\\vQ~XxNfB~@pC}E"
+        }
     };
     assert!(
         encoded_shape_equality(&leg.shape, correct_shape),
@@ -1307,31 +1505,49 @@ fn single_street(api: &Api) -> bool {
 #[test]
 #[ignore = "needs ny_ar fixture (xtask fixtures)"]
 fn astar_test_timed_no_access_restriction_1() {
-    assert!(single_street(&timed_access_restriction_ny("bicycle", "2018-05-13T19:14")), "This route should remain on Orchard St.");
+    assert!(
+        single_street(&timed_access_restriction_ny("bicycle", "2018-05-13T19:14")),
+        "This route should remain on Orchard St."
+    );
 }
 
 #[test]
 #[ignore = "needs ny_ar fixture (xtask fixtures)"]
 fn astar_test_timed_no_access_restriction_2() {
-    assert!(single_street(&timed_access_restriction_ny("bicycle", "2018-05-14T17:14")), "This route should remain on Orchard St.");
+    assert!(
+        single_street(&timed_access_restriction_ny("bicycle", "2018-05-14T17:14")),
+        "This route should remain on Orchard St."
+    );
 }
 
 #[test]
 #[ignore = "needs ny_ar fixture (xtask fixtures)"]
 fn astar_test_timed_no_access_restriction_3() {
-    assert!(single_street(&timed_access_restriction_ny("pedestrian", "2018-05-13T17:14")), "This route should remain on Orchard St.");
+    assert!(
+        single_street(&timed_access_restriction_ny(
+            "pedestrian",
+            "2018-05-13T17:14"
+        )),
+        "This route should remain on Orchard St."
+    );
 }
 
 #[test]
 #[ignore = "needs ny_ar fixture (xtask fixtures)"]
 fn astar_test_timed_access_restriction_1() {
-    assert!(!single_street(&timed_access_restriction_ny("bicycle", "2018-05-13T17:14")), "This route should turn L onto Delancey St. because of restriction.");
+    assert!(
+        !single_street(&timed_access_restriction_ny("bicycle", "2018-05-13T17:14")),
+        "This route should turn L onto Delancey St. because of restriction."
+    );
 }
 
 #[test]
 #[ignore = "needs ny_ar fixture (xtask fixtures)"]
 fn astar_test_timed_access_restriction_2() {
-    assert!(!single_street(&timed_access_restriction_ny("auto", "2018-05-13T17:14")), "This route should turn L onto Delancey St. because of restriction.");
+    assert!(
+        !single_street(&timed_access_restriction_ny("auto", "2018-05-13T17:14")),
+        "This route should turn L onto Delancey St. because of restriction."
+    );
 }
 
 fn timed_conditional_restriction_pa(mode: &str, datetime: &str) -> Api {
@@ -1356,7 +1572,10 @@ fn timed_conditional_restriction_nh(mode: &str, datetime: &str) -> Result<Api, V
 fn astar_test_timed_no_conditional_restriction_1() {
     // upstream: 3 maneuvers, "This route should turn R onto Dickinson Ave."
     let api = timed_conditional_restriction_pa("auto", "2018-11-01T06:30");
-    assert_eq!(leg_street_names(&api.trip.unwrap().routes[0].legs[0]).len(), 2);
+    assert_eq!(
+        leg_street_names(&api.trip.unwrap().routes[0].legs[0]).len(),
+        2
+    );
 }
 
 #[test]
@@ -1364,7 +1583,10 @@ fn astar_test_timed_no_conditional_restriction_1() {
 fn astar_test_timed_no_conditional_restriction_2() {
     // upstream: 3 maneuvers, "This route should turn R onto Dickinson Ave."
     let api = timed_conditional_restriction_pa("auto", "2018-11-01T10:00");
-    assert_eq!(leg_street_names(&api.trip.unwrap().routes[0].legs[0]).len(), 2);
+    assert_eq!(
+        leg_street_names(&api.trip.unwrap().routes[0].legs[0]).len(),
+        2
+    );
 }
 
 #[test]
@@ -1380,7 +1602,10 @@ fn astar_test_timed_no_conditional_restriction_3() {
 fn astar_test_timed_conditional_restriction_1() {
     // upstream: not 3 maneuvers, "This route should turn L onto Dickinson Ave."
     let api = timed_conditional_restriction_pa("auto", "2018-11-01T07:00");
-    assert_ne!(leg_street_names(&api.trip.unwrap().routes[0].legs[0]).len(), 2);
+    assert_ne!(
+        leg_street_names(&api.trip.unwrap().routes[0].legs[0]).len(),
+        2
+    );
 }
 
 #[test]
@@ -1388,7 +1613,10 @@ fn astar_test_timed_conditional_restriction_1() {
 fn astar_test_timed_conditional_restriction_2() {
     // upstream: not 3 maneuvers, "This route should turn L onto Dickinson Ave."
     let api = timed_conditional_restriction_pa("auto", "2018-11-01T09:00");
-    assert_ne!(leg_street_names(&api.trip.unwrap().routes[0].legs[0]).len(), 2);
+    assert_ne!(
+        leg_street_names(&api.trip.unwrap().routes[0].legs[0]).len(),
+        2
+    );
 }
 
 #[test]
@@ -1409,13 +1637,19 @@ fn astar_test_complex_restriction_short_path_melborne() {
         .test(r#"{"locations":[{"lat":-37.627860699397075,"lon":145.365825588286},{"lat":-37.62842169939707,"lon":145.36587158828598}],"costing":"auto"}"#)
         .unwrap();
     let leg = &api.trip.unwrap().routes[0].legs[0];
-    assert!(encoded_shape_equality(&leg.shape, "~{rwfAmslgtGxNkUvDtDtLjM"));
+    assert!(encoded_shape_equality(
+        &leg.shape,
+        "~{rwfAmslgtGxNkUvDtDtLjM"
+    ));
     // "X-crossing", fixed by IsBridgingEdgeRestricted
     let api = t
         .test(r#"{"locations":[{"lat":-37.62403769939707,"lon":145.360320588286},{"lat":-37.624804699397075,"lon":145.36041758828597}],"costing":"auto"}"#)
         .unwrap();
     let leg = &api.trip.unwrap().routes[0].legs[0];
-    assert!(encoded_shape_equality(&leg.shape, "rmkwfAwzagtGlAgCnB}CfHcKzLk@lPbQ"));
+    assert!(encoded_shape_equality(
+        &leg.shape,
+        "rmkwfAwzagtGlAgCnB}CfHcKzLk@lPbQ"
+    ));
 }
 
 #[test]
@@ -1429,14 +1663,24 @@ fn astar_bi_dir_trivial() {
     set_hierarchy_limits(&mut mc, mode, "bidirectional_astar");
     let mut locs = locate(
         &reader,
-        &[PointLL::new(5.12696, 52.09701), PointLL::new(5.12700, 52.09709)],
+        &[
+            PointLL::new(5.12696, 52.09701),
+            PointLL::new(5.12700, 52.09709),
+        ],
         &mc,
         mode,
     );
     let (o, d) = locs.split_at_mut(1);
     let mut astar = BidirectionalAStar::default();
     let path = astar
-        .get_best_path(&mut o[0], &mut d[0], &reader, &mc, mode, &Options::default())
+        .get_best_path(
+            &mut o[0],
+            &mut d[0],
+            &reader,
+            &mc,
+            mode,
+            &Options::default(),
+        )
         .unwrap()
         .into_iter()
         .next()

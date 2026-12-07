@@ -33,7 +33,12 @@ pub fn fix_local_indices(spec: &mut GraphSpec) {
                 .iter()
                 .position(|&(kk, ff)| kk == k && ff != fwd)
                 .unwrap_or(0);
-            mods.push((k, fwd, u32::try_from(local).unwrap(), u32::try_from(opp_local).unwrap()));
+            mods.push((
+                k,
+                fwd,
+                u32::try_from(local).unwrap(),
+                u32::try_from(opp_local).unwrap(),
+            ));
         }
     }
     for (k, fwd, local, opp_local) in mods {
@@ -186,7 +191,12 @@ pub fn fixture_request(
 pub fn loc(spec: &GraphSpec, k: usize, forward: bool, percent_along: f64) -> proto::Location {
     let mut edges = vec![common::spec_path_edge(spec, k, forward, percent_along)];
     if spec.edges[k].both {
-        edges.push(common::spec_path_edge(spec, k, !forward, 1.0 - percent_along));
+        edges.push(common::spec_path_edge(
+            spec,
+            k,
+            !forward,
+            1.0 - percent_along,
+        ));
     }
     common::location(edges)
 }

@@ -12,10 +12,9 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
 use baldr::datetime;
-use baldr::transit::{K_FIXED_SCHEDULE, K_FREQUENCY_SCHEDULE};
 use baldr::{
     DoubleBucketQueue, GraphId, GraphTile, K_INVALID_LABEL, K_INVALID_RESTRICTION, NodeInfo,
-    NodeType, TimeInfo, TransitDeparture, Use,
+    NodeType, TimeInfo, Use,
 };
 use errors::ValhallaError;
 use graph_reader::GraphReader;
@@ -33,7 +32,7 @@ use crate::edgestatus::{EdgeSet, EdgeStatus, EdgeStatusInfo};
 use crate::multimodal_astar::mode_cost;
 use crate::pathalgorithm::{
     K_BUCKET_COUNT, K_INTERRUPT_ITERATIONS_INTERVAL, PathAlgorithm, PathAlgorithmBase, PathInfo,
-    QueueLabel, correlated_edges, is_trivial, make_time_info, path_edge_ll, std_exception,
+    correlated_edges, is_trivial, make_time_info, path_edge_ll, std_error, std_exception,
 };
 
 /// The transit costing: shared (exclude lists cannot grow) or uniquely owned.
@@ -57,122 +56,6 @@ impl TransitCosting<'_> {
     }
 }
 
-/// `GraphTile::GetTransitSchedule(idx)->IsValid(...)`. C++ dereferences a null schedule when
-/// the tile has none; a missing schedule is treated as not valid.
-fn schedule_valid(tile: &GraphTile, idx: u32, day: u32, dow: u32, date_before_tile: bool) -> bool {
-    tile.transit_schedules()
-        .get(idx as usize)
-        .is_some_and(|s| s.is_valid(day, dow, date_before_tile))
-}
-
-/// `GraphTile::GetNextDeparture`: the next departure along `lineid` at or after `current_time`
-/// (seconds from midnight) valid on the day. A frequency based departure is returned with its
-/// departure time advanced to the first run at or after `current_time`.
-#[allow(clippy::too_many_arguments, clippy::manual_midpoint)]
-pub(crate) fn get_next_departure(
-    tile: &GraphTile,
-    lineid: u32,
-    current_time: u32,
-    day: u32,
-    dow: u32,
-    date_before_tile: bool,
-    wheelchair: bool,
-    bicycle: bool,
-) -> Option<TransitDeparture> {
-    let departures = tile.transit_departures();
-    let count = tile.header().departurecount();
-    if count == 0 {
-        return None;
-    }
-
-    // departures are sorted by line id then departure time
-    let mut low: i32 = 0;
-    let mut high: i32 = count as i32 - 1;
-    let mut found = count;
-    while low <= high {
-        let mid = (low + high) / 2;
-        let dep = &departures[mid as usize];
-        if lineid == dep.lineid()
-            && ((current_time <= dep.departure_time() && dep.departure_type() == K_FIXED_SCHEDULE)
-                || (current_time <= dep.end_time() && dep.departure_type() == K_FREQUENCY_SCHEDULE))
-        {
-            found = mid as u32;
-            high = mid - 1;
-        } else if lineid < dep.lineid() {
-            high = mid - 1;
-        } else {
-            low = mid + 1;
-        }
-    }
-
-    while found < count && departures[found as usize].lineid() == lineid {
-        let d = &departures[found as usize];
-        found += 1;
-        if (wheelchair && !d.wheelchair_accessible())
-            || (bicycle && !d.bicycle_accessible())
-            || !schedule_valid(tile, d.schedule_index(), day, dow, date_before_tile)
-        {
-            continue;
-        }
-
-        if d.departure_type() == K_FIXED_SCHEDULE {
-            return Some(*d);
-        }
-        // only frequencies.txt exact_times=true is respected
-        let mut departure_time = d.departure_time();
-        let end_time = d.end_time();
-        let frequency = d.frequency();
-        while departure_time < current_time && departure_time < end_time {
-            departure_time += frequency;
-        }
-        if departure_time >= end_time {
-            continue;
-        }
-        return TransitDeparture::new_frequency(
-            d.lineid(),
-            d.tripid(),
-            d.routeindex(),
-            d.blockid(),
-            d.headsign_offset(),
-            departure_time,
-            d.end_time(),
-            d.frequency(),
-            d.elapsed_time(),
-            d.schedule_index(),
-            d.wheelchair_accessible(),
-            d.bicycle_accessible(),
-        )
-        .ok();
-    }
-
-    tracing::debug!("No more departures found for lineid = {lineid} current_time = {current_time}");
-    None
-}
-
-/// `GraphTile::GetTransitOperatorId`: a request-local id per operator onestop id (1, 2, ...
-/// in order of first use), 0 when the route has none.
-pub(crate) fn get_transit_operator_id(
-    tile: &GraphTile,
-    routeid: u32,
-    operators: &mut HashMap<String, u32>,
-) -> u32 {
-    let Some(transit_route) = tile.transit_routes().get(routeid as usize) else {
-        return 0;
-    };
-    if transit_route.op_by_onestop_id_offset() == 0 {
-        return 0;
-    }
-    let operator_name = tile
-        .get_name(transit_route.op_by_onestop_id_offset())
-        .unwrap_or_default();
-    if let Some(&id) = operators.get(&operator_name) {
-        return id;
-    }
-    let id = operators.len() as u32 + 1;
-    operators.insert(operator_name, id);
-    id
-}
-
 /// `thor::MultiModalPathAlgorithm`.
 pub struct MultiModalPathAlgorithm {
     base: PathAlgorithmBase,
@@ -192,7 +75,7 @@ pub struct MultiModalPathAlgorithm {
     operators: HashMap<String, u32>,
     processed_tiles: HashSet<u32>,
     astarheuristic: AStarHeuristic,
-    edgelabels: Vec<QueueLabel<MMEdgeLabel>>,
+    edgelabels: Vec<MMEdgeLabel>,
     adjacencylist: DoubleBucketQueue,
     edgestatus: EdgeStatus,
     destinations: BTreeMap<u64, Cost>,
@@ -386,7 +269,7 @@ impl MultiModalPathAlgorithm {
                 return Ok(Vec::new());
             }
 
-            let pred = self.edgelabels[predindex as usize].0;
+            let pred = self.edgelabels[predindex as usize];
             if self.destinations.contains_key(&pred.edgeid().value) {
                 if pred.predecessor() == K_INVALID_LABEL {
                     if is_trivial(pred.edgeid(), origin, destination) {
@@ -426,7 +309,7 @@ impl MultiModalPathAlgorithm {
                 &mut tc,
                 mode_costing,
                 &forward_time_info,
-            );
+            )?;
         }
     }
 
@@ -456,9 +339,9 @@ impl MultiModalPathAlgorithm {
         tc: &mut TransitCosting<'_>,
         mode_costing: &ModeCosting,
         time_info: &TimeInfo,
-    ) -> bool {
+    ) -> Result<bool, ValhallaError> {
         let Some(tile) = reader.get_graph_tile(node) else {
-            return false;
+            return Ok(false);
         };
         let nodeinfo: NodeInfo = tile.nodes()[node.id() as usize];
 
@@ -470,7 +353,7 @@ impl MultiModalPathAlgorithm {
                 self.processed_tiles.insert(tile.id().tileid());
             }
             if tc.get().is_excluded_node(&tile, &nodeinfo) {
-                return false;
+                return Ok(false);
             }
         }
 
@@ -567,16 +450,17 @@ impl MultiModalPathAlgorithm {
 
                 let wheelchair = tc.get().wheelchair();
                 let bicycle = tc.get().bicycle();
-                let mut departure = get_next_departure(
-                    &tile,
-                    directededge.lineid(),
-                    offset_time.day_seconds(),
-                    self.day,
-                    self.dow,
-                    self.date_before_tile,
-                    wheelchair,
-                    bicycle,
-                );
+                let mut departure = tile
+                    .get_next_departure(
+                        directededge.lineid(),
+                        offset_time.day_seconds(),
+                        self.day,
+                        self.dow,
+                        self.date_before_tile,
+                        wheelchair,
+                        bicycle,
+                    )
+                    .map_err(std_error)?;
 
                 let Some(mut dep) = departure else {
                     // no departures along this edge
@@ -596,16 +480,17 @@ impl MultiModalPathAlgorithm {
                         // an in-station transfer: allow 30 seconds and take a later departure
                         // when this one cannot be made
                         if offset_time.day_seconds() + 30 > dep.departure_time() {
-                            departure = get_next_departure(
-                                &tile,
-                                directededge.lineid(),
-                                offset_time.day_seconds() + 30,
-                                self.day,
-                                self.dow,
-                                self.date_before_tile,
-                                wheelchair,
-                                bicycle,
-                            );
+                            departure = tile
+                                .get_next_departure(
+                                    directededge.lineid(),
+                                    offset_time.day_seconds() + 30,
+                                    self.day,
+                                    self.dow,
+                                    self.date_before_tile,
+                                    wheelchair,
+                                    bicycle,
+                                )
+                                .map_err(std_error)?;
                             match departure {
                                 Some(d) => dep = d,
                                 None => continue,
@@ -613,8 +498,9 @@ impl MultiModalPathAlgorithm {
                         }
                     }
 
-                    operator_id =
-                        get_transit_operator_id(&tile, dep.routeindex(), &mut self.operators);
+                    operator_id = tile
+                        .get_transit_operator_id(dep.routeindex(), &mut self.operators)
+                        .map_err(std_error)?;
 
                     // operator change or transfer penalty
                     if pred.transit_operator() > 0 && pred.transit_operator() != operator_id {
@@ -736,7 +622,7 @@ impl MultiModalPathAlgorithm {
 
             let idx = self.edgelabels.len() as u32;
             *self.edgestatus.at_mut(es) = EdgeStatusInfo::new(EdgeSet::Temporary, idx);
-            self.edgelabels.push(QueueLabel(MMEdgeLabel::new(
+            self.edgelabels.push(MMEdgeLabel::new(
                 pred_idx,
                 edgeid,
                 directededge,
@@ -755,7 +641,7 @@ impl MultiModalPathAlgorithm {
                 K_INVALID_RESTRICTION,
                 0,
                 false,
-            )));
+            ));
             self.adjacencylist.add(&self.edgelabels, idx);
         }
 
@@ -773,10 +659,10 @@ impl MultiModalPathAlgorithm {
                     tc,
                     mode_costing,
                     &offset_time,
-                );
+                )?;
             }
         }
-        false
+        Ok(false)
     }
 
     /// `SetOrigin`
@@ -874,7 +760,7 @@ impl MultiModalPathAlgorithm {
             edge_label.set_origin();
 
             let idx = self.edgelabels.len() as u32;
-            self.edgelabels.push(QueueLabel(edge_label));
+            self.edgelabels.push(edge_label);
             self.adjacencylist.add(&self.edgelabels, idx);
         }
 
@@ -935,7 +821,7 @@ impl MultiModalPathAlgorithm {
         pred_idx: u32,
         costing: &dyn DynamicCost,
         edgestatus: &mut EdgeStatus,
-        edgelabels: &mut Vec<QueueLabel<EdgeLabel>>,
+        edgelabels: &mut Vec<EdgeLabel>,
         adjlist: &mut DoubleBucketQueue,
         from_transition: bool,
     ) -> bool {
@@ -1002,7 +888,7 @@ impl MultiModalPathAlgorithm {
             }
 
             let idx = edgelabels.len() as u32;
-            edgelabels.push(QueueLabel(EdgeLabel::new(
+            edgelabels.push(EdgeLabel::new(
                 pred_idx,
                 edgeid,
                 directededge,
@@ -1018,7 +904,7 @@ impl MultiModalPathAlgorithm {
                 false,
                 false,
                 0,
-            )));
+            ));
             *edgestatus.at_mut(es) = EdgeStatusInfo::new(EdgeSet::Temporary, idx);
             adjlist.add(edgelabels, idx);
         }
@@ -1056,7 +942,7 @@ impl MultiModalPathAlgorithm {
         self.mode = dest_mode;
 
         let mut edgestatus = EdgeStatus::new();
-        let mut edgelabels: Vec<QueueLabel<EdgeLabel>> = Vec::new();
+        let mut edgelabels: Vec<EdgeLabel> = Vec::new();
 
         let bucketsize = costing.unit_size();
         let Ok(mut adjlist) =
@@ -1085,7 +971,7 @@ impl MultiModalPathAlgorithm {
             let length = (diredge.length() as f32 * ratio) as u32;
             let cost = costing.edge_cost(diredge, edgeid, &tile) * ratio;
             // the transition cost is set by the update once a path to this label is found
-            edgelabels.push(QueueLabel(EdgeLabel::new(
+            edgelabels.push(EdgeLabel::new(
                 K_INVALID_LABEL,
                 oppedge,
                 diredge,
@@ -1101,7 +987,7 @@ impl MultiModalPathAlgorithm {
                 false,
                 false,
                 0,
-            )));
+            ));
             adjlist.add(&edgelabels, label_idx);
             edgestatus.set(oppedge, EdgeSet::Temporary, label_idx, &tile, 0);
             label_idx += 1;
@@ -1113,7 +999,7 @@ impl MultiModalPathAlgorithm {
             if predindex == K_INVALID_LABEL {
                 return false;
             }
-            let pred = edgelabels[predindex as usize].0;
+            let pred = edgelabels[predindex as usize];
             let _ = edgestatus.update(pred.edgeid(), EdgeSet::Permanent, 0);
 
             if self.expand_from_node(
@@ -1167,7 +1053,7 @@ impl MultiModalPathAlgorithm {
 mod tests {
     use super::*;
     use baldr::graph_tile_header::VALHALLA_VERSION;
-    use baldr::transit::{TransitRoute, TransitSchedule};
+    use baldr::transit::{TransitDeparture, TransitRoute, TransitSchedule};
     use baldr::{GraphTileHeader, TransitType};
 
     /// A tile with only departures, one route (operator "op") and two schedules: 0 valid on
@@ -1224,32 +1110,61 @@ mod tests {
             freq,
         ]);
         // the first departure at or after the time whose schedule is valid
-        let d = get_next_departure(&tile, 1, 900, 0, 0, false, false, false).unwrap();
+        let d = tile
+            .get_next_departure(1, 900, 0, 0, false, false, false)
+            .unwrap()
+            .unwrap();
         assert_eq!((d.tripid(), d.departure_time()), (11, 2000));
-        let d = get_next_departure(&tile, 1, 2001, 0, 0, false, false, false).unwrap();
+        let d = tile
+            .get_next_departure(1, 2001, 0, 0, false, false, false)
+            .unwrap()
+            .unwrap();
         assert_eq!(d.tripid(), 12);
-        assert!(get_next_departure(&tile, 1, 3001, 0, 0, false, false, false).is_none());
+        assert!(
+            tile.get_next_departure(1, 3001, 0, 0, false, false, false)
+                .unwrap()
+                .is_none()
+        );
         // frequency based: advanced to the next run
-        let d = get_next_departure(&tile, 2, 4000, 0, 0, false, false, false).unwrap();
+        let d = tile
+            .get_next_departure(2, 4000, 0, 0, false, false, false)
+            .unwrap()
+            .unwrap();
         assert_eq!(d.departure_time(), 4500);
         assert_eq!(d.tripid(), 20);
-        assert!(get_next_departure(&tile, 2, 7100, 0, 0, false, false, false).is_none());
+        assert!(
+            tile.get_next_departure(2, 7100, 0, 0, false, false, false)
+                .unwrap()
+                .is_none()
+        );
         // wheelchair / bicycle requirements
-        assert!(get_next_departure(&tile, 1, 900, 0, 0, false, true, false).is_none());
-        assert!(get_next_departure(&tile, 2, 4000, 0, 0, false, false, true).is_none());
+        assert!(
+            tile.get_next_departure(1, 900, 0, 0, false, true, false)
+                .unwrap()
+                .is_none()
+        );
+        assert!(
+            tile.get_next_departure(2, 4000, 0, 0, false, false, true)
+                .unwrap()
+                .is_none()
+        );
         // unknown line
-        assert!(get_next_departure(&tile, 3, 0, 0, 0, false, false, false).is_none());
+        assert!(
+            tile.get_next_departure(3, 0, 0, 0, false, false, false)
+                .unwrap()
+                .is_none()
+        );
     }
 
     #[test]
     fn transit_operator_ids() {
         let tile = transit_tile(&[fixed(1, 10, 1000, 0)]);
         let mut operators = HashMap::new();
-        assert_eq!(get_transit_operator_id(&tile, 0, &mut operators), 1);
-        assert_eq!(get_transit_operator_id(&tile, 0, &mut operators), 1);
+        assert_eq!(tile.get_transit_operator_id(0, &mut operators), Ok(1));
+        assert_eq!(tile.get_transit_operator_id(0, &mut operators), Ok(1));
         assert_eq!(operators.len(), 1);
-        // out of range route
-        assert_eq!(get_transit_operator_id(&tile, 5, &mut operators), 0);
+        // an out of range route throws like GetTransitRoute
+        assert!(tile.get_transit_operator_id(5, &mut operators).is_err());
     }
 }
 

@@ -1,14 +1,13 @@
 //! Port of `valhalla/thor/pathalgorithm.h` and `valhalla/thor/pathinfo.h`: the interface of
 //! the route path algorithms, the path they return and helpers they share.
 
-use std::sync::{Arc, LazyLock};
+use std::sync::{Arc, LazyLock, Mutex};
 
-use baldr::double_bucket_queue::SortCost;
 use baldr::{DirectedEdge, GraphId, GraphTile, K_INVALID_RESTRICTION, NodeInfo, TimeInfo};
 use errors::ValhallaError;
 use graph_reader::{GraphReader, GraphTilePtr};
 use proto::{Correlation, Location, Options, PathEdge};
-use sif::{Cost, EdgeLabel, ModeCosting, TravelMode};
+use sif::{Cost, ModeCosting, TravelMode};
 
 use crate::edgestatus::{EdgeStatus, EdgeStatusRef};
 
@@ -28,26 +27,39 @@ pub enum ExpansionType {
 
 /// The interrupt callback: C++ calls a `std::function<void()>` that throws to abort; here it
 /// returns the error to abort with.
-pub type InterruptFn = Arc<dyn Fn() -> Result<(), ValhallaError> + Send + Sync>;
+pub type InterruptFn = Arc<dyn Fn() -> Result<()> + Send + Sync>;
 
-/// `expansion_callback_t`: (reader, edge, previous edge, algorithm, status, duration,
-/// distance, cost, expansion type, flow sources, travel mode). The travel mode is the raw
-/// `valhalla::TravelMode` value so [`TRAVEL_MODE_SENTINEL`] can be passed.
-pub type ExpansionCallback = Box<
-    dyn FnMut(
-            &GraphReader,
-            GraphId,
-            GraphId,
-            &str,
-            proto::expansion::EdgeStatus,
-            f32,
-            u32,
-            f32,
-            proto::expansion::ExpansionType,
-            u8,
-            i32,
-        ) + Send,
->;
+/// Errors of thor: `valhalla_exception_t`, with the C++ `std::exception`s as the 499 the thor
+/// worker turns them into.
+pub type Result<T, E = ValhallaError> = std::result::Result<T, E>;
+
+/// One call of the C++ `expansion_callback_t`. Only the matrix algorithms set
+/// `expansion_index`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ExpansionEvent {
+    pub edgeid: GraphId,
+    pub prev_edgeid: GraphId,
+    pub algorithm: &'static str,
+    pub status: proto::expansion::EdgeStatus,
+    pub duration: f32,
+    pub distance: u32,
+    pub cost: f32,
+    pub expansion_type: proto::expansion::ExpansionType,
+    pub flow_sources: u8,
+    /// the raw `valhalla::TravelMode` so [`TRAVEL_MODE_SENTINEL`] can be passed
+    pub mode: i32,
+    pub expansion_index: u32,
+}
+
+/// `expansion_callback_t`. C++ copies the one lambda into every algorithm, all writing to the
+/// same expansion, so the callback is shared.
+pub type ExpansionCallback = Arc<Mutex<dyn FnMut(&GraphReader, &ExpansionEvent) + Send>>;
+
+/// Invokes an expansion callback.
+pub fn emit(cb: &ExpansionCallback, reader: &GraphReader, event: &ExpansionEvent) {
+    let mut f = cb.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    f(reader, event);
+}
 
 /// `TravelMode::TravelMode_INT_MAX_SENTINEL_DO_NOT_USE_`: "no travel mode" for the expansion
 /// callback.
@@ -180,7 +192,7 @@ impl PathAlgorithmBase {
     /// # Errors
     /// The error the callback aborts with.
     #[inline]
-    pub fn check_interrupt(&self) -> Result<(), ValhallaError> {
+    pub fn check_interrupt(&self) -> Result<()> {
         match &self.interrupt {
             Some(f) => f(),
             None => Ok(()),
@@ -256,7 +268,9 @@ pub fn correlated_edges(location: &Location) -> &[PathEdge] {
 /// `location.mutable_correlation()`
 #[inline]
 pub fn correlation_mut(location: &mut Location) -> &mut Correlation {
-    location.correlation.get_or_insert_with(Correlation::default)
+    location
+        .correlation
+        .get_or_insert_with(Correlation::default)
 }
 
 /// The lat/lng of a correlated edge (`edge.ll()`), defaulting like protobuf.
@@ -319,9 +333,9 @@ pub fn make_time_info(location: &mut Location, reader: &GraphReader) -> TimeInfo
         .collect();
     let timezones = edges.into_iter().map(|id| {
         let mut tile: Option<GraphTilePtr> = None;
-        reader
-            .directededge(id, &mut tile)
-            .map_or(0, |edge| reader.get_timezone(edge.endnode(), &mut tile) as i32)
+        reader.directededge(id, &mut tile).map_or(0, |edge| {
+            reader.get_timezone(edge.endnode(), &mut tile) as i32
+        })
     });
     TimeInfo::make_from_candidates(&mut location.date_time, timezones, None)
 }
@@ -339,7 +353,12 @@ pub struct EdgeMetadata {
 impl EdgeMetadata {
     /// `EdgeMetadata::make`: the first outbound edge of `node`.
     #[inline]
-    pub fn make(node: GraphId, nodeinfo: &NodeInfo, tile: &GraphTile, edge_status: &mut EdgeStatus) -> Self {
+    pub fn make(
+        node: GraphId,
+        nodeinfo: &NodeInfo,
+        tile: &GraphTile,
+        edge_status: &mut EdgeStatus,
+    ) -> Self {
         Self::make_with_path(node, nodeinfo, tile, edge_status, 0)
     }
 
@@ -387,46 +406,17 @@ impl EdgeMetadata {
     }
 }
 
-/// An edge label stored in a search's label vector; carries the sort cost the
-/// `DoubleBucketQueue` orders by.
-#[derive(Debug, Clone, Copy, PartialEq, Default)]
-#[repr(transparent)]
-pub struct QueueLabel<T>(pub T);
-
-impl<T: AsRef<EdgeLabel>> SortCost for QueueLabel<T> {
-    #[inline]
-    fn sortcost(&self) -> f32 {
-        self.0.as_ref().sortcost()
-    }
-}
-
-impl<T: AsRef<EdgeLabel>> AsRef<EdgeLabel> for QueueLabel<T> {
-    #[inline]
-    fn as_ref(&self) -> &EdgeLabel {
-        self.0.as_ref()
-    }
-}
-
-impl<T> std::ops::Deref for QueueLabel<T> {
-    type Target = T;
-    #[inline]
-    fn deref(&self) -> &T {
-        &self.0
-    }
-}
-
-impl<T> std::ops::DerefMut for QueueLabel<T> {
-    #[inline]
-    fn deref_mut(&mut self) -> &mut T {
-        &mut self.0
-    }
-}
-
 /// The error a C++ `std::exception` (logic_error, runtime_error, tile_gone_error_t) becomes when
 /// it reaches the thor worker: `valhalla_exception_t{499, e.what()}`.
 #[must_use]
 pub fn std_exception(message: impl AsRef<str>) -> ValhallaError {
     ValhallaError::new(499, message.as_ref())
+}
+
+/// A C++ `std::exception` from a call into baldr/midgard, as the 499 it becomes.
+#[must_use]
+pub fn std_error(e: impl std::fmt::Display) -> ValhallaError {
+    std_exception(e.to_string())
 }
 
 /// `tile_gone_error_t(prefix, edgeid)`.

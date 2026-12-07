@@ -15,9 +15,10 @@ use sif::{DynamicCost, ModeCosting, TravelMode};
 
 use crate::costmatrix::CostMatrix;
 use crate::matrixalgorithm::{add_warning, check_matrix_time};
-use crate::search_support::{Interrupt, Result, ThorError, adjust_locations, opt_matrix_locations};
+use crate::pathalgorithm::{InterruptFn, Result, std_exception};
 use crate::timedistancebssmatrix::TimeDistanceBSSMatrix;
 use crate::timedistancematrix::TimeDistanceMatrix;
+use loki::pbf::OptionsExt;
 
 /// `kCostMatrixThreshold`
 const K_COST_MATRIX_THRESHOLD: u32 = 5;
@@ -64,7 +65,8 @@ const NON_COSTING_LIMITS: [&str; 20] = [
 
 /// Called with the request's costing and options to apply `check_hierarchy_limits` (worker.cc);
 /// returns the warning code to add, if any.
-pub type HierarchyLimitsCheck<'a> = &'a mut dyn FnMut(&mut dyn DynamicCost, &Options) -> Option<u32>;
+pub type HierarchyLimitsCheck<'a> =
+    &'a mut dyn FnMut(&mut dyn DynamicCost, &Options) -> Option<u32>;
 
 /// The matrix state of `thor_worker_t`.
 pub struct MatrixWorker {
@@ -74,14 +76,20 @@ pub struct MatrixWorker {
     pub source_to_target_algorithm: SourceToTargetAlgorithm,
     pub costmatrix_allow_second_pass: bool,
     pub max_matrix_distance: HashMap<String, f32>,
-    pub interrupt: Option<Interrupt>,
+    pub interrupt: Option<InterruptFn>,
 }
 
 impl std::fmt::Debug for MatrixWorker {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("MatrixWorker")
-            .field("source_to_target_algorithm", &self.source_to_target_algorithm)
-            .field("costmatrix_allow_second_pass", &self.costmatrix_allow_second_pass)
+            .field(
+                "source_to_target_algorithm",
+                &self.source_to_target_algorithm,
+            )
+            .field(
+                "costmatrix_allow_second_pass",
+                &self.costmatrix_allow_second_pass,
+            )
             .field("max_matrix_distance", &self.max_matrix_distance)
             .finish_non_exhaustive()
     }
@@ -101,12 +109,15 @@ fn get_unfound_indices(result: &[bool]) -> String {
 }
 
 /// `mode_costing[mode]` for in-place changes.
-pub fn cost_mut(mode_costing: &mut ModeCosting, mode: TravelMode) -> Result<&mut (dyn DynamicCost + 'static)> {
+pub fn cost_mut(
+    mode_costing: &mut ModeCosting,
+    mode: TravelMode,
+) -> Result<&mut (dyn DynamicCost + 'static)> {
     let slot = mode_costing
         .get_mut(mode.0 as usize)
         .and_then(Option::as_mut)
-        .ok_or_else(|| ThorError::runtime("No costing for travel mode"))?;
-    Arc::get_mut(slot).ok_or_else(|| ThorError::runtime("Costing is shared and cannot be modified"))
+        .ok_or_else(|| std_exception("No costing for travel mode"))?;
+    Arc::get_mut(slot).ok_or_else(|| std_exception("Costing is shared and cannot be modified"))
 }
 
 impl MatrixWorker {
@@ -121,11 +132,14 @@ impl MatrixWorker {
                 }
                 let d: f32 = config
                     .get(&format!("service_limits.{key}.max_matrix_distance"))
-                    .map_err(|e| ThorError::runtime(e.to_string()))?;
+                    .map_err(|e| std_exception(e.to_string()))?;
                 max_matrix_distance.insert(key, d);
             }
         }
-        let conf_algorithm: String = config.get_or("thor.source_to_target_algorithm", "select_optimal".to_string());
+        let conf_algorithm: String = config.get_or(
+            "thor.source_to_target_algorithm",
+            "select_optimal".to_string(),
+        );
         let source_to_target_algorithm = match conf_algorithm.as_str() {
             "timedistancematrix" => SourceToTargetAlgorithm::TimeDistanceMatrix,
             "costmatrix" => SourceToTargetAlgorithm::CostMatrix,
@@ -150,7 +164,13 @@ impl MatrixWorker {
     }
 
     /// `get_matrix_algorithm`
-    pub fn get_matrix_algorithm(&self, request: &mut Api, has_time: bool, costing: &str, mode: TravelMode) -> MatrixAlgo {
+    pub fn get_matrix_algorithm(
+        &self,
+        request: &mut Api,
+        has_time: bool,
+        costing: &str,
+        mode: TravelMode,
+    ) -> MatrixAlgo {
         if costing == "bikeshare" {
             return MatrixAlgo::TimeDistanceBssMatrix;
         }
@@ -170,11 +190,16 @@ impl MatrixWorker {
                 }
             }
             SourceToTargetAlgorithm::CostMatrix => {}
-            SourceToTargetAlgorithm::TimeDistanceMatrix => config_algo = Algorithm::TimeDistanceMatrix,
+            SourceToTargetAlgorithm::TimeDistanceMatrix => {
+                config_algo = Algorithm::TimeDistanceMatrix
+            }
         }
 
         let prioritize = options.prioritize_bidirectional;
-        if has_time && !prioritize && self.source_to_target_algorithm != SourceToTargetAlgorithm::CostMatrix {
+        if has_time
+            && !prioritize
+            && self.source_to_target_algorithm != SourceToTargetAlgorithm::CostMatrix
+        {
             MatrixAlgo::TimeDistanceMatrix
         } else if has_time
             && prioritize
@@ -203,7 +228,7 @@ impl MatrixWorker {
         mode: TravelMode,
         hierarchy_check: HierarchyLimitsCheck<'_>,
     ) -> Result<()> {
-        adjust_locations(request);
+        crate::worker::ThorWorker::adjust_locations(request);
         let options = request.options.clone().unwrap_or_default();
         let costing = sif::parse::costing_enum_name_i32(options.costing_type);
 
@@ -218,9 +243,15 @@ impl MatrixWorker {
 
         self.costmatrix.base.interrupt.clone_from(&self.interrupt);
         self.costmatrix.base.has_time = has_time;
-        self.time_distance_matrix.base.interrupt.clone_from(&self.interrupt);
+        self.time_distance_matrix
+            .base
+            .interrupt
+            .clone_from(&self.interrupt);
         self.time_distance_matrix.base.has_time = has_time;
-        self.time_distance_bss_matrix.base.interrupt.clone_from(&self.interrupt);
+        self.time_distance_bss_matrix
+            .base
+            .interrupt
+            .clone_from(&self.interrupt);
         self.time_distance_bss_matrix.base.has_time = has_time;
 
         let algo = self.get_matrix_algorithm(request, has_time, costing, mode);
@@ -239,23 +270,33 @@ impl MatrixWorker {
         let max_matrix_distance = *self
             .max_matrix_distance
             .get(costing)
-            .ok_or_else(|| ThorError::runtime(format!("No max_matrix_distance for {costing}")))?;
+            .ok_or_else(|| std_exception(format!("No max_matrix_distance for {costing}")))?;
 
         match algo {
             MatrixAlgo::TimeDistanceMatrix => {
-                self.time_distance_matrix
-                    .source_to_target(request, reader, mode_costing, mode, max_matrix_distance)?;
+                self.time_distance_matrix.source_to_target(
+                    request,
+                    reader,
+                    mode_costing,
+                    mode,
+                    max_matrix_distance,
+                )?;
                 return Ok(());
             }
             MatrixAlgo::TimeDistanceBssMatrix => {
-                self.time_distance_bss_matrix
-                    .source_to_target(request, reader, mode_costing, mode, max_matrix_distance)?;
+                self.time_distance_bss_matrix.source_to_target(
+                    request,
+                    reader,
+                    mode_costing,
+                    mode,
+                    max_matrix_distance,
+                )?;
                 return Ok(());
             }
             MatrixAlgo::CostMatrix => {}
         }
 
-        if opt_matrix_locations(&options) != u32::MAX {
+        if options.matrix_locations() != u32::MAX {
             add_warning(request, 211, "");
         }
 
@@ -265,9 +306,13 @@ impl MatrixWorker {
             cost.set_pass(0);
         }
 
-        let found = self
-            .costmatrix
-            .source_to_target(request, reader, mode_costing, mode, max_matrix_distance)?;
+        let found = self.costmatrix.source_to_target(
+            request,
+            reader,
+            mode_costing,
+            mode,
+            max_matrix_distance,
+        )?;
         let allow_multi_pass = mode_costing
             .get(mode.0 as usize)
             .and_then(Option::as_ref)
@@ -290,8 +335,13 @@ impl MatrixWorker {
                 cost.set_allow_destination_only(true);
             }
             self.costmatrix.base.not_thru_pruning = false;
-            self.costmatrix
-                .source_to_target(request, reader, mode_costing, mode, max_matrix_distance)?;
+            self.costmatrix.source_to_target(
+                request,
+                reader,
+                mode_costing,
+                mode,
+                max_matrix_distance,
+            )?;
 
             let unfound = get_unfound_indices(
                 request

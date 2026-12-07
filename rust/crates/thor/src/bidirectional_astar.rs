@@ -19,7 +19,9 @@ use proto::options::{DateTimeType, HasAlternates, ReverseTimeTracking};
 use proto::{HierarchyLimits, Location, Options};
 use sif::edge_label::K_INITIAL_EDGE_LABEL_COUNT_BIDIR_ASTAR;
 use sif::hierarchy_limits::{K_UNLIMITED_TRANSITIONS, stop_expanding_at};
-use sif::{BDEdgeLabel, CostPtr, DynamicCost, InternalTurn, ModeCosting, PathEdgeLabel, TravelMode};
+use sif::{
+    BDEdgeLabel, CostPtr, DynamicCost, InternalTurn, ModeCosting, PathEdgeLabel, TravelMode,
+};
 
 use crate::alternates::{
     filter_alternates_by_stretch, get_max_sharing, validate_alternate_by_local_optimality,
@@ -28,9 +30,9 @@ use crate::alternates::{
 use crate::astarheuristic::AStarHeuristic;
 use crate::edgestatus::{EdgeSet, EdgeStatus, EdgeStatusInfo};
 use crate::pathalgorithm::{
-    EdgeMetadata, K_BUCKET_COUNT, K_INTERRUPT_ITERATIONS_INTERVAL, PathAlgorithm,
-    PathAlgorithmBase, PathInfo, QueueLabel, TRAVEL_MODE_SENTINEL, correlated_edges,
-    make_time_info, path_edge_ll, std_exception, tile_gone_error,
+    EdgeMetadata, ExpansionEvent, K_BUCKET_COUNT, K_INTERRUPT_ITERATIONS_INTERVAL, PathAlgorithm,
+    PathAlgorithmBase, PathInfo, TRAVEL_MODE_SENTINEL, correlated_edges, emit, make_time_info,
+    path_edge_ll, std_exception, tile_gone_error,
 };
 
 /// `kReverseTTHeuristicFactor`
@@ -44,7 +46,7 @@ const K_ALTERNATIVE_COST_EXTEND: f32 = 1.2;
 /// (alternates).
 const K_ALTERNATIVE_ITERATIONS_DELTA: u32 = 100_000;
 
-type Label = QueueLabel<BDEdgeLabel>;
+type Label = BDEdgeLabel;
 
 /// A connection between the forward and the reverse search trees.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -141,7 +143,8 @@ impl BidirectionalAStar {
             iterations_threshold: 0,
             desired_paths_count: 1,
             best_connections: Vec::new(),
-            threshold_delta: config.get_or("bidirectional_astar.threshold_delta", K_THRESHOLD_DELTA),
+            threshold_delta: config
+                .get_or("bidirectional_astar.threshold_delta", K_THRESHOLD_DELTA),
             alternative_cost_extend: config.get_or(
                 "bidirectional_astar.alternative_cost_extend",
                 K_ALTERNATIVE_COST_EXTEND,
@@ -188,9 +191,13 @@ impl BidirectionalAStar {
 
         let mincostf = self.astarheuristic_forward.get(origll);
         // range > 0 and bucketsize >= 1 for every costing
-        let _ = self.adjacencylist_forward.reuse(mincostf, range, bucketsize);
+        let _ = self
+            .adjacencylist_forward
+            .reuse(mincostf, range, bucketsize);
         let mincostr = self.astarheuristic_reverse.get(destll);
-        let _ = self.adjacencylist_reverse.reuse(mincostr, range, bucketsize);
+        let _ = self
+            .adjacencylist_reverse
+            .reuse(mincostr, range, bucketsize);
 
         self.edgestatus_forward.clear();
         self.edgestatus_reverse.clear();
@@ -207,9 +214,11 @@ impl BidirectionalAStar {
             .iter()
             .all(|limits| limits.max_up_transitions == K_UNLIMITED_TRANSITIONS);
         self.hierarchy_limits_forward.clear();
-        self.hierarchy_limits_forward.extend_from_slice(hierarchy_limits);
+        self.hierarchy_limits_forward
+            .extend_from_slice(hierarchy_limits);
         self.hierarchy_limits_reverse.clear();
-        self.hierarchy_limits_reverse.extend_from_slice(hierarchy_limits);
+        self.hierarchy_limits_reverse
+            .extend_from_slice(hierarchy_limits);
     }
 
     #[inline]
@@ -248,20 +257,21 @@ impl BidirectionalAStar {
 
         let mut t2: Option<GraphTilePtr> = None;
         let mut opp_edge_id = GraphId::default();
-        let get_opp_edge_data = |t2: &mut Option<GraphTilePtr>, opp_edge_id: &mut GraphId| -> bool {
-            *t2 = if edge.leaves_tile() {
-                reader.get_graph_tile(edge.endnode())
-            } else {
-                Some(Arc::clone(tile))
-            };
-            match t2 {
-                None => false,
-                Some(t) => {
-                    *opp_edge_id = t.opposing_edge_id(edge).unwrap_or(GraphId::INVALID);
-                    true
+        let get_opp_edge_data =
+            |t2: &mut Option<GraphTilePtr>, opp_edge_id: &mut GraphId| -> bool {
+                *t2 = if edge.leaves_tile() {
+                    reader.get_graph_tile(edge.endnode())
+                } else {
+                    Some(Arc::clone(tile))
+                };
+                match t2 {
+                    None => false,
+                    Some(t) => {
+                        *opp_edge_id = t.opposing_edge_id(edge).unwrap_or(GraphId::INVALID);
+                        true
+                    }
                 }
-            }
-        };
+            };
 
         // Skip shortcut edges until we have stopped expanding on the next level. Use regular
         // edges while still expanding on the next level since we can still transition down to
@@ -454,9 +464,15 @@ impl BidirectionalAStar {
         if status.set() == EdgeSet::Temporary {
             let index = status.index();
             let (labels, adjacency) = if FORWARD {
-                (&mut self.edgelabels_forward, &mut self.adjacencylist_forward)
+                (
+                    &mut self.edgelabels_forward,
+                    &mut self.adjacencylist_forward,
+                )
             } else {
-                (&mut self.edgelabels_reverse, &mut self.adjacencylist_reverse)
+                (
+                    &mut self.edgelabels_reverse,
+                    &mut self.adjacencylist_reverse,
+                )
             };
             let lab = labels[index as usize];
             if newcost.cost < lab.cost().cost {
@@ -516,7 +532,7 @@ impl BidirectionalAStar {
                 // It will be used by hierarchy limits
                 dist = self.astarheuristic_reverse.get_distance(&end_node_ll);
             }
-            self.edgelabels_forward.push(QueueLabel(BDEdgeLabel::new(
+            self.edgelabels_forward.push(BDEdgeLabel::new(
                 pred_idx,
                 meta.edge_id,
                 opp_edge_id,
@@ -537,7 +553,7 @@ impl BidirectionalAStar {
                 edge_destonly,
                 (edge.forwardaccess() & u32::from(K_TRUCK_ACCESS)) != 0,
                 destonly_restriction_mask,
-            )));
+            ));
             self.adjacencylist_forward
                 .add(&self.edgelabels_forward, idx);
             *self.edgestatus_forward.at_mut(meta.edge_status) =
@@ -552,7 +568,7 @@ impl BidirectionalAStar {
                 // It will be used by hierarchy limits
                 dist = self.astarheuristic_forward.get_distance(&end_node_ll);
             }
-            self.edgelabels_reverse.push(QueueLabel(BDEdgeLabel::new(
+            self.edgelabels_reverse.push(BDEdgeLabel::new(
                 pred_idx,
                 meta.edge_id,
                 opp_edge_id,
@@ -573,7 +589,7 @@ impl BidirectionalAStar {
                 edge_destonly,
                 (oe.forwardaccess() & u32::from(K_TRUCK_ACCESS)) != 0,
                 destonly_restriction_mask,
-            )));
+            ));
             self.adjacencylist_reverse
                 .add(&self.edgelabels_reverse, idx);
             *self.edgestatus_reverse.at_mut(meta.edge_status) =
@@ -587,23 +603,27 @@ impl BidirectionalAStar {
             } else {
                 self.labels(FORWARD)[pred.predecessor() as usize].edgeid()
             };
-            if let Some(cb) = self.base.expansion_callback.as_mut() {
-                cb(
+            if let Some(cb) = &self.base.expansion_callback {
+                emit(
+                    cb,
                     reader,
-                    if FORWARD { meta.edge_id } else { opp_edge_id },
-                    prev_pred,
-                    "bidirectional_astar",
-                    ExpEdgeStatus::Reached,
-                    newcost.secs,
-                    pred.path_distance() + edge.length(),
-                    newcost.cost,
-                    if FORWARD {
-                        ExpType::Forward
-                    } else {
-                        ExpType::Reverse
+                    &ExpansionEvent {
+                        edgeid: if FORWARD { meta.edge_id } else { opp_edge_id },
+                        prev_edgeid: prev_pred,
+                        algorithm: "bidirectional_astar",
+                        status: ExpEdgeStatus::Reached,
+                        duration: newcost.secs,
+                        distance: pred.path_distance() + edge.length(),
+                        cost: newcost.cost,
+                        expansion_type: if FORWARD {
+                            ExpType::Forward
+                        } else {
+                            ExpType::Reverse
+                        },
+                        flow_sources: flow_sources,
+                        mode: TRAVEL_MODE_SENTINEL,
+                        expansion_index: 0,
                     },
-                    flow_sources,
-                    TRAVEL_MODE_SENTINEL,
                 );
             }
         }
@@ -656,7 +676,8 @@ impl BidirectionalAStar {
         // If we encounter a node with an access restriction like a barrier we allow a uturn
         if !costing.allowed_node(nodeinfo) {
             let mut opp_tile = Some(Arc::clone(&tile));
-            let (opp_edge_id, opp_edge) = reader.get_opposing_edge_with(pred.edgeid(), &mut opp_tile);
+            let (opp_edge_id, opp_edge) =
+                reader.get_opposing_edge_with(pred.edgeid(), &mut opp_tile);
             // Mark the predecessor as a deadend to be consistent with how the edgelabels are set
             // when an *actual* deadend (i.e. some dangling OSM geometry) is labelled
             pred.set_deadend(true);
@@ -767,7 +788,8 @@ impl BidirectionalAStar {
                 } else {
                     &mut self.edgestatus_reverse
                 };
-                let mut trans_meta = EdgeMetadata::make(trans.endnode(), trans_node, &trans_tile, es);
+                let mut trans_meta =
+                    EdgeMetadata::make(trans.endnode(), trans_node, &trans_tile, es);
                 let mut trans_shortcuts = 0u32;
                 // expand the edges from this node at this level
                 for _ in 0..trans_node.edge_count() {
@@ -821,9 +843,9 @@ impl BidirectionalAStar {
                 // For short routes it may be not enough to use just scale to extend the cost
                 // threshold. So, we also add the delta to find more alternatives.
                 self.cost_threshold = self.alternative_cost_extend * c + self.threshold_delta;
-                self.iterations_threshold = (self.edgelabels_forward.len()
-                    + self.edgelabels_reverse.len()) as u32
-                    + self.alternative_iterations_delta;
+                self.iterations_threshold =
+                    (self.edgelabels_forward.len() + self.edgelabels_reverse.len()) as u32
+                        + self.alternative_iterations_delta;
             }
         }
     }
@@ -848,7 +870,7 @@ impl BidirectionalAStar {
         // Find pred on opposite side
         let oppedge = pred.opp_edgeid();
         let oppedgestatus = self.edgestatus_reverse.get(oppedge, 0);
-        let opp_pred = *self.edgelabels_reverse[oppedgestatus.index() as usize];
+        let opp_pred = self.edgelabels_reverse[oppedgestatus.index() as usize];
 
         // Disallow connections that are part of an uturn on an internal edge
         if pred.internal_turn() != InternalTurn::NoTurn {
@@ -872,7 +894,9 @@ impl BidirectionalAStar {
         // Get the opposing edge - a candidate shortest path has been found to the end node of
         // this directed edge. Get total cost.
         let c = if pred.predecessor() != K_INVALID_LABEL {
-            self.edgelabels_forward[pred.predecessor() as usize].cost().cost
+            self.edgelabels_forward[pred.predecessor() as usize]
+                .cost()
+                .cost
                 + opp_pred.cost().cost
                 + pred.transition_cost().cost
         } else {
@@ -899,19 +923,23 @@ impl BidirectionalAStar {
             } else {
                 self.edgelabels_forward[pred.predecessor() as usize].edgeid()
             };
-            if let Some(cb) = self.base.expansion_callback.as_mut() {
-                cb(
+            if let Some(cb) = &self.base.expansion_callback {
+                emit(
+                    cb,
                     reader,
-                    pred.edgeid(),
-                    prev_pred,
-                    "bidirectional_astar",
-                    ExpEdgeStatus::Connected,
-                    pred.cost().secs,
-                    pred.path_distance(),
-                    pred.cost().cost,
-                    ExpType::Forward,
-                    K_NO_FLOW_MASK,
-                    TRAVEL_MODE_SENTINEL,
+                    &ExpansionEvent {
+                        edgeid: pred.edgeid(),
+                        prev_edgeid: prev_pred,
+                        algorithm: "bidirectional_astar",
+                        status: ExpEdgeStatus::Connected,
+                        duration: pred.cost().secs,
+                        distance: pred.path_distance(),
+                        cost: pred.cost().cost,
+                        expansion_type: ExpType::Forward,
+                        flow_sources: K_NO_FLOW_MASK,
+                        mode: TRAVEL_MODE_SENTINEL,
+                        expansion_index: 0,
+                    },
                 );
             }
         }
@@ -927,7 +955,7 @@ impl BidirectionalAStar {
     ) -> Result<bool, ValhallaError> {
         let fwd_edge_id = rev_pred.opp_edgeid();
         let fwd_edge_status = self.edgestatus_forward.get(fwd_edge_id, 0);
-        let fwd_pred = *self.edgelabels_forward[fwd_edge_status.index() as usize];
+        let fwd_pred = self.edgelabels_forward[fwd_edge_status.index() as usize];
 
         // Disallow connections that are part of an uturn on an internal edge
         if rev_pred.internal_turn() != InternalTurn::NoTurn {
@@ -949,7 +977,9 @@ impl BidirectionalAStar {
         }
 
         let c = if rev_pred.predecessor() != K_INVALID_LABEL {
-            self.edgelabels_reverse[rev_pred.predecessor() as usize].cost().cost
+            self.edgelabels_reverse[rev_pred.predecessor() as usize]
+                .cost()
+                .cost
                 + fwd_pred.cost().cost
                 + rev_pred.transition_cost().cost
         } else {
@@ -976,19 +1006,23 @@ impl BidirectionalAStar {
             } else {
                 self.edgelabels_forward[fwd_pred.predecessor() as usize].edgeid()
             };
-            if let Some(cb) = self.base.expansion_callback.as_mut() {
-                cb(
+            if let Some(cb) = &self.base.expansion_callback {
+                emit(
+                    cb,
                     reader,
-                    fwd_edge_id,
-                    prev_pred,
-                    "bidirectional_astar",
-                    ExpEdgeStatus::Connected,
-                    fwd_pred.cost().secs,
-                    fwd_pred.path_distance(),
-                    fwd_pred.cost().cost,
-                    ExpType::Reverse,
-                    K_NO_FLOW_MASK,
-                    TRAVEL_MODE_SENTINEL,
+                    &ExpansionEvent {
+                        edgeid: fwd_edge_id,
+                        prev_edgeid: prev_pred,
+                        algorithm: "bidirectional_astar",
+                        status: ExpEdgeStatus::Connected,
+                        duration: fwd_pred.cost().secs,
+                        distance: fwd_pred.path_distance(),
+                        cost: fwd_pred.cost().cost,
+                        expansion_type: ExpType::Reverse,
+                        flow_sources: K_NO_FLOW_MASK,
+                        mode: TRAVEL_MODE_SENTINEL,
+                        expansion_index: 0,
+                    },
                 );
             }
         }
@@ -1088,41 +1122,44 @@ impl BidirectionalAStar {
                 Some(&mut edge_destonly),
             );
 
-            self.edgelabels_forward
-                .push(QueueLabel(BDEdgeLabel::without_opposing(
-                    K_INVALID_LABEL,
-                    edgeid,
-                    directededge,
-                    cost,
-                    sortcost,
-                    dist,
-                    self.mode,
-                    K_INVALID_RESTRICTION,
-                    !costing.is_closed(directededge, &tile),
-                    (flow_sources & K_DEFAULT_FLOW_MASK) != 0,
-                    InternalTurn::NoTurn,
-                    0,
-                    edge_destonly,
-                    (directededge.forwardaccess() & u32::from(K_TRUCK_ACCESS)) != 0,
-                    destonly_restriction_mask,
-                )));
+            self.edgelabels_forward.push(BDEdgeLabel::without_opposing(
+                K_INVALID_LABEL,
+                edgeid,
+                directededge,
+                cost,
+                sortcost,
+                dist,
+                self.mode,
+                K_INVALID_RESTRICTION,
+                !costing.is_closed(directededge, &tile),
+                (flow_sources & K_DEFAULT_FLOW_MASK) != 0,
+                InternalTurn::NoTurn,
+                0,
+                edge_destonly,
+                (directededge.forwardaccess() & u32::from(K_TRUCK_ACCESS)) != 0,
+                destonly_restriction_mask,
+            ));
             self.adjacencylist_forward
                 .add(&self.edgelabels_forward, idx);
 
             // setting this edge as reached
-            if let Some(cb) = self.base.expansion_callback.as_mut() {
-                cb(
+            if let Some(cb) = &self.base.expansion_callback {
+                emit(
+                    cb,
                     reader,
-                    edgeid,
-                    GraphId::default(),
-                    "bidirectional_astar",
-                    ExpEdgeStatus::Reached,
-                    cost.secs,
-                    (edge.distance + 0.5) as u32,
-                    cost.cost,
-                    ExpType::Forward,
-                    flow_sources,
-                    TRAVEL_MODE_SENTINEL,
+                    &ExpansionEvent {
+                        edgeid: edgeid,
+                        prev_edgeid: GraphId::default(),
+                        algorithm: "bidirectional_astar",
+                        status: ExpEdgeStatus::Reached,
+                        duration: cost.secs,
+                        distance: (edge.distance + 0.5) as u32,
+                        cost: cost.cost,
+                        expansion_type: ExpType::Forward,
+                        flow_sources: flow_sources,
+                        mode: TRAVEL_MODE_SENTINEL,
+                        expansion_index: 0,
+                    },
                 );
             }
 
@@ -1238,7 +1275,7 @@ impl BidirectionalAStar {
                 Some(&mut edge_destonly),
             );
 
-            self.edgelabels_reverse.push(QueueLabel(BDEdgeLabel::new(
+            self.edgelabels_reverse.push(BDEdgeLabel::new(
                 K_INVALID_LABEL,
                 opp_edge_id,
                 edgeid,
@@ -1257,24 +1294,28 @@ impl BidirectionalAStar {
                 edge_destonly,
                 (directededge.forwardaccess() & u32::from(K_TRUCK_ACCESS)) != 0,
                 destonly_restriction_mask,
-            )));
+            ));
             self.adjacencylist_reverse
                 .add(&self.edgelabels_reverse, idx);
 
             // setting this edge as reached, sending the opposing because this is the reverse tree
-            if let Some(cb) = self.base.expansion_callback.as_mut() {
-                cb(
+            if let Some(cb) = &self.base.expansion_callback {
+                emit(
+                    cb,
                     reader,
-                    edgeid,
-                    GraphId::default(),
-                    "bidirectional_astar",
-                    ExpEdgeStatus::Reached,
-                    cost.secs,
-                    (edge.distance + 0.5) as u32,
-                    cost.cost,
-                    ExpType::Reverse,
-                    flow_sources,
-                    TRAVEL_MODE_SENTINEL,
+                    &ExpansionEvent {
+                        edgeid: edgeid,
+                        prev_edgeid: GraphId::default(),
+                        algorithm: "bidirectional_astar",
+                        status: ExpEdgeStatus::Reached,
+                        duration: cost.secs,
+                        distance: (edge.distance + 0.5) as u32,
+                        cost: cost.cost,
+                        expansion_type: ExpType::Reverse,
+                        flow_sources: flow_sources,
+                        mode: TRAVEL_MODE_SENTINEL,
+                        expansion_index: 0,
+                    },
                 );
             }
 
@@ -1335,7 +1376,10 @@ impl BidirectionalAStar {
                 break;
             }
             // Get the indexes where the connection occurs.
-            let idx1 = self.edgestatus_forward.get(best_connection.edgeid, 0).index();
+            let idx1 = self
+                .edgestatus_forward
+                .get(best_connection.edgeid, 0)
+                .index();
             let idx2 = self
                 .edgestatus_reverse
                 .get(best_connection.opp_edgeid, 0)
@@ -1361,7 +1405,7 @@ impl BidirectionalAStar {
             let mut tile: Option<GraphTilePtr> = None;
             let mut edgelabel_index = idx1;
             while edgelabel_index != K_INVALID_LABEL {
-                let edgelabel = *self.edgelabels_forward[edgelabel_index as usize];
+                let edgelabel = self.edgelabels_forward[edgelabel_index as usize];
                 let Some(edge) = reader.directededge(edgelabel.edgeid(), &mut tile) else {
                     connections_restore(&mut self.best_connections, connections);
                     return Err(tile_gone_error(
@@ -1393,7 +1437,7 @@ impl BidirectionalAStar {
             // predecessor.
             let mut edgelabel_index = self.edgelabels_reverse[idx2 as usize].predecessor();
             while edgelabel_index != K_INVALID_LABEL {
-                let edgelabel = *self.edgelabels_reverse[edgelabel_index as usize];
+                let edgelabel = self.edgelabels_reverse[edgelabel_index as usize];
                 let (opp_edge_id, opp_edge) =
                     reader.get_opposing_edge_with(edgelabel.edgeid(), &mut tile);
                 let Some(opp_edge) = opp_edge else {
@@ -1521,7 +1565,8 @@ impl BidirectionalAStar {
         // to use on the far end
         let forward_time_info;
         let reverse_time_info;
-        let rtt_heuristic = options.reverse_time_tracking == ReverseTimeTracking::RttHeuristic as i32;
+        let rtt_heuristic =
+            options.reverse_time_tracking == ReverseTimeTracking::RttHeuristic as i32;
         if arrive_by {
             reverse_time_info = make_time_info(destination, reader);
             forward_time_info = if rtt_heuristic {
@@ -1597,12 +1642,12 @@ impl BidirectionalAStar {
             if expand_forward {
                 forward_pred_idx = self.adjacencylist_forward.pop(&self.edgelabels_forward);
                 if forward_pred_idx != K_INVALID_LABEL {
-                    fwd_pred = *self.edgelabels_forward[forward_pred_idx as usize];
+                    fwd_pred = self.edgelabels_forward[forward_pred_idx as usize];
 
                     // Forward path to this edge can't be improved, so we can settle it right now.
-                    let _ = self
-                        .edgestatus_forward
-                        .update(fwd_pred.edgeid(), EdgeSet::Permanent, 0);
+                    let _ =
+                        self.edgestatus_forward
+                            .update(fwd_pred.edgeid(), EdgeSet::Permanent, 0);
 
                     // Terminate if the cost threshold has been exceeded.
                     if fwd_pred.sortcost() + self.cost_diff > self.cost_threshold {
@@ -1661,12 +1706,12 @@ impl BidirectionalAStar {
             if expand_reverse {
                 reverse_pred_idx = self.adjacencylist_reverse.pop(&self.edgelabels_reverse);
                 if reverse_pred_idx != K_INVALID_LABEL {
-                    rev_pred = *self.edgelabels_reverse[reverse_pred_idx as usize];
+                    rev_pred = self.edgelabels_reverse[reverse_pred_idx as usize];
 
                     // Reverse path to this edge can't be improved, so we can settle it right now.
-                    let _ = self
-                        .edgestatus_reverse
-                        .update(rev_pred.edgeid(), EdgeSet::Permanent, 0);
+                    let _ =
+                        self.edgestatus_reverse
+                            .update(rev_pred.edgeid(), EdgeSet::Permanent, 0);
 
                     // Terminate if the cost threshold has been exceeded.
                     if rev_pred.sortcost() > self.cost_threshold {
@@ -1738,10 +1783,14 @@ impl BidirectionalAStar {
             if !self.ignore_hierarchy_limits {
                 let mut level = levels - 1;
                 while level > 0 {
-                    let rev_stop =
-                        stop_expanding_at(&self.hierarchy_limits_reverse[level], rev_pred.distance());
-                    let fwd_stop =
-                        stop_expanding_at(&self.hierarchy_limits_forward[level], fwd_pred.distance());
+                    let rev_stop = stop_expanding_at(
+                        &self.hierarchy_limits_reverse[level],
+                        rev_pred.distance(),
+                    );
+                    let fwd_stop = stop_expanding_at(
+                        &self.hierarchy_limits_forward[level],
+                        fwd_pred.distance(),
+                    );
                     if rev_stop && !fwd_stop {
                         force_forward = true;
                         break;
@@ -1756,7 +1805,8 @@ impl BidirectionalAStar {
             // Expand from the search direction with lower sort cost. If one direction is
             // exhausted, we force search in the remaining direction
             if !forward_exhausted
-                && ((!force_reverse && (fwd_pred.sortcost() + self.cost_diff) < rev_pred.sortcost())
+                && ((!force_reverse
+                    && (fwd_pred.sortcost() + self.cost_diff) < rev_pred.sortcost())
                     || force_forward
                     || reverse_exhausted)
             {
@@ -1771,19 +1821,23 @@ impl BidirectionalAStar {
                     } else {
                         self.edgelabels_forward[fwd_pred.predecessor() as usize].edgeid()
                     };
-                    if let Some(cb) = self.base.expansion_callback.as_mut() {
-                        cb(
+                    if let Some(cb) = &self.base.expansion_callback {
+                        emit(
+                            cb,
                             reader,
-                            fwd_pred.edgeid(),
-                            prev_pred,
-                            "bidirectional_astar",
-                            ExpEdgeStatus::Settled,
-                            fwd_pred.cost().secs,
-                            fwd_pred.path_distance(),
-                            fwd_pred.cost().cost,
-                            ExpType::Forward,
-                            K_NO_FLOW_MASK,
-                            TRAVEL_MODE_SENTINEL,
+                            &ExpansionEvent {
+                                edgeid: fwd_pred.edgeid(),
+                                prev_edgeid: prev_pred,
+                                algorithm: "bidirectional_astar",
+                                status: ExpEdgeStatus::Settled,
+                                duration: fwd_pred.cost().secs,
+                                distance: fwd_pred.path_distance(),
+                                cost: fwd_pred.cost().cost,
+                                expansion_type: ExpType::Forward,
+                                flow_sources: K_NO_FLOW_MASK,
+                                mode: TRAVEL_MODE_SENTINEL,
+                                expansion_index: 0,
+                            },
                         );
                     }
                 }
@@ -1845,19 +1899,23 @@ impl BidirectionalAStar {
                     } else {
                         self.edgelabels_reverse[rev_pred.predecessor() as usize].edgeid()
                     };
-                    if let Some(cb) = self.base.expansion_callback.as_mut() {
-                        cb(
+                    if let Some(cb) = &self.base.expansion_callback {
+                        emit(
+                            cb,
                             reader,
-                            rev_pred.edgeid(),
-                            prev_pred,
-                            "bidirectional_astar",
-                            ExpEdgeStatus::Settled,
-                            rev_pred.cost().secs,
-                            rev_pred.path_distance(),
-                            rev_pred.cost().cost,
-                            ExpType::Reverse,
-                            K_NO_FLOW_MASK,
-                            TRAVEL_MODE_SENTINEL,
+                            &ExpansionEvent {
+                                edgeid: rev_pred.edgeid(),
+                                prev_edgeid: prev_pred,
+                                algorithm: "bidirectional_astar",
+                                status: ExpEdgeStatus::Settled,
+                                duration: rev_pred.cost().secs,
+                                distance: rev_pred.path_distance(),
+                                cost: rev_pred.cost().cost,
+                                expansion_type: ExpType::Reverse,
+                                flow_sources: K_NO_FLOW_MASK,
+                                mode: TRAVEL_MODE_SENTINEL,
+                                expansion_index: 0,
+                            },
                         );
                     }
                 }
@@ -1984,10 +2042,10 @@ impl PathAlgorithm for BidirectionalAStar {
 
 /// `IsBridgingEdgeRestricted`: does the connection of the two trees at `fwd_pred`/`rev_pred`
 /// complete a complex restriction spanning both trees?
-pub fn is_bridging_edge_restricted<L: AsRef<sif::EdgeLabel> + std::ops::Deref<Target = BDEdgeLabel>>(
+pub fn is_bridging_edge_restricted(
     reader: &GraphReader,
-    edge_labels_fwd: &[L],
-    edge_labels_rev: &[L],
+    edge_labels_fwd: &[BDEdgeLabel],
+    edge_labels_rev: &[BDEdgeLabel],
     fwd_pred: &BDEdgeLabel,
     rev_pred: &BDEdgeLabel,
     costing: &dyn DynamicCost,
@@ -2006,7 +2064,7 @@ pub fn is_bridging_edge_restricted<L: AsRef<sif::EdgeLabel> + std::ops::Deref<Ta
         if next_pred_idx == K_INVALID_LABEL {
             break;
         }
-        next_fwd_pred = *edge_labels_fwd[next_pred_idx as usize];
+        next_fwd_pred = edge_labels_fwd[next_pred_idx as usize];
         if !next_fwd_pred.on_complex_rest() {
             // We can stop here if this edge is no longer part of any complex restriction
             break;
@@ -2028,7 +2086,7 @@ pub fn is_bridging_edge_restricted<L: AsRef<sif::EdgeLabel> + std::ops::Deref<Ta
             // We reached the end of the opposing tree, i.e. destination or origin
             break;
         }
-        next_rev_pred = *edge_labels_rev[next_rev_pred_idx as usize];
+        next_rev_pred = edge_labels_rev[next_rev_pred_idx as usize];
         if !next_rev_pred.on_complex_rest() {
             break;
         }

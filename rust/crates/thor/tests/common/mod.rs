@@ -26,9 +26,9 @@ use baldr::graph_tile::SUFFIX_NON_COMPRESSED;
 use baldr::graph_tile_header::{K_BIN_COUNT, VALHALLA_VERSION};
 use baldr::predicted_speeds::{K_BUCKETS_PER_WEEK, compress_speed_buckets};
 use baldr::{
-    AccessRestriction, Admin, ComplexRestriction, DirectedEdge, EdgeInfoInner, GraphId,
-    GraphTile, GraphTileHeader, K_ALL_ACCESS, NameInfo, NodeInfo, NodeTransition, RoadClass,
-    TileHierarchy, Use,
+    AccessRestriction, Admin, ComplexRestriction, DirectedEdge, EdgeInfoInner, GraphId, GraphTile,
+    GraphTileHeader, K_ALL_ACCESS, NameInfo, NodeInfo, NodeTransition, RoadClass, TileHierarchy,
+    Use,
 };
 use bytes::Bytes;
 use config::Config;
@@ -849,7 +849,12 @@ pub fn location(edges: Vec<proto::PathEdge>) -> proto::Location {
 }
 
 /// The path edge at `percent_along` of directed edge (`k`, `forward`) of `spec`.
-pub fn spec_path_edge(spec: &GraphSpec, k: usize, forward: bool, percent_along: f64) -> proto::PathEdge {
+pub fn spec_path_edge(
+    spec: &GraphSpec,
+    k: usize,
+    forward: bool,
+    percent_along: f64,
+) -> proto::PathEdge {
     let e = &spec.edges[k];
     let (a, b) = if forward { (e.a, e.b) } else { (e.b, e.a) };
     path_edge(
@@ -1064,7 +1069,9 @@ impl DynamicCost for SimpleCost {
         _departure: Option<&baldr::TransitDeparture>,
         _curr_time: u32,
     ) -> sif::Result<Cost> {
-        Err(sif::Error::Runtime("We shouldnt be testing transit edges".into()))
+        Err(sif::Error::Runtime(
+            "We shouldnt be testing transit edges".into(),
+        ))
     }
     fn edge_cost_at(
         &self,
@@ -1106,7 +1113,13 @@ impl DynamicCost for SimpleCost {
     fn a_star_cost_factor(&self) -> f32 {
         0.1
     }
-    fn allowed_edge(&self, edge: &DirectedEdge, _tile: &GraphTile, _edgeid: GraphId, _mask: u16) -> bool {
+    fn allowed_edge(
+        &self,
+        edge: &DirectedEdge,
+        _tile: &GraphTile,
+        _edgeid: GraphId,
+        _mask: u16,
+    ) -> bool {
         let access_mask = if self.base.ignore_access {
             u32::from(baldr::K_ALL_ACCESS)
         } else {

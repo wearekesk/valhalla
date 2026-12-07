@@ -18,8 +18,8 @@ use sif::{BDEdgeLabel, Cost, CostPtr, DynamicCost, InternalTurn, ModeCosting, Tr
 use crate::astarheuristic::AStarHeuristic;
 use crate::edgestatus::{EdgeSet, EdgeStatus, EdgeStatusInfo};
 use crate::pathalgorithm::{
-    EdgeMetadata, K_BUCKET_COUNT, K_INTERRUPT_ITERATIONS_INTERVAL, PathAlgorithm,
-    PathAlgorithmBase, PathInfo, QueueLabel, correlated_edges, make_time_info, path_edge_ll,
+    EdgeMetadata, ExpansionEvent, K_BUCKET_COUNT, K_INTERRUPT_ITERATIONS_INTERVAL, PathAlgorithm,
+    PathAlgorithmBase, PathInfo, correlated_edges, emit, make_time_info, path_edge_ll,
     std_exception,
 };
 
@@ -47,7 +47,7 @@ pub struct UnidirectionalAStar<const FORWARD: bool> {
     travel_type: u8,
     hierarchy_limits: Vec<HierarchyLimits>,
     astarheuristic: AStarHeuristic,
-    edgelabels: Vec<QueueLabel<BDEdgeLabel>>,
+    edgelabels: Vec<BDEdgeLabel>,
     edgestatus: EdgeStatus,
     /// `std::unordered_multimap<GraphId, PathEdge>`: an equal range is visited newest first
     /// (libstdc++ inserts an equivalent key in front of the existing ones)
@@ -88,7 +88,10 @@ impl<const FORWARD: bool> UnidirectionalAStar<FORWARD> {
     pub fn new(config: &config::Config) -> Self {
         Self {
             base: PathAlgorithmBase::new(
-                config.get_or("max_reserved_labels_count_astar", K_INITIAL_EDGE_LABEL_COUNT_ASTAR),
+                config.get_or(
+                    "max_reserved_labels_count_astar",
+                    K_INITIAL_EDGE_LABEL_COUNT_ASTAR,
+                ),
                 config.get_or("clear_reserved_memory", false),
             ),
             mode: TravelMode::Drive,
@@ -204,7 +207,13 @@ impl<const FORWARD: bool> UnidirectionalAStar<FORWARD> {
         let mut density = 0;
         for edge in edges {
             // if the destination is at a node skip any outbound edges
-            if has_other_edges && (if FORWARD { edge.begin_node } else { edge.end_node }) {
+            if has_other_edges
+                && (if FORWARD {
+                    edge.begin_node
+                } else {
+                    edge.end_node
+                })
+            {
                 continue;
             }
             let edgeid = GraphId::from_value(edge.graph_id);
@@ -258,8 +267,11 @@ impl<const FORWARD: bool> UnidirectionalAStar<FORWARD> {
                     .rev()
                     .any(|d| d.edgeid == edgeid && edge.percent_along == d.percent_along)
             };
-            if (if FORWARD { edge.end_node } else { edge.begin_node })
-                && has_other_edges
+            if (if FORWARD {
+                edge.end_node
+            } else {
+                edge.begin_node
+            }) && has_other_edges
                 && !super_trivial()
             {
                 continue;
@@ -392,8 +404,7 @@ impl<const FORWARD: bool> UnidirectionalAStar<FORWARD> {
                 self.astarheuristic.get_with_distance(endpoint, &mut dist)
             };
 
-        let path_distance =
-            (f64::from(directededge.length()) * percent_traversed + 0.5) as u32;
+        let path_distance = (f64::from(directededge.length()) * percent_traversed + 0.5) as u32;
 
         let idx = self.edgelabels.len() as u32;
         let mut edge_destonly = false;
@@ -471,21 +482,25 @@ impl<const FORWARD: bool> UnidirectionalAStar<FORWARD> {
         if dest_path_edge.is_some() {
             label.set_destination();
         }
-        self.edgelabels.push(QueueLabel(label));
+        self.edgelabels.push(label);
 
-        if let Some(cb) = self.base.expansion_callback.as_mut() {
-            cb(
+        if let Some(cb) = &self.base.expansion_callback {
+            emit(
+                cb,
                 reader,
-                edgeid,
-                GraphId::default(),
-                "unidirectional_astar",
-                ExpansionEdgeStatus::Reached,
-                cost.secs,
-                (edge.distance + 0.5) as u32,
-                cost.cost,
-                Self::expansion_kind(),
-                flow_sources,
-                CALLBACK_TRAVEL_MODE,
+                &ExpansionEvent {
+                    edgeid: edgeid,
+                    prev_edgeid: GraphId::default(),
+                    algorithm: "unidirectional_astar",
+                    status: ExpansionEdgeStatus::Reached,
+                    duration: cost.secs,
+                    distance: (edge.distance + 0.5) as u32,
+                    cost: cost.cost,
+                    expansion_type: Self::expansion_kind(),
+                    flow_sources: flow_sources,
+                    mode: CALLBACK_TRAVEL_MODE,
+                    expansion_index: 0,
+                },
             );
         }
 
@@ -575,12 +590,7 @@ impl<const FORWARD: bool> UnidirectionalAStar<FORWARD> {
         if edge.is_shortcut() {
             return false;
         }
-        if !FORWARD
-            && !ctx
-                .costing
-                .base()
-                .may_access(edge, false, self.access_mode)
-        {
+        if !FORWARD && !ctx.costing.base().may_access(edge, false, self.access_mode) {
             return false;
         }
         let status = self.edgestatus.at(meta.edge_status);
@@ -613,8 +623,13 @@ impl<const FORWARD: bool> UnidirectionalAStar<FORWARD> {
             ctx.costing
                 .edge_cost_at(edge, meta.edge_id, tile, ctx.time_info, &mut flow_sources)
         } else {
-            ctx.costing
-                .edge_cost_at(opp_edge, opp_edge_id, &endtile, ctx.time_info, &mut flow_sources)
+            ctx.costing.edge_cost_at(
+                opp_edge,
+                opp_edge_id,
+                &endtile,
+                ctx.time_info,
+                &mut flow_sources,
+            )
         };
         let has_measured_speed = (flow_sources & K_DEFAULT_FLOW_MASK) != 0;
         let transition_cost_of = |edge_destonly: bool| -> Cost {
@@ -679,19 +694,23 @@ impl<const FORWARD: bool> UnidirectionalAStar<FORWARD> {
                     if self.base.expansion_callback.is_some() {
                         let prev_pred = self.prev_pred_edgeid(ctx.pred);
                         let path_distance = self.edgelabels[index as usize].path_distance();
-                        if let Some(cb) = self.base.expansion_callback.as_mut() {
-                            cb(
+                        if let Some(cb) = &self.base.expansion_callback {
+                            emit(
+                                cb,
                                 ctx.reader,
-                                if FORWARD { meta.edge_id } else { opp_edge_id },
-                                prev_pred,
-                                "unidirectional_astar",
-                                ExpansionEdgeStatus::Reached,
-                                newcost.secs,
-                                path_distance,
-                                newcost.cost,
-                                Self::expansion_kind(),
-                                flow_sources,
-                                CALLBACK_TRAVEL_MODE,
+                                &ExpansionEvent {
+                                    edgeid: if FORWARD { meta.edge_id } else { opp_edge_id },
+                                    prev_edgeid: prev_pred,
+                                    algorithm: "unidirectional_astar",
+                                    status: ExpansionEdgeStatus::Reached,
+                                    duration: newcost.secs,
+                                    distance: path_distance,
+                                    cost: newcost.cost,
+                                    expansion_type: Self::expansion_kind(),
+                                    flow_sources: flow_sources,
+                                    mode: CALLBACK_TRAVEL_MODE,
+                                    expansion_index: 0,
+                                },
                             );
                         }
                     }
@@ -875,28 +894,33 @@ impl<const FORWARD: bool> UnidirectionalAStar<FORWARD> {
         if dest_path_edge.is_some() {
             label.set_destination();
         }
-        self.edgelabels.push(QueueLabel(label));
+        self.edgelabels.push(label);
         self.adjacencylist.add(&self.edgelabels, idx);
         if dest_path_edge.is_none() {
             // only non-destination labels get an edge status
-            *self.edgestatus.at_mut(meta.edge_status) = EdgeStatusInfo::new(EdgeSet::Temporary, idx);
+            *self.edgestatus.at_mut(meta.edge_status) =
+                EdgeStatusInfo::new(EdgeSet::Temporary, idx);
         }
 
         if self.base.expansion_callback.is_some() {
             let prev_pred = self.prev_pred_edgeid(ctx.pred);
-            if let Some(cb) = self.base.expansion_callback.as_mut() {
-                cb(
+            if let Some(cb) = &self.base.expansion_callback {
+                emit(
+                    cb,
                     ctx.reader,
-                    if FORWARD { meta.edge_id } else { opp_edge_id },
-                    prev_pred,
-                    "unidirectional_astar",
-                    ExpansionEdgeStatus::Reached,
-                    cost.secs,
-                    path_distance,
-                    cost.cost,
-                    Self::expansion_kind(),
-                    flow_sources,
-                    CALLBACK_TRAVEL_MODE,
+                    &ExpansionEvent {
+                        edgeid: if FORWARD { meta.edge_id } else { opp_edge_id },
+                        prev_edgeid: prev_pred,
+                        algorithm: "unidirectional_astar",
+                        status: ExpansionEdgeStatus::Reached,
+                        duration: cost.secs,
+                        distance: path_distance,
+                        cost: cost.cost,
+                        expansion_type: Self::expansion_kind(),
+                        flow_sources: flow_sources,
+                        mode: CALLBACK_TRAVEL_MODE,
+                        expansion_index: 0,
+                    },
                 );
             }
         }
@@ -931,7 +955,8 @@ impl<const FORWARD: bool> UnidirectionalAStar<FORWARD> {
 
         if !costing.allowed_node(&nodeinfo) {
             let mut opp_tile = Some(tile.clone());
-            let (opp_edge_id, opp_edge) = reader.get_opposing_edge_with(pred.edgeid(), &mut opp_tile);
+            let (opp_edge_id, opp_edge) =
+                reader.get_opposing_edge_with(pred.edgeid(), &mut opp_tile);
             pred.set_deadend(true);
             let (Some(_), Some(opp_tile)) = (opp_edge, opp_tile) else {
                 return false;
@@ -1065,7 +1090,7 @@ impl<const FORWARD: bool> UnidirectionalAStar<FORWARD> {
             let mut previous_transition_cost = Cost::default();
             let mut edgelabel_index = dest;
             while edgelabel_index != K_INVALID_LABEL {
-                let edgelabel = self.edgelabels[edgelabel_index as usize].0;
+                let edgelabel = self.edgelabels[edgelabel_index as usize];
                 let predidx = edgelabel.predecessor();
                 if predidx == K_INVALID_LABEL {
                     cost += *edgelabel.cost();
@@ -1098,24 +1123,33 @@ impl<const FORWARD: bool> UnidirectionalAStar<FORWARD> {
         path
     }
 
-    fn callback_settled(&mut self, reader: &GraphReader, pred: &BDEdgeLabel, status: ExpansionEdgeStatus) {
+    fn callback_settled(
+        &mut self,
+        reader: &GraphReader,
+        pred: &BDEdgeLabel,
+        status: ExpansionEdgeStatus,
+    ) {
         if self.base.expansion_callback.is_none() {
             return;
         }
         let prev_pred = self.prev_pred_edgeid(pred);
-        if let Some(cb) = self.base.expansion_callback.as_mut() {
-            cb(
+        if let Some(cb) = &self.base.expansion_callback {
+            emit(
+                cb,
                 reader,
-                pred.edgeid(),
-                prev_pred,
-                "unidirectional_astar",
-                status,
-                pred.cost().secs,
-                pred.path_distance(),
-                pred.cost().cost,
-                Self::expansion_kind(),
-                K_NO_FLOW_MASK,
-                CALLBACK_TRAVEL_MODE,
+                &ExpansionEvent {
+                    edgeid: pred.edgeid(),
+                    prev_edgeid: prev_pred,
+                    algorithm: "unidirectional_astar",
+                    status: status,
+                    duration: pred.cost().secs,
+                    distance: pred.path_distance(),
+                    cost: pred.cost().cost,
+                    expansion_type: Self::expansion_kind(),
+                    flow_sources: K_NO_FLOW_MASK,
+                    mode: CALLBACK_TRAVEL_MODE,
+                    expansion_index: 0,
+                },
             );
         }
     }
@@ -1184,7 +1218,7 @@ impl<const FORWARD: bool> UnidirectionalAStar<FORWARD> {
             }
 
             // copy the label for use in costing
-            let mut pred = self.edgelabels[predindex as usize].0;
+            let mut pred = self.edgelabels[predindex as usize];
 
             if pred.destination() {
                 self.callback_settled(reader, &pred, ExpansionEdgeStatus::Connected);

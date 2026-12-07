@@ -1,21 +1,15 @@
 //! Port of `src/thor/triplegbuilder_utils.h` (the multimodal node builder), plus the pieces of
-//! `valhalla/proto_conversions.h` and `baldr::GraphTile` the trip leg builder needs that the
-//! baldr/proto crates do not provide yet (`GetSigns` with its linguistic map,
-//! `GetLaneConnectivity`, `admininfo`, the transit lookups).
+//! `valhalla/proto_conversions.h` the trip leg builder needs that the proto crate does not
+//! provide.
 
 // the binary searches keep the C++ shape
 #![allow(clippy::manual_midpoint, clippy::comparison_chain)]
 
-use std::collections::HashMap;
-
 use baldr::attributes_controller as keys;
 use baldr::datetime as dt;
 use baldr::graph_tile::GraphTile;
-use baldr::sign::SignType;
-use baldr::transit::{K_FIXED_SCHEDULE, K_FREQUENCY_SCHEDULE};
 use baldr::{
-    AdminInfo, AttributesController, DirectedEdge, GraphId, LaneConnectivity, NodeInfo, NodeType,
-    SignInfo, TransitDeparture, TransitRoute, TransitSchedule, TransitStop, Use,
+    AttributesController, DirectedEdge, GraphId, NodeInfo, NodeType, TransitSchedule, Use,
 };
 use errors::ValhallaError;
 use graph_reader::{GraphReader, GraphTilePtr};
@@ -24,14 +18,7 @@ use prost::Message;
 use proto::{Location, TransitPlatformInfo, trip_leg};
 use sif::{ModeCosting, TravelMode};
 
-use crate::pathalgorithm::std_exception;
-
-/// `name index -> (language, phonetic alphabet, pronunciation)` (C++ `LinguisticMap`).
-pub type LinguisticMap = HashMap<u8, (u8, u8, Vec<u8>)>;
-
-fn tile_err(e: &baldr::Error) -> ValhallaError {
-    std_exception(e.to_string())
-}
+use crate::pathalgorithm::{std_error, std_exception};
 
 /// NUL terminated bytes of the text list starting at `offset`.
 fn text_at(textlist: &[u8], offset: usize) -> &[u8] {
@@ -40,148 +27,7 @@ fn text_at(textlist: &[u8], offset: usize) -> &[u8] {
     &rest[..end]
 }
 
-/// `GraphTile::admininfo(idx)`.
-pub fn admininfo(tile: &GraphTile, idx: usize) -> Result<AdminInfo, ValhallaError> {
-    if idx >= tile.admins().len() {
-        return Err(std_exception("GraphTile AdminInfo index out of bounds"));
-    }
-    let admin = tile.admin(idx).map_err(|e| tile_err(&e))?;
-    let tl = tile.textlist();
-    let country = String::from_utf8_lossy(text_at(tl, admin.country_offset() as usize));
-    let state = String::from_utf8_lossy(text_at(tl, admin.state_offset() as usize));
-    Ok(AdminInfo::new(
-        &country,
-        &state,
-        &admin.country_iso(),
-        &admin.state_iso(),
-    ))
-}
-
-/// `GraphTile::GetName(offset)`.
-pub fn get_name(tile: &GraphTile, offset: u32) -> Result<String, ValhallaError> {
-    tile.get_name(offset).map_err(|e| tile_err(&e))
-}
-
-/// `GraphTile::GetSigns(idx, index_linguistic_map, signs_on_node)`.
-pub fn get_signs(
-    tile: &GraphTile,
-    idx: u32,
-    linguistics: &mut LinguisticMap,
-    signs_on_node: bool,
-) -> Result<Vec<SignInfo>, ValhallaError> {
-    let all = tile.signs();
-    let count = all.len() as i32;
-    let mut signs = Vec::new();
-    if count == 0 {
-        return Ok(signs);
-    }
-    let mut low = 0i32;
-    let mut high = count - 1;
-    let mut found = count;
-    while low <= high {
-        let mid = (low + high) / 2;
-        let sign = &all[mid as usize];
-        if idx == sign.index() {
-            found = mid;
-            high = mid - 1;
-        } else if idx < sign.index() {
-            high = mid - 1;
-        } else {
-            low = mid + 1;
-        }
-    }
-
-    let textlist = tile.textlist();
-    while found < count && all[found as usize].index() == idx {
-        let s = &all[found as usize];
-        found += 1;
-        if (s.text_offset() as usize) >= textlist.len() {
-            return Err(std_exception("GetSigns: offset exceeds size of text list"));
-        }
-        let text = &textlist[s.text_offset() as usize..];
-        if s.tagged() && s.sign_type() == SignType::Linguistic {
-            if s.is_route_num_type() == signs_on_node {
-                let mut p = 0usize;
-                while p < text.len() && text[p] != 0 {
-                    let header = baldr::edge_info::LinguisticTextHeader::read(&text[p..]);
-                    let start = p + baldr::edge_info::K_LINGUISTIC_HEADER_SIZE;
-                    let end = (start + usize::from(header.length())).min(text.len());
-                    let attrs = (
-                        header.language(),
-                        header.phonetic_alphabet(),
-                        text[start.min(text.len())..end].to_vec(),
-                    );
-                    p = start + usize::from(header.length());
-                    match linguistics.get_mut(&header.name_index()) {
-                        None => {
-                            linguistics.insert(header.name_index(), attrs);
-                        }
-                        Some(existing) => {
-                            if attrs.1 > existing.1
-                                && attrs.1 != baldr::PronunciationAlphabet::None.0
-                                && attrs.0 == existing.0
-                            {
-                                *existing = attrs;
-                            }
-                        }
-                    }
-                }
-            }
-            continue;
-        }
-        let is_node_sign_type =
-            s.sign_type() == SignType::JunctionName || s.sign_type() == SignType::TollName;
-        if is_node_sign_type == signs_on_node {
-            let t = String::from_utf8_lossy(text_at(text, 0)).into_owned();
-            signs.push(SignInfo::new(
-                s.sign_type(),
-                s.is_route_num_type(),
-                s.tagged(),
-                false,
-                0,
-                0,
-                t,
-            ));
-        }
-    }
-    if signs.is_empty() {
-        tracing::error!("No signs found for idx = {idx}");
-    }
-    Ok(signs)
-}
-
-/// `GraphTile::GetLaneConnectivity(idx)`: the lane connections ending on edge `idx`.
-pub fn get_lane_connectivity(tile: &GraphTile, idx: u32) -> &[LaneConnectivity] {
-    let lc = tile.lane_connectivity();
-    let count = lc.len() as i32;
-    if count == 0 {
-        tracing::error!("No lane connections found for idx = {idx}");
-        return &[];
-    }
-    let mut low = 0i32;
-    let mut high = count - 1;
-    let mut found = count;
-    while low <= high {
-        let mid = (low + high) / 2;
-        let c = &lc[mid as usize];
-        if idx == c.to() {
-            found = mid;
-            high = mid - 1;
-        } else if idx < c.to() {
-            high = mid - 1;
-        } else {
-            low = mid + 1;
-        }
-    }
-    let start = found as usize;
-    let mut end = start;
-    while end < lc.len() && lc[end].to() == idx {
-        end += 1;
-    }
-    &lc[start..end]
-}
-
-/// `GraphTile::turnlanes(idx)`.
+/// The lane masks of the turn lanes of edge `idx`.
 pub fn turnlanes(tile: &GraphTile, idx: u32) -> Vec<u16> {
     let offset = tile.turnlanes_offset(idx);
     if offset == 0 {
@@ -189,121 +35,6 @@ pub fn turnlanes(tile: &GraphTile, idx: u32) -> Vec<u16> {
     }
     let text = String::from_utf8_lossy(text_at(tile.textlist(), offset as usize)).into_owned();
     baldr::TurnLanes::lanemasks(&text).unwrap_or_default()
-}
-
-/// A transit departure; frequency departures carry the departure time found for the request.
-#[derive(Debug, Clone, Copy)]
-pub struct Departure {
-    pub dep: TransitDeparture,
-    pub departure_time: u32,
-}
-
-impl Departure {
-    pub fn elapsed_time(&self) -> u32 {
-        self.dep.elapsed_time()
-    }
-}
-
-/// `GraphTile::GetTransitDeparture(lineid, tripid, current_time)`.
-pub fn get_transit_departure(
-    tile: &GraphTile,
-    lineid: u32,
-    tripid: u32,
-    current_time: u32,
-) -> Option<Departure> {
-    let deps = tile.transit_departures();
-    let count = deps.len() as i32;
-    if count == 0 {
-        return None;
-    }
-    let mut low = 0i32;
-    let mut high = count - 1;
-    let mut found = count;
-    while low <= high {
-        let mid = (low + high) / 2;
-        let dep = &deps[mid as usize];
-        if lineid == dep.lineid()
-            && ((current_time <= dep.departure_time() && dep.departure_type() == K_FIXED_SCHEDULE)
-                || (current_time <= dep.end_time() && dep.departure_type() == K_FREQUENCY_SCHEDULE))
-        {
-            found = mid;
-            high = mid - 1;
-        } else if lineid < dep.lineid() {
-            high = mid - 1;
-        } else {
-            low = mid + 1;
-        }
-    }
-    let mut i = found as usize;
-    while i < deps.len() && deps[i].lineid() == lineid {
-        let d = deps[i];
-        i += 1;
-        if d.tripid() != tripid {
-            continue;
-        }
-        if d.departure_type() == K_FIXED_SCHEDULE {
-            return Some(Departure {
-                dep: d,
-                departure_time: d.departure_time(),
-            });
-        }
-        let mut departure_time = d.departure_time();
-        let end_time = d.end_time();
-        let frequency = d.frequency();
-        while departure_time < current_time && departure_time < end_time {
-            departure_time += frequency;
-        }
-        if departure_time >= current_time && departure_time < end_time {
-            return Some(Departure {
-                dep: d,
-                departure_time,
-            });
-        }
-    }
-    tracing::info!("No departures found for lineid = {lineid} and tripid = {tripid}");
-    None
-}
-
-/// `GraphTile::GetTransitStop(idx)`.
-pub fn get_transit_stop(tile: &GraphTile, idx: u32) -> Result<Option<&TransitStop>, ValhallaError> {
-    let stops = tile.transit_stops();
-    if stops.is_empty() {
-        return Ok(None);
-    }
-    stops
-        .get(idx as usize)
-        .map(Some)
-        .ok_or_else(|| std_exception("GraphTile Transit Stop index out of bounds"))
-}
-
-/// `GraphTile::GetTransitRoute(idx)`.
-pub fn get_transit_route(
-    tile: &GraphTile,
-    idx: u32,
-) -> Result<Option<&TransitRoute>, ValhallaError> {
-    let routes = tile.transit_routes();
-    if routes.is_empty() {
-        return Ok(None);
-    }
-    routes
-        .get(idx as usize)
-        .map(Some)
-        .ok_or_else(|| std_exception("GraphTile GetTransitRoute index out of bounds"))
-}
-
-/// `GraphTile::GetTransitSchedule(idx)`.
-pub fn get_transit_schedule(
-    tile: &GraphTile,
-    idx: u32,
-) -> Result<Option<&TransitSchedule>, ValhallaError> {
-    let schedules = tile.transit_schedules();
-    if schedules.is_empty() {
-        return Ok(None);
-    }
-    schedules
-        .get(idx as usize)
-        .map(Some)
-        .ok_or_else(|| std_exception("GraphTile GetTransitSchedule index out of bounds"))
 }
 
 // ---- proto_conversions.h ----
@@ -497,10 +228,8 @@ impl MultimodalBuilder {
         if let (true, Some(ped), Some(bike)) =
             (node.node_type() == NodeType::BikeShare, pedestrian, bicycle)
         {
-            let edgeinfo = start_tile
-                .edgeinfo(directededge)
-                .map_err(|e| tile_err(&e))?;
-            let tags = edgeinfo.get_tags().map_err(|e| tile_err(&e))?;
+            let edgeinfo = start_tile.edgeinfo(directededge).map_err(std_error)?;
+            let tags = edgeinfo.get_tags().map_err(std_error)?;
             let info = trip_node.bss_info.get_or_insert_with(Default::default);
             if let Some((_, v)) = tags.iter().find(|(t, _)| *t == baldr::TaggedValue::BssInfo) {
                 // bad data is treated as missing data
@@ -525,11 +254,13 @@ impl MultimodalBuilder {
         let stop_index = || -> Result<u32, ValhallaError> {
             Ok(start_tile
                 .node(startnode.id() as usize)
-                .map_err(|e| tile_err(&e))?
+                .map_err(std_error)?
                 .stop_index())
         };
         if node.node_type() == NodeType::TransitStation {
-            let station = get_transit_stop(start_tile, stop_index()?)?;
+            let station = start_tile
+                .get_transit_stop(stop_index()?)
+                .map_err(std_error)?;
             let info = trip_node
                 .transit_station_info
                 .get_or_insert_with(Default::default);
@@ -537,12 +268,16 @@ impl MultimodalBuilder {
                 if controller.enabled(keys::K_NODE_TRANSIT_STATION_INFO_ONESTOP_ID)
                     && station.one_stop_offset() != 0
                 {
-                    info.onestop_id = get_name(graphtile, station.one_stop_offset())?;
+                    info.onestop_id = graphtile
+                        .get_name(station.one_stop_offset())
+                        .map_err(std_error)?;
                 }
                 if controller.enabled(keys::K_NODE_TRANSIT_STATION_INFO_NAME)
                     && station.name_offset() != 0
                 {
-                    info.name = get_name(graphtile, station.name_offset())?;
+                    info.name = graphtile
+                        .get_name(station.name_offset())
+                        .map_err(std_error)?;
                 }
                 info.ll.get_or_insert_with(Default::default);
                 if controller.enabled(keys::K_NODE_TRANSIT_STATION_INFO_LAT_LON) {
@@ -551,7 +286,9 @@ impl MultimodalBuilder {
             }
         }
         if node.node_type() == NodeType::TransitEgress {
-            let egress = get_transit_stop(start_tile, stop_index()?)?;
+            let egress = start_tile
+                .get_transit_stop(stop_index()?)
+                .map_err(std_error)?;
             let info = trip_node
                 .transit_egress_info
                 .get_or_insert_with(Default::default);
@@ -559,12 +296,16 @@ impl MultimodalBuilder {
                 if controller.enabled(keys::K_NODE_TRANSIT_EGRESS_INFO_ONESTOP_ID)
                     && egress.one_stop_offset() != 0
                 {
-                    info.onestop_id = get_name(graphtile, egress.one_stop_offset())?;
+                    info.onestop_id = graphtile
+                        .get_name(egress.one_stop_offset())
+                        .map_err(std_error)?;
                 }
                 if controller.enabled(keys::K_NODE_TRANSIT_EGRESS_INFO_NAME)
                     && egress.name_offset() != 0
                 {
-                    info.name = get_name(graphtile, egress.name_offset())?;
+                    info.name = graphtile
+                        .get_name(egress.name_offset())
+                        .map_err(std_error)?;
                 }
                 info.ll.get_or_insert_with(Default::default);
                 if controller.enabled(keys::K_NODE_TRANSIT_EGRESS_INFO_LAT_LON) {
@@ -593,7 +334,9 @@ impl MultimodalBuilder {
         if !node.is_transit() {
             return Ok(());
         }
-        let platform = get_transit_stop(start_tile, node.stop_index())?;
+        let platform = start_tile
+            .get_transit_stop(node.stop_index())
+            .map_err(std_error)?;
         let info: &mut TransitPlatformInfo = trip_node
             .transit_platform_info
             .get_or_insert_with(Default::default);
@@ -618,12 +361,16 @@ impl MultimodalBuilder {
             if controller.enabled(keys::K_NODE_TRANSIT_PLATFORM_INFO_ONESTOP_ID)
                 && platform.one_stop_offset() != 0
             {
-                info.onestop_id = get_name(graphtile, platform.one_stop_offset())?;
+                info.onestop_id = graphtile
+                    .get_name(platform.one_stop_offset())
+                    .map_err(std_error)?;
             }
             if controller.enabled(keys::K_NODE_TRANSIT_PLATFORM_INFO_NAME)
                 && platform.name_offset() != 0
             {
-                info.name = get_name(graphtile, platform.name_offset())?;
+                info.name = graphtile
+                    .get_name(platform.name_offset())
+                    .map_err(std_error)?;
             }
             // station name and info for all platforms
             let first = node.edge_index() as usize;
@@ -638,20 +385,23 @@ impl MultimodalBuilder {
                             endnode.tile_base()
                         ))
                     })?;
-                    let ni2 = endtile
-                        .node(endnode.id() as usize)
-                        .map_err(|e| tile_err(&e))?;
-                    if let Some(station) = get_transit_stop(&endtile, ni2.stop_index())? {
+                    let ni2 = endtile.node(endnode.id() as usize).map_err(std_error)?;
+                    if let Some(station) = endtile
+                        .get_transit_stop(ni2.stop_index())
+                        .map_err(std_error)?
+                    {
                         if controller.enabled(keys::K_NODE_TRANSIT_PLATFORM_INFO_STATION_ONESTOP_ID)
                             && station.one_stop_offset() != 0
                         {
-                            info.station_onestop_id =
-                                get_name(&endtile, station.one_stop_offset())?;
+                            info.station_onestop_id = endtile
+                                .get_name(station.one_stop_offset())
+                                .map_err(std_error)?;
                         }
                         if controller.enabled(keys::K_NODE_TRANSIT_PLATFORM_INFO_STATION_NAME)
                             && station.name_offset() != 0
                         {
-                            info.station_name = get_name(&endtile, station.name_offset())?;
+                            info.station_name =
+                                endtile.get_name(station.name_offset()).map_err(std_error)?;
                         }
                     }
                     break;
@@ -672,14 +422,15 @@ impl MultimodalBuilder {
         if trip_id != 0 {
             let lineid = graphtile
                 .directededge(edge.id() as usize)
-                .map_err(|e| tile_err(&e))?
+                .map_err(std_error)?
                 .lineid();
-            let departure = get_transit_departure(
-                graphtile,
-                lineid,
-                trip_id,
-                (time_info.second_of_week % u64::from(K_SECONDS_PER_DAY)) as u32,
-            );
+            let departure = graphtile
+                .get_transit_departure(
+                    lineid,
+                    trip_id,
+                    (time_info.second_of_week % u64::from(K_SECONDS_PER_DAY)) as u32,
+                )
+                .map_err(std_error)?;
 
             self.assumed_schedule = false;
             if !origin.date_time.is_empty() {
@@ -689,7 +440,9 @@ impl MultimodalBuilder {
                 let days_from_creation = origin_pivot_days.wrapping_sub(date_created);
                 // upstream dereferences the departure here without a null check
                 let end_day = match departure {
-                    Some(d) => get_transit_schedule(graphtile, d.dep.schedule_index())?
+                    Some(d) => graphtile
+                        .get_transit_schedule(d.schedule_index())
+                        .map_err(std_error)?
                         .map_or(0, TransitSchedule::end_day),
                     None => 0,
                 };
@@ -721,17 +474,17 @@ impl MultimodalBuilder {
                     s
                 };
                 let dtime = duration(round_up_mins(
-                    d.departure_time.wrapping_sub(time_info.day_seconds()),
+                    d.departure_time().wrapping_sub(time_info.day_seconds()),
                 ));
                 if controller.enabled(keys::K_NODE_TRANSIT_PLATFORM_INFO_DEPARTURE_DATE_TIME) {
                     info.departure_date_time = dtime;
                 }
                 self.arrival_time = duration(round_up_mins(
-                    d.departure_time
+                    d.departure_time()
                         .wrapping_add(d.elapsed_time())
                         .wrapping_sub(time_info.day_seconds()),
                 ));
-                self.block_id = d.dep.blockid();
+                self.block_id = d.blockid();
             }
         } else {
             self.arrival_time.clear();

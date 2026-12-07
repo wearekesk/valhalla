@@ -18,12 +18,15 @@ use proto::{Api, Location, Options, ShapeFormat};
 use sif::edge_label::K_INITIAL_EDGE_LABEL_COUNT_DIJKSTRAS;
 use sif::{Cost, CostPtr, EdgeLabel, InternalTurn, ModeCosting, TravelMode};
 
-use crate::matrixalgorithm::{Destination, K_MAX_COST, MatrixBase, add_warning, reserve_pbf_arrays};
-use crate::search_support::{
-    EdgeSet, EdgeStatus, EdgeStatusInfo, K_INTERRUPT_ITERATIONS_INTERVAL, Queued, Result, ThorError,
-    correlated_edges, get_timezone_from_edge, is_trivial, location_ll, opt_is_invariant, opt_matrix_locations,
-    opt_shape_format, opt_verbose, time_info_make,
+use crate::edgestatus::{EdgeSet, EdgeStatus};
+use crate::matrixalgorithm::{
+    Destination, K_MAX_COST, MatrixBase, add_warning, reserve_pbf_arrays,
 };
+use crate::pathalgorithm::{
+    K_INTERRUPT_ITERATIONS_INTERVAL, Result, correlated_edges, is_trivial, make_time_info,
+    std_error, std_exception,
+};
+use loki::pbf::OptionsExt;
 
 /// `thor::TimeDistanceMatrix`
 pub struct TimeDistanceMatrix {
@@ -35,7 +38,7 @@ pub struct TimeDistanceMatrix {
     destinations: Vec<Destination>,
     costing: Option<CostPtr>,
     dest_edges: HashMap<u64, Vec<u32>>,
-    edgelabels: Vec<Queued<EdgeLabel>>,
+    edgelabels: Vec<EdgeLabel>,
     adjacencylist: DoubleBucketQueue,
     edgestatus: EdgeStatus,
     mode: TravelMode,
@@ -64,8 +67,10 @@ impl TimeDistanceMatrix {
             base: MatrixBase::new(config),
             settled_count: 0,
             current_cost_threshold: 0.0,
-            max_reserved_labels_count: config
-                .get_or("max_reserved_labels_count_dijkstras", K_INITIAL_EDGE_LABEL_COUNT_DIJKSTRAS),
+            max_reserved_labels_count: config.get_or(
+                "max_reserved_labels_count_dijkstras",
+                K_INITIAL_EDGE_LABEL_COUNT_DIJKSTRAS,
+            ),
             max_expansion_distance: 0,
             destinations: Vec::new(),
             costing: None,
@@ -92,10 +97,12 @@ impl TimeDistanceMatrix {
         mode: TravelMode,
         max_matrix_distance: f32,
     ) -> Result<bool> {
-        request.matrix.get_or_insert_with(Default::default).algorithm =
-            Algorithm::TimeDistanceMatrix as i32;
+        request
+            .matrix
+            .get_or_insert_with(Default::default)
+            .algorithm = Algorithm::TimeDistanceMatrix as i32;
         let options = request.options.get_or_insert_with(Options::default);
-        if opt_shape_format(options) != ShapeFormat::NoShape {
+        if options.shape_format() != ShapeFormat::NoShape as i32 {
             add_warning(request, 207, "");
         }
 
@@ -104,13 +111,13 @@ impl TimeDistanceMatrix {
             mode_costing
                 .get(mode.0 as usize)
                 .and_then(Clone::clone)
-                .ok_or_else(|| ThorError::runtime("No costing for travel mode"))?,
+                .ok_or_else(|| std_exception("No costing for travel mode"))?,
         );
         let options = request.options.get_or_insert_with(Options::default);
         self.max_expansion_distance = options.expansion_max_distance;
 
         let forward_search = options.sources.len() <= options.targets.len();
-        
+
         self.compute_matrix(forward_search, request, reader, max_matrix_distance)
     }
 
@@ -141,7 +148,9 @@ impl TimeDistanceMatrix {
     }
 
     fn costing(&self) -> Result<CostPtr> {
-        self.costing.clone().ok_or_else(|| ThorError::runtime("No costing"))
+        self.costing
+            .clone()
+            .ok_or_else(|| std_exception("No costing"))
     }
 
     /// `GetCostThreshold`
@@ -172,7 +181,7 @@ impl TimeDistanceMatrix {
         let Some(tile) = reader.get_graph_tile(node) else {
             return Ok(());
         };
-        let nodeinfo = *tile.node(node.id() as usize)?;
+        let nodeinfo = *tile.node(node.id() as usize).map_err(std_error)?;
         let costing = self.costing()?;
         if !costing.allowed_node(&nodeinfo) {
             return Ok(());
@@ -194,7 +203,7 @@ impl TimeDistanceMatrix {
         if !forward {
             let mut idx = nodeinfo.edge_index();
             for _ in 0..nodeinfo.edge_count() {
-                let e = tile.directededge(idx as usize)?;
+                let e = tile.directededge(idx as usize).map_err(std_error)?;
                 if e.localedgeidx() == pred.opp_local_idx() {
                     break;
                 }
@@ -204,10 +213,10 @@ impl TimeDistanceMatrix {
         }
 
         let base_edge = GraphId::new(node.tileid(), node.level(), nodeinfo.edge_index());
-        self.edgestatus.ensure(base_edge, &tile, 0);
+        self.edgestatus.get_ptr(base_edge, &tile, 0);
         for i in 0..nodeinfo.edge_count() {
             let edgeid = GraphId::new(node.tileid(), node.level(), nodeinfo.edge_index() + i);
-            let directededge = *tile.directededge(edgeid.id() as usize)?;
+            let directededge = *tile.directededge(edgeid.id() as usize).map_err(std_error)?;
             let es = self.edgestatus.get(edgeid, 0);
             if directededge.is_shortcut() || es.set() == EdgeSet::Permanent {
                 continue;
@@ -225,8 +234,11 @@ impl TimeDistanceMatrix {
                 let Some(t) = &t2 else {
                     continue;
                 };
-                opp_edge_id = t.opposing_edge_id(&directededge)?;
-                opp_edge = Some(*t.directededge(opp_edge_id.id() as usize)?);
+                opp_edge_id = t.opposing_edge_id(&directededge).map_err(std_error)?;
+                opp_edge = Some(
+                    *t.directededge(opp_edge_id.id() as usize)
+                        .map_err(std_error)?,
+                );
             }
 
             let mut restriction_idx = K_INVALID_RESTRICTION;
@@ -291,9 +303,21 @@ impl TimeDistanceMatrix {
             let mut newcost;
             let transition_cost;
             if forward {
-                newcost = costing.edge_cost_at(&directededge, edgeid, &tile, &offset_time, &mut flow_sources);
-                transition_cost =
-                    costing.transition_cost(&directededge, &nodeinfo, pred, &tile, limited, edge_destonly);
+                newcost = costing.edge_cost_at(
+                    &directededge,
+                    edgeid,
+                    &tile,
+                    &offset_time,
+                    &mut flow_sources,
+                );
+                transition_cost = costing.transition_cost(
+                    &directededge,
+                    &nodeinfo,
+                    pred,
+                    &tile,
+                    limited,
+                    edge_destonly,
+                );
             } else {
                 let (Some(oe), Some(t)) = (opp_edge.as_ref(), t2.as_ref()) else {
                     continue;
@@ -322,9 +346,10 @@ impl TimeDistanceMatrix {
 
             if es.set() == EdgeSet::Temporary {
                 let li = es.index();
-                let lab = self.edgelabels[li as usize].0;
+                let lab = self.edgelabels[li as usize];
                 if newcost.cost < lab.cost().cost {
-                    self.adjacencylist.decrease(&self.edgelabels, li, newcost.cost);
+                    self.adjacencylist
+                        .decrease(&self.edgelabels, li, newcost.cost);
                     self.edgelabels[li as usize].update(
                         pred_idx,
                         newcost,
@@ -384,16 +409,28 @@ impl TimeDistanceMatrix {
                     destonly_restriction_mask,
                 )
             };
-            self.edgelabels.push(Queued(label));
+            self.edgelabels.push(label);
             self.edgestatus
-                .set_info(edgeid, EdgeStatusInfo::new(EdgeSet::Temporary, idx), &tile, 0);
+                .set(edgeid, EdgeSet::Temporary, idx, &tile, 0);
             self.adjacencylist.add(&self.edgelabels, idx);
         }
 
         if !from_transition && nodeinfo.transition_count() > 0 {
-            let transitions: Vec<_> = tile.node_transitions(&nodeinfo)?.to_vec();
+            let transitions: Vec<_> = tile
+                .node_transitions(&nodeinfo)
+                .map_err(std_error)?
+                .to_vec();
             for trans in transitions {
-                self.expand(forward, reader, trans.endnode(), pred, pred_idx, true, &offset_time, false)?;
+                self.expand(
+                    forward,
+                    reader,
+                    trans.endnode(),
+                    pred,
+                    pred_idx,
+                    true,
+                    &offset_time,
+                    false,
+                )?;
             }
         }
         Ok(())
@@ -409,20 +446,29 @@ impl TimeDistanceMatrix {
     ) -> Result<bool> {
         let costing = self.costing()?;
         let options = request.options.get_or_insert_with(Options::default);
-        let invariant = opt_is_invariant(options);
-        let matrix_locations = opt_matrix_locations(options);
-        let verbose = opt_verbose(options);
+        let invariant = options.date_time_type == proto::options::DateTimeType::Invariant as i32;
+        let matrix_locations = options.matrix_locations();
+        let verbose = options.verbose();
         let target_count = options.targets.len();
 
         let bucketsize = costing.unit_size();
 
         let (mut origins, destinations) = if forward {
-            (std::mem::take(&mut options.sources), options.targets.clone())
+            (
+                std::mem::take(&mut options.sources),
+                options.targets.clone(),
+            )
         } else {
-            (std::mem::take(&mut options.targets), options.sources.clone())
+            (
+                std::mem::take(&mut options.targets),
+                options.sources.clone(),
+            )
         };
         let num_elements = origins.len() * destinations.len();
-        let time_infos: Vec<TimeInfo> = origins.iter_mut().map(|o| time_info_make(o, reader)).collect();
+        let time_infos: Vec<TimeInfo> = origins
+            .iter_mut()
+            .map(|o| make_time_info(o, reader))
+            .collect();
         if forward {
             options.sources.clone_from(&origins);
         } else {
@@ -439,23 +485,23 @@ impl TimeDistanceMatrix {
 
         for (origin_index, origin) in origins.iter().enumerate() {
             let labels_len = self.edgelabels.len();
-            self.edgelabels.reserve(
-                (self.max_reserved_labels_count as usize).saturating_sub(labels_len),
-            );
+            self.edgelabels
+                .reserve((self.max_reserved_labels_count as usize).saturating_sub(labels_len));
             let time_info = time_infos[origin_index];
 
             self.current_cost_threshold = self.get_cost_threshold(max_matrix_distance);
 
             self.adjacencylist
                 .reuse(0.0, self.current_cost_threshold, bucketsize)
-                .map_err(|e| ThorError::runtime(e.to_string()))?;
+                .map_err(|e| std_exception(e.to_string()))?;
 
             self.settled_count = 0;
             self.set_origin(forward, reader, origin, &time_info)?;
             self.set_destination_edges();
 
-            let mut n: u32 = 0;
-            let mut dest_edge_ids: HashMap<u32, GraphId> = HashMap::with_capacity(destinations.len());
+            let mut n: usize = 0;
+            let mut dest_edge_ids: HashMap<u32, GraphId> =
+                HashMap::with_capacity(destinations.len());
 
             loop {
                 let predindex = self.adjacencylist.pop(&self.edgelabels);
@@ -473,17 +519,21 @@ impl TimeDistanceMatrix {
                     break;
                 }
 
-                let pred = self.edgelabels[predindex as usize].0;
+                let pred = self.edgelabels[predindex as usize];
 
                 if !pred.origin() {
-                    self.edgestatus.update(pred.edgeid(), EdgeSet::Permanent, 0)?;
+                    self.edgestatus
+                        .update(pred.edgeid(), EdgeSet::Permanent, 0)
+                        .map_err(std_error)?;
                 }
 
                 if let Some(dests) = self.dest_edges.get(&pred.edgeid().value).cloned() {
                     let tile = reader
                         .get_graph_tile(pred.edgeid())
-                        .ok_or_else(|| ThorError::runtime("Destination edge tile not found"))?;
-                    let edge = *tile.directededge(pred.edgeid().id() as usize)?;
+                        .ok_or_else(|| std_exception("Destination edge tile not found"))?;
+                    let edge = *tile
+                        .directededge(pred.edgeid().id() as usize)
+                        .map_err(std_error)?;
                     for &dest_id in &dests {
                         dest_edge_ids.insert(dest_id, pred.edgeid());
                     }
@@ -527,7 +577,16 @@ impl TimeDistanceMatrix {
                     break;
                 }
 
-                self.expand(forward, reader, pred.endnode(), &pred, predindex, false, &time_info, invariant)?;
+                self.expand(
+                    forward,
+                    reader,
+                    pred.endnode(),
+                    &pred,
+                    predindex,
+                    false,
+                    &time_info,
+                    invariant,
+                )?;
 
                 if self.base.interrupt.is_some() {
                     let check = n.is_multiple_of(K_INTERRUPT_ITERATIONS_INTERVAL);
@@ -545,7 +604,13 @@ impl TimeDistanceMatrix {
     }
 
     /// `SetOrigin<expansion_direction>`
-    fn set_origin(&mut self, forward: bool, reader: &GraphReader, origin: &Location, time_info: &TimeInfo) -> Result<()> {
+    fn set_origin(
+        &mut self,
+        forward: bool,
+        reader: &GraphReader,
+        origin: &Location,
+        time_info: &TimeInfo,
+    ) -> Result<()> {
         let costing = self.costing()?;
         let edges = correlated_edges(origin);
         let has_other_edges = edges
@@ -553,14 +618,23 @@ impl TimeDistanceMatrix {
             .any(|e| if forward { !e.end_node } else { !e.begin_node });
 
         for edge in edges {
-            if (if forward { edge.end_node } else { edge.begin_node }) && has_other_edges {
+            if (if forward {
+                edge.end_node
+            } else {
+                edge.begin_node
+            }) && has_other_edges
+            {
                 continue;
             }
             let edgeid = GraphId::from_value(edge.graph_id);
             let avoid = if forward {
-                costing.base().avoid_as_origin_edge(edgeid, edge.percent_along as f32)
+                costing
+                    .base()
+                    .avoid_as_origin_edge(edgeid, edge.percent_along as f32)
             } else {
-                costing.base().avoid_as_destination_edge(edgeid, edge.percent_along as f32)
+                costing
+                    .base()
+                    .avoid_as_destination_edge(edgeid, edge.percent_along as f32)
             };
             if avoid {
                 continue;
@@ -568,8 +642,8 @@ impl TimeDistanceMatrix {
 
             let tile = reader
                 .get_graph_tile(edgeid)
-                .ok_or_else(|| ThorError::runtime("Origin edge tile not found"))?;
-            let directededge = *tile.directededge(edgeid.id() as usize)?;
+                .ok_or_else(|| std_exception("Origin edge tile not found"))?;
+            let directededge = *tile.directededge(edgeid.id() as usize).map_err(std_error)?;
 
             let Some(endtile) = reader.get_graph_tile(directededge.endnode()) else {
                 continue;
@@ -622,7 +696,11 @@ impl TimeDistanceMatrix {
                 &directededge,
                 &tile,
                 edgeid,
-                if time_info.valid { time_info.unix_time } else { 0 },
+                if time_info.valid {
+                    time_info.unix_time
+                } else {
+                    0
+                },
                 time_info.timezone_index as u32,
                 Some(&mut edge_destonly),
             );
@@ -649,7 +727,7 @@ impl TimeDistanceMatrix {
                 destonly_restriction_mask,
             );
             label.set_origin();
-            self.edgelabels.push(Queued(label));
+            self.edgelabels.push(label);
             self.adjacencylist
                 .add(&self.edgelabels, (self.edgelabels.len() - 1) as u32);
         }
@@ -657,16 +735,25 @@ impl TimeDistanceMatrix {
     }
 
     /// `InitDestinations<expansion_direction>`
-    fn init_destinations(&mut self, forward: bool, reader: &GraphReader, locations: &[Location]) -> Result<()> {
+    fn init_destinations(
+        &mut self,
+        forward: bool,
+        reader: &GraphReader,
+        locations: &[Location],
+    ) -> Result<()> {
         let costing = self.costing()?;
         for (idx, loc) in locations.iter().enumerate() {
             let mut first_edge = true;
             for edge in correlated_edges(loc) {
                 let mut edgeid = GraphId::from_value(edge.graph_id);
                 let avoid = if forward {
-                    costing.base().avoid_as_origin_edge(edgeid, edge.percent_along as f32)
+                    costing
+                        .base()
+                        .avoid_as_origin_edge(edgeid, edge.percent_along as f32)
                 } else {
-                    costing.base().avoid_as_destination_edge(edgeid, edge.percent_along as f32)
+                    costing
+                        .base()
+                        .avoid_as_destination_edge(edgeid, edge.percent_along as f32)
                 };
                 if avoid {
                     continue;
@@ -679,8 +766,8 @@ impl TimeDistanceMatrix {
 
                 let tile = reader
                     .get_graph_tile(edgeid)
-                    .ok_or_else(|| ThorError::runtime("Destination edge tile not found"))?;
-                let directededge = *tile.directededge(edgeid.id() as usize)?;
+                    .ok_or_else(|| std_exception("Destination edge tile not found"))?;
+                let directededge = *tile.directededge(edgeid.id() as usize).map_err(std_error)?;
                 let mut c = costing.edge_cost(&directededge, edgeid, &tile).cost;
 
                 if !forward {
@@ -699,8 +786,12 @@ impl TimeDistanceMatrix {
                     d.threshold = c;
                 }
 
-                d.dest_edges_percent_along.insert(edgeid.value, percent_along);
-                self.dest_edges.entry(edgeid.value).or_default().push(idx as u32);
+                d.dest_edges_percent_along
+                    .insert(edgeid.value, percent_along);
+                self.dest_edges
+                    .entry(edgeid.value)
+                    .or_default()
+                    .push(idx as u32);
             }
         }
         Ok(())
@@ -747,7 +838,7 @@ impl TimeDistanceMatrix {
                 continue;
             }
 
-            let (o_ll, d_ll) = (location_ll(origin), location_ll(dest_loc));
+            let (o_ll, d_ll) = (loki::pbf::to_ll(origin), loki::pbf::to_ll(dest_loc));
             let same_ll = o_ll.lat() == d_ll.lat() && o_ll.lng() == d_ll.lng();
             if same_ll {
                 dest.best_cost = Cost::new(0.0, 0.0);
@@ -766,7 +857,8 @@ impl TimeDistanceMatrix {
                 .copied()
                 .unwrap_or(0.0);
 
-            if pred.predecessor() == K_INVALID_LABEL && !is_trivial(pred.edgeid(), origin, dest_loc) {
+            if pred.predecessor() == K_INVALID_LABEL && !is_trivial(pred.edgeid(), origin, dest_loc)
+            {
                 continue;
             }
 
@@ -775,11 +867,15 @@ impl TimeDistanceMatrix {
             let opp_edge_id = reader.get_opposing_edge_id(pred.edgeid(), &mut t);
             let opp_tile = reader
                 .get_graph_tile(opp_edge_id)
-                .ok_or_else(|| ThorError::runtime("Opposing edge tile not found"))?;
+                .ok_or_else(|| std_exception("Opposing edge tile not found"))?;
             let mut begin_tile = Some(opp_tile.clone());
             let begin_node = reader.get_begin_node_id(edge, &mut begin_tile);
-            let begin_tile = begin_tile.ok_or_else(|| ThorError::runtime("Begin node tile not found"))?;
-            let timezone_index = begin_tile.node(begin_node.id() as usize)?.timezone() as i32;
+            let begin_tile =
+                begin_tile.ok_or_else(|| std_exception("Begin node tile not found"))?;
+            let timezone_index = begin_tile
+                .node(begin_node.id() as usize)
+                .map_err(std_error)?
+                .timezone() as i32;
 
             let secs = if pred.predecessor() == K_INVALID_LABEL {
                 0.0
@@ -792,7 +888,8 @@ impl TimeDistanceMatrix {
                 time_info.reverse(secs, timezone_index, None)
             };
             let newcost = *pred.cost()
-                - costing.edge_cost_at(edge, pred.edgeid(), tile, &offset_time, &mut flow_sources) * remainder;
+                - costing.edge_cost_at(edge, pred.edgeid(), tile, &offset_time, &mut flow_sources)
+                    * remainder;
             let dest = &mut self.destinations[dest_idx as usize];
             if newcost.cost < dest.best_cost.cost {
                 dest.best_cost = newcost;
@@ -869,11 +966,14 @@ impl TimeDistanceMatrix {
             matrix.costs[pbf_idx] = dest.best_cost.cost;
 
             // edge_ids[i] default-inserts an invalid id in C++
-            let edge = edge_ids.get(&(i as u32)).copied().unwrap_or(GraphId::INVALID);
+            let edge = edge_ids
+                .get(&(i as u32))
+                .copied()
+                .unwrap_or(GraphId::INVALID);
             let dt_info = dt::offset_date(
                 origin_dt,
                 origin_tz as u32,
-                get_timezone_from_edge(reader, edge),
+                reader.get_timezone_from_edge(edge, &mut None),
                 dest.best_cost.secs as u64 as f32,
             );
             matrix.date_times[pbf_idx] = dt_info.date_time;

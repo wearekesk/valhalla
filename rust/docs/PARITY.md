@@ -56,7 +56,7 @@ Initial status is `missing`; Gemini-era Rust files are re-triaged by each crate 
 | `src/baldr/edgetracker.cc` | 36 | `baldr/src/edge_tracker.rs` | ported |  |  |
 | `src/baldr/graphid.cc` | 145 | `baldr/src/graph_id.rs` | verified | graphid.rs, graphtile.rs (graphtile_id_from_string) |  |
 | `src/baldr/graphreader.cc` | 1171 | `crates/graph-reader/src/reader.rs`, `tile-store/src/cache.rs` | verified | graph-reader/tests/graphreader.rs 33/34 (ConnectTimeout ignored: slow), reader_graph.rs 17, tar_index.rs | One `Send + Sync` reader per process over any `TileSource`; traffic attached from every source; `GetTileSet`/`DoesTileExist` backend-aware; Flat cache keeps the first tile put (single-flight); LRU accounts the size passed to `Put` on eviction (C++ subtracts `end_offset`, mismatching the 1024 B mmap put size); thrown errors are `try_get_graph_tile` errors, `get_graph_tile` keeps them for `take_last_error` |
-| `src/baldr/graphtile.cc` | 1215 | `baldr/src/graph_tile.rs` | partial | graphtile.rs, real_tiles.rs | Initialize and DecompressTile ported; CacheTileURL/download in tile-store; GetSpeed in graph_tile.rs (graph-reader/tests/reader_graph.rs get_speed_*); AssociateOneStopIds is the lazily built `one_stops()` |
+| `src/baldr/graphtile.cc` | 1215 | `baldr/src/graph_tile.rs` | partial | graphtile.rs, real_tiles.rs | Initialize and DecompressTile ported; CacheTileURL/download in tile-store; GetSpeed in graph_tile.rs (graph-reader/tests/reader_graph.rs get_speed_*); AssociateOneStopIds is the lazily built `one_stops()`; admininfo, GetSigns, GetLaneConnectivity, GetNextDeparture, GetTransitDeparture, GetTransitStop/Route/Schedule, GetTransitOperatorId ported (thor tests) |
 | `src/baldr/graphtileheader.cc` | 84 | `baldr/src/graph_tile_header.rs` | verified | graphtileheader.rs |  |
 | `src/baldr/incident_singleton.h` | 385 | `crates/graph-reader/src/incidents.rs` | verified | graph-reader/tests/incident_loading.rs 8/8 (6 ported + GetIncidents + watcher shutdown) | Watcher owned by its reader (not a process static) and stopped on drop; log mode maps `incident_log` with memmap2 |
 | `src/baldr/laneconnectivity.cc` | 91 | `baldr/src/lane_connectivity.rs` | verified | laneconnectivity.rs |  |
@@ -341,7 +341,7 @@ Test ports: `test/factory.cc` (1/1), `test/parse_request.cc` (67/78 — the 11 w
 | `src/thor/map_matcher.cc` | 307 | crates/thor/src/map_matcher.rs | ported | crates/thor/tests/map_matcher.rs 4 synthetic | meili types mirrored (MatchResult, EdgeSegment); segments returned as indices |
 | `src/thor/matrix_action.cc` | 167 | crates/thor/src/matrix_action.rs | ported | matrix.rs matrix_action_select_optimal | `check_hierarchy_limits` (worker.cc) injected as a callback |
 | `src/thor/multimodal_astar.cc` | 620 | crates/thor/src/multimodal_astar.rs | ported | crates/thor/tests/multimodal_astar.rs 10/10 (8 ignored paris_bss, 1 utrecht) + 9 synthetic |  |
-| `src/thor/multimodal_transit.cc` | 838 | crates/thor/src/multimodal.rs | ported | crates/thor/tests/multimodal_astar.rs transit synthetic | `get_best_path_mut` mutates the transit/pedestrian costings like C++; GetNextDeparture/GetTransitOperatorId ported privately |
+| `src/thor/multimodal_transit.cc` | 838 | crates/thor/src/multimodal.rs | ported | crates/thor/tests/multimodal_astar.rs transit synthetic | `get_best_path_mut` mutates the transit/pedestrian costings like C++ |
 | `src/thor/optimized_route_action.cc` | 76 | crates/thor/src/optimized_route_action.rs | ported | dijkstras.rs optimized_route_reorders_locations | `path_depart_at` injected as a closure; original hierarchy limits restored (2085e78) |
 | `src/thor/optimizer.cc` | 196 | crates/thor/src/optimizer.rs | verified | optimizer.rs 1/1 (+2) | mt19937_64 + libstdc++ generate_canonical<float,24>; libstdc++ std::shuffle seeded like random_device |
 | `src/thor/route_action.cc` | 780 | crates/thor/src/route_action.rs | ported | crates/thor/tests/route_action.rs 13 synthetic; multipoint_routes.rs 13/13 (ignored: utrecht) | algorithm chosen as `PathAlgorithmKind`; costing mutations through `Arc::get_mut`; centroid() belongs to centroid.rs |
@@ -352,24 +352,24 @@ Test ports: `test/factory.cc` (1/1), `test/parse_request.cc` (67/78 — the 11 w
 | `src/thor/trace_attributes_action.cc` | 102 | | missing | | |
 | `src/thor/trace_route_action.cc` | 465 | crates/thor/src/trace_route_action.rs | ported |  | meili reached through `TraceMatcher` / `TraceMatcherFactory` (set by wiring) |
 | `src/thor/triplegbuilder.cc` | 2339 | crates/thor/src/triplegbuilder.rs | ported | crates/thor/tests/triplegbuilder.rs 6 synthetic | intermediates taken by shared slice |
-| `src/thor/triplegbuilder_utils.h` | 359 | crates/thor/src/triplegbuilder_utils.rs | ported |  | GetSigns/lane connectivity/admininfo/transit lookups ported privately |
+| `src/thor/triplegbuilder_utils.h` | 359 | crates/thor/src/triplegbuilder_utils.rs | ported |  | |
 | `src/thor/unidirectional_astar.cc` | 932 | crates/thor/src/unidirectional_astar.rs, timedep_forward.rs, timedep_reverse.rs | ported | crates/thor/tests/unidirectional_astar.rs 9 synthetic; timedep_paths.rs 6/6 (2 ignored utrecht); trivial_paths.rs 1/1 (ignored utrecht); astar.rs |  |
 | `src/thor/worker.cc` | 375 | crates/thor/src/worker.rs | ported | crates/thor/tests/thor_worker.rs 4/4 (+1; 2 ignored utrecht); worker_nullptr_tiles.rs 2/2 (+2 synthetic; 2 ignored whitelion) | route parts; matrix/isochrone members added by their modules; check/parse_hierarchy_limits (src/worker.cc) ported here |
 | `valhalla/thor/alternates.h` | 23 | crates/thor/src/alternates.rs | ported |  |  |
-| `valhalla/thor/astarheuristic.h` | 88 | crates/thor/src/search_support.rs | ported |  | C2-local copy, dedup with C1 |
+| `valhalla/thor/astarheuristic.h` | 88 | crates/thor/src/astarheuristic.rs | ported | | used by the route algorithms and costmatrix |
 | `valhalla/thor/bidirectional_astar.h` | 311 | crates/thor/src/bidirectional_astar.rs | ported |  |  |
 | `valhalla/thor/centroid.h` | 182 | crates/thor/src/centroid.rs | ported |  |  |
 | `valhalla/thor/costmatrix.h` | 315 | crates/thor/src/costmatrix.rs | ported |  |  |
 | `valhalla/thor/dijkstras.h` | 288 | crates/thor/src/dijkstras.rs | ported |  |  |
-| `valhalla/thor/edgestatus.h` | 178 | crates/thor/src/search_support.rs | ported |  | C2-local copy, dedup with C1 |
+| `valhalla/thor/edgestatus.h` | 178 | crates/thor/src/edgestatus.rs | verified | crates/thor/tests/edgestatus.rs 2/2 | `EdgeStatusRef` (slot, index) replaces `EdgeStatusInfo*`; shared by every thor algorithm |
 | `valhalla/thor/isochrone.h` | 129 | crates/thor/src/isochrone.rs | ported |  |  |
 | `valhalla/thor/map_matcher.h` | 45 | crates/thor/src/map_matcher.rs | ported |  |  |
 | `valhalla/thor/matrixalgorithm.h` | 285 | crates/thor/src/matrixalgorithm.rs | ported |  |  |
 | `valhalla/thor/multimodal_astar.h` | 172 | crates/thor/src/multimodal_astar.rs | ported |  |  |
 | `valhalla/thor/multimodal_transit.h` | 214 | crates/thor/src/multimodal.rs | ported |  |  |
 | `valhalla/thor/optimizer.h` | 151 | crates/thor/src/optimizer.rs | verified | optimizer.rs |  |
-| `valhalla/thor/pathalgorithm.h` | 216 | crates/thor/src/pathalgorithm.rs | ported | crates/thor/tests/astar.rs 40/40 (14 run, 26 ignored: fixtures) | `QueueLabel<T>` gives sif labels baldr's SortCost |
-| `valhalla/thor/pathinfo.h` | 64 | crates/thor/src/search_support.rs | partial |  | C2-local PathInfo for the centroid; dedup with C1 |
+| `valhalla/thor/pathalgorithm.h` | 216 | crates/thor/src/pathalgorithm.rs | ported | crates/thor/tests/astar.rs 40/40 (14 run, 26 ignored: fixtures) | also holds `ExpansionCallback`/`ExpansionEvent`, `InterruptFn` and the thor `Result` (C++ std exceptions as the 499 the worker makes of them) shared by every algorithm |
+| `valhalla/thor/pathinfo.h` | 64 | crates/thor/src/pathalgorithm.rs | ported |  |  |
 | `valhalla/thor/route_matcher.h` | 60 | crates/thor/src/route_matcher.rs | ported |  |  |
 | `valhalla/thor/timedistancebssmatrix.h` | 257 | crates/thor/src/timedistancebssmatrix.rs | ported |  |  |
 | `valhalla/thor/timedistancematrix.h` | 281 | crates/thor/src/timedistancematrix.rs | ported |  |  |

@@ -7,7 +7,7 @@
 
 use midgard::random::Mt19937;
 
-use crate::search_support::{Interrupt, Result};
+use crate::pathalgorithm::{InterruptFn, Result};
 
 /// `kCoolingRate`
 pub const K_COOLING_RATE: f32 = 0.93;
@@ -22,7 +22,9 @@ pub struct Mt19937_64 {
 
 impl std::fmt::Debug for Mt19937_64 {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Mt19937_64").field("index", &self.index).finish_non_exhaustive()
+        f.debug_struct("Mt19937_64")
+            .field("index", &self.index)
+            .finish_non_exhaustive()
     }
 }
 
@@ -200,7 +202,7 @@ pub struct Optimizer {
     best_cost: f32,
     tour: Vec<u32>,
     best_tour: Vec<u32>,
-    interrupt: Option<Interrupt>,
+    interrupt: Option<InterruptFn>,
     /// the `std::random_device` seed of the initial shuffle; random when `None`
     shuffle_seed: Option<u32>,
 }
@@ -232,7 +234,7 @@ impl Optimizer {
     }
 
     /// `set_interrupt`
-    pub fn set_interrupt(&mut self, interrupt: Option<Interrupt>) {
+    pub fn set_interrupt(&mut self, interrupt: Option<InterruptFn>) {
         self.interrupt = interrupt;
     }
 
@@ -249,11 +251,13 @@ impl Optimizer {
         } else if count == 4 {
             let tour1 = vec![0, 1, 2, 3];
             let tour2 = vec![0, 2, 1, 3];
-            return Ok(if self.tour_cost(costs, &tour1) < self.tour_cost(costs, &tour2) {
-                tour1
-            } else {
-                tour2
-            });
+            return Ok(
+                if self.tour_cost(costs, &tour1) < self.tour_cost(costs, &tour2) {
+                    tour1
+                } else {
+                    tour2
+                },
+            );
         }
 
         self.create_random_tour();

@@ -10,7 +10,8 @@ mod unidir_support;
 
 use baldr::{ComplexRestriction, DirectedEdge, GraphId, K_AUTO_ACCESS, RestrictionType};
 use common::GraphSpec;
-use thor::pathalgorithm::{PathAlgorithm, PathInfo};
+use graph_reader::GraphReader;
+use thor::pathalgorithm::{ExpansionCallback, ExpansionEvent, PathAlgorithm, PathInfo};
 use thor::timedep_forward::TimeDepForward;
 use thor::timedep_reverse::TimeDepReverse;
 use unidir_support::{auto_costing, best_path, edge_ids, fix_local_indices, loc, open_nodes};
@@ -47,7 +48,12 @@ fn build(spec: &mut GraphSpec) -> (common::Fixture, graph_reader::GraphReader) {
 
 /// Location with a single candidate (no opposing direction).
 fn loc_one(spec: &GraphSpec, k: usize, forward: bool, percent_along: f64) -> proto::Location {
-    common::location(vec![common::spec_path_edge(spec, k, forward, percent_along)])
+    common::location(vec![common::spec_path_edge(
+        spec,
+        k,
+        forward,
+        percent_along,
+    )])
 }
 
 fn run_both(
@@ -59,11 +65,23 @@ fn run_both(
     let costing = auto_costing(&serde_json::Value::Null);
     let _ = spec;
     let mut fwd = TimeDepForward::default();
-    let f = best_path(&mut fwd, &mut origin.clone(), &mut dest.clone(), reader, &costing)
-        .expect("forward path");
+    let f = best_path(
+        &mut fwd,
+        &mut origin.clone(),
+        &mut dest.clone(),
+        reader,
+        &costing,
+    )
+    .expect("forward path");
     let mut rev = TimeDepReverse::default();
-    let r = best_path(&mut rev, &mut origin.clone(), &mut dest.clone(), reader, &costing)
-        .expect("reverse path");
+    let r = best_path(
+        &mut rev,
+        &mut origin.clone(),
+        &mut dest.clone(),
+        reader,
+        &costing,
+    )
+    .expect("reverse path");
     (f, r)
 }
 
@@ -96,10 +114,19 @@ fn line_forward_and_reverse() {
     assert_eq!(edge_ids(&r), expected);
     // elapsed costs grow along the path and both directions agree on the total
     for p in [&f, &r] {
-        assert!(p.windows(2).all(|w| w[0].elapsed_cost.cost < w[1].elapsed_cost.cost));
+        assert!(
+            p.windows(2)
+                .all(|w| w[0].elapsed_cost.cost < w[1].elapsed_cost.cost)
+        );
     }
-    let (cf, cr) = (f.last().unwrap().elapsed_cost, r.last().unwrap().elapsed_cost);
-    assert!((cf.secs - cr.secs).abs() < 0.01 * cf.secs, "{cf:?} vs {cr:?}");
+    let (cf, cr) = (
+        f.last().unwrap().elapsed_cost,
+        r.last().unwrap().elapsed_cost,
+    );
+    assert!(
+        (cf.secs - cr.secs).abs() < 0.01 * cf.secs,
+        "{cf:?} vs {cr:?}"
+    );
     // path distance at the end of the forward path: half, full, half an edge
     assert_eq!(f.last().unwrap().path_distance, 1400.0);
     assert!(!f.iter().any(|p| p.trip_id != 0));
@@ -132,7 +159,12 @@ fn oneway_against_drivable_direction_goes_around() {
     let (_fx, reader) = build(&mut spec);
 
     // along the oneway: a single edge
-    let (f, r) = run_both(&spec, &reader, &loc_one(&spec, ab, true, 0.2), &loc_one(&spec, ab, true, 0.8));
+    let (f, r) = run_both(
+        &spec,
+        &reader,
+        &loc_one(&spec, ab, true, 0.2),
+        &loc_one(&spec, ab, true, 0.8),
+    );
     assert_eq!(f.len(), 1);
     assert_eq!(r.len(), 1);
 
@@ -225,12 +257,22 @@ fn time_dependent_forward_and_reverse() {
     let mut arrive = dest.clone();
     arrive.date_time = "2024-03-04T08:00".to_owned();
     let mut rev = TimeDepReverse::default();
-    let r = best_path(&mut rev, &mut origin.clone(), &mut arrive, &reader, &costing).unwrap();
+    let r = best_path(
+        &mut rev,
+        &mut origin.clone(),
+        &mut arrive,
+        &reader,
+        &costing,
+    )
+    .unwrap();
     assert_eq!(edge_ids(&r), lower);
 
     // the reverse elapsed times are those of a forward walk of the same edges
     let total = r.last().unwrap().elapsed_cost.secs;
-    assert!(r.windows(2).all(|w| w[0].elapsed_cost.secs < w[1].elapsed_cost.secs));
+    assert!(
+        r.windows(2)
+            .all(|w| w[0].elapsed_cost.secs < w[1].elapsed_cost.secs)
+    );
     assert!(total > 0.0);
 }
 
@@ -254,7 +296,12 @@ fn destination_only_chain() {
     let (_fx, reader) = build(&mut spec);
 
     // through traffic avoids the destination only edges
-    let (f, r) = run_both(&spec, &reader, &loc(&spec, xs, true, 0.5), &loc(&spec, ty, true, 0.5));
+    let (f, r) = run_both(
+        &spec,
+        &reader,
+        &loc(&spec, xs, true, 0.5),
+        &loc(&spec, ty, true, 0.5),
+    );
     let around = vec![
         spec.edge_id(xs, true),
         spec.edge_id(sq, true),
@@ -265,7 +312,12 @@ fn destination_only_chain() {
     assert_eq!(edge_ids(&r), around);
 
     // a destination inside the region enters it once and stays on the chain
-    let (f, r) = run_both(&spec, &reader, &loc(&spec, xs, true, 0.5), &loc(&spec, pt, true, 0.5));
+    let (f, r) = run_both(
+        &spec,
+        &reader,
+        &loc(&spec, xs, true, 0.5),
+        &loc(&spec, pt, true, 0.5),
+    );
     let inside = vec![
         spec.edge_id(xs, true),
         spec.edge_id(sp, true),
@@ -349,8 +401,12 @@ fn complex_restriction_forward_and_reverse() {
     // reverse search on b->a (keyed by its from edge, vias and to as opposing edges)
     let mut g = detour();
     let (ab, bc, ce) = (g.ab, g.bc, g.ce);
-    g.spec.modify(ce, true, |de| de.set_end_restriction(u32::from(K_AUTO_ACCESS)));
-    g.spec.modify(ab, false, |de| de.set_start_restriction(u32::from(K_AUTO_ACCESS)));
+    g.spec.modify(ce, true, |de| {
+        de.set_end_restriction(u32::from(K_AUTO_ACCESS))
+    });
+    g.spec.modify(ab, false, |de| {
+        de.set_start_restriction(u32::from(K_AUTO_ACCESS))
+    });
     g.spec.complex.push(common::ComplexSpec {
         from: (ab, true),
         to: (ce, true),
@@ -412,7 +468,10 @@ fn no_path_returns_empty() {
     );
     assert!(p.is_none());
     assert_eq!(fwd.name(), "time_dependent_forward_a*");
-    assert_eq!(TimeDepReverse::default().name(), "time_dependent_reverse_a*");
+    assert_eq!(
+        TimeDepReverse::default().name(),
+        "time_dependent_reverse_a*"
+    );
 }
 
 #[test]
@@ -423,12 +482,13 @@ fn interrupt_and_expansion_callback() {
     let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
     let sink = seen.clone();
     let mut fwd = TimeDepForward::default();
-    fwd.set_track_expansion(Some(Box::new(
-        move |_r, edge, _prev, alg, status, _d, _dist, _c, _t, _f, _m| {
-            assert_eq!(alg, "unidirectional_astar");
-            sink.lock().unwrap().push((edge, status));
+    let callback: ExpansionCallback = std::sync::Arc::new(std::sync::Mutex::new(
+        move |_r: &GraphReader, e: &ExpansionEvent| {
+            assert_eq!(e.algorithm, "unidirectional_astar");
+            sink.lock().unwrap().push((e.edgeid, e.status));
         },
-    )));
+    ));
+    fwd.set_track_expansion(Some(callback));
     let p = best_path(
         &mut fwd,
         &mut loc(&spec, e01, true, 0.5),
