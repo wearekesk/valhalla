@@ -1,1 +1,5 @@
-//! Maneuver generation and narrative. Ported in Wave 4 (agent D1).
+//! Maneuver generation and narrative (port of `valhalla/odin`, `src/odin`).
+
+mod locales {
+    include!(concat!(env!("OUT_DIR"), "/locales.rs"));
+}
