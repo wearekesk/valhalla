@@ -11,6 +11,10 @@ workspace = true
 [dependencies]
 baldr = { path = "../baldr" }
 proto = { path = "../proto" }
+errors = { path = "../errors" }
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
 
 [dev-dependencies]
 bytes.workspace = true

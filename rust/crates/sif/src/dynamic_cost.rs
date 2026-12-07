@@ -12,7 +12,7 @@ use std::sync::Arc;
 use baldr::{
     AccessRestriction, AccessType, ConditionalEvaluator, DirectedEdge, GraphId, GraphTile, K_ACCESS_RESTRICTION_MASKS,
     K_ALL_ACCESS, K_ALLOW_ALL, K_ALLOW_NONE, K_CURRENT_FLOW_MASK, K_DEFAULT_FLOW_MASK, K_DISABLE_FIXED_SPEED,
-    K_MAX_CURVATURE_FACTOR, K_MAX_SPEED_KPH, LimitedGraphReader, NodeInfo, NodeType, RestrictionType,
+    K_MAX_ASSUMED_SPEED, K_MAX_CURVATURE_FACTOR, K_MAX_SPEED_KPH, LimitedGraphReader, NodeInfo, NodeType, RestrictionType,
     RoadClass, TileHierarchy, TimeDomain, TimeInfo, TransitDeparture, TurnType, Use,
 };
 use proto::costing::{HasFilterClosures, HasOptions, Options as CostingOptions, options as opt};
@@ -814,6 +814,127 @@ impl DynamicCostBase {
         }
     }
 
+    /// The base `DynamicCost::Allowed(edge, tile, edgeid, disallow_mask)`, for models that
+    /// extend it.
+    #[inline]
+    #[must_use]
+    pub fn allowed_edge_base(&self, edge: &DirectedEdge, disallow_mask: u16) -> bool {
+        let access_mask = if self.ignore_access { u32::from(K_ALL_ACCESS) } else { self.access_mask };
+        let accessible = (edge.forwardaccess() & access_mask) != 0
+            || (self.ignore_oneways && (edge.reverseaccess() & access_mask) != 0);
+        let assumed_restricted = ((disallow_mask & K_DISALLOW_START_RESTRICTION) != 0 && edge.start_restriction() != 0)
+            || ((disallow_mask & K_DISALLOW_END_RESTRICTION) != 0 && edge.end_restriction() != 0)
+            || ((disallow_mask & K_DISALLOW_SIMPLE_RESTRICTION) != 0 && edge.restrictions() != 0)
+            || ((disallow_mask & K_DISALLOW_SHORTCUT) != 0 && edge.is_shortcut());
+        accessible && !assumed_restricted && (edge.use_type() != Use::Construction || self.ignore_construction)
+    }
+
+    /// The base `IsAccessible`, for models that extend it.
+    #[inline]
+    #[must_use]
+    pub fn is_accessible_base(&self, edge: &DirectedEdge) -> bool {
+        (edge.forwardaccess() & self.access_mask) != 0
+            || (self.ignore_access && (edge.forwardaccess() & u32::from(K_ALL_ACCESS)) != 0)
+            || (self.ignore_oneways && (edge.reverseaccess() & self.access_mask) != 0)
+            || (self.ignore_construction && edge.use_type() == Use::Construction)
+    }
+
+    /// The base `Allowed(node)`, for models that extend it.
+    #[inline]
+    #[must_use]
+    pub fn allowed_node_base(&self, node: &NodeInfo) -> bool {
+        ((u32::from(node.access()) & self.access_mask) != 0 || self.ignore_access)
+            && !(self.exclude_cash_only_tolls && node.cash_only_toll())
+    }
+
+    /// `EdgeFactor` applied to an `f32` factor the way C++ `factor *= EdgeFactor(id)` does
+    /// (in `double`, then narrowed).
+    #[inline]
+    #[must_use]
+    pub fn apply_edge_factor(&self, factor: f32, edgeid: GraphId) -> f32 {
+        (f64::from(factor) * self.edge_factor(edgeid)) as f32
+    }
+
+    /// `SpeedPenalty`: penalize edges faster than the top speed, using the smoothed (non-live)
+    /// speed when the edge speed came from live traffic.
+    #[inline]
+    #[must_use]
+    pub fn speed_penalty(
+        &self,
+        edge: &DirectedEdge,
+        tile: &GraphTile,
+        time_info: &TimeInfo,
+        flow_sources: u8,
+        edge_speed: f32,
+    ) -> f32 {
+        let mut average_edge_speed = edge_speed;
+        // dont use current speed layer for penalties as live speeds might be too low/too high
+        if self.top_speed != u32::from(K_MAX_ASSUMED_SPEED) && (flow_sources & K_CURRENT_FLOW_MASK) != 0 {
+            let mut tmp = 0u8;
+            average_edge_speed = crate::speed::get_speed(
+                tile,
+                edge,
+                self.flow_mask & !K_CURRENT_FLOW_MASK,
+                u64::from(time_info.second_of_week),
+                false,
+                &mut tmp,
+                0,
+            ) as f32;
+        }
+        if average_edge_speed > self.top_speed as f32 {
+            (average_edge_speed - self.top_speed as f32) * self.speed_penalty_factor
+        } else {
+            0.0
+        }
+    }
+
+    /// `GraphTile::GetSpeed` with this costing's flow mask and the time info's week second.
+    #[inline]
+    #[must_use]
+    pub fn tile_speed(
+        &self,
+        tile: &GraphTile,
+        edge: &DirectedEdge,
+        time_info: &TimeInfo,
+        is_truck: bool,
+        flow_sources: &mut u8,
+    ) -> u32 {
+        crate::speed::get_speed(
+            tile,
+            edge,
+            self.flow_mask,
+            u64::from(time_info.second_of_week),
+            is_truck,
+            flow_sources,
+            time_info.seconds_from_now,
+        )
+    }
+
+    /// `IsClosed` with this costing's closure settings; `false` when `edge` is not in `tile`.
+    #[inline]
+    #[must_use]
+    pub fn is_closed(&self, edge: &DirectedEdge, tile: &GraphTile) -> bool {
+        !self.ignore_closures && (self.flow_mask & K_CURRENT_FLOW_MASK) != 0 && tile.is_closed(edge).unwrap_or(false)
+    }
+
+    pub fn set_project_on_bss_connection(&mut self, project_on_bss_connection: bool) {
+        self.project_on_bss_connection = project_on_bss_connection;
+    }
+
+    #[must_use]
+    pub fn default_hierarchy_limits(&self) -> bool {
+        self.default_hierarchy_limits
+    }
+
+    pub fn set_default_hierarchy_limits(&mut self, default: bool) {
+        self.default_hierarchy_limits = default;
+    }
+
+    #[must_use]
+    pub fn use_hierarchy_limits(&self) -> bool {
+        self.use_hierarchy_limits
+    }
+
     /// `base_transition_cost`: node and edge-change costs common to every model.
     #[must_use]
     pub fn base_transition_cost<P: TransitionPredecessor + ?Sized>(
@@ -887,7 +1008,13 @@ pub trait DynamicCost: Send + Sync {
     ) -> bool;
 
     /// `EdgeCost(edge, departure, curr_time)`: cost of a transit edge.
-    fn edge_cost_transit(&self, edge: &DirectedEdge, departure: Option<&TransitDeparture>, curr_time: u32) -> Cost;
+    /// Non-transit models fail like the C++ `std::runtime_error`.
+    fn edge_cost_transit(
+        &self,
+        edge: &DirectedEdge,
+        departure: Option<&TransitDeparture>,
+        curr_time: u32,
+    ) -> crate::error::Result<Cost>;
 
     /// `EdgeCost(edge, id, tile, time_info, flow_sources)`: cost of traversing an edge at a time;
     /// `flow_sources` receives the speed sources used.
@@ -931,32 +1058,18 @@ pub trait DynamicCost: Send + Sync {
 
     /// `Allowed(node)`.
     fn allowed_node(&self, node: &NodeInfo) -> bool {
-        let b = self.base();
-        ((u32::from(node.access()) & b.access_mask) != 0 || b.ignore_access)
-            && !(b.exclude_cash_only_tolls && node.cash_only_toll())
+        self.base().allowed_node_base(node)
     }
 
     /// `Allowed(edge, tile, edgeid, disallow_mask)`: the quick access check used by location
     /// search and path recovery.
     fn allowed_edge(&self, edge: &DirectedEdge, _tile: &GraphTile, _edgeid: GraphId, disallow_mask: u16) -> bool {
-        let b = self.base();
-        let access_mask = if b.ignore_access { u32::from(K_ALL_ACCESS) } else { b.access_mask };
-        let accessible = (edge.forwardaccess() & access_mask) != 0
-            || (b.ignore_oneways && (edge.reverseaccess() & access_mask) != 0);
-        let assumed_restricted = ((disallow_mask & K_DISALLOW_START_RESTRICTION) != 0 && edge.start_restriction() != 0)
-            || ((disallow_mask & K_DISALLOW_END_RESTRICTION) != 0 && edge.end_restriction() != 0)
-            || ((disallow_mask & K_DISALLOW_SIMPLE_RESTRICTION) != 0 && edge.restrictions() != 0)
-            || ((disallow_mask & K_DISALLOW_SHORTCUT) != 0 && edge.is_shortcut());
-        accessible && !assumed_restricted && (edge.use_type() != Use::Construction || b.ignore_construction)
+        self.base().allowed_edge_base(edge, disallow_mask)
     }
 
     /// `IsAccessible`.
     fn is_accessible(&self, edge: &DirectedEdge) -> bool {
-        let b = self.base();
-        (edge.forwardaccess() & b.access_mask) != 0
-            || (b.ignore_access && (edge.forwardaccess() & u32::from(K_ALL_ACCESS)) != 0)
-            || (b.ignore_oneways && (edge.reverseaccess() & b.access_mask) != 0)
-            || (b.ignore_construction && edge.use_type() == Use::Construction)
+        self.base().is_accessible_base(edge)
     }
 
     /// `ModeSpecificAllowed`: model checks of height/weight/... restrictions.
@@ -1099,12 +1212,8 @@ pub trait DynamicCost: Send + Sync {
     }
 
     /// `IsClosed`: closed by live traffic (unless closures are ignored or live speeds unused).
-    fn is_closed(&self, edge: &DirectedEdge, tile: &GraphTile) -> baldr::Result<bool> {
-        let b = self.base();
-        if b.ignore_closures || (b.flow_mask & K_CURRENT_FLOW_MASK) == 0 {
-            return Ok(false);
-        }
-        tile.is_closed(edge)
+    fn is_closed(&self, edge: &DirectedEdge, tile: &GraphTile) -> bool {
+        self.base().is_closed(edge, tile)
     }
 
     fn transfer_cost(&self) -> Cost {

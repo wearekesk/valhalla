@@ -61,8 +61,8 @@ impl DynamicCost for Mock {
     ) -> bool {
         self.is_accessible(opp_edge)
     }
-    fn edge_cost_transit(&self, _edge: &DirectedEdge, _departure: Option<&TransitDeparture>, _curr_time: u32) -> Cost {
-        Cost::default()
+    fn edge_cost_transit(&self, _edge: &DirectedEdge, _departure: Option<&TransitDeparture>, _curr_time: u32) -> sif::Result<Cost> {
+        Ok(Cost::default())
     }
     fn edge_cost_at(&self, edge: &DirectedEdge, _: GraphId, _: &GraphTile, _: &TimeInfo, flow_sources: &mut u8) -> Cost {
         *flow_sources = 1;

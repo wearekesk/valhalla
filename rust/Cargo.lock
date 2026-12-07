@@ -2904,7 +2904,11 @@ dependencies = [
  "baldr",
  "bytemuck",
  "bytes",
+ "errors",
  "proto",
+ "serde_json",
+ "thiserror",
+ "tracing",
 ]
 
 [[package]]
