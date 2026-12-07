@@ -35,6 +35,7 @@ pub mod seq;
 pub mod tags;
 
 pub mod countryaccess;
+pub mod hilbert;
 pub mod idtable;
 pub mod osmaccess;
 pub mod timeparsing;
