@@ -2,13 +2,23 @@
 //!
 //! The C++ build runs `nodes_proc` / `ways_proc` / `rels_proc` from a Lua script through
 //! `LuaTagTransform::Transform`, which returns the script's output table as a string map, or an
-//! empty map when the script set `filter = 1`. [`TagTransform`] is that contract; the parser only
-//! ever sees the returned map.
+//! empty map when the script set `filter = 1` (or raised an error). [`TagTransform`] is that
+//! contract; the parser only ever sees the returned map.
+//!
+//! The data tables live in `data/tags.toml` / `data/admin_tags.toml` ([`tables`]); the logic in
+//! [`graph`] / [`admin`] mirrors the Lua functions one-to-one. [`DefaultTransform`] is graph.lua,
+//! [`AdminTransform`] is admin.lua.
 
 pub mod admin;
 pub mod graph;
+pub mod lua;
+pub mod tables;
 
 use std::collections::BTreeMap;
+
+pub use admin::AdminTransform;
+pub use graph::DefaultTransform;
+pub use tables::{AdminTables, GraphTables};
 
 /// A tag map: the input OSM tags of one object, or the transformed output.
 ///
@@ -19,7 +29,7 @@ pub type Tags = BTreeMap<String, String>;
 /// One member of an OSM relation, as `rel_members_proc` sees it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RelationMember {
-    /// `"n"`, `"w"` or `"r"` as in osm2pgsql.
+    /// `'n'`, `'w'` or `'r'` as in osm2pgsql.
     pub member_type: char,
     pub id: u64,
     pub role: String,
@@ -33,18 +43,19 @@ pub trait TagTransform: Send + Sync {
     fn way(&self, tags: &Tags) -> Tags;
     /// `rels_proc`: empty result = filtered.
     fn relation(&self, tags: &Tags) -> Tags;
-    /// `rel_members_proc`: returns `(filter, tags, member_superseded, boundary, polygon, roads)`
-    /// in osm2pgsql's shape. Not used by Valhalla's own parsers.
+    /// `rel_members_proc` (osm2pgsql's member hook; Valhalla's own parsers never call it).
     fn relation_members(&self, tags: &Tags, members: &[RelationMember]) -> RelationMembersResult;
 }
 
-/// The return values of `rel_members_proc`.
+/// The six return values of `rel_members_proc`:
+/// `filter, keyvalues, membersuperseeded, boundary, polygon, roads`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct RelationMembersResult {
-    pub filter: bool,
+    pub filter: i32,
     pub tags: Tags,
+    /// One flag per member (all 0 in graph.lua and admin.lua).
     pub member_superseded: Vec<i32>,
-    pub boundary: bool,
-    pub polygon: bool,
-    pub roads: bool,
+    pub boundary: i32,
+    pub polygon: i32,
+    pub roads: i32,
 }
