@@ -37,3 +37,4 @@ wiremock.workspace = true
 axum.workspace = true
 tower-http.workspace = true
 testcontainers.workspace = true
+tower.workspace = true

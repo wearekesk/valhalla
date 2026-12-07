@@ -79,11 +79,11 @@ pub fn write_indexed_tar(members: &[Member<'_>], out: &Path, mtime: u64) -> Resu
         }
         pos = data_off + (m.data.len() as u64).div_ceil(BLOCK as u64) * BLOCK as u64;
     }
+    // into_inner writes the end-of-archive marker (two zero blocks); pad to the record size
     let mut w = builder.into_inner().map_err(|e| io(&tmp, e))?;
-    // end-of-archive marker (two zero blocks) and record padding
     let end = pos + 2 * BLOCK as u64;
     let padded = end.div_ceil(RECORD) * RECORD;
-    let zeros = vec![0u8; usize::try_from(padded - pos).unwrap_or(0)];
+    let zeros = vec![0u8; usize::try_from(padded - end).unwrap_or(0)];
     w.write_all(&zeros).map_err(|e| io(&tmp, e))?;
 
     // patch the index into the first data block
