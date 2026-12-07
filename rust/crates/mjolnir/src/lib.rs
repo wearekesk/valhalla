@@ -36,6 +36,7 @@ pub mod tags;
 
 pub mod countryaccess;
 pub mod idtable;
+pub mod ingest_transit;
 pub mod osmaccess;
 pub mod timeparsing;
 pub mod util;

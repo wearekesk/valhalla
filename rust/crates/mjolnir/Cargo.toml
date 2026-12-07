@@ -28,6 +28,10 @@ tracing.workspace = true
 geo-types = "0.7"
 flatgeobuf = { version = "7", default-features = false }
 geozero = { version = "0.15", default-features = false, features = ["with-geo"] }
+gtfs-structures = { version = "0.52", default-features = false }
+# the civil date type gtfs-structures exposes (already in its dependency tree)
+jiff-gtfs = { package = "jiff", version = "0.2", default-features = false, features = ["std"] }
+rgb = "0.8"
 
 [dev-dependencies]
 rayon = "1.12"
