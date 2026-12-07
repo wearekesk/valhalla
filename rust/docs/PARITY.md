@@ -161,7 +161,7 @@ Initial status is `missing`; Gemini-era Rust files are re-triaged by each crate 
 | `valhalla/sif/costfactory.h` | 141 | `sif/src/costing.rs` | verified | tests/factory.rs, tests/parse_request.rs (TestDisableHierarchy) | `Costing` enum dispatch + `CostFactory` (takes the ConditionalEvaluator; `Default` uses `TzConditionalEvaluator`) |
 | `valhalla/sif/dynamiccost.h` | 1804 | `sif/src/dynamic_cost.rs`, `sif/src/parse.rs` | ported | tests/dynamic_cost.rs, tests/parse_request.rs | SpeedPenalty uses baldr `GraphTile::get_speed`; JSON_PBF_* macros as parse.rs helpers; edge_cost_transit returns Result |
 | `valhalla/sif/edgelabel.h` | 1061 | `sif/src/edge_label.rs` | verified | tests/edge_label.rs | C++ bitfield packing and truncation kept |
-| `valhalla/sif/hierarchylimits.h` | 79 | `sif/src/hierarchy_limits.rs` | ported | tests/hierarchylimits.rs (from_request) | StandAlone clamp/warning cases need worker.cc check_hierarchy_limits + gurka |
+| `valhalla/sif/hierarchylimits.h` | 79 | `sif/src/hierarchy_limits.rs` | ported | sif/tests/hierarchylimits.rs (from_request), worker/tests/hierarchylimits.rs (StandAlone Clamp 3/3) | the StandAlone Warnings case is a gurka test |
 | `valhalla/sif/motorcyclecost.h` | 34 | `sif/src/motorcyclecost.rs` | ported |  |  |
 | `valhalla/sif/motorscootercost.h` | 34 | `sif/src/motorscootercost.rs` | ported |  |  |
 | `valhalla/sif/nocost.h` | 33 | `sif/src/nocost.rs` | ported |  |  |
@@ -171,7 +171,7 @@ Initial status is `missing`; Gemini-era Rust files are re-triaged by each crate 
 | `valhalla/sif/transitcost.h` | 32 | `sif/src/transitcost.rs` | ported |  |  |
 | `valhalla/sif/truckcost.h` | 32 | `sif/src/truckcost.rs` | ported |  |  |
 
-Test ports: `test/factory.cc` (1/1), `test/parse_request.cc` (67/78 — the 11 worker-only cases polygons, denoise, generalize, show_locations, shape_match, best_paths, gps_accuracy, search_radius, turn_penalty_factor, filter_action, filter_attributes belong with the `ParseApi` port), `test/hierarchylimits.cc` (from_request 5/5; StandAlone Clamp*/Warnings need worker/gurka), all sif INLINE_TESTs (8/8).
+Test ports: `test/factory.cc` (1/1), `test/parse_request.cc` (67/78 here; the 11 worker cases are in `worker/tests/parse_request.rs`), `test/hierarchylimits.cc` (from_request 5/5; StandAlone Clamp 3/3 in `worker/tests/hierarchylimits.rs`; Warnings is gurka), all sif INLINE_TESTs (8/8).
 
 ## skadi (4 files, 892 lines)
 
@@ -317,7 +317,7 @@ Test ports: `test/factory.cc` (1/1), `test/parse_request.cc` (67/78 — the 11 w
 | `src/loki/tile_action.cc` | 950 | crates/loki/src/tile.rs, mvt.rs | ported | tile.rs (synthetic, 8) | vtzero-ordered writer over prost vector_tile.proto; boost line/box intersection rounds to the grid |
 | `src/loki/trace_route_action.cc` | 249 | crates/loki/src/worker.rs | ported | loki_worker_locate_and_trace |  |
 | `src/loki/transit_available_action.cc` | 48 | crates/loki/src/worker.rs | ported |  | `tyr::serializeTransitAvailable` is D2's |
-| `src/loki/worker.cc` | 656 | crates/loki/src/worker.rs | ported | loki_service.rs (10, osrm ignored) | config/limits/parse_location/parse_costing; `work`/`run_service` are D3's; `LokiDeps::from_config` builds the sif factory, connectivity map and sampler like the constructor; `status` returns 199 when `to_geojson` fails |
+| `src/loki/worker.cc` | 656 | crates/loki/src/worker.rs | ported | loki_service.rs (10, osrm ignored) | config/limits/parse_location/parse_costing; `work`/`run_service` are the service crate's (`service::handle`, osrm/valhalla failure requests in service/tests/loki_service.rs); `LokiDeps::from_config` builds the sif factory, connectivity map and sampler like the constructor; `status` returns 199 when `to_geojson` fails |
 | `valhalla/loki/linear_cost_factors.h` | 35 | crates/loki/src/linear_cost_factors.rs | ported |  |  |
 | `valhalla/loki/node_search.h` | 32 | crates/loki/src/node_search.rs | verified |  |  |
 | `valhalla/loki/polygon_search.h` | 27 | crates/loki/src/polygon_search.rs | ported |  |  |
@@ -445,7 +445,7 @@ Test ports: `test/factory.cc` (1/1), `test/parse_request.cc` (67/78 — the 11 w
 
 | C++ file | Lines | Rust file | Status | Tests | Notes |
 |---|---|---|---|---|---|
-| `src/tyr/actor.cc` | 396 | | missing | | |
+| `src/tyr/actor.cc` | 396 | `crates/valhalla/src/actor.rs` | ported | valhalla/tests/actor.rs (Basic on the protobuf, Route, TraceAttributes, SupportedFormats; Tile ignored: utrecht; Basic json behind `full`) | `valhalla::Actor`; odin/tyr through the `Backend` trait, wired by `Actor::new` under feature `full`; `run(api)` is the action after `ParseApi` that the http service uses |
 | `src/tyr/expansion_serializer.cc` | 99 | | missing | | |
 | `src/tyr/height_serializer.cc` | 124 | | missing | | |
 | `src/tyr/isochrone_serializer.cc` | 549 | | missing | | |
@@ -461,7 +461,7 @@ Test ports: `test/factory.cc` (1/1), `test/parse_request.cc` (67/78 — the 11 w
 | `src/tyr/serializers.cc` | 582 | | missing | | |
 | `src/tyr/trace_serializer.cc` | 750 | | missing | | |
 | `src/tyr/transit_available_serializer.cc` | 37 | | missing | | |
-| `valhalla/tyr/actor.h` | 234 | | missing | | |
+| `valhalla/tyr/actor.h` | 234 | `crates/valhalla/src/actor.rs` | ported | valhalla/tests/actor.rs |  |
 | `valhalla/tyr/serializer_constants.h` | 24 | | missing | | |
 | `valhalla/tyr/serializers.h` | 298 | | missing | | |
 
@@ -473,21 +473,21 @@ Test ports: `test/factory.cc` (1/1), `test/parse_request.cc` (67/78 — the 11 w
 | `src/config.cc` | 52 | `config/src/lib.rs` | verified | config/tests/configuration*.rs |  |
 | `src/exceptions.cc` | 194 | `errors/src/lib.rs, errors/src/tables.rs` | ported | errors unit tests | add_warning maps to errors::warning |
 | `src/filesystem_utils.cc` | 68 | | missing | | |
-| `src/proto_conversions.cc` | 478 | | missing | | |
+| `src/proto_conversions.cc` | 478 | `crates/worker/src/conversions.rs` | verified | conversions unit tests (round trips, language tags, travel modes) | enum names take the raw prost `i32`; incidentTypeToString/travel_mode_type return `Err` where C++ throws |
 | `src/valhalla_expand_bounding_box.cc` | 76 | | missing | | |
 | `src/valhalla_export_edges.cc` | 338 | | missing | | |
-| `src/valhalla_loki_worker.cc` | 24 | | missing | | |
-| `src/valhalla_odin_worker.cc` | 24 | | missing | | |
-| `src/valhalla_service.cc` | 260 | | missing | | |
-| `src/valhalla_thor_worker.cc` | 24 | | missing | | |
-| `src/worker.cc` | 1780 | | missing | | |
+| `src/valhalla_loki_worker.cc` | 24 | | missing | | non-goal: ZMQ worker mode, replaced by the http service |
+| `src/valhalla_odin_worker.cc` | 24 | | missing | | non-goal: ZMQ worker mode, replaced by the http service |
+| `src/valhalla_service.cc` | 260 | `crates/service/src/*`, `crates/cli/src/bin/valhalla_service.rs` | ported | service/tests/http.rs (9: status codes, CORS, content types, GET/POST/pbf, draining, body limit, timeout, disconnect interrupt, graceful shutdown, one-shot), loki_service.rs (3), skadi_service.rs (1) | axum instead of prime_server: one actor per concurrent request on a blocking thread over one shared reader; client disconnect/timeout interrupt thor and odin; SIGTERM drains `drain_seconds` (status 102) then stops; also `/tile/{z}/{x}/{y}`; the binary needs feature `full` (odin/tyr) |
+| `src/valhalla_thor_worker.cc` | 24 | | missing | | non-goal: ZMQ worker mode, replaced by the http service |
+| `src/worker.cc` | 1780 | `crates/worker/src/{parse,service,statsd}.rs` | verified | worker/tests/parse_request.rs (11 C++ cases + 12), hierarchylimits.rs (StandAlone clamps 3/3), statsd.rs (1 + 1); service/tests/loki_service.rs | `ParseApi` (json, pbf, http), every option/default/warning/error; rapidjson asserts as `Error::Std`; `serialize_error`'s json body is tyr's (`record_error` keeps its statistics); check/parse_hierarchy_limits are in thor/src/worker.rs; statsd client hand-written (cpp-statsd-client format, AF_INET) |
 | `valhalla/config.h` | 48 | `config/src/lib.rs` | verified | config/tests/configuration*.rs | version macros not ported |
 | `valhalla/exceptions.h` | 51 | `errors/src/lib.rs` | ported | errors unit tests |  |
 | `valhalla/filesystem_utils.h` | 113 | | missing | | |
 | `valhalla/macro.h` | 9 | | missing | | |
-| `valhalla/proto_conversions.h` | 596 | | missing | | |
+| `valhalla/proto_conversions.h` | 596 | `crates/worker/src/conversions.rs`, `crates/thor/src/triplegbuilder_utils.rs` | ported | conversions unit tests | the `GetTripLeg*` baldr mappings are thor's |
 | `valhalla/valhalla.h` | 5 | | missing | | |
-| `valhalla/worker.h` | 181 | | missing | | |
+| `valhalla/worker.h` | 181 | `crates/worker/src/lib.rs`, `crates/worker/src/service.rs` | ported | worker tests | `service_worker_t` is `ServiceWorker`; MIME constants and CORS/attachment headers |
 
 ## New Rust-only crates (Wave 0)
 
@@ -496,6 +496,8 @@ Test ports: `test/factory.cc` (1/1), `test/parse_request.cc` (67/78 — the 11 w
 | `errors` | `ValhallaError` mirroring `src/exceptions.cc` (codes, HTTP status, messages, OSRM error) | ported | unit tests |
 | `json` | `baldr/json.h` DOM and a rapidjson-compatible `Writer` (Grisu2 `dtoa`, `SetMaxDecimalPlaces`) | verified | `json.rs`, `rapidjson_writer.rs` (rapidjson's own dtoa/writer cases) |
 | `config` | boost ptree-style dotted access over JSON config | verified | `configuration.rs` |
+| `worker` | `src/worker.cc` + `src/proto_conversions.cc`: ParseApi, enum tables, service helpers, statsd | verified | `parse_request.rs`, `hierarchylimits.rs`, `statsd.rs` |
+| `service` | the HTTP service replacing prime_server (`valhalla_service`) | ported | `http.rs`, `loki_service.rs`, `skadi_service.rs` |
 | `tile-store` | `TileSource`/`AsyncTileSource`, `TileKey`, `StoreError`, `DirSource`, `TarSource`, tile caches, `LayeredSource`, `mjolnir.*` resolution; remote backends behind features `http`, `s3`, `gcs`, `azure` (default build is local-only) | ported | `dir_source.rs`, `tar.rs`, `cache.rs`, `equivalence.rs`, `http_tiles.rs`, `http_faults.rs`, `object.rs` |
 | `graph-reader` | `baldr::GraphReader` (`graph_reader::GraphReader`) over `tile-store`: tile caches, every graph helper of `graphreader.h`, shortcut recovery, incidents, connectivity map, `merge`; own crate because `tile-store` depends on `baldr` | verified | `graphreader.rs`, `reader_graph.rs`, `recover_shortcut.rs`, `incident_loading.rs`, `tar_index.rs` |
 
