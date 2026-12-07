@@ -4381,20 +4381,23 @@ dependencies = [
 name = "valhalla"
 version = "0.1.0"
 dependencies = [
- "axum 0.8.9",
  "baldr",
- "clap",
+ "config",
+ "errors",
+ "graph-reader",
  "loki",
  "meili",
  "midgard",
  "mjolnir",
  "odin",
- "serde_json",
+ "prost 0.14.6",
+ "proto",
  "sif",
  "skadi",
  "thor",
- "tokio",
+ "tracing",
  "tyr",
+ "worker",
 ]
 
 [[package]]

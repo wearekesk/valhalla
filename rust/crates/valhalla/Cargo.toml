@@ -1,16 +1,31 @@
 [package]
 name = "valhalla"
 version = "0.1.0"
-edition = "2021"
-description = "Re-export crate and CLI for the Valhalla routing engine"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+description = "Facade of the Valhalla routing engine: the module crates and the Actor (tyr::actor_t)"
 
 [lints]
 workspace = true
 
+[features]
+default = []
+# The odin narrative and tyr serializers behind `Actor::new`; on once both crates are ported.
+full = []
+# remote tile sources for the GraphReader the actor builds from config
+http = ["graph-reader/http"]
+s3 = ["graph-reader/s3"]
+gcs = ["graph-reader/gcs"]
+azure = ["graph-reader/azure"]
+
 [dependencies]
-# Re-export all crates
 midgard = { path = "../midgard" }
 baldr = { path = "../baldr" }
+config = { path = "../config" }
+errors = { path = "../errors" }
+graph-reader = { path = "../graph-reader" }
+proto = { path = "../proto" }
 sif = { path = "../sif" }
 mjolnir = { path = "../mjolnir" }
 loki = { path = "../loki" }
@@ -19,13 +34,8 @@ thor = { path = "../thor" }
 odin = { path = "../odin" }
 tyr = { path = "../tyr" }
 skadi = { path = "../skadi" }
+worker = { path = "../worker" }
+tracing.workspace = true
 
-serde_json.workspace = true
-clap = { version = "4", features = ["derive"], optional = true }
-tokio = { version = "1", features = ["full"], optional = true }
-axum = { version = "0.8", optional = true }
-
-[features]
-default = []
-cli = ["clap"]
-service = ["cli", "tokio", "axum"]
+[dev-dependencies]
+prost.workspace = true
