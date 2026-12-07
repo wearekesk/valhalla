@@ -24,6 +24,8 @@ toml = "0.9"
 thiserror.workspace = true
 tracing.workspace = true
 geo-types = "0.7"
+flatgeobuf = { version = "7", default-features = false }
+geozero = { version = "0.15", default-features = false, features = ["with-geo"] }
 
 [dev-dependencies]
 tempfile.workspace = true
