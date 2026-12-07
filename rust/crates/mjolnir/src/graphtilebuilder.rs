@@ -646,6 +646,18 @@ impl GraphTileBuilder {
         }
     }
 
+    /// `AddSigns(idx, signs)` for signs whose text is raw bytes (linguistic signs carry binary
+    /// headers that a `SignInfo` string cannot hold).
+    pub fn add_signs_raw(&mut self, idx: u32, signs: &[crate::tileutil::RawSign]) {
+        for sign in signs {
+            if !sign.text.is_empty() {
+                let offset = self.add_name(&sign.text);
+                self.signs_builder
+                    .push(Sign::new(idx, sign.sign_type, sign.is_route_num, sign.tagged, offset));
+            }
+        }
+    }
+
     pub fn add_lane_connectivity(&mut self, lc: Vec<LaneConnectivity>) {
         self.lane_connectivity_offset += (std::mem::size_of::<LaneConnectivity>() * lc.len()) as u32;
         self.lane_connectivity_builder.extend(lc);
