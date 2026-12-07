@@ -251,6 +251,11 @@ pub struct ThorWorker {
     pub hierarchy_limits_config_costmatrix: HierarchyLimitsConfig,
 
     pub interrupt: Option<InterruptFn>,
+
+    /// `matcher_factory`: meili's map matcher over a request's shape
+    pub matcher_factory: Option<crate::trace_route_action::TraceMatcherFactory>,
+    /// `matcher`: the map matcher of the current request
+    pub matcher: Option<Box<dyn crate::trace_route_action::TraceMatcher>>,
 }
 
 impl std::fmt::Debug for ThorWorker {
@@ -351,6 +356,8 @@ impl ThorWorker {
                 true,
             ),
             interrupt: None,
+            matcher_factory: None,
+            matcher: None,
         })
     }
 
@@ -482,6 +489,7 @@ impl ThorWorker {
         self.timedep_reverse.clear();
         self.multi_modal_transit.clear();
         self.multimodal_astar.clear();
+        self.matcher = None;
         if self.reader.over_committed() {
             self.reader.trim();
         }

@@ -36,6 +36,7 @@ pub mod route_matcher;
 mod stdsort;
 pub mod timedep_forward;
 pub mod timedep_reverse;
+pub mod trace_route_action;
 pub mod triplegbuilder;
 pub mod triplegbuilder_utils;
 pub mod unidirectional_astar;
