@@ -23,11 +23,13 @@ proto = { path = "../proto" }
 errors = { path = "../errors" }
 json = { path = "../json" }
 prost.workspace = true
-tiff.workspace = true
+bytemuck.workspace = true
+skadi = { path = "../skadi" }
 tracing.workspace = true
 
 [dev-dependencies]
 serde_json.workspace = true
+tiff.workspace = true
 config = { path = "../config" }
 loki = { path = "../loki" }
 sif = { path = "../sif" }
