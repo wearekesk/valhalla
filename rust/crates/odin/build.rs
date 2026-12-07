@@ -21,7 +21,12 @@ fn main() {
     let mut out = String::from("pub(crate) static LOCALES_JSON: &[(&str, &str)] = &[\n");
     for f in &files {
         let stem = f.file_stem().unwrap().to_str().unwrap();
-        writeln!(out, "    ({stem:?}, include_str!({:?})),", f.display().to_string()).unwrap();
+        writeln!(
+            out,
+            "    ({stem:?}, include_str!({:?})),",
+            f.display().to_string()
+        )
+        .unwrap();
         println!("cargo:rerun-if-changed={}", f.display());
     }
     out.push_str("];\n");
