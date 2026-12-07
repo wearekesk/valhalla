@@ -48,6 +48,7 @@ pub mod osmnodelinguistic;
 pub mod osmrestriction;
 pub mod osmway;
 pub mod refs;
+pub mod servicedays;
 pub mod uniquenames;
 
 pub mod admin;
