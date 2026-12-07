@@ -14,14 +14,22 @@ use sif::{CostFactory, ModeCosting, TravelMode, parse_costing_options};
 use thor::bidirectional_astar::BidirectionalAStar;
 use thor::pathalgorithm::PathAlgorithm;
 
-fn mode_costing(t: Type, tweak: impl Fn(&mut dyn sif::DynamicCost)) -> (ModeCosting, TravelMode, Options) {
+fn mode_costing(
+    t: Type,
+    tweak: impl Fn(&mut dyn sif::DynamicCost),
+) -> (ModeCosting, TravelMode, Options) {
     let mut options = Options {
         costing_type: t as i32,
         ..Default::default()
     };
     let mut warnings = Vec::new();
-    parse_costing_options(&serde_json::Value::Null, "/costing_options", &mut options, &mut warnings)
-        .unwrap();
+    parse_costing_options(
+        &serde_json::Value::Null,
+        "/costing_options",
+        &mut options,
+        &mut warnings,
+    )
+    .unwrap();
     let factory = CostFactory::new(Arc::new(baldr::TzConditionalEvaluator));
     let (mut mc, mode) = factory.create_mode_costing(&options).unwrap();
     tweak(Arc::get_mut(mc[mode.0 as usize].as_mut().unwrap()).unwrap());
@@ -96,7 +104,14 @@ fn route(
 fn shortest_connection() {
     let l = ladder();
     let (mc, mode, options) = mode_costing(Type::Auto, |_| {});
-    let paths = route(&l.spec, (l.n0n1, true, 0.5), (l.n2n3, true, 0.5), &mc, mode, &options);
+    let paths = route(
+        &l.spec,
+        (l.n0n1, true, 0.5),
+        (l.n2n3, true, 0.5),
+        &mc,
+        mode,
+        &options,
+    );
     let s = &l.spec;
     assert_eq!(
         paths,
@@ -107,7 +122,14 @@ fn shortest_connection() {
         ]]
     );
     // and back
-    let paths = route(&l.spec, (l.n2n3, false, 0.5), (l.n0n1, false, 0.5), &mc, mode, &options);
+    let paths = route(
+        &l.spec,
+        (l.n2n3, false, 0.5),
+        (l.n0n1, false, 0.5),
+        &mc,
+        mode,
+        &options,
+    );
     assert_eq!(
         paths,
         vec![vec![
@@ -149,7 +171,14 @@ fn destination_only_edge_is_avoided_when_disallowed() {
     l.spec.modify(l.n1n2, false, |e| e.set_dest_only(true));
     let s = &l.spec;
     let (mc, mode, options) = mode_costing(Type::Auto, |c| c.set_allow_destination_only(false));
-    let paths = route(s, (l.n0n1, true, 0.5), (l.n2n3, true, 0.5), &mc, mode, &options);
+    let paths = route(
+        s,
+        (l.n0n1, true, 0.5),
+        (l.n2n3, true, 0.5),
+        &mc,
+        mode,
+        &options,
+    );
     assert_eq!(
         paths,
         vec![vec![
@@ -166,11 +195,14 @@ fn destination_only_edge_is_avoided_when_disallowed() {
 fn complex_restriction_bridging_the_trees_is_respected() {
     let mut l = ladder();
     // no straight on from n0n1 via n1n2 onto n2n3
+    l.spec.modify(l.n0n1, true, |e| {
+        e.set_start_restriction(u32::from(K_AUTO_ACCESS))
+    });
     l.spec
-        .modify(l.n0n1, true, |e| e.set_start_restriction(u32::from(K_AUTO_ACCESS)));
-    l.spec.modify(l.n1n2, true, |e| e.set_complex_restriction(true));
-    l.spec
-        .modify(l.n2n3, true, |e| e.set_end_restriction(u32::from(K_AUTO_ACCESS)));
+        .modify(l.n1n2, true, |e| e.set_complex_restriction(true));
+    l.spec.modify(l.n2n3, true, |e| {
+        e.set_end_restriction(u32::from(K_AUTO_ACCESS))
+    });
     // the opposing edges carry the restriction too (as built by mjolnir for the reverse search)
     for k in [l.n0n1, l.n1n2, l.n2n3] {
         l.spec.modify(k, false, |e| e.set_complex_restriction(true));
@@ -186,7 +218,14 @@ fn complex_restriction_bridging_the_trees_is_respected() {
     });
     let s = &l.spec;
     let (mc, mode, options) = mode_costing(Type::Auto, |_| {});
-    let paths = route(s, (l.n0n1, true, 0.5), (l.n2n3, true, 0.5), &mc, mode, &options);
+    let paths = route(
+        s,
+        (l.n0n1, true, 0.5),
+        (l.n2n3, true, 0.5),
+        &mc,
+        mode,
+        &options,
+    );
     assert_eq!(paths.len(), 1);
     assert!(
         !paths[0].contains(&s.edge_id(l.n1n2, true)),
@@ -205,7 +244,14 @@ fn no_route_between_disconnected_components() {
     let b = l.spec.node(t, 5.31, 52.15);
     let island = l.spec.edge(a, b, 700);
     let (mc, mode, options) = mode_costing(Type::Auto, |_| {});
-    let paths = route(&l.spec, (l.n0n1, true, 0.5), (island, true, 0.5), &mc, mode, &options);
+    let paths = route(
+        &l.spec,
+        (l.n0n1, true, 0.5),
+        (island, true, 0.5),
+        &mc,
+        mode,
+        &options,
+    );
     assert_eq!(paths.len(), 0);
 }
 
@@ -214,7 +260,14 @@ fn alternates_are_found_and_distinct() {
     let l = ladder();
     let (mc, mode, mut options) = mode_costing(Type::Auto, |_| {});
     options.has_alternates = Some(proto::options::HasAlternates::Alternates(1));
-    let paths = route(&l.spec, (l.n0n1, true, 0.5), (l.n2n3, true, 0.5), &mc, mode, &options);
+    let paths = route(
+        &l.spec,
+        (l.n0n1, true, 0.5),
+        (l.n2n3, true, 0.5),
+        &mc,
+        mode,
+        &options,
+    );
     assert_ne!(paths.len(), 0);
     for (i, a) in paths.iter().enumerate() {
         for b in &paths[i + 1..] {
@@ -242,7 +295,9 @@ fn interrupt_aborts_long_searches() {
     let mut origin = common::location(vec![spec_path_edge(&spec, first, true, 0.5)]);
     let mut dest = common::location(vec![spec_path_edge(&spec, last, true, 0.5)]);
     let mut alg = BidirectionalAStar::default();
-    alg.set_interrupt(Some(Arc::new(|| Err(errors::ValhallaError::from_code(499)))));
+    alg.set_interrupt(Some(Arc::new(|| {
+        Err(errors::ValhallaError::from_code(499))
+    })));
     let r = alg.get_best_path(&mut origin, &mut dest, &reader, &mc, mode, &options);
     assert!(r.is_err());
     alg.clear();

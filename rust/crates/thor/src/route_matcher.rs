@@ -139,7 +139,13 @@ fn length_comparison(length: f32, exact_match: bool) -> f32 {
 }
 
 /// Are the intermediate shape points also on the edge?
-fn check_shape(tile: &GraphTile, de: &DirectedEdge, shape: &[Location], from: u32, to: u32) -> bool {
+fn check_shape(
+    tile: &GraphTile,
+    de: &DirectedEdge,
+    shape: &[Location],
+    from: u32,
+    to: u32,
+) -> bool {
     if to - from == 1 && de.length() == 0 {
         return true;
     }
@@ -310,7 +316,8 @@ impl<R: WalkReader + ?Sized> Walk<'_, R> {
             followed_edges[correlated_index][level].0 = i;
 
             // Skip shortcuts and transit connection edges
-            if (!self.use_shortcuts && de.is_shortcut()) || de.use_type() == Use::TransitConnection {
+            if (!self.use_shortcuts && de.is_shortcut()) || de.use_type() == Use::TransitConnection
+            {
                 continue;
             }
 
@@ -376,7 +383,8 @@ impl<R: WalkReader + ?Sized> Walk<'_, R> {
                     // overwrite time with timestamps
                     if self.use_timestamps {
                         elapsed.secs = (location_time(&self.shape[index])
-                            - location_time(&self.shape[0])) as f32;
+                            - location_time(&self.shape[0]))
+                            as f32;
                     }
 
                     // Add edge and update correlated index
@@ -465,15 +473,12 @@ impl<R: WalkReader + ?Sized> Walk<'_, R> {
 /// `init_time_info`: from the epoch timestamp of the first shape point or its local date time,
 /// in the timezone of the first origin candidate whose end node has one.
 fn init_time_info<R: WalkReader + ?Sized, O: RouteShape>(reader: &R, options: &mut O) -> TimeInfo {
-    let edges: Vec<GraphId> = options
-        .locations()
-        .first()
-        .map_or_else(Vec::new, |l| {
-            correlated_edges(l)
-                .iter()
-                .map(|e| GraphId::from_value(e.graph_id))
-                .collect()
-        });
+    let edges: Vec<GraphId> = options.locations().first().map_or_else(Vec::new, |l| {
+        correlated_edges(l)
+            .iter()
+            .map(|e| GraphId::from_value(e.graph_id))
+            .collect()
+    });
     for graphid in edges {
         if !graphid.is_valid() {
             continue;
@@ -792,7 +797,8 @@ impl RouteMatcher {
                         );
                     if use_timestamps {
                         elapsed.secs = (location_time(&shape[shape.len() - 1])
-                            - location_time(&shape[0])) as f32;
+                            - location_time(&shape[0]))
+                            as f32;
                     }
 
                     // Add end edge
@@ -829,7 +835,8 @@ impl RouteMatcher {
                         );
                         if use_timestamps {
                             elapsed.secs = (location_time(&shape[shape.len() - 1])
-                                - location_time(&shape[0])) as f32;
+                                - location_time(&shape[0]))
+                                as f32;
                         }
 
                         // Add end edge

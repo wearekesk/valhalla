@@ -149,7 +149,14 @@ impl EdgeStatus {
     }
 
     /// `Set`: sets the status of an edge, allocating its tile's array when needed.
-    pub fn set(&mut self, edgeid: GraphId, set: EdgeSet, index: u32, tile: &GraphTile, path_id: u8) {
+    pub fn set(
+        &mut self,
+        edgeid: GraphId,
+        set: EdgeSet,
+        index: u32,
+        tile: &GraphTile,
+        path_id: u8,
+    ) {
         let slot = self.slot_or_insert(edgeid, tile, path_id);
         self.arrays[slot as usize][edgeid.id() as usize] = EdgeStatusInfo::new(set, index);
     }

@@ -199,7 +199,9 @@ mod tests {
         for n in [0usize, 1, 2, 5, 16, 17, 100, 1000] {
             let mut v: Vec<u32> = (0..n)
                 .map(|_| {
-                    seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                    seed = seed
+                        .wrapping_mul(6364136223846793005)
+                        .wrapping_add(1442695040888963407);
                     (seed >> 33) as u32 % 50
                 })
                 .collect();

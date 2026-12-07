@@ -290,8 +290,11 @@ impl crate::worker::ThorWorker {
     pub fn expansion(&mut self, request: &mut Api) -> String {
         // upstream binds no variable to the scope timer, so it records right away
         Self::record_latency(request, std::time::Instant::now());
-        let exp_action = request.options.as_ref().map_or(0, loki::pbf::OptionsExt::expansion_action);
-        
+        let exp_action = request
+            .options
+            .as_ref()
+            .map_or(0, loki::pbf::OptionsExt::expansion_action);
+
         expansion(request, &mut |api: &mut Api, cb: &ExpansionCallback| {
             // tell all the algorithms how to track expansion
             self.set_track_expansion(Some(cb));

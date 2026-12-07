@@ -196,8 +196,12 @@ const TARGETS: [(f64, f64); 4] = [
 ];
 
 fn paris() -> Arc<GraphReader> {
-    let dir =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../test/data/paris_bss_tiles");
+    let dir = std::env::var_os("VALHALLA_FIXTURES_DIR")
+        .map_or_else(
+            || std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/fixtures"),
+            std::path::PathBuf::from,
+        )
+        .join("test/data/paris_bss_tiles");
     assert!(dir.is_dir(), "missing fixture {}", dir.display());
     Arc::new(common::dir_reader(&dir))
 }

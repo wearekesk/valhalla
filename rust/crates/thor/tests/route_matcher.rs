@@ -206,9 +206,11 @@ fn walks_partial_begin_and_end_edges() {
         ]
     );
     // the partial end edge costs about half of the middle one (same length, same speed)
-    let bc = legs[0][1].elapsed_cost.secs - legs[0][0].elapsed_cost.secs
+    let bc = legs[0][1].elapsed_cost.secs
+        - legs[0][0].elapsed_cost.secs
         - legs[0][1].transition_cost.secs;
-    let cd = legs[0][2].elapsed_cost.secs - legs[0][1].elapsed_cost.secs
+    let cd = legs[0][2].elapsed_cost.secs
+        - legs[0][1].elapsed_cost.secs
         - legs[0][2].transition_cost.secs;
     assert!((cd * 2.0 - bc).abs() < 1.0, "bc {bc} cd {cd}");
 }
@@ -512,7 +514,14 @@ fn linear_cost_factor_walk_through_loki_trait() {
     };
     let reader = &map;
     let legs = ThorRouteMatcher
-        .form_path(&auto_costing(), TravelMode::Drive, reader, &line, false, true)
+        .form_path(
+            &auto_costing(),
+            TravelMode::Drive,
+            reader,
+            &line,
+            false,
+            true,
+        )
         .expect("the line is walked");
     let ids: Vec<GraphId> = legs[0].iter().map(|p| p.edgeid).collect();
     let s = &l.spec;
@@ -529,7 +538,14 @@ fn linear_cost_factor_walk_through_loki_trait() {
     // without shortcuts the walk fails: None, like a failed line
     assert!(
         ThorRouteMatcher
-            .form_path(&auto_costing(), TravelMode::Drive, reader, &line, false, false)
+            .form_path(
+                &auto_costing(),
+                TravelMode::Drive,
+                reader,
+                &line,
+                false,
+                false
+            )
             .is_none()
     );
 }

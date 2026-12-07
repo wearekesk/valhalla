@@ -357,8 +357,12 @@ pub fn locate_spec(spec: &GraphSpec, points: &[PointLL]) -> Vec<Location> {
 
 /// `test/data/<name>`.
 pub fn fixture_dir(name: &str) -> std::path::PathBuf {
-    std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../test/data")
+    std::env::var_os("VALHALLA_FIXTURES_DIR")
+        .map_or_else(
+            || std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/fixtures"),
+            std::path::PathBuf::from,
+        )
+        .join("test/data")
         .join(name)
 }
 

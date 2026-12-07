@@ -7,7 +7,11 @@ use baldr::GraphId;
 use thor::edgestatus::{EdgeSet, EdgeStatus};
 
 fn try_get(es: &EdgeStatus, edgeid: GraphId, expected: EdgeSet) {
-    assert_eq!(es.get(edgeid, 0).set(), expected, "EdgeStatus get test failed");
+    assert_eq!(
+        es.get(edgeid, 0).set(),
+        expected,
+        "EdgeStatus get test failed"
+    );
 }
 
 #[test]
@@ -70,6 +74,9 @@ fn edge_status_set() {
     p.increment();
     assert_eq!(es.at(p).index(), 5);
     assert_eq!(es.at(p).set(), EdgeSet::Temporary);
-    assert!(es.update(GraphId::new(tileid + 1, 2, 3), EdgeSet::Skipped, 0).is_err());
+    assert!(
+        es.update(GraphId::new(tileid + 1, 2, 3), EdgeSet::Skipped, 0)
+            .is_err()
+    );
     assert_eq!(es.get(id(1), 3).set(), EdgeSet::UnreachedOrReset);
 }

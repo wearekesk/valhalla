@@ -114,7 +114,10 @@ pub fn find_diff_segment(
 /// `validate_alternate_by_stretch`: the detour of the candidate may cost at most twice the
 /// part of the optimal path it replaces.
 #[must_use]
-pub fn validate_alternate_by_stretch(optimal_path: &[PathInfo], candidate_path: &[PathInfo]) -> bool {
+pub fn validate_alternate_by_stretch(
+    optimal_path: &[PathInfo],
+    candidate_path: &[PathInfo],
+) -> bool {
     let (unique_optimal_segment, unique_candidate_segment) =
         find_diff_segment(optimal_path, candidate_path);
 
@@ -126,8 +129,11 @@ pub fn validate_alternate_by_stretch(optimal_path: &[PathInfo], candidate_path: 
         return true;
     }
 
-    let optimal_segment_cost =
-        get_segment_cost(optimal_path, unique_optimal_segment.0, unique_optimal_segment.1);
+    let optimal_segment_cost = get_segment_cost(
+        optimal_path,
+        unique_optimal_segment.0,
+        unique_optimal_segment.1,
+    );
     let candidate_segment_cost = get_segment_cost(
         candidate_path,
         unique_candidate_segment.0,
