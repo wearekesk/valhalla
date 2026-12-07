@@ -15,7 +15,7 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use loki::geo::ll;
-use loki::graph::{GraphAccess, TileMapReader};
+use graph_reader::GraphReader;
 use loki::mvt::{self, FeatureBuilder, GeomType, Point, TileBuilder, Value};
 use loki::pbf::OptionsExt;
 use loki::tile::{make_temp_name, mvt_local_path, tile_to_bbox};
@@ -129,7 +129,7 @@ fn town_worker(cache_dir: &str) -> LokiWorker {
     spec.road(0, 1, "Main Street");
     spec.road(1, 2, "Main Street");
     spec.road(1, 3, "Side Street");
-    let reader: Arc<dyn GraphAccess> = Arc::new(common::build(&spec));
+    let reader: Arc<GraphReader> = Arc::new(common::build(&spec));
     let deps = LokiDeps {
         factory: Arc::new(TestFactory),
         connectivity: None,
@@ -277,5 +277,4 @@ fn tile_render_cache() {
 
     let names: HashSet<String> = cached_full.layers.iter().map(|l| l.name.clone()).collect();
     assert!(names.contains("edges") && names.contains("nodes"));
-    let _ = TileMapReader::default();
 }

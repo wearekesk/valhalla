@@ -11,7 +11,7 @@ use sif::dynamic_cost::{
     K_DISALLOW_SIMPLE_RESTRICTION, K_DISALLOW_START_RESTRICTION,
 };
 
-use crate::graph::{GraphAccess, TilePtr};
+use graph_reader::{GraphReader, GraphTilePtr};
 use crate::pbf::latlng;
 
 pub const K_INBOUND: u8 = 1;
@@ -110,7 +110,7 @@ pub trait ReachExpansion: Send {
     fn compute(
         &mut self,
         locations: &[Location],
-        reader: &dyn GraphAccess,
+        reader: &GraphReader,
         costing: &CostPtr,
         forward: bool,
         visitor: &mut dyn ReachVisitor,
@@ -215,9 +215,9 @@ impl Reach {
     fn enqueue(
         &mut self,
         node_id: GraphId,
-        reader: &dyn GraphAccess,
+        reader: &GraphReader,
         costing: &CostPtr,
-        tile: &mut Option<TilePtr>,
+        tile: &mut Option<GraphTilePtr>,
     ) {
         // skip nodes which are done or invalid
         if !node_id.is_valid() || self.done.contains(node_id.value) {
@@ -262,7 +262,7 @@ impl Reach {
         edge: &DirectedEdge,
         edge_id: GraphId,
         max_reach: u32,
-        reader: &dyn GraphAccess,
+        reader: &GraphReader,
         costing: &CostPtr,
         direction: u8,
     ) -> DirectedReach {
@@ -419,7 +419,7 @@ impl Reach {
         edge: &DirectedEdge,
         edge_id: GraphId,
         max_reach: u32,
-        reader: &dyn GraphAccess,
+        reader: &GraphReader,
         costing: &CostPtr,
         _direction: u8,
     ) -> DirectedReach {

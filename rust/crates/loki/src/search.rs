@@ -17,7 +17,7 @@ use crate::geo::{
     BBox, ClosestFirst, DistanceApproximator, K_METERS_PER_DEGREE_LAT, K_RAD_PER_DEG, PointLL,
     Projector, Tiles, distance, distance_squared, heading, ll, sqr, tangent_angle,
 };
-use crate::graph::{GraphAccess, TilePtr};
+use graph_reader::{GraphReader, GraphTilePtr};
 use crate::pbf::{
     LocationExt, SearchFilterExt, latlng, loc_ll, point_ll, search_filter as loc_search_filter,
 };
@@ -29,7 +29,7 @@ const K_BINS_DIM: u16 = 5;
 /// An edge info view: the tile and edge it is read from (`std::optional<EdgeInfo>`).
 #[derive(Clone)]
 struct EdgeInfoRef {
-    tile: TilePtr,
+    tile: GraphTilePtr,
     edge: DirectedEdge,
 }
 
@@ -131,7 +131,7 @@ fn search_filter(
         || (filter.exclude_restricted && !costing.meets_access_restrictions(edge, tile, edge_id))
 }
 
-fn side_filter(edge: &PathEdge, location: &Location, reader: &dyn GraphAccess) -> bool {
+fn side_filter(edge: &PathEdge, location: &Location, reader: &GraphReader) -> bool {
     // nothing to filter if you dont want to filter or if there is no side of street
     if edge.side_of_street == SideOfStreet::KNone as i32
         || location.preferred_side == PreferredSide::Either as i32
@@ -214,7 +214,7 @@ struct Candidate {
     edge_id: GraphId,
     edge: Option<DirectedEdge>,
     edge_info: Option<EdgeInfoRef>,
-    tile: Option<TilePtr>,
+    tile: Option<GraphTilePtr>,
 }
 
 impl Default for Candidate {
@@ -285,7 +285,7 @@ fn bin_center_of(tiles: &Tiles, tile_index: i32, bin_index: u16) -> PointLL {
 /// `projector_wrapper`: the projection state of one location.
 struct ProjectorWrapper {
     binner: ClosestFirst,
-    cur_tile: Option<TilePtr>,
+    cur_tile: Option<GraphTilePtr>,
     location: usize,
     bin_index: u16,
     bin_center: PointLL,
@@ -301,7 +301,7 @@ struct ProjectorWrapper {
 }
 
 impl ProjectorWrapper {
-    fn new(location: &Location, index: usize, reader: &dyn GraphAccess) -> Self {
+    fn new(location: &Location, index: usize, reader: &GraphReader) -> Self {
         let p = point_ll(&loc_ll(location));
         let bin_center = ll(0.0, 0.0);
         let mut pw = Self {
@@ -342,7 +342,7 @@ impl ProjectorWrapper {
     }
 
     /// Advance to the next bin. Must not be called if `has_bin()` is false.
-    fn next_bin(&mut self, location: &Location, reader: &dyn GraphAccess) {
+    fn next_bin(&mut self, location: &Location, reader: &GraphReader) {
         loop {
             // give up if the next bin is outside the overall cut off OR we have something AND
             // cant find more in the search radius AND cant find anything better in general
@@ -414,7 +414,7 @@ impl BinHandler {
 
     fn correlate_node(
         &mut self,
-        reader: &dyn GraphAccess,
+        reader: &GraphReader,
         location: &mut Location,
         found_node: GraphId,
         candidate: &Candidate,
@@ -433,7 +433,7 @@ impl BinHandler {
 
     fn crawl(
         &mut self,
-        reader: &dyn GraphAccess,
+        reader: &GraphReader,
         location: &mut Location,
         node_id: GraphId,
         follow_transitions: bool,
@@ -582,7 +582,7 @@ impl BinHandler {
 
     fn correlate_edge(
         &mut self,
-        reader: &dyn GraphAccess,
+        reader: &GraphReader,
         location: &mut Location,
         candidate: &Candidate,
     ) {
@@ -731,7 +731,7 @@ impl BinHandler {
 
     fn get_reach(
         &mut self,
-        reader: &dyn GraphAccess,
+        reader: &GraphReader,
         edge_id: GraphId,
         edge: &DirectedEdge,
     ) -> DirectedReach {
@@ -756,10 +756,10 @@ impl BinHandler {
     /// do a mini network expansion or maybe not
     fn check_reachability(
         &mut self,
-        reader: &dyn GraphAccess,
+        reader: &GraphReader,
         begin: usize,
         end: usize,
-        tile: Option<TilePtr>,
+        tile: Option<GraphTilePtr>,
         edge: &DirectedEdge,
         edge_id: GraphId,
     ) -> DirectedReach {
@@ -813,7 +813,7 @@ impl BinHandler {
     /// handle a bin for the range of candidates that share it
     fn handle_bin(
         &mut self,
-        reader: &dyn GraphAccess,
+        reader: &GraphReader,
         locations: &[Location],
         begin: usize,
         end: usize,
@@ -822,7 +822,7 @@ impl BinHandler {
         let Some(bin_tile) = self.pps[begin].cur_tile.clone() else {
             return;
         };
-        let mut tile: Option<TilePtr> = Some(bin_tile.clone());
+        let mut tile: Option<GraphTilePtr> = Some(bin_tile.clone());
         let has_bounding_circles = bin_tile.header().has_bounding_circles();
         let bin_index = self.pps[begin].bin_index as usize;
         let edges: Vec<GraphId> = bin_tile
@@ -912,7 +912,7 @@ impl BinHandler {
             // lots of places below where we might like to know about the opp edge
             // (the opposing edge and its id are always looked up again before being read)
             let mut opp_edge: Option<DirectedEdge>;
-            let mut opp_tile: Option<TilePtr> = tile.clone();
+            let mut opp_tile: Option<GraphTilePtr> = tile.clone();
             let mut opp_edgeid: GraphId;
 
             // if this edge is filtered
@@ -1198,7 +1198,7 @@ impl BinHandler {
         });
     }
 
-    fn search(&mut self, reader: &dyn GraphAccess, locations: &mut [Location], costing: &CostPtr) {
+    fn search(&mut self, reader: &GraphReader, locations: &mut [Location], costing: &CostPtr) {
         self.costing = Some(costing.clone());
         // wrappers of a search that wasn't followed by clear() point at other locations (UB in
         // the C++), they are dropped
@@ -1238,7 +1238,7 @@ impl BinHandler {
     /// of them made it into the location's edges.
     fn correlate_hint(
         &mut self,
-        reader: &dyn GraphAccess,
+        reader: &GraphReader,
         pp: &mut ProjectorWrapper,
         location: &mut Location,
     ) -> bool {
@@ -1339,7 +1339,7 @@ impl BinHandler {
     }
 
     /// Creates the correlations of every location from its candidates.
-    fn finalize(&mut self, reader: &dyn GraphAccess, locations: &mut [Location]) {
+    fn finalize(&mut self, reader: &GraphReader, locations: &mut [Location]) {
         let mut pps = std::mem::take(&mut self.pps);
         for pp in &mut pps {
             let location = &mut locations[pp.location];
@@ -1433,7 +1433,7 @@ impl BinHandler {
 
 /// `loki::Search`.
 pub struct Search {
-    reader: Arc<dyn GraphAccess>,
+    reader: Arc<GraphReader>,
     handler: BinHandler,
 }
 
@@ -1444,7 +1444,7 @@ impl std::fmt::Debug for Search {
 }
 
 impl Search {
-    pub fn new(reader: Arc<dyn GraphAccess>) -> Self {
+    pub fn new(reader: Arc<GraphReader>) -> Self {
         Self {
             reader,
             handler: BinHandler::new(),

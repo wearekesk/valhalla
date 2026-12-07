@@ -6,17 +6,17 @@ use std::collections::{HashMap, HashSet};
 use baldr::{DirectedEdge, GraphId, NodeInfo};
 
 use crate::geo::{BBox, PointLL, Tiles};
-use crate::graph::{GraphAccess, TilePtr};
+use graph_reader::{GraphReader, GraphTilePtr};
 
 /// `tile_cache`: remembers the last tile looked up.
 struct TileCache<'a> {
-    reader: &'a dyn GraphAccess,
+    reader: &'a GraphReader,
     last_tile_id: GraphId,
-    tile: Option<TilePtr>,
+    tile: Option<GraphTilePtr>,
 }
 
 impl<'a> TileCache<'a> {
-    fn new(reader: &'a dyn GraphAccess) -> Self {
+    fn new(reader: &'a GraphReader) -> Self {
         Self {
             reader,
             last_tile_id: GraphId::INVALID,
@@ -224,7 +224,7 @@ impl NodeCollector<'_> {
 }
 
 /// `nodes_in_bbox`: the nodes in the bounding box (half open, like `AABB2::Contains`).
-pub fn nodes_in_bbox(bbox: &BBox, reader: &dyn GraphAccess) -> Vec<GraphId> {
+pub fn nodes_in_bbox(bbox: &BBox, reader: &GraphReader) -> Vec<GraphId> {
     let tiles = Tiles::local();
     let bin_level = u32::from(Tiles::local_level());
     let expanded = expand_bbox_across_boundaries(bbox, &tiles);
@@ -264,7 +264,7 @@ pub fn nodes_in_bbox(bbox: &BBox, reader: &dyn GraphAccess) -> Vec<GraphId> {
 }
 
 /// `edges_in_bbox`: the edges binned in the bins the bounding box touches.
-pub fn edges_in_bbox(bbox: &BBox, reader: &dyn GraphAccess) -> Vec<GraphId> {
+pub fn edges_in_bbox(bbox: &BBox, reader: &GraphReader) -> Vec<GraphId> {
     let tiles = Tiles::local();
     let bin_level = u32::from(Tiles::local_level());
     let expanded = expand_bbox_across_boundaries(bbox, &tiles);

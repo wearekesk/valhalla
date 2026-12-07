@@ -9,12 +9,12 @@ use baldr::attributes_controller::{AttributesController, FilterAction};
 use baldr::{AccessType, DirectedEdge, EdgeInfo, GraphId, NodeInfo, TrafficSpeed};
 use errors::ValhallaError;
 use proto::incidents_tile::Metadata;
-use proto::{Api, IncidentsTile};
+use proto::Api;
 
 use crate::geo::{
     BBox, K_PI_D, Point2d, PointLL, distance, generalize_planar, length, ll, point_along_segment,
 };
-use crate::graph::{GraphAccess, TilePtr};
+use graph_reader::{GraphReader, GraphTilePtr};
 use crate::mvt::{self, FeatureBuilder, GeomType, LayerBuilder, Point, TileBuilder, Value};
 use crate::pbf::OptionsExt;
 use crate::worker::{LokiWorker, ZoomConfig};
@@ -954,8 +954,9 @@ struct Layers {
 fn build_incidents_layer(
     tile: &mut TileBuilder,
     layers: &Layers,
-    reader: &dyn GraphAccess,
+    reader: &GraphReader,
     edge_id: GraphId,
+    graph_tile: &mut Option<GraphTilePtr>,
     shape: &[PointLL],
     clip: (Point, Point),
     generalize: f64,
@@ -963,10 +964,10 @@ fn build_incidents_layer(
     projection: &TileProjection,
     controller: &AttributesController,
 ) {
-    let Some(result) = reader.get_incidents(edge_id) else {
+    let result = reader.get_incidents(edge_id, graph_tile);
+    let Some(incidents) = result.tile.as_deref() else {
         return;
     };
-    let incidents: &IncidentsTile = &result.tile;
     for i in result.start_index..result.end_index {
         let Some(loc) = incidents.locations.get(i) else {
             continue;
@@ -1028,7 +1029,7 @@ fn build_incidents_layer(
 fn build_nodes_layer(
     tile: &mut TileBuilder,
     layers: &Layers,
-    graph_tile: &TilePtr,
+    graph_tile: &GraphTilePtr,
     node_id: GraphId,
     projection: &TileProjection,
     controller: &AttributesController,
@@ -1055,7 +1056,7 @@ fn build_nodes_layer(
 
 #[allow(clippy::too_many_arguments)]
 fn build_layers(
-    reader: &dyn GraphAccess,
+    reader: &GraphReader,
     tile: &mut TileBuilder,
     bounds: &BBox,
     edge_ids: &[GraphId],
@@ -1082,7 +1083,7 @@ fn build_layers(
     };
 
     let mut unique_nodes: HashSet<GraphId> = HashSet::with_capacity(edge_ids.len());
-    let mut edge_tile: Option<TilePtr> = None;
+    let mut edge_tile: Option<GraphTilePtr> = None;
     for &edge_id in edge_ids {
         let Some(edge) = reader.directededge(edge_id, &mut edge_tile) else {
             continue;
@@ -1128,6 +1129,7 @@ fn build_layers(
                 &layers,
                 reader,
                 edge_id,
+                &mut edge_tile,
                 &shape,
                 clip,
                 generalize,
@@ -1142,6 +1144,7 @@ fn build_layers(
                 &layers,
                 reader,
                 opp_edge_id,
+                &mut opp_tile,
                 &shape,
                 clip,
                 generalize,

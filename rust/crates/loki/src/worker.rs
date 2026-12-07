@@ -28,7 +28,7 @@ use crate::geo::{
     BBox, DistanceApproximator, K_METERS_PER_DEGREE_LAT, PointLL, Tiles, distance, encode_polyline,
     ll,
 };
-use crate::graph::{GraphAccess, TilePtr};
+use graph_reader::{GraphReader, GraphTilePtr};
 use crate::linear_cost_factors::{RouteMatcher, add_cost_factor_edges};
 use crate::pbf::{LocationExt, OptionsExt, SearchFilterExt, latlng, point_ll, to_ll};
 use crate::polygon_search::edges_in_rings;
@@ -179,7 +179,7 @@ pub type ZoomConfig = [u32; 8];
 
 /// `loki_worker_t`.
 pub struct LokiWorker {
-    pub(crate) reader: Arc<dyn GraphAccess>,
+    pub(crate) reader: Arc<GraphReader>,
     pub(crate) search: Search,
     deps: LokiDeps,
     pub(crate) mode_costing: ModeCosting,
@@ -231,7 +231,7 @@ pub struct LokiWorker {
     pub(crate) min_zoom_road_class: ZoomConfig,
     pub(crate) mvt_cache_dir: String,
     pub(crate) mvt_cache_min_zoom: u32,
-    status_tile: OnceLock<Option<TilePtr>>,
+    status_tile: OnceLock<Option<GraphTilePtr>>,
     status_has_transit_tiles: OnceLock<bool>,
 }
 
@@ -252,7 +252,7 @@ impl LokiWorker {
     /// ptree lookups of missing keys.
     pub fn new(
         config: &Config,
-        reader: Arc<dyn GraphAccess>,
+        reader: Arc<GraphReader>,
         deps: LokiDeps,
     ) -> Result<Self, String> {
         let mut actions = [false; 14];
@@ -1745,7 +1745,7 @@ impl LokiWorker {
 
     // ---- status ----
 
-    fn status_tile(&self) -> Option<TilePtr> {
+    fn status_tile(&self) -> Option<GraphTilePtr> {
         self.status_tile
             .get_or_init(|| {
                 let transit_level = u32::from(TileHierarchy::get_transit_level().level);

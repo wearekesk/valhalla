@@ -6,9 +6,9 @@ mod common;
 
 use std::sync::{Arc, Mutex};
 
-use baldr::{GraphId, K_ALL_ACCESS, K_AUTO_ACCESS, LimitedGraphReader};
+use baldr::{GraphId, K_ALL_ACCESS, K_AUTO_ACCESS};
 use loki::geo::{PointLL, ll};
-use loki::graph::{GraphAccess, TileMapReader};
+use graph_reader::GraphReader;
 use loki::reach::{DirectedReach, K_INBOUND, K_OUTBOUND, Reach, ReachExpansion, ReachVisitor};
 use proto::Location;
 use sif::CostPtr;
@@ -19,7 +19,7 @@ fn costing() -> CostPtr {
     TestCost::ptr(u32::from(K_AUTO_ACCESS))
 }
 
-fn edge_between(reader: &TileMapReader, a: PointLL, b: PointLL) -> (GraphId, baldr::DirectedEdge) {
+fn edge_between(reader: &GraphReader, a: PointLL, b: PointLL) -> (GraphId, baldr::DirectedEdge) {
     let from = common::node_id(reader, &a);
     let to = common::node_id(reader, &b);
     let tile = reader.get_graph_tile(from).unwrap();
@@ -37,7 +37,7 @@ fn edge_between(reader: &TileMapReader, a: PointLL, b: PointLL) -> (GraphId, bal
 }
 
 /// A chain of `n` nodes.
-fn chain(n: usize) -> (TileMapReader, Vec<PointLL>) {
+fn chain(n: usize) -> (GraphReader, Vec<PointLL>) {
     let nodes: Vec<PointLL> = (0..n).map(|i| ll(5.1 + i as f64 * 0.001, 52.1)).collect();
     let mut spec = GraphSpec {
         nodes: nodes.clone(),
@@ -118,7 +118,7 @@ impl ReachExpansion for FakeDijkstras {
     fn compute(
         &mut self,
         locations: &[Location],
-        reader: &dyn GraphAccess,
+        reader: &GraphReader,
         _costing: &CostPtr,
         forward: bool,
         visitor: &mut dyn ReachVisitor,

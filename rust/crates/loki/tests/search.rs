@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use baldr::{GraphId, K_MAX_LEVEL};
 use loki::geo::{BBox, PointLL, ll};
-use loki::graph::{GraphAccess, TileMapReader};
+use graph_reader::GraphReader;
 use loki::pbf::{LocationExt, SearchFilterExt, latlng};
 use loki::search::Search;
 use proto::location::{PreferredSide, SideOfStreet, Type as LocationType};
@@ -49,7 +49,7 @@ fn location(p: PointLL) -> Location {
 ///   D
 ///   |
 /// A-B-C
-fn town() -> (TileMapReader, Vec<PointLL>) {
+fn town() -> (GraphReader, Vec<PointLL>) {
     let nodes = vec![
         ll(5.10, 52.10),
         ll(5.11, 52.10),
@@ -66,8 +66,8 @@ fn town() -> (TileMapReader, Vec<PointLL>) {
     (common::build(&spec), nodes)
 }
 
-fn search(reader: TileMapReader, locations: &mut [Location]) -> Arc<dyn GraphAccess> {
-    let reader: Arc<dyn GraphAccess> = Arc::new(reader);
+fn search(reader: GraphReader, locations: &mut [Location]) -> Arc<GraphReader> {
+    let reader: Arc<GraphReader> = Arc::new(reader);
     let mut s = Search::new(reader.clone());
     s.search(
         locations,
@@ -370,7 +370,7 @@ fn search_many_locations() {
 #[test]
 fn search_edges_in_bounds() {
     let (reader, _) = town();
-    let reader: Arc<dyn GraphAccess> = Arc::new(reader);
+    let reader: Arc<GraphReader> = Arc::new(reader);
     let s = Search::new(reader);
     let mut found = HashSet::new();
     s.edges_in_bounds(&BBox::new(5.104, 52.099, 5.106, 52.101), &mut found);

@@ -324,7 +324,7 @@ Test ports: `test/factory.cc` (1/1), `test/parse_request.cc` (67/78 — the 11 w
 | `valhalla/loki/search.h` | 54 | crates/loki/src/search.rs | ported |  |  |
 | `valhalla/loki/street_name.h` | 39 | crates/loki/src/street_name.rs | verified |  |  |
 | `valhalla/loki/tiles.h` | 1712 | crates/loki/src/tile.rs | ported |  | attribute tables, layer builders, mvt_local_path, make_temp_name |
-| `valhalla/loki/worker.h` | 141 | crates/loki/src/worker.rs | ported |  | `GraphAccess` (crates/loki/src/graph.rs) stands in for GraphReader |
+| `valhalla/loki/worker.h` | 141 | crates/loki/src/worker.rs | ported |  | uses `graph_reader::GraphReader` directly; tests build it over `graph_reader::MemorySource` |
 
 ## thor (46 files, 18145 lines)
 

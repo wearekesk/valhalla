@@ -27,6 +27,7 @@
 pub mod connectivity_map;
 pub mod error;
 pub mod incidents;
+pub mod memory;
 pub mod merge;
 pub mod reader;
 pub mod shortcut_recovery;
@@ -35,6 +36,7 @@ pub use baldr::graph_reader::{GraphTilePtr, LimitedGraphReader};
 pub use connectivity_map::ConnectivityMap;
 pub use error::{ReaderError, take_last_error};
 pub use incidents::{IncidentWatcher, IncidentsTile};
+pub use memory::MemorySource;
 pub use reader::{AVERAGE_MM_TILE_SIZE, GraphReader, IncidentResult};
 pub use shortcut_recovery::{ShortcutRecovery, recover_shortcut};
 pub use tile_store::config::Interrupt;

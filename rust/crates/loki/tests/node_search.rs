@@ -12,13 +12,13 @@ mod common;
 use std::sync::OnceLock;
 
 use loki::geo::{BBox, ll};
-use loki::graph::TileMapReader;
+use graph_reader::GraphReader;
 use loki::node_search::nodes_in_bbox;
 
 use common::{EdgeSpec, GraphSpec};
 
-fn make_tile() -> &'static TileMapReader {
-    static READER: OnceLock<TileMapReader> = OnceLock::new();
+fn make_tile() -> &'static GraphReader {
+    static READER: OnceLock<GraphReader> = OnceLock::new();
     READER.get_or_init(|| {
         let mut spec = GraphSpec::default();
         let rows = 100u32;

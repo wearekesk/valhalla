@@ -11,17 +11,17 @@ use std::sync::Arc;
 
 use errors::ValhallaError;
 use loki::geo::{PointLL, ll};
-use loki::graph::{GraphAccess, TileMapReader};
+use graph_reader::GraphReader;
 use loki::pbf::{LocationExt, OptionsExt, latlng};
 use loki::worker::{LokiDeps, LokiWorker};
 use proto::costing::Type as CostingType;
 use proto::options::Action;
 use proto::{Api, Costing, Location, Options, ShapeMatch, costing};
 
-use common::{ALL_ACTIONS, TestFactory, make_config};
+use common::{ALL_ACTIONS, TestFactory, empty_reader, make_config};
 
-fn worker_with(actions: &[&str], reader: TileMapReader) -> LokiWorker {
-    let reader: Arc<dyn GraphAccess> = Arc::new(reader);
+fn worker_with(actions: &[&str], reader: GraphReader) -> LokiWorker {
+    let reader: Arc<GraphReader> = Arc::new(reader);
     let deps = LokiDeps {
         factory: Arc::new(TestFactory),
         connectivity: None,
@@ -32,7 +32,7 @@ fn worker_with(actions: &[&str], reader: TileMapReader) -> LokiWorker {
 }
 
 fn worker() -> LokiWorker {
-    worker_with(&ALL_ACTIONS, TileMapReader::default())
+    worker_with(&ALL_ACTIONS, empty_reader())
 }
 
 fn loc(lng: f64, lat: f64) -> Location {
@@ -253,7 +253,7 @@ fn loki_service_test_actions_whitelist() {
         let wrong = if action == 13 { action - 1 } else { action + 1 };
         let w = worker_with(
             &[loki::worker::action_name(wrong)],
-            TileMapReader::default(),
+            empty_reader(),
         );
         assert!(!w.action_allowed(action), "{name}");
         assert!(w.action_allowed(wrong));
@@ -266,7 +266,7 @@ fn loki_service_test_actions_whitelist() {
 
 #[test]
 fn loki_worker_rejects_unknown_actions() {
-    let reader: Arc<dyn GraphAccess> = Arc::new(TileMapReader::default());
+    let reader: Arc<GraphReader> = Arc::new(empty_reader());
     let deps = LokiDeps {
         factory: Arc::new(TestFactory),
         connectivity: None,
@@ -321,7 +321,7 @@ fn loki_worker_parse_location_defaults() {
 }
 
 /// A route through the synthetic town resolves both locations.
-fn town() -> (TileMapReader, Vec<PointLL>) {
+fn town() -> (GraphReader, Vec<PointLL>) {
     let nodes = vec![ll(5.10, 52.10), ll(5.11, 52.10), ll(5.12, 52.10)];
     let mut spec = common::GraphSpec {
         nodes: nodes.clone(),

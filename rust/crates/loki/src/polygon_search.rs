@@ -13,7 +13,7 @@ use crate::geo::{
     BBox, DistanceApproximator, PointLL, Tiles, distance, distance_squared, ll, point_in_poly,
     polygon_area, segments_intersect,
 };
-use crate::graph::GraphAccess;
+use graph_reader::GraphReader;
 use crate::pbf::LatLngExt;
 
 const K_BINS_DIM: u16 = 5;
@@ -126,7 +126,7 @@ fn pbf_to_ring(ring_pbf: &Ring) -> Vec<PointLL> {
 /// request's `exclude_polygons`.
 pub fn edges_in_rings(
     options: &Options,
-    reader: &dyn GraphAccess,
+    reader: &GraphReader,
     costing: &CostPtr,
     max_length: f32,
     max_vertices: usize,
