@@ -46,6 +46,7 @@ pub use util::get_locales;
 
 pub mod enhanced_trip_path;
 pub mod maneuver;
+pub mod maneuvers_builder;
 pub mod sign;
 pub mod signs;
 pub mod transit_route_info;
