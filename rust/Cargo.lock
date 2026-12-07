@@ -2275,6 +2275,7 @@ dependencies = [
  "graph-reader",
  "gtfs-structures",
  "i_overlay",
+ "indexmap 2.14.2",
  "jiff 0.2.46",
  "json",
  "loki",

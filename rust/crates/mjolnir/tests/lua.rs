@@ -358,3 +358,57 @@ fn config_table_override() {
     let r = lua.way(&tags(&[("highway", "motorway")]));
     assert_eq!(r["default_speed"], "111");
 }
+
+fn position(r: &Tags, key: &str) -> usize {
+    r.get_index_of(key)
+        .unwrap_or_else(|| panic!("{key} missing"))
+}
+
+#[test]
+fn transform_keeps_input_tag_order() {
+    let lua = DefaultTransform::new();
+    let r = lua.way(&tags(&[
+        ("name:fr", "Rue"),
+        ("highway", "residential"),
+        ("name:de", "Strasse"),
+        ("name", "Street"),
+    ]));
+    let keys: Vec<&str> = r.keys().map(String::as_str).take(4).collect();
+    assert_eq!(keys, ["name:fr", "highway", "name:de", "name"]);
+}
+
+#[test]
+fn transform_appends_derived_keys_in_assignment_order() {
+    let lua = DefaultTransform::new();
+    let r = lua.way(&tags(&[("highway", "platform")]));
+    // the parser's use=platform handler overrides road_class, so it must come after it
+    assert!(position(&r, "road_class") < position(&r, "default_speed"));
+    assert!(position(&r, "default_speed") < position(&r, "use"));
+    assert_eq!(r["use"], "35");
+
+    // a user tag is overwritten in place: road_class stays where the input had it
+    let r = lua.way(&tags(&[("road_class", "0"), ("highway", "platform")]));
+    assert_eq!(position(&r, "road_class"), 0);
+    assert_eq!(r["road_class"], "7");
+    assert!(position(&r, "road_class") < position(&r, "use"));
+
+    // junction=intersection appends tagged_internal_intersection after the user's tag
+    let r = lua.way(&tags(&[
+        ("highway", "primary"),
+        ("internal_intersection", "false"),
+        ("junction", "intersection"),
+    ]));
+    assert!(position(&r, "internal_intersection") < position(&r, "tagged_internal_intersection"));
+}
+
+#[test]
+fn transform_oneway_reverse_swaps_values_in_place() {
+    let lua = DefaultTransform::new();
+    let fwd = lua.way(&tags(&[("highway", "primary"), ("oneway", "yes")]));
+    let rev = lua.way(&tags(&[("highway", "primary"), ("oneway", "-1")]));
+    assert_eq!(rev["auto_forward"], fwd["auto_backward"]);
+    assert_eq!(rev["auto_backward"], fwd["auto_forward"]);
+    let fwd_keys: Vec<&String> = fwd.keys().collect();
+    let rev_keys: Vec<&String> = rev.keys().collect();
+    assert_eq!(fwd_keys, rev_keys);
+}

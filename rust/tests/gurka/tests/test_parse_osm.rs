@@ -1,6 +1,6 @@
 //! Port of `test/gurka/test_parse_osm.cc`.
 
-use baldr::{NodeType, RoadClass, Surface};
+use baldr::{NodeType, RoadClass, Surface, Use};
 use gurka::detail::map_to_coordinates_default;
 use gurka::{BuildStage, Relations, buildtiles_stages, find_way, find_way_nodes};
 
@@ -197,4 +197,44 @@ fn parse_nodes_two_phase_way_nodes_fill() {
         assert!(a_nodes[0].node.intersection());
         assert!(a_nodes[0].node.latlng().is_valid());
     }
+}
+
+#[test]
+fn parse_ways_conflicting_handlers_follow_lua_assignment_order() {
+    let ascii_map = r"A----B----C";
+    let ways = gurka::ways! {
+        // graph.lua overwrites the user's road_class in place and assigns use after it, so the
+        // use=platform handler's kServiceOther wins
+        "AB" => {"highway" => "platform", "road_class" => "0"},
+        // the user's internal_intersection precedes the lua-derived tagged_internal_intersection
+        "BC" => {
+            "highway" => "primary",
+            "internal_intersection" => "false",
+            "junction" => "intersection",
+        },
+    };
+    let layout = map_to_coordinates_default(ascii_map, 100.0);
+    let map = buildtiles_stages(
+        &layout,
+        &ways,
+        &gurka::Nodes::new(),
+        &Relations::new(),
+        "test/data/gurka_parse_ways_handler_order",
+        [
+            ("mjolnir.concurrency", "1"),
+            ("mjolnir.include_platforms", "true"),
+            (
+                "mjolnir.data_processing.infer_internal_intersections",
+                "false",
+            ),
+        ],
+        BuildStage::Initialize,
+        BuildStage::ParseWays,
+    );
+
+    let platform = find_way(&map, "AB");
+    assert_eq!(platform.use_(), Use::Platform);
+    assert_eq!(platform.road_class(), RoadClass::ServiceOther);
+
+    assert!(find_way(&map, "BC").internal());
 }

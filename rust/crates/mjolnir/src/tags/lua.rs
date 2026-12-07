@@ -2,8 +2,9 @@
 //! string/number value model of the `kv` table, `tostring` (`%.14g`), `tonumber`
 //! (`lj_strscan`), `string.sub` and the script's own `round`.
 
-use std::collections::HashMap;
 use std::fmt;
+
+use indexmap::IndexMap;
 
 use super::Tags;
 
@@ -57,9 +58,13 @@ impl fmt::Display for LuaError {
 impl std::error::Error for LuaError {}
 
 /// The `kv` table handed to `*_proc`: assignment of `nil` deletes the key.
+///
+/// Keys keep the order they were first assigned in (input tags in PBF order, then the keys the
+/// script adds), which is the order the parser's tag handlers see them in. LuaJIT's `lua_next`
+/// order is a function of seeded string hashes and is not reproduced.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Kv {
-    map: HashMap<String, LuaValue>,
+    map: IndexMap<String, LuaValue>,
 }
 
 impl Kv {
@@ -126,7 +131,7 @@ impl Kv {
                 self.map.insert(k.to_owned(), v.into());
             }
             None => {
-                self.map.remove(k);
+                self.map.shift_remove(k);
             }
         }
     }
@@ -149,21 +154,17 @@ impl Kv {
                 self.map.insert(k.to_owned(), v);
             }
             None => {
-                self.map.remove(k);
+                self.map.shift_remove(k);
             }
         }
     }
 
     /// `local t = kv[a]; kv[a] = kv[b]; kv[b] = t`.
     pub fn swap(&mut self, a: &str, b: &str) {
-        let va = self.map.remove(a);
-        let vb = self.map.remove(b);
-        if let Some(vb) = vb {
-            self.map.insert(a.to_owned(), vb);
-        }
-        if let Some(va) = va {
-            self.map.insert(b.to_owned(), va);
-        }
+        let va = self.map.get(a).cloned();
+        let vb = self.map.get(b).cloned();
+        self.set(a, vb);
+        self.set(b, va);
     }
 
     /// `pairs(kv)` (callers must not depend on the order).
