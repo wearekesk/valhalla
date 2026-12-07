@@ -17,3 +17,7 @@ memmap2 = { version = "0.9", optional = true }
 ahash = { workspace = true, optional = true }
 tracing.workspace = true
 thiserror.workspace = true
+jiff.workspace = true
+jiff-tzdb.workspace = true
+regex.workspace = true
+miniz_oxide.workspace = true

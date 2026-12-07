@@ -18,3 +18,4 @@ pub use time_info::{datetime::SysInfoCache, TimeInfo};
 mod reader;
 pub use reader::GraphReader;
 mod tile_header;
+pub mod wave1;
