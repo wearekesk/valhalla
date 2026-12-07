@@ -73,7 +73,11 @@ pub fn heading(a: &PointLL, b: &PointLL) -> f64 {
     let y = dlng.sin() * lat2.cos();
     let x = lat1.cos() * lat2.sin() - lat1.sin() * lat2.cos() * dlng.cos();
     let bearing = y.atan2(x) * K_DEG_PER_RAD_D;
-    if bearing < 0.0 { bearing + 360.0 } else { bearing }
+    if bearing < 0.0 {
+        bearing + 360.0
+    } else {
+        bearing
+    }
 }
 
 /// `PointLL::PointAlongSegment` (`midgard::PointLL::point_along_segment`).
@@ -106,7 +110,10 @@ pub fn point_along_segment(a: &PointLL, p: &PointLL, dist: f64) -> PointLL {
     let x = acs1 * lon1.cos() + bcs2 * lon2.cos();
     let y = acs1 * lon1.sin() + bcs2 * lon2.sin();
     let z = a_ * sl1 + b_ * sl2;
-    ll(y.atan2(x) * -K_DEG_PER_RAD_D, z.atan2((x * x + y * y).sqrt()) * K_DEG_PER_RAD_D)
+    ll(
+        y.atan2(x) * -K_DEG_PER_RAD_D,
+        z.atan2((x * x + y * y).sqrt()) * K_DEG_PER_RAD_D,
+    )
 }
 
 /// `midgard::length(shape)` over `PointLL::Distance`.
@@ -131,7 +138,12 @@ impl DistanceApproximator {
     pub fn new(p: &PointLL) -> Self {
         let centerlat = p.lat();
         let m_lng_scale = Self::lng_scale_per_lat(centerlat);
-        Self { centerlat, centerlng: p.lng(), m_lng_scale, m_per_lng_degree: m_lng_scale * K_METERS_PER_DEGREE_LAT }
+        Self {
+            centerlat,
+            centerlng: p.lng(),
+            m_lng_scale,
+            m_per_lng_degree: m_lng_scale * K_METERS_PER_DEGREE_LAT,
+        }
     }
 
     pub fn get_lng_scale(&self) -> f64 {
@@ -144,7 +156,8 @@ impl DistanceApproximator {
 
     #[inline]
     pub fn distance_squared(&self, p: &PointLL) -> f64 {
-        sqr((p.lat() - self.centerlat) * K_METERS_PER_DEGREE_LAT) + sqr((p.lng() - self.centerlng) * self.m_per_lng_degree)
+        sqr((p.lat() - self.centerlat) * K_METERS_PER_DEGREE_LAT)
+            + sqr((p.lng() - self.centerlng) * self.m_per_lng_degree)
     }
 
     pub fn meters_per_lng_degree(lat: f64) -> f64 {
@@ -170,7 +183,12 @@ pub struct Projector {
 impl Projector {
     pub fn new(p: &PointLL) -> Self {
         let approx = DistanceApproximator::new(p);
-        Self { lon_scale: approx.get_lng_scale(), lat: p.lat(), lng: p.lng(), approx }
+        Self {
+            lon_scale: approx.get_lng_scale(),
+            lat: p.lat(),
+            lng: p.lng(),
+            approx,
+        }
     }
 
     /// `operator()(u, v)`.
@@ -195,12 +213,26 @@ impl Projector {
 }
 
 /// `midgard::tangent_angle` with the default segment range.
-pub fn tangent_angle(index: usize, point: &PointLL, shape: &[PointLL], sample_distance: f32, forward: bool) -> f32 {
+pub fn tangent_angle(
+    index: usize,
+    point: &PointLL,
+    shape: &[PointLL],
+    sample_distance: f32,
+    forward: bool,
+) -> f32 {
     let first_segment_index = 0usize.min(index);
     let last_segment_index = usize::MAX.max(index).min(shape.len() - 1);
     let increment: isize = if forward { -1 } else { 1 };
-    let first_end = if forward { first_segment_index } else { last_segment_index } as isize;
-    let second_end = if forward { last_segment_index } else { first_segment_index } as isize;
+    let first_end = if forward {
+        first_segment_index
+    } else {
+        last_segment_index
+    } as isize;
+    let second_end = if forward {
+        last_segment_index
+    } else {
+        first_segment_index
+    } as isize;
 
     let mut remaining = sample_distance;
     let mut u = *point;
@@ -247,7 +279,11 @@ pub fn closest_point(p: &PointLL, pts: &[PointLL]) -> (PointLL, f64, i32) {
     for reverse in [true, false] {
         let dist_cutoff = if reverse { 0.0 } else { f64::INFINITY };
         let increment: i32 = if reverse { -1 } else { 1 };
-        let mut indices: i32 = if reverse { pivot_index } else { (pts.len() as i32 - 1) - pivot_index };
+        let mut indices: i32 = if reverse {
+            pivot_index
+        } else {
+            (pts.len() as i32 - 1) - pivot_index
+        };
         let mut index = pivot_index - i32::from(reverse);
         while indices > 0 && dist_cutoff > 0.0 {
             let u = &pts[index as usize];
@@ -256,7 +292,11 @@ pub fn closest_point(p: &PointLL, pts: &[PointLL]) -> (PointLL, f64, i32) {
             let by = v.lat() - u.lat();
             let bx2 = bx * lng_scale;
             let sq = bx2 * bx2 + by * by;
-            let scale = if sq > 0.0 { ((p.lng() - u.lng()) * lng_scale * bx2 + (p.lat() - u.lat()) * by) / sq } else { 0.0 };
+            let scale = if sq > 0.0 {
+                ((p.lng() - u.lng()) * lng_scale * bx2 + (p.lat() - u.lat()) * by) / sq
+            } else {
+                0.0
+            };
             let mut right_most = false;
             let point = if scale <= 0.0 {
                 ll(u.lng(), u.lat())
@@ -321,7 +361,11 @@ pub fn polygon_area(polygon: &[PointLL]) -> f64 {
     let (Some(front), Some(back)) = (polygon.first(), polygon.last()) else {
         return 0.0;
     };
-    let mut area = if same(back, front) { 0.0 } else { back.lng() * front.lat() - back.lat() * front.lng() };
+    let mut area = if same(back, front) {
+        0.0
+    } else {
+        back.lng() * front.lat() - back.lat() * front.lng()
+    };
     for w in polygon.windows(2) {
         area += w[0].lng() * w[1].lat() - w[0].lat() * w[1].lng();
     }
@@ -367,7 +411,11 @@ pub fn point_in_poly(pt: &PointLL, poly: &[PointLL]) -> bool {
 }
 
 /// `midgard::resample_spherical_polyline(polyline, resolution, preserve)`.
-pub fn resample_spherical_polyline(polyline: &[PointLL], resolution: f64, preserve: bool) -> Vec<PointLL> {
+pub fn resample_spherical_polyline(
+    polyline: &[PointLL],
+    resolution: f64,
+    preserve: bool,
+) -> Vec<PointLL> {
     if polyline.is_empty() {
         return Vec::new();
     }
@@ -382,7 +430,9 @@ pub fn resample_spherical_polyline(polyline: &[PointLL], resolution: f64, preser
             0.0
         } else {
             ((last.lat() * K_RAD_PER_DEG_D).sin() * lat2.sin()
-                + (last.lat() * K_RAD_PER_DEG_D).cos() * lat2.cos() * (last.lng() * -K_RAD_PER_DEG_D - lon2).cos())
+                + (last.lat() * K_RAD_PER_DEG_D).cos()
+                    * lat2.cos()
+                    * (last.lng() * -K_RAD_PER_DEG_D - lon2).cos())
             .acos()
         };
         if d.is_nan() {
@@ -399,7 +449,10 @@ pub fn resample_spherical_polyline(polyline: &[PointLL], resolution: f64, preser
             let x = acs1 * lon1.cos() + bcs2 * lon2.cos();
             let y = acs1 * lon1.sin() + bcs2 * lon2.sin();
             let z = a * lat1.sin() + b * lat2.sin();
-            last = ll(y.atan2(x) * -K_DEG_PER_RAD_D, z.atan2((x * x + y * y).sqrt()) * K_DEG_PER_RAD_D);
+            last = ll(
+                y.atan2(x) * -K_DEG_PER_RAD_D,
+                z.atan2((x * x + y * y).sqrt()) * K_DEG_PER_RAD_D,
+            );
             resampled.push(last);
             d -= remaining;
             remaining = resolution;
@@ -449,7 +502,12 @@ pub struct BBox {
 
 impl BBox {
     pub const fn new(minx: f64, miny: f64, maxx: f64, maxy: f64) -> Self {
-        Self { minx, miny, maxx, maxy }
+        Self {
+            minx,
+            miny,
+            maxx,
+            maxy,
+        }
     }
 
     pub fn from_points(min: &PointLL, max: &PointLL) -> Self {
@@ -504,7 +562,10 @@ impl BBox {
 
     /// Half open: the max edges are outside.
     pub fn contains(&self, pt: &PointLL) -> bool {
-        pt.lng() >= self.minx && pt.lat() >= self.miny && pt.lng() < self.maxx && pt.lat() < self.maxy
+        pt.lng() >= self.minx
+            && pt.lat() >= self.miny
+            && pt.lng() < self.maxx
+            && pt.lat() < self.maxy
     }
 
     pub fn intersects(&self, r2: &BBox) -> bool {
@@ -514,11 +575,17 @@ impl BBox {
             || (r2.miny > self.maxy && r2.maxy > self.maxy))
     }
 
+    #[must_use]
     pub fn intersection(&self, b: &BBox) -> BBox {
         if !self.intersects(b) {
             return Self::default();
         }
-        Self::new(self.minx.max(b.minx), self.miny.max(b.miny), self.maxx.min(b.maxx), self.maxy.min(b.maxy))
+        Self::new(
+            self.minx.max(b.minx),
+            self.miny.max(b.miny),
+            self.maxx.min(b.maxx),
+            self.maxy.min(b.maxy),
+        )
     }
 
     /// `Intersects(a, b)`: does the segment touch the box.
@@ -566,13 +633,22 @@ impl Tiles {
 
     /// The tiling of the most local hierarchy level (`TileHierarchy::levels().back().tiles`).
     pub fn local() -> Self {
-        let level = baldr::TileHierarchy::levels().last().expect("tile hierarchy has levels");
-        Self::new(BBox::new(-180.0, -90.0, 180.0, 90.0), level.tiles.tile_size(), level.tiles.nsubdivisions())
+        let level = baldr::TileHierarchy::levels()
+            .last()
+            .expect("tile hierarchy has levels");
+        Self::new(
+            BBox::new(-180.0, -90.0, 180.0, 90.0),
+            level.tiles.tile_size(),
+            level.tiles.nsubdivisions(),
+        )
     }
 
     /// The level id of the most local hierarchy level.
     pub fn local_level() -> u8 {
-        baldr::TileHierarchy::levels().last().expect("tile hierarchy has levels").level
+        baldr::TileHierarchy::levels()
+            .last()
+            .expect("tile hierarchy has levels")
+            .level
     }
 
     pub fn tile_size(&self) -> f32 {
@@ -598,7 +674,11 @@ impl Tiles {
         if y < self.tilebounds.miny || y > self.tilebounds.maxy {
             return -1;
         }
-        if y == self.tilebounds.maxy { self.nrows - 1 } else { ((y - self.tilebounds.miny) / f64::from(self.tilesize)) as i32 }
+        if y == self.tilebounds.maxy {
+            self.nrows - 1
+        } else {
+            ((y - self.tilebounds.miny) / f64::from(self.tilesize)) as i32
+        }
     }
 
     pub fn col(&self, x: f64) -> i32 {
@@ -609,12 +689,20 @@ impl Tiles {
         if col >= f64::from(self.ncolumns) {
             return self.ncolumns - 1;
         }
-        if col >= 0.0 { col as i32 } else { (col - 1.0) as i32 }
+        if col >= 0.0 {
+            col as i32
+        } else {
+            (col - 1.0) as i32
+        }
     }
 
     pub fn tile_id(&self, p: &PointLL) -> i32 {
         let (y, x) = (p.lat(), p.lng());
-        if y < self.tilebounds.miny || x < self.tilebounds.minx || y > self.tilebounds.maxy || x > self.tilebounds.maxx {
+        if y < self.tilebounds.miny
+            || x < self.tilebounds.minx
+            || y > self.tilebounds.maxy
+            || x > self.tilebounds.maxx
+        {
             return -1;
         }
         self.row(y) * self.ncolumns + self.col(x)
@@ -642,10 +730,20 @@ impl Tiles {
         let mut bboxes = Vec::new();
         if bbox.minx < tb.minx && bbox.maxx > tb.minx {
             bboxes.push(BBox::new(tb.minx, bbox.miny, bbox.maxx, bbox.maxy));
-            bboxes.push(BBox::new(bbox.minx + tb.width(), bbox.miny, tb.maxx, bbox.maxy));
+            bboxes.push(BBox::new(
+                bbox.minx + tb.width(),
+                bbox.miny,
+                tb.maxx,
+                bbox.maxy,
+            ));
         } else if bbox.minx < tb.maxx && bbox.maxx > tb.maxx {
             bboxes.push(BBox::new(bbox.minx, bbox.miny, tb.maxx, bbox.maxy));
-            bboxes.push(BBox::new(tb.minx, bbox.miny, bbox.maxx - tb.width(), bbox.maxy));
+            bboxes.push(BBox::new(
+                tb.minx,
+                bbox.miny,
+                bbox.maxx - tb.width(),
+                bbox.maxy,
+            ));
         } else {
             bboxes.push(bbox.intersection(tb));
         }
@@ -684,16 +782,24 @@ impl Tiles {
         // long spherical segments are resampled so the linear approximation follows the geodesic
         let max_meters = f64::max(
             1.,
-            f64::from(self.subdivision_size) * 0.25 * DistanceApproximator::meters_per_lng_degree(linestring[0].lat()),
+            f64::from(self.subdivision_size)
+                * 0.25
+                * DistanceApproximator::meters_per_lng_degree(linestring[0].lat()),
         );
         let resampled = if length(linestring) > max_meters {
             resample_spherical_polyline(linestring, max_meters, true)
         } else {
             Vec::new()
         };
-        let line: &[PointLL] = if resampled.is_empty() { linestring } else { &resampled };
+        let line: &[PointLL] = if resampled.is_empty() {
+            linestring
+        } else {
+            &resampled
+        };
         let tb = self.tilebounds;
-        let to_px = |v: f64, min: f64, extent: f64, n: i32| (v - min) / extent * f64::from(n) * f64::from(nsub);
+        let to_px = |v: f64, min: f64, extent: f64, n: i32| {
+            (v - min) / extent * f64::from(n) * f64::from(nsub)
+        };
         let mut vi = 0usize;
         let mut ui = 0usize;
         while vi != line.len() {
@@ -736,7 +842,9 @@ impl Tiles {
         let x_pixels = self.ncolumns * nsub;
         let y_pixels = self.nrows * nsub;
         let tb = &self.tilebounds;
-        let px = |v: f64, min: f64, n: i32, extent: f64| (((v - min) * f64::from(n)) / extent).floor() as i32;
+        let px = |v: f64, min: f64, n: i32, extent: f64| {
+            (((v - min) * f64::from(n)) / extent).floor() as i32
+        };
         let x0 = px(bbox.minx, tb.minx, x_pixels, tb.width()).max(0);
         let y0 = px(bbox.miny, tb.miny, y_pixels, tb.height()).max(0);
         let x1 = px(bbox.maxx, tb.minx, x_pixels, tb.width()).min(x_pixels - 1);
@@ -771,7 +879,11 @@ impl Tiles {
         const DX: [i32; 8] = [-1, -1, -1, 0, 1, 1, 1, 0];
         const DY: [i32; 8] = [-1, 0, 1, 1, 1, 0, -1, -1];
         let nsub = i32::from(self.nsubdivisions);
-        let nx = if (global_x == self.ncolumns * nsub) || global_x == 0 { global_x } else { global_x + DX[which] };
+        let nx = if (global_x == self.ncolumns * nsub) || global_x == 0 {
+            global_x
+        } else {
+            global_x + DX[which]
+        };
         let ny = global_y + DY[which];
         let new_tileid = (nx / nsub) + (ny / nsub) * self.ncolumns;
         let new_binid = (nx % nsub) + (ny % nsub) * nsub;
@@ -789,11 +901,20 @@ impl Tiles {
         let global_x = tx * nsub + bx;
         let global_y = ty * nsub + by;
         let (start, step) = if four_way { (1, 2) } else { (0, 1) };
-        (start..8).step_by(step).map(|n| self.get_neighboring_bin(global_x, global_y, n)).collect()
+        (start..8)
+            .step_by(step)
+            .map(|n| self.get_neighboring_bin(global_x, global_y, n))
+            .collect()
     }
 }
 
-fn bresenham_line(x0: f64, y0: f64, x1: f64, y1: f64, set_pixel: &mut impl FnMut(i32, i32) -> bool) {
+fn bresenham_line(
+    x0: f64,
+    y0: f64,
+    x1: f64,
+    y1: f64,
+    set_pixel: &mut impl FnMut(i32, i32) -> bool,
+) {
     let mut outside = set_pixel(x0.floor() as i32, y0.floor() as i32);
     let sx = if x0 < x1 { 1.0 } else { -1.0 };
     let dx = x1 - x0;
@@ -831,7 +952,11 @@ impl PartialOrd for Best {
 impl Ord for Best {
     // reversed so BinaryHeap pops the smallest distance, then the smallest index
     fn cmp(&self, other: &Self) -> Ordering {
-        other.0.partial_cmp(&self.0).unwrap_or(Ordering::Equal).then_with(|| other.1.cmp(&self.1))
+        other
+            .0
+            .partial_cmp(&self.0)
+            .unwrap_or(Ordering::Equal)
+            .then_with(|| other.1.cmp(&self.1))
     }
 }
 
@@ -855,7 +980,14 @@ impl ClosestFirst {
         let x = (seed.lng() - tb.minx) / tb.width() * f64::from(subcols);
         let y = (seed.lat() - tb.miny) / tb.height() * f64::from(subrows);
         let subdivision = (y as i32) * subcols + x as i32;
-        let mut g = Self { tiles, seed, queued: HashSet::with_capacity(100), subcols, subrows, queue: BinaryHeap::new() };
+        let mut g = Self {
+            tiles,
+            seed,
+            queued: HashSet::with_capacity(100),
+            subcols,
+            subrows,
+            queue: BinaryHeap::new(),
+        };
         g.queued.insert(subdivision);
         g.queue.push(Best(0.0, subdivision));
         g.neighbors(subdivision);

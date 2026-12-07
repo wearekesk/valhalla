@@ -84,7 +84,7 @@ oneof_accessors!(OptionsExt for Options {
 
 /// `ll()` of a location, the default instance when unset.
 pub fn loc_ll(location: &Location) -> LatLng {
-    location.ll.clone().unwrap_or_default()
+    location.ll.unwrap_or_default()
 }
 
 /// `PointLL(latlng.lng(), latlng.lat())`.
@@ -107,5 +107,5 @@ pub fn latlng(p: &PointLL) -> LatLng {
 
 /// `location.search_filter()`, the default instance when unset.
 pub fn search_filter(location: &Location) -> SearchFilter {
-    location.search_filter.clone().unwrap_or_default()
+    location.search_filter.unwrap_or_default()
 }

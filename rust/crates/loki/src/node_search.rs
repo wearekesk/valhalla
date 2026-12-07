@@ -17,7 +17,11 @@ struct TileCache<'a> {
 
 impl<'a> TileCache<'a> {
     fn new(reader: &'a dyn GraphAccess) -> Self {
-        Self { reader, last_tile_id: GraphId::INVALID, tile: None }
+        Self {
+            reader,
+            last_tile_id: GraphId::INVALID,
+            tile: None,
+        }
     }
 
     fn lookup(&mut self, id: GraphId) -> &mut Self {
@@ -43,7 +47,11 @@ impl<'a> TileCache<'a> {
     }
 
     fn edge(&self, id: GraphId) -> Option<DirectedEdge> {
-        self.tile.as_ref()?.directededge(id.id() as usize).ok().copied()
+        self.tile
+            .as_ref()?
+            .directededge(id.id() as usize)
+            .ok()
+            .copied()
     }
 }
 
@@ -123,6 +131,7 @@ fn merge_intersections(boxes: &[BBox], tiles: &Tiles) -> HashMap<i32, HashSet<u1
 }
 
 /// level, then tile, then id
+#[allow(clippy::trivially_copy_pass_by_ref)]
 fn sort_by_tile(a: &GraphId, b: &GraphId) -> std::cmp::Ordering {
     GraphId::cache_cmp(a, b)
 }
@@ -140,10 +149,10 @@ struct NodeCollector<'a> {
 
 impl NodeCollector<'_> {
     fn push_node(&mut self, id: GraphId, ll: Option<PointLL>) {
-        if let Some(ll) = ll {
-            if self.bbox.contains(&ll) {
-                self.nodes.push(id);
-            }
+        if let Some(ll) = ll
+            && self.bbox.contains(&ll)
+        {
+            self.nodes.push(id);
         }
     }
 
@@ -165,7 +174,11 @@ impl NodeCollector<'_> {
             };
             self.push_node(node_id, cache.node_ll(node_id));
             if opp_index < node.edge_count() {
-                let opp_id = GraphId::new(tile_id.tileid(), tile_id.level(), node.edge_index() + opp_index);
+                let opp_id = GraphId::new(
+                    tile_id.tileid(),
+                    tile_id.level(),
+                    node.edge_index() + opp_index,
+                );
                 if let Some(e) = cache.edge(opp_id) {
                     self.add_node(cache, e.endnode());
                 }

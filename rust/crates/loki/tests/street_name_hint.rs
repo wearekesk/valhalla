@@ -17,7 +17,10 @@ fn street_name_normalize_drops_non_alphanumerics() {
 
 #[test]
 fn street_name_normalize_ignores_compounding() {
-    assert_eq!(normalize_name("Hermannstraße"), normalize_name("Hermann Straße"));
+    assert_eq!(
+        normalize_name("Hermannstraße"),
+        normalize_name("Hermann Straße")
+    );
 }
 
 #[test]
@@ -25,13 +28,19 @@ fn street_name_normalize_transliterates() {
     assert_eq!(normalize_name("Łąkowa"), u("lakowa"));
     assert_eq!(normalize_name("Nørregade"), u("norregade"));
     assert_eq!(normalize_name("Þingholtsstræti"), u("thingholtsstraeti"));
-    assert_eq!(normalize_name("Ulica Świętokrzyska"), u("ulicaswietokrzyska"));
+    assert_eq!(
+        normalize_name("Ulica Świętokrzyska"),
+        u("ulicaswietokrzyska")
+    );
     assert_eq!(normalize_name("Çarşı Caddesi"), u("carsicaddesi"));
 }
 
 #[test]
 fn street_name_normalize_folds_case() {
-    assert_eq!(normalize_name("УЛИЦА Ленина"), normalize_name("улица ленина"));
+    assert_eq!(
+        normalize_name("УЛИЦА Ленина"),
+        normalize_name("улица ленина")
+    );
     assert_eq!(normalize_name("ΟΔΟΣ"), normalize_name("οδος"));
     assert_eq!(normalize_name("Ɛɓɔ"), normalize_name("ƐƁƆ"));
 }
@@ -64,8 +73,8 @@ fn street_name_normalize_drops_unicode_punctuation() {
 
 #[test]
 fn street_name_normalize_empty() {
-    assert!(normalize_name("").is_empty());
-    assert!(normalize_name(" - / ").is_empty());
+    assert_eq!(normalize_name(""), [] as [char; 0]);
+    assert_eq!(normalize_name(" - / "), [] as [char; 0]);
 }
 
 #[test]
@@ -107,7 +116,12 @@ fn near(a: f32, b: f32, tol: f32) {
 #[test]
 fn street_name_score_exact_name() {
     // the fixture of the design notes
-    let candidates = [names(&["Burgstraße"]), names(&["Bergstraße"]), names(&["Bahnhofstraße"]), names(&["Schulweg"])];
+    let candidates = [
+        names(&["Burgstraße"]),
+        names(&["Bergstraße"]),
+        names(&["Bahnhofstraße"]),
+        names(&["Schulweg"]),
+    ];
     let (idx, score) = best("Bergstr", &candidates);
     assert_eq!(idx, 1);
     near(score, 1.0, 0.005);
@@ -132,7 +146,14 @@ fn street_name_score_weighs_by_rarity() {
 fn street_name_score_counts_names_not_edges() {
     // more edges of Bahnhofstraße must not make its grams look common, nor does a name without
     // grams count towards the corpus
-    let single = best("Bergstr", &[names(&["Burgstraße"]), names(&["Bahnhofstraße"]), names(&["Schulweg"])]);
+    let single = best(
+        "Bergstr",
+        &[
+            names(&["Burgstraße"]),
+            names(&["Bahnhofstraße"]),
+            names(&["Schulweg"]),
+        ],
+    );
     let repeated = best(
         "Bergstr",
         &[
@@ -160,7 +181,11 @@ fn street_name_score_takes_best_name() {
 
 #[test]
 fn street_name_score_equal_names_equally() {
-    let candidates = [names(&["Burgstraße"]), names(&["Bergstraße"]), names(&["Bergstraße"])];
+    let candidates = [
+        names(&["Burgstraße"]),
+        names(&["Bergstraße"]),
+        names(&["Bergstraße"]),
+    ];
     let scores = score_candidates("Bergstr", &candidates);
     assert_eq!(scores[1], scores[2]);
     assert!(scores[1] > scores[0]);
@@ -169,13 +194,21 @@ fn street_name_score_equal_names_equally() {
 #[test]
 fn street_name_score_single_name() {
     // smoothing keeps a lone name scorable, it's plain containment then
-    near(best("Primus-Truber-Str", &[names(&["Primus-Truber-Straße"])]).1, 1.0, 0.005);
+    near(
+        best("Primus-Truber-Str", &[names(&["Primus-Truber-Straße"])]).1,
+        1.0,
+        0.005,
+    );
 }
 
 #[test]
 fn street_name_score_unseen_grams_weigh_most() {
     // `mozartstr` shares only the generic with them, the unseen core has to outweigh it
-    let candidates = [names(&["Bergstraße"]), names(&["Burgstraße"]), names(&["Bahnhofstraße"])];
+    let candidates = [
+        names(&["Bergstraße"]),
+        names(&["Burgstraße"]),
+        names(&["Bahnhofstraße"]),
+    ];
     assert!(best("Mozartstr", &candidates).1 < 0.2);
 }
 

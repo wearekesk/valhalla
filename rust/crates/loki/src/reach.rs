@@ -7,8 +7,8 @@ use baldr::{DirectedEdge, GraphId, GraphTile};
 use proto::{Correlation, Location, PathEdge};
 use sif::CostPtr;
 use sif::dynamic_cost::{
-    K_DISALLOW_CLOSURE, K_DISALLOW_END_RESTRICTION, K_DISALLOW_SHORTCUT, K_DISALLOW_SIMPLE_RESTRICTION,
-    K_DISALLOW_START_RESTRICTION,
+    K_DISALLOW_CLOSURE, K_DISALLOW_END_RESTRICTION, K_DISALLOW_SHORTCUT,
+    K_DISALLOW_SIMPLE_RESTRICTION, K_DISALLOW_START_RESTRICTION,
 };
 
 use crate::graph::{GraphAccess, TilePtr};
@@ -27,7 +27,10 @@ pub struct DirectedReach {
 impl DirectedReach {
     /// Brace initialization `{outbound, inbound}` of the bitfields.
     pub fn new(outbound: u32, inbound: u32) -> Self {
-        Self { outbound: outbound as u16, inbound: inbound as u16 }
+        Self {
+            outbound: outbound as u16,
+            inbound: inbound as u16,
+        }
     }
 }
 
@@ -132,7 +135,9 @@ impl Default for Reach {
 
 impl std::fmt::Debug for Reach {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Reach").field("max_reach", &self.max_reach).finish_non_exhaustive()
+        f.debug_struct("Reach")
+            .field("max_reach", &self.max_reach)
+            .finish_non_exhaustive()
     }
 }
 
@@ -142,14 +147,13 @@ impl ReachVisitor for Reach {
         let mut node_id = tile.header().graphid();
         node_id.set_id(node_index);
         // mark the node and if its a new one then mark its doppelganger on the other levels
-        if self.done.insert(node_id.value) {
-            if let Ok(node) = tile.node(node_index as usize) {
-                if let Ok(transitions) = tile.node_transitions(node) {
-                    for trans in transitions {
-                        self.done.insert(trans.endnode().value);
-                        self.transitions += 1;
-                    }
-                }
+        if self.done.insert(node_id.value)
+            && let Ok(node) = tile.node(node_index as usize)
+            && let Ok(transitions) = tile.node_transitions(node)
+        {
+            for trans in transitions {
+                self.done.insert(trans.endnode().value);
+                self.transitions += 1;
             }
         }
     }
@@ -166,9 +170,19 @@ impl ReachVisitor for Reach {
 impl Reach {
     pub fn new() -> Self {
         // Mock up the Location struct with the important stuff missing
-        let path_edge = PathEdge { distance: 0.0, begin_node: false, end_node: false, ..Default::default() };
-        let location =
-            Location { correlation: Some(Correlation { edges: vec![path_edge], ..Default::default() }), ..Default::default() };
+        let path_edge = PathEdge {
+            distance: 0.0,
+            begin_node: false,
+            end_node: false,
+            ..Default::default()
+        };
+        let location = Location {
+            correlation: Some(Correlation {
+                edges: vec![path_edge],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
         Self {
             locations: vec![location],
             queue: DenseSet::default(),
@@ -180,6 +194,7 @@ impl Reach {
     }
 
     /// Installs the exact expansion (`thor::Dijkstras`).
+    #[must_use]
     pub fn with_exact_expansion(mut self, expansion: Box<dyn ReachExpansion>) -> Self {
         self.exact_expansion = Some(expansion);
         self
@@ -197,7 +212,13 @@ impl Reach {
         self.transitions = 0;
     }
 
-    fn enqueue(&mut self, node_id: GraphId, reader: &dyn GraphAccess, costing: &CostPtr, tile: &mut Option<TilePtr>) {
+    fn enqueue(
+        &mut self,
+        node_id: GraphId,
+        reader: &dyn GraphAccess,
+        costing: &CostPtr,
+        tile: &mut Option<TilePtr>,
+    ) {
         // skip nodes which are done or invalid
         if !node_id.is_valid() || self.done.contains(node_id.value) {
             return;
@@ -253,24 +274,36 @@ impl Reach {
         self.max_reach = max_reach;
 
         // conservative estimates of forward and reverse reach
-        let forward_disallow_mask =
-            K_DISALLOW_END_RESTRICTION | K_DISALLOW_SIMPLE_RESTRICTION | K_DISALLOW_CLOSURE | K_DISALLOW_SHORTCUT;
-        let reverse_disallow_mask =
-            K_DISALLOW_START_RESTRICTION | K_DISALLOW_SIMPLE_RESTRICTION | K_DISALLOW_CLOSURE | K_DISALLOW_SHORTCUT;
+        let forward_disallow_mask = K_DISALLOW_END_RESTRICTION
+            | K_DISALLOW_SIMPLE_RESTRICTION
+            | K_DISALLOW_CLOSURE
+            | K_DISALLOW_SHORTCUT;
+        let reverse_disallow_mask = K_DISALLOW_START_RESTRICTION
+            | K_DISALLOW_SIMPLE_RESTRICTION
+            | K_DISALLOW_CLOSURE
+            | K_DISALLOW_SHORTCUT;
 
         // seed the expansion with a place to start expanding from
         self.clear();
         let start_tile = reader.get_graph_tile(edge_id);
         let mut tile = start_tile.clone();
-        if let Some(t) = &tile {
-            if costing.allowed_edge(edge, t, edge_id, K_DISALLOW_SIMPLE_RESTRICTION | K_DISALLOW_SHORTCUT) {
-                self.enqueue(edge.endnode(), reader, costing, &mut tile);
-            }
+        if let Some(t) = &tile
+            && costing.allowed_edge(
+                edge,
+                t,
+                edge_id,
+                K_DISALLOW_SIMPLE_RESTRICTION | K_DISALLOW_SHORTCUT,
+            )
+        {
+            self.enqueue(edge.endnode(), reader, costing, &mut tile);
         }
 
         // get outbound reach by doing a simple forward expansion until you either hit the
         // max_reach or you can no longer expand
-        while direction & K_OUTBOUND != 0 && self.count() < max_reach as usize && !self.queue.is_empty() {
+        while direction & K_OUTBOUND != 0
+            && self.count() < max_reach as usize
+            && !self.queue.is_empty()
+        {
             // increase the reach and get the nodes id
             let Some(first) = self.queue.first() else {
                 break;
@@ -289,7 +322,8 @@ impl Reach {
             let Ok(node) = t.node(node_id.id() as usize).copied() else {
                 continue;
             };
-            let mut out_edge_id = GraphId::new(node_id.tileid(), node_id.level(), node.edge_index());
+            let mut out_edge_id =
+                GraphId::new(node_id.tileid(), node_id.level(), node.edge_index());
             let Ok(edges) = t.node_edges(node_id.id() as usize) else {
                 continue;
             };
@@ -307,17 +341,20 @@ impl Reach {
 
         // seed the expansion with a place to start expanding from, tile may have changed
         self.clear();
-        tile = start_tile.clone();
-        if let Some(t) = &tile {
-            if costing.allowed_edge(edge, t, edge_id, K_DISALLOW_SHORTCUT) {
-                let begin = reader.get_begin_node_id(edge, &mut tile);
-                self.enqueue(begin, reader, costing, &mut tile);
-            }
+        tile.clone_from(&start_tile);
+        if let Some(t) = &tile
+            && costing.allowed_edge(edge, t, edge_id, K_DISALLOW_SHORTCUT)
+        {
+            let begin = reader.get_begin_node_id(edge, &mut tile);
+            self.enqueue(begin, reader, costing, &mut tile);
         }
 
         // get inbound reach by doing a simple reverse expansion until you either hit the
         // max_reach or you can no longer expand
-        while direction & K_INBOUND != 0 && self.count() < max_reach as usize && !self.queue.is_empty() {
+        while direction & K_INBOUND != 0
+            && self.count() < max_reach as usize
+            && !self.queue.is_empty()
+        {
             let Some(first) = self.queue.first() else {
                 break;
             };
@@ -345,9 +382,9 @@ impl Reach {
                     continue;
                 };
                 // if this opposing edge is traversable we enqueue its begin node
-                let allowed = tile
-                    .as_ref()
-                    .is_some_and(|t| costing.allowed_edge(&opp_edge, t, opp_edge_id, reverse_disallow_mask));
+                let allowed = tile.as_ref().is_some_and(|t| {
+                    costing.allowed_edge(&opp_edge, t, opp_edge_id, reverse_disallow_mask)
+                });
                 if allowed {
                     self.enqueue(in_edge.endnode(), reader, costing, &mut tile);
                 }
@@ -357,8 +394,16 @@ impl Reach {
 
         // if we didnt make the limit we should do an exact check for whichever directions we
         // didnt meet
-        let retry_direction = (if direction & K_OUTBOUND != 0 && u32::from(reach.outbound) < max_reach { K_OUTBOUND } else { 0 })
-            | (if direction & K_INBOUND != 0 && u32::from(reach.inbound) < max_reach { K_INBOUND } else { 0 });
+        let retry_direction =
+            (if direction & K_OUTBOUND != 0 && u32::from(reach.outbound) < max_reach {
+                K_OUTBOUND
+            } else {
+                0
+            }) | (if direction & K_INBOUND != 0 && u32::from(reach.inbound) < max_reach {
+                K_INBOUND
+            } else {
+                0
+            });
         if retry_direction != 0 {
             let retry = self.exact(edge, edge_id, max_reach, reader, costing, retry_direction);
             reach.outbound = reach.outbound.max(retry.outbound);
@@ -384,9 +429,15 @@ impl Reach {
         };
 
         let tile = reader.get_graph_tile(edge_id);
-        let allowed = tile.as_ref().is_some_and(|t| costing.allowed_edge(edge, t, edge_id, K_DISALLOW_SHORTCUT));
+        let allowed = tile
+            .as_ref()
+            .is_some_and(|t| costing.allowed_edge(edge, t, edge_id, K_DISALLOW_SHORTCUT));
         let mut node_tile = tile.clone();
-        let node = if allowed { reader.get_end_node(edge, &mut node_tile) } else { None };
+        let node = if allowed {
+            reader.get_end_node(edge, &mut node_tile)
+        } else {
+            None
+        };
         if let (true, Some(node), Some(t)) = (allowed, node, node_tile) {
             // fake up the input location
             let p = node.latlng(t.header().base_ll());

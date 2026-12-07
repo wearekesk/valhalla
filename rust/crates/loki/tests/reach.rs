@@ -1,5 +1,7 @@
 //! Port of `test/reach.cc` plus synthetic-tile checks of the conservative expansion.
 
+#![allow(clippy::cast_precision_loss)]
+
 mod common;
 
 use std::sync::{Arc, Mutex};
@@ -25,7 +27,10 @@ fn edge_between(reader: &TileMapReader, a: PointLL, b: PointLL) -> (GraphId, bal
     for i in 0..node.edge_count() {
         let e = *tile.directededge((node.edge_index() + i) as usize).unwrap();
         if e.endnode() == to {
-            return (GraphId::new(from.tileid(), from.level(), node.edge_index() + i), e);
+            return (
+                GraphId::new(from.tileid(), from.level(), node.edge_index() + i),
+                e,
+            );
         }
     }
     panic!("no edge");
@@ -34,7 +39,10 @@ fn edge_between(reader: &TileMapReader, a: PointLL, b: PointLL) -> (GraphId, bal
 /// A chain of `n` nodes.
 fn chain(n: usize) -> (TileMapReader, Vec<PointLL>) {
     let nodes: Vec<PointLL> = (0..n).map(|i| ll(5.1 + i as f64 * 0.001, 52.1)).collect();
-    let mut spec = GraphSpec { nodes: nodes.clone(), edges: Vec::new() };
+    let mut spec = GraphSpec {
+        nodes: nodes.clone(),
+        edges: Vec::new(),
+    };
     for i in 1..n {
         spec.road(i - 1, i, "");
     }
@@ -47,20 +55,35 @@ fn reach_chain() {
     let (id, edge) = edge_between(&reader, nodes[4], nodes[5]);
     let mut reach = Reach::new();
     // every node of the chain is reachable both ways
-    assert_eq!(reach.reach(&edge, id, 50, &reader, &costing(), K_INBOUND | K_OUTBOUND), DirectedReach::new(10, 10));
+    assert_eq!(
+        reach.reach(&edge, id, 50, &reader, &costing(), K_INBOUND | K_OUTBOUND),
+        DirectedReach::new(10, 10)
+    );
     // the limit caps it
-    assert_eq!(reach.reach(&edge, id, 5, &reader, &costing(), K_INBOUND | K_OUTBOUND), DirectedReach::new(5, 5));
+    assert_eq!(
+        reach.reach(&edge, id, 5, &reader, &costing(), K_INBOUND | K_OUTBOUND),
+        DirectedReach::new(5, 5)
+    );
     // no reach is needed
-    assert_eq!(reach.reach(&edge, id, 0, &reader, &costing(), K_INBOUND | K_OUTBOUND), DirectedReach::default());
+    assert_eq!(
+        reach.reach(&edge, id, 0, &reader, &costing(), K_INBOUND | K_OUTBOUND),
+        DirectedReach::default()
+    );
     // only one direction asked for
-    assert_eq!(reach.reach(&edge, id, 50, &reader, &costing(), K_OUTBOUND), DirectedReach::new(10, 1));
+    assert_eq!(
+        reach.reach(&edge, id, 50, &reader, &costing(), K_OUTBOUND),
+        DirectedReach::new(10, 1)
+    );
 }
 
 #[test]
 fn reach_one_way_dead_end() {
     // a -> b is one way into a dead end b: no way out of b
     let nodes = vec![ll(5.1, 52.1), ll(5.101, 52.1), ll(5.102, 52.1)];
-    let mut spec = GraphSpec { nodes: nodes.clone(), edges: Vec::new() };
+    let mut spec = GraphSpec {
+        nodes: nodes.clone(),
+        edges: Vec::new(),
+    };
     spec.road(0, 1, "");
     spec.edges.push(EdgeSpec::new(1, 2));
     spec.edges.push(EdgeSpec::new(2, 1).access(0));
@@ -72,7 +95,17 @@ fn reach_one_way_dead_end() {
     assert_eq!(r.inbound, 2);
     // the opposing edge is not accessible at all
     let (opp_id, opp) = edge_between(&reader, nodes[2], nodes[1]);
-    assert_eq!(reach.reach(&opp, opp_id, 50, &reader, &costing(), K_INBOUND | K_OUTBOUND), DirectedReach::default());
+    assert_eq!(
+        reach.reach(
+            &opp,
+            opp_id,
+            50,
+            &reader,
+            &costing(),
+            K_INBOUND | K_OUTBOUND
+        ),
+        DirectedReach::default()
+    );
 }
 
 /// Records how the exact expansion is driven and reports `nodes` expanded nodes.
@@ -92,7 +125,9 @@ impl ReachExpansion for FakeDijkstras {
     ) {
         self.calls.lock().unwrap().push(forward);
         let edges = &locations[0].correlation.as_ref().unwrap().edges;
-        let tile = reader.get_graph_tile(GraphId::from_value(edges[0].graph_id)).unwrap();
+        let tile = reader
+            .get_graph_tile(GraphId::from_value(edges[0].graph_id))
+            .unwrap();
         for i in 0..self.nodes.min(tile.header().nodecount()) {
             if !visitor.should_expand() {
                 break;
@@ -107,7 +142,10 @@ fn reach_exact_retries_short_directions() {
     let (reader, nodes) = chain(3);
     let (id, edge) = edge_between(&reader, nodes[0], nodes[1]);
     let calls = Arc::new(Mutex::new(Vec::new()));
-    let mut reach = Reach::new().with_exact_expansion(Box::new(FakeDijkstras { nodes: 2, calls: calls.clone() }));
+    let mut reach = Reach::new().with_exact_expansion(Box::new(FakeDijkstras {
+        nodes: 2,
+        calls: calls.clone(),
+    }));
     // the chain only has 3 nodes, the exact expansion runs both ways (`direction | kOutbound`)
     let r = reach.reach(&edge, id, 50, &reader, &costing(), K_INBOUND | K_OUTBOUND);
     assert_eq!(*calls.lock().unwrap(), vec![true, false]);
@@ -132,7 +170,14 @@ fn reach_check_all_reach() {
         for i in 0..tile.header().directededgecount() {
             let edge_id = GraphId::new(tile_id.tileid(), tile_id.level(), i);
             let edge = *tile.directededge(i as usize).unwrap();
-            let reach = reach_finder.reach(&edge, edge_id, 50, &reader, &costing, K_INBOUND | K_OUTBOUND);
+            let reach = reach_finder.reach(
+                &edge,
+                edge_id,
+                50,
+                &reader,
+                &costing,
+                K_INBOUND | K_OUTBOUND,
+            );
             let begin = reader.get_begin_node_id(&edge, &mut Some(tile.clone()));
             let begin_node = reader.nodeinfo(begin, &mut None).unwrap();
             let end_node = reader.nodeinfo(edge.endnode(), &mut None).unwrap();

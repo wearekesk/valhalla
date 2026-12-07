@@ -1,6 +1,8 @@
 //! Synthetic-tile tests of `loki::Search` (upstream has no `test/search.cc`; these cover the
 //! behaviours of `src/loki/search.cc`).
 
+#![allow(clippy::float_cmp)]
+
 mod common;
 
 use std::collections::HashSet;
@@ -18,7 +20,10 @@ use common::{GraphSpec, TestCost};
 
 /// A location with the defaults `loki_worker_t::parse_location` applies.
 fn location(p: PointLL) -> Location {
-    let mut l = Location { ll: Some(latlng(&p)), ..Default::default() };
+    let mut l = Location {
+        ll: Some(latlng(&p)),
+        ..Default::default()
+    };
     l.set_radius(0);
     l.set_search_cutoff(35_000);
     l.set_node_snap_tolerance(5);
@@ -45,8 +50,16 @@ fn location(p: PointLL) -> Location {
 ///   |
 /// A-B-C
 fn town() -> (TileMapReader, Vec<PointLL>) {
-    let nodes = vec![ll(5.10, 52.10), ll(5.11, 52.10), ll(5.12, 52.10), ll(5.11, 52.11)];
-    let mut spec = GraphSpec { nodes: nodes.clone(), edges: Vec::new() };
+    let nodes = vec![
+        ll(5.10, 52.10),
+        ll(5.11, 52.10),
+        ll(5.12, 52.10),
+        ll(5.11, 52.11),
+    ];
+    let mut spec = GraphSpec {
+        nodes: nodes.clone(),
+        edges: Vec::new(),
+    };
     spec.road(0, 1, "Main Street");
     spec.road(1, 2, "Main Street");
     spec.road(1, 3, "Side Street");
@@ -56,7 +69,11 @@ fn town() -> (TileMapReader, Vec<PointLL>) {
 fn search(reader: TileMapReader, locations: &mut [Location]) -> Arc<dyn GraphAccess> {
     let reader: Arc<dyn GraphAccess> = Arc::new(reader);
     let mut s = Search::new(reader.clone());
-    s.search(locations, Some(&TestCost::ptr(u32::from(baldr::K_ALL_ACCESS)))).expect("search");
+    s.search(
+        locations,
+        Some(&TestCost::ptr(u32::from(baldr::K_ALL_ACCESS))),
+    )
+    .expect("search");
     reader
 }
 
@@ -73,7 +90,10 @@ fn search_requires_costing() {
     let (reader, _) = town();
     let mut s = Search::new(Arc::new(reader));
     let mut locs = vec![location(ll(5.105, 52.1))];
-    assert_eq!(s.search(&mut locs, None).unwrap_err(), "No costing was provided for edge candidate search");
+    assert_eq!(
+        s.search(&mut locs, None).unwrap_err(),
+        "No costing was provided for edge candidate search"
+    );
 }
 
 #[test]
@@ -89,15 +109,20 @@ fn search_along_edge() {
         assert!((e.percent_along - 0.5).abs() < 0.01, "{}", e.percent_along);
         assert!((e.distance - 11.1).abs() < 0.5, "{}", e.distance);
         assert_eq!(e.names, vec!["Main Street".to_string()]);
-        let p = e.ll.clone().unwrap();
+        let p = e.ll.unwrap();
         assert!((loki::pbf::LatLngExt::lat(&p) - 52.1).abs() < 1e-6);
     }
     // the two directions are on opposite sides, the eastbound one has it on its left
     let sides: HashSet<i32> = found.iter().map(|e| e.side_of_street).collect();
-    assert_eq!(sides, HashSet::from([SideOfStreet::KLeft as i32, SideOfStreet::KRight as i32]));
+    assert_eq!(
+        sides,
+        HashSet::from([SideOfStreet::KLeft as i32, SideOfStreet::KRight as i32])
+    );
     for e in &found {
         let mut tile = None;
-        let de = reader.directededge(GraphId::from_value(e.graph_id), &mut tile).unwrap();
+        let de = reader
+            .directededge(GraphId::from_value(e.graph_id), &mut tile)
+            .unwrap();
         // the eastbound edge heads 90 degrees
         if (e.heading - 90.0).abs() < 1.0 {
             assert_eq!(e.side_of_street, SideOfStreet::KLeft as i32);
@@ -117,8 +142,20 @@ fn search_snaps_to_node() {
     search(reader, &mut locs);
     let found = edges(&locs[0]);
     assert_eq!(found.len(), 6, "{found:?}");
-    assert_eq!(found.iter().filter(|e| e.begin_node && e.percent_along == 0.0).count(), 3);
-    assert_eq!(found.iter().filter(|e| e.end_node && e.percent_along == 1.0).count(), 3);
+    assert_eq!(
+        found
+            .iter()
+            .filter(|e| e.begin_node && e.percent_along == 0.0)
+            .count(),
+        3
+    );
+    assert_eq!(
+        found
+            .iter()
+            .filter(|e| e.end_node && e.percent_along == 1.0)
+            .count(),
+        3
+    );
 }
 
 #[test]
@@ -128,8 +165,8 @@ fn search_cutoff_is_a_hard_filter() {
     l.set_search_cutoff(100);
     let mut locs = vec![l];
     search(reader, &mut locs);
-    assert!(edges(&locs[0]).is_empty());
-    assert!(filtered(&locs[0]).is_empty());
+    assert_eq!(edges(&locs[0]), [] as [proto::PathEdge; 0]);
+    assert_eq!(filtered(&locs[0]), [] as [proto::PathEdge; 0]);
 }
 
 #[test]
@@ -210,12 +247,16 @@ fn search_street_hint_prefers_named_street() {
     let c = locs[0].correlation.clone().unwrap();
     assert!(c.street_matched);
     assert!(c.street_score > 0.6);
-    assert!(!c.edges.is_empty());
+    assert_ne!(c.edges, [] as [proto::PathEdge; 0]);
     for e in &c.edges {
         assert_eq!(e.names, vec!["Side Street".to_string()]);
     }
     // what would have matched without the hint is the fallback
-    assert!(c.filtered_edges.iter().any(|e| e.names == vec!["Main Street".to_string()]));
+    assert!(
+        c.filtered_edges
+            .iter()
+            .any(|e| e.names == vec!["Main Street".to_string()])
+    );
 }
 
 #[test]
@@ -228,7 +269,11 @@ fn search_street_hint_below_threshold_is_ignored() {
     let c = locs[0].correlation.clone().unwrap();
     assert!(!c.street_matched);
     assert!(c.street_score < 0.6);
-    assert!(c.edges.iter().all(|e| e.names == vec!["Main Street".to_string()]));
+    assert!(
+        c.edges
+            .iter()
+            .all(|e| e.names == vec!["Main Street".to_string()])
+    );
 }
 
 #[test]
@@ -236,13 +281,13 @@ fn search_filter_road_class() {
     let (reader, _) = town();
     let mut l = location(ll(5.105, 52.1001));
     // only primary and above, nothing in town is
-    let mut f = l.search_filter.clone().unwrap();
+    let mut f = l.search_filter.unwrap();
     f.set_min_road_class(PbfRoadClass::KPrimary as i32);
     l.search_filter = Some(f);
     l.set_search_cutoff(5000);
     let mut locs = vec![l];
     search(reader, &mut locs);
-    assert!(edges(&locs[0]).is_empty());
+    assert_eq!(edges(&locs[0]), [] as [proto::PathEdge; 0]);
 }
 
 #[test]
@@ -251,8 +296,17 @@ fn search_minimum_reachability() {
     // reachability only the island correlates, with it the reachable main street is added and
     // the closer unreachable island is kept in front of it (unreachable candidates closer than
     // the closest reachable one are not islands to drop)
-    let nodes = vec![ll(5.10, 52.10), ll(5.11, 52.10), ll(5.12, 52.10), ll(5.10, 52.1003), ll(5.101, 52.1003)];
-    let mut spec = GraphSpec { nodes, edges: Vec::new() };
+    let nodes = vec![
+        ll(5.10, 52.10),
+        ll(5.11, 52.10),
+        ll(5.12, 52.10),
+        ll(5.10, 52.1003),
+        ll(5.101, 52.1003),
+    ];
+    let mut spec = GraphSpec {
+        nodes,
+        edges: Vec::new(),
+    };
     spec.road(0, 1, "Main Street");
     spec.road(1, 2, "Main Street");
     spec.road(3, 4, "Island");
@@ -263,7 +317,11 @@ fn search_minimum_reachability() {
     let found = edges(&locs[0]);
     assert_eq!(found.len(), 2);
     assert!(found.iter().all(|e| e.names == vec!["Island".to_string()]));
-    assert!(found.iter().all(|e| e.outbound_reach == 0 && e.inbound_reach == 0));
+    assert!(
+        found
+            .iter()
+            .all(|e| e.outbound_reach == 0 && e.inbound_reach == 0)
+    );
 
     let mut l = location(p);
     l.set_minimum_inbound_reachability(3);
@@ -272,19 +330,39 @@ fn search_minimum_reachability() {
     search(common::build(&spec), &mut locs);
     let found = edges(&locs[0]);
     assert_eq!(found.len(), 4, "{found:?}");
-    assert!(found[..2].iter().all(|e| e.names == vec!["Island".to_string()] && e.outbound_reach == 2 && e.inbound_reach == 2));
-    assert!(found[2..].iter().all(|e| e.names == vec!["Main Street".to_string()] && e.outbound_reach >= 3 && e.inbound_reach >= 3));
+    assert!(
+        found[..2]
+            .iter()
+            .all(|e| e.names == vec!["Island".to_string()]
+                && e.outbound_reach == 2
+                && e.inbound_reach == 2)
+    );
+    assert!(
+        found[2..]
+            .iter()
+            .all(|e| e.names == vec!["Main Street".to_string()]
+                && e.outbound_reach >= 3
+                && e.inbound_reach >= 3)
+    );
 }
 
 #[test]
 fn search_many_locations() {
     let (reader, nodes) = town();
-    let mut locs: Vec<Location> =
-        vec![location(ll(5.105, 52.1001)), location(ll(5.115, 52.0999)), location(ll(5.1101, 52.105)), location(nodes[0])];
+    let mut locs: Vec<Location> = vec![
+        location(ll(5.105, 52.1001)),
+        location(ll(5.115, 52.0999)),
+        location(ll(5.1101, 52.105)),
+        location(nodes[0]),
+    ];
     search(reader, &mut locs);
     assert_eq!(edges(&locs[0]).len(), 2);
     assert_eq!(edges(&locs[1]).len(), 2);
-    assert!(edges(&locs[2]).iter().all(|e| e.names == vec!["Side Street".to_string()]));
+    assert!(
+        edges(&locs[2])
+            .iter()
+            .all(|e| e.names == vec!["Side Street".to_string()])
+    );
     // A is a dead end with only one road
     assert_eq!(edges(&locs[3]).len(), 2);
 }

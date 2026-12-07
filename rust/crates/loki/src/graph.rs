@@ -34,7 +34,10 @@ pub trait GraphAccess: LimitedGraphReader {
 
     /// `std::unordered_set<GraphId> GraphReader::GetTileSet(const uint8_t level) const`.
     fn get_tile_set_level(&self, level: u8) -> Vec<GraphId> {
-        self.get_tile_set().into_iter().filter(|id| id.level() == u32::from(level)).collect()
+        self.get_tile_set()
+            .into_iter()
+            .filter(|id| id.level() == u32::from(level))
+            .collect()
     }
 
     /// `std::string GraphReader::GetTileSetLocation() const`: the extract or tile dir path.
@@ -80,7 +83,10 @@ pub trait GraphAccess: LimitedGraphReader {
         if !self.get_graph_tile_reuse(edgeid, tile) {
             return None;
         }
-        tile.as_ref()?.directededge(edgeid.id() as usize).ok().copied()
+        tile.as_ref()?
+            .directededge(edgeid.id() as usize)
+            .ok()
+            .copied()
     }
 
     /// `const NodeInfo* nodeinfo(const GraphId& nodeid, graph_tile_ptr& tile)`.
@@ -98,7 +104,10 @@ pub trait GraphAccess: LimitedGraphReader {
         if !self.get_graph_tile_reuse(edgeid, &mut tile) {
             return GraphId::INVALID;
         }
-        let Some(directededge) = tile.as_ref().and_then(|t| t.directededge(edgeid.id() as usize).ok().copied()) else {
+        let Some(directededge) = tile
+            .as_ref()
+            .and_then(|t| t.directededge(edgeid.id() as usize).ok().copied())
+        else {
             return GraphId::INVALID;
         };
         // For now return an invalid Id if this is a transit edge
@@ -110,7 +119,10 @@ pub trait GraphAccess: LimitedGraphReader {
         if !self.get_graph_tile_reuse(id, opp_tile) {
             return GraphId::INVALID;
         }
-        let Some(node) = opp_tile.as_ref().and_then(|t| t.node(id.id() as usize).ok().copied()) else {
+        let Some(node) = opp_tile
+            .as_ref()
+            .and_then(|t| t.node(id.id() as usize).ok().copied())
+        else {
             return GraphId::INVALID;
         };
         id.set_id(node.edge_index() + directededge.opp_index());
@@ -119,37 +131,56 @@ pub trait GraphAccess: LimitedGraphReader {
 
     /// `GetOpposingEdgeId(const GraphId& edgeid, const DirectedEdge*& opp_edge, graph_tile_ptr&
     /// opp_tile)`: the id and a copy of the opposing edge.
-    fn get_opposing_edge_with(&self, edgeid: GraphId, opp_tile: &mut Option<TilePtr>) -> (GraphId, Option<DirectedEdge>) {
+    fn get_opposing_edge_with(
+        &self,
+        edgeid: GraphId,
+        opp_tile: &mut Option<TilePtr>,
+    ) -> (GraphId, Option<DirectedEdge>) {
         let opp_edgeid = self.get_opposing_edge_id(edgeid, opp_tile);
         if !opp_edgeid.is_valid() {
             return (opp_edgeid, None);
         }
-        let opp_edge = opp_tile.as_ref().and_then(|t| t.directededge(opp_edgeid.id() as usize).ok().copied());
+        let opp_edge = opp_tile
+            .as_ref()
+            .and_then(|t| t.directededge(opp_edgeid.id() as usize).ok().copied());
         (opp_edgeid, opp_edge)
     }
 
     /// `const DirectedEdge* GetOpposingEdge(const GraphId& edgeid, graph_tile_ptr& opp_tile)`.
-    fn get_opposing_edge(&self, edgeid: GraphId, opp_tile: &mut Option<TilePtr>) -> Option<DirectedEdge> {
+    fn get_opposing_edge(
+        &self,
+        edgeid: GraphId,
+        opp_tile: &mut Option<TilePtr>,
+    ) -> Option<DirectedEdge> {
         self.get_opposing_edge_with(edgeid, opp_tile).1
     }
 
     /// `const NodeInfo* GetEndNode(const DirectedEdge* edge, graph_tile_ptr& end_node_tile)`.
-    fn get_end_node(&self, edge: &DirectedEdge, end_node_tile: &mut Option<TilePtr>) -> Option<NodeInfo> {
+    fn get_end_node(
+        &self,
+        edge: &DirectedEdge,
+        end_node_tile: &mut Option<TilePtr>,
+    ) -> Option<NodeInfo> {
         self.nodeinfo(edge.endnode(), end_node_tile)
     }
 
     /// `GraphId GetBeginNodeId(const DirectedEdge* edge, graph_tile_ptr& begin_node_tile)`.
-    fn get_begin_node_id(&self, edge: &DirectedEdge, begin_node_tile: &mut Option<TilePtr>) -> GraphId {
+    fn get_begin_node_id(
+        &self,
+        edge: &DirectedEdge,
+        begin_node_tile: &mut Option<TilePtr>,
+    ) -> GraphId {
         // grab the end node maybe in an adjacent tile
         let mut maybe_other_tile = begin_node_tile.clone();
         let Some(node) = self.nodeinfo(edge.endnode(), &mut maybe_other_tile) else {
             return GraphId::INVALID;
         };
         // grab the opp edge also could be in this adjacent tile
-        let Some(opp_edge) = maybe_other_tile
-            .as_ref()
-            .and_then(|t| t.directededge((node.edge_index() + edge.opp_index()) as usize).ok().copied())
-        else {
+        let Some(opp_edge) = maybe_other_tile.as_ref().and_then(|t| {
+            t.directededge((node.edge_index() + edge.opp_index()) as usize)
+                .ok()
+                .copied()
+        }) else {
             return GraphId::INVALID;
         };
         // grab the end node of the opp_edge, it should be in the original tile
@@ -160,10 +191,10 @@ pub trait GraphAccess: LimitedGraphReader {
     /// `GraphId edge_startnode(const GraphId& edgeid, graph_tile_ptr& tile)`.
     fn edge_startnode(&self, edgeid: GraphId, tile: &mut Option<TilePtr>) -> GraphId {
         let opp_edgeid = self.get_opposing_edge_id(edgeid, tile);
-        if opp_edgeid.is_valid() {
-            if let Some(de) = self.directededge(opp_edgeid, tile) {
-                return de.endnode();
-            }
+        if opp_edgeid.is_valid()
+            && let Some(de) = self.directededge(opp_edgeid, tile)
+        {
+            return de.endnode();
         }
         GraphId::INVALID
     }
@@ -175,7 +206,9 @@ pub trait GraphAccess: LimitedGraphReader {
             .directededge(edgeid, &mut tile)
             .ok_or_else(|| format!("Cannot find edgeinfo for edge: {edgeid}"))?;
         let tile = tile.ok_or_else(|| format!("Cannot find edgeinfo for edge: {edgeid}"))?;
-        tile.edgeinfo(&edge).and_then(|ei| ei.get_names()).map_err(|e| e.to_string())
+        tile.edgeinfo(&edge)
+            .and_then(|ei| ei.get_names())
+            .map_err(|e| e.to_string())
     }
 
     /// `GraphId GraphReader::GetShortcut(const GraphId& id)`: the shortcut superseding `id`.
@@ -204,7 +237,13 @@ pub trait GraphAccess: LimitedGraphReader {
         let mut node: Option<NodeInfo> = None;
         let mut opp_tile = None;
         let first_id = self.get_opposing_edge_id(id, &mut opp_tile);
-        let first_de = if first_id.is_valid() { opp_tile.as_ref().and_then(|t| t.directededge(first_id.id() as usize).ok().copied()) } else { None };
+        let first_de = if first_id.is_valid() {
+            opp_tile
+                .as_ref()
+                .and_then(|t| t.directededge(first_id.id() as usize).ok().copied())
+        } else {
+            None
+        };
         let first = first_de.map(|de| (first_id, de));
         loop {
             let mut shortcut_at_node = false;
@@ -415,7 +454,12 @@ pub struct TileMapReader {
 
 impl TileMapReader {
     pub fn new(tiles: impl IntoIterator<Item = GraphTile>) -> Self {
-        Self { tiles: tiles.into_iter().map(|t| (t.id().tile_base(), Arc::new(t))).collect() }
+        Self {
+            tiles: tiles
+                .into_iter()
+                .map(|t| (t.id().tile_base(), Arc::new(t)))
+                .collect(),
+        }
     }
 }
 

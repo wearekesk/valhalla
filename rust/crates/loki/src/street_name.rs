@@ -121,7 +121,9 @@ const K_DECOMPOSE_EXTRA: [(u32, &str); 76] = [
 /// `utf8proc_decompose_char(c, ..., COMPAT | DECOMPOSE | CASEFOLD)`: case fold, then
 /// compatibility decompose, recursively on the results.
 fn decompose_char(c: char, out: &mut Vec<char>) {
-    let folded: Vec<char> = caseless::default_case_fold_str(c.encode_utf8(&mut [0u8; 4])).chars().collect();
+    let folded: Vec<char> = caseless::default_case_fold_str(c.encode_utf8(&mut [0u8; 4]))
+        .chars()
+        .collect();
     if folded.len() != 1 || folded[0] != c {
         for f in folded {
             decompose_char(f, out);
@@ -216,7 +218,9 @@ fn get_trigrams(text: &[char]) -> Vec<Gram> {
     let mut grams = Vec::new();
     let mut i = 0;
     while i + K_GRAM_SIZE <= text.len() {
-        grams.push((u64::from(text[i]) << 42) | (u64::from(text[i + 1]) << 21) | u64::from(text[i + 2]));
+        grams.push(
+            (u64::from(text[i]) << 42) | (u64::from(text[i + 1]) << 21) | u64::from(text[i + 2]),
+        );
         i += 1;
     }
     grams.sort_unstable();
@@ -246,7 +250,10 @@ impl GramWeights {
                 }
             }
         }
-        Self { pool_count_ln: ((count + 1) as f32).ln(), pool_gram_frequency }
+        Self {
+            pool_count_ln: ((count + 1) as f32).ln(),
+            pool_gram_frequency,
+        }
     }
 
     fn weight(&self, hint_gram: Gram) -> f32 {
@@ -306,8 +313,10 @@ pub fn score_candidates(hint: &str, pool: &[Names]) -> Vec<f32> {
     let hint_weights: Vec<f32> = hint_grams.iter().map(|&g| gram_weights.weight(g)).collect();
 
     // for each candidate name in the pool, determine its hint score
-    let pool_grams_scores: Vec<f32> =
-        pool_grams_unique.iter().map(|grams| score_candidate(&hint_grams, &hint_weights, grams)).collect();
+    let pool_grams_scores: Vec<f32> = pool_grams_unique
+        .iter()
+        .map(|grams| score_candidate(&hint_grams, &hint_weights, grams))
+        .collect();
 
     // a candidate scores its best name
     for (cand_idx, grams_idx) in cands_to_grams {

@@ -2,20 +2,29 @@
 //! written like `GraphTileBuilder` + `GraphValidator` (opposing indices, shared edge infos,
 //! `BinEdges` binning without bounding circles).
 
-#![allow(dead_code, clippy::cast_possible_truncation, clippy::cast_sign_loss, clippy::cast_possible_wrap)]
+#![allow(
+    dead_code,
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    clippy::cast_possible_wrap,
+    clippy::cast_precision_loss,
+    clippy::too_many_lines,
+    clippy::doc_markdown
+)]
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
+use baldr::LimitedGraphReader;
 use baldr::graph_tile_header::{K_BIN_COUNT, VALHALLA_VERSION};
 use baldr::{
-    DirectedEdge, EdgeInfoInner, GraphId, GraphTile, GraphTileHeader, K_ALL_ACCESS, NameInfo, NodeInfo, RoadClass, Use,
+    DirectedEdge, EdgeInfoInner, GraphId, GraphTile, GraphTileHeader, K_ALL_ACCESS, NameInfo,
+    NodeInfo, RoadClass, Use,
 };
 use bytes::Bytes;
-use loki::geo::{PointLL, Tiles, distance, ll};
-use baldr::LimitedGraphReader;
-use loki::graph::TileMapReader;
 use config::Config;
+use loki::geo::{PointLL, Tiles, distance, ll};
+use loki::graph::TileMapReader;
 use loki::worker::CostingFactory;
 use proto::costing::Type as CostingType;
 use proto::{Costing, Options};
@@ -114,7 +123,10 @@ pub fn encode7(points: &[PointLL]) -> Vec<u8> {
 
 /// The coordinate after a shape7 round trip.
 pub fn quantize(p: PointLL) -> PointLL {
-    ll(f64::from(round_coord(p.lng())) * 1e-6, f64::from(round_coord(p.lat())) * 1e-6)
+    ll(
+        f64::from(round_coord(p.lng())) * 1e-6,
+        f64::from(round_coord(p.lat())) * 1e-6,
+    )
 }
 
 struct TileData {
@@ -138,8 +150,11 @@ pub fn build(spec: &GraphSpec) -> TileMapReader {
         v.push(i);
     }
     // sort edges by begin node then end node
-    let mut edges: Vec<(GraphId, GraphId, &EdgeSpec)> =
-        spec.edges.iter().map(|e| (node_ids[e.from], node_ids[e.to], e)).collect();
+    let mut edges: Vec<(GraphId, GraphId, &EdgeSpec)> = spec
+        .edges
+        .iter()
+        .map(|e| (node_ids[e.from], node_ids[e.to], e))
+        .collect();
     edges.sort_by(|a, b| GraphId::cache_cmp(&a.0, &b.0).then(GraphId::cache_cmp(&a.1, &b.1)));
 
     let mut data: BTreeMap<u32, TileData> = BTreeMap::new();
@@ -195,8 +210,15 @@ pub fn build(spec: &GraphSpec) -> TileMapReader {
         let len: f64 = shape.windows(2).map(|w| distance(&w[0], &w[1])).sum();
 
         // the opposing edge: same nodes reversed, local index at the end node
-        let opp_k = out_edges[b].iter().copied().find(|&j| edges[j].1 == *a).expect("opposing edge");
-        let opp_local = out_edges[b].iter().position(|&j| j == opp_k).expect("local index") as u32;
+        let opp_k = out_edges[b]
+            .iter()
+            .copied()
+            .find(|&j| edges[j].1 == *a)
+            .expect("opposing edge");
+        let opp_local = out_edges[b]
+            .iter()
+            .position(|&j| j == opp_k)
+            .expect("local index") as u32;
         let pair = (a.tileid(), k.min(opp_k));
         let offset = if let Some(&o) = edge_infos.get(&pair) {
             o
@@ -212,10 +234,11 @@ pub fn build(spec: &GraphSpec) -> TileMapReader {
                 let off = t.textlist.len() as u32;
                 t.textlist.extend_from_slice(name.as_bytes());
                 t.textlist.push(0);
-                t.edgeinfo.extend_from_slice(bytemuck::bytes_of(&NameInfo::new(off, 0, false, false)));
+                t.edgeinfo
+                    .extend_from_slice(bytemuck::bytes_of(&NameInfo::new(off, 0, false, false)));
             }
             t.edgeinfo.extend_from_slice(&encoded);
-            while t.edgeinfo.len() % 4 != 0 {
+            while !t.edgeinfo.len().is_multiple_of(4) {
                 t.edgeinfo.push(0);
             }
             edge_infos.insert(pair, o);
@@ -244,15 +267,26 @@ pub fn build(spec: &GraphSpec) -> TileMapReader {
         for (idx, de) in t.edges.iter().enumerate() {
             let shape = &t.shapes[idx];
             let shape: Vec<PointLL> = shape.iter().map(|p| quantize(*p)).collect();
-            let start_id = tiles.tile_id(if de.forward() { &shape[0] } else { &shape[shape.len() - 1] });
-            let end_id = tiles.tile_id(if de.forward() { &shape[shape.len() - 1] } else { &shape[0] });
+            let start_id = tiles.tile_id(if de.forward() {
+                &shape[0]
+            } else {
+                &shape[shape.len() - 1]
+            });
+            let end_id = tiles.tile_id(if de.forward() {
+                &shape[shape.len() - 1]
+            } else {
+                &shape[0]
+            });
             let intermediate = start_id < end_id;
             if start_id == end_id && !seen.insert(de.edgeinfo_offset()) {
                 continue;
             }
             let edge_id = GraphId::new(tile, LEVEL, idx as u32);
-            let mut inter: Vec<(i32, Vec<u16>)> =
-                tiles.intersect(&shape).into_iter().map(|(k, v)| (k, v.into_iter().collect())).collect();
+            let mut inter: Vec<(i32, Vec<u16>)> = tiles
+                .intersect(&shape)
+                .into_iter()
+                .map(|(k, v)| (k, v.into_iter().collect()))
+                .collect();
             inter.sort();
             for (tid, mut bins) in inter {
                 bins.sort_unstable();
@@ -264,7 +298,10 @@ pub fn build(spec: &GraphSpec) -> TileMapReader {
                         if originating {
                             t.bins[bin as usize].push(edge_id);
                         } else {
-                            tweeners.entry(tid as u32).or_insert_with(|| vec![Vec::new(); K_BIN_COUNT])[bin as usize]
+                            tweeners
+                                .entry(tid as u32)
+                                .or_insert_with(|| vec![Vec::new(); K_BIN_COUNT])
+                                [bin as usize]
                                 .push(edge_id);
                         }
                     }
@@ -310,7 +347,7 @@ pub fn build(spec: &GraphSpec) -> TileMapReader {
         buf.extend_from_slice(&t.edgeinfo);
         h.set_textlist_offset(buf.len() as u32);
         buf.extend_from_slice(&t.textlist);
-        while buf.len() % 8 != 0 {
+        while !buf.len().is_multiple_of(8) {
             buf.push(0);
         }
         h.set_lane_connectivity_offset(buf.len() as u32);
@@ -324,7 +361,9 @@ pub fn build(spec: &GraphSpec) -> TileMapReader {
 /// The node `i` of the spec as stored (7 digit lat/lon offsets).
 pub fn node_id(reader: &TileMapReader, p: &PointLL) -> GraphId {
     let tile = Tiles::local().tile_id(p) as u32;
-    let t = reader.get_graph_tile(GraphId::new(tile, LEVEL, 0)).expect("tile");
+    let t = reader
+        .get_graph_tile(GraphId::new(tile, LEVEL, 0))
+        .expect("tile");
     let base = t.header().base_ll();
     for (i, n) in t.nodes().iter().enumerate() {
         let q = n.latlng(base);
@@ -343,8 +382,11 @@ pub struct TestCost {
 impl TestCost {
     pub fn new(access_mask: u32) -> Self {
         let costing = Costing::default();
-        let evaluator: Arc<dyn baldr::ConditionalEvaluator> = Arc::new(baldr::TzConditionalEvaluator);
-        Self { base: DynamicCostBase::new(&costing, TravelMode::Drive, access_mask, false, evaluator) }
+        let evaluator: Arc<dyn baldr::ConditionalEvaluator> =
+            Arc::new(baldr::TzConditionalEvaluator);
+        Self {
+            base: DynamicCostBase::new(&costing, TravelMode::Drive, access_mask, false, evaluator),
+        }
     }
 
     pub fn ptr(access_mask: u32) -> CostPtr {
@@ -388,7 +430,12 @@ impl DynamicCost for TestCost {
     ) -> bool {
         self.allowed_edge(opp_edge, tile, opp_edgeid, 0)
     }
-    fn edge_cost_transit(&self, _edge: &DirectedEdge, _departure: Option<&baldr::TransitDeparture>, _curr_time: u32) -> Cost {
+    fn edge_cost_transit(
+        &self,
+        _edge: &DirectedEdge,
+        _departure: Option<&baldr::TransitDeparture>,
+        _curr_time: u32,
+    ) -> Cost {
         Cost::new(0.0, 0.0)
     }
     fn edge_cost_at(
@@ -433,7 +480,8 @@ pub fn dir_reader(dir: &std::path::Path) -> TileMapReader {
 
 /// `test/data/utrecht_tiles`, built by `xtask fixtures`.
 pub fn utrecht_reader() -> TileMapReader {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../test/data/utrecht_tiles");
+    let dir =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../test/data/utrecht_tiles");
     assert!(dir.is_dir(), "missing fixture {}", dir.display());
     dir_reader(&dir)
 }
@@ -544,4 +592,3 @@ impl CostingFactory for TestFactory {
         Ok(TestCost::ptr(u32::from(baldr::K_ALL_ACCESS)))
     }
 }
-

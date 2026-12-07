@@ -11,7 +11,9 @@ use errors::ValhallaError;
 use proto::incidents_tile::Metadata;
 use proto::{Api, IncidentsTile};
 
-use crate::geo::{BBox, K_PI_D, Point2d, PointLL, distance, generalize_planar, length, ll, point_along_segment};
+use crate::geo::{
+    BBox, K_PI_D, Point2d, PointLL, distance, generalize_planar, length, ll, point_along_segment,
+};
 use crate::graph::{GraphAccess, TilePtr};
 use crate::mvt::{self, FeatureBuilder, GeomType, LayerBuilder, Point, TileBuilder, Value};
 use crate::pbf::OptionsExt;
@@ -24,8 +26,10 @@ pub const K_ACCESS_RESTRICTION_LAYER_NAME: &str = "access_restrictions";
 pub const K_INCIDENT_LAYER_NAME: &str = "incidents";
 
 /// Douglas-Peucker tolerance per zoom in meters at the equator (tippecanoe, detail 12).
-const PEUCKER_EPSILONS: [f64; 17] =
-    [9781.0, 4891.0, 2445.0, 1223.0, 611.0, 306.0, 153.0, 76.0, 38.0, 19.0, 10.0, 5.0, 2.0, 1.0, 0.6, 0.3, 0.15];
+const PEUCKER_EPSILONS: [f64; 17] = [
+    9781.0, 4891.0, 2445.0, 1223.0, 611.0, 306.0, 153.0, 76.0, 38.0, 19.0, 10.0, 5.0, 2.0, 1.0,
+    0.6, 0.3, 0.15,
+];
 
 /// WGS84 semi-major axis, the EPSG:3857 earth radius.
 const K_EARTH_RADIUS_METERS: f64 = 6378137.0;
@@ -45,7 +49,12 @@ pub fn tile_to_bbox(x: u32, y: u32, z: u32) -> BBox {
     let max_lon = f64::from(x + 1) / n * 360.0 - 180.0;
     let min_lat_rad = (K_PI_D * (1.0 - 2.0 * f64::from(y + 1) / n)).sinh().atan();
     let max_lat_rad = (K_PI_D * (1.0 - 2.0 * f64::from(y) / n)).sinh().atan();
-    BBox::new(min_lon, min_lat_rad * 180.0 / K_PI_D, max_lon, max_lat_rad * 180.0 / K_PI_D)
+    BBox::new(
+        min_lon,
+        min_lat_rad * 180.0 / K_PI_D,
+        max_lon,
+        max_lat_rad * 180.0 / K_PI_D,
+    )
 }
 
 /// `TileProjection`.
@@ -65,24 +74,40 @@ impl TileProjection {
         let maxx = lon_to_merc_x(bbox.maxx);
         let miny = lat_to_merc_y(bbox.miny);
         let maxy = lat_to_merc_y(bbox.maxy);
-        Self { minx, maxy, width: maxx - minx, height: maxy - miny, extent: 4096, buffer: 128 }
+        Self {
+            minx,
+            maxy,
+            width: maxx - minx,
+            height: maxy - miny,
+            extent: 4096,
+            buffer: 128,
+        }
     }
 
-    fn to_tile(&self, merc: Point2d) -> Point {
+    fn project(&self, merc: Point2d) -> Point {
         let norm_x = (merc.x - self.minx) / self.width;
         let norm_y = (self.maxy - merc.y) / self.height;
-        Point::new((norm_x * f64::from(self.extent)).round() as i32, (norm_y * f64::from(self.extent)).round() as i32)
+        Point::new(
+            (norm_x * f64::from(self.extent)).round() as i32,
+            (norm_y * f64::from(self.extent)).round() as i32,
+        )
     }
 
     fn in_buffer(&self, p: Point) -> bool {
-        p.x >= -self.buffer && p.x <= self.extent + self.buffer && p.y >= -self.buffer && p.y <= self.extent + self.buffer
+        p.x >= -self.buffer
+            && p.x <= self.extent + self.buffer
+            && p.y >= -self.buffer
+            && p.y <= self.extent + self.buffer
     }
 }
 
 /// The point `pct_along` of the shape's length.
 fn shape_point_along(shape: &[PointLL], pct_along: f64) -> PointLL {
     if shape.len() < 2 {
-        return shape.first().copied().unwrap_or_else(|| ll(crate::geo::midgard_invalid(), crate::geo::midgard_invalid()));
+        return shape
+            .first()
+            .copied()
+            .unwrap_or_else(|| ll(crate::geo::midgard_invalid(), crate::geo::midgard_invalid()));
     }
     let total = length(shape);
     let meters_along = total * pct_along;
@@ -113,12 +138,28 @@ fn trim_shape(start_pct: f32, end_pct: f32, shape: &mut Vec<PointLL>) {
     for i in 1..shape.len() {
         let seg_len = distance(&shape[i - 1], &shape[i]) as f32;
         if start_vertex.is_none() && accumulated + seg_len >= start_dist {
-            let pct = if seg_len > 0.0 { (start_dist - accumulated) / seg_len } else { 0.0 };
-            start_vertex = Some(point_along_segment(&shape[i - 1], &shape[i], f64::from(pct)));
+            let pct = if seg_len > 0.0 {
+                (start_dist - accumulated) / seg_len
+            } else {
+                0.0
+            };
+            start_vertex = Some(point_along_segment(
+                &shape[i - 1],
+                &shape[i],
+                f64::from(pct),
+            ));
         }
         if accumulated + seg_len >= end_dist {
-            let pct = if seg_len > 0.0 { (end_dist - accumulated) / seg_len } else { 0.0 };
-            end_vertex = Some(point_along_segment(&shape[i - 1], &shape[i], f64::from(pct)));
+            let pct = if seg_len > 0.0 {
+                (end_dist - accumulated) / seg_len
+            } else {
+                0.0
+            };
+            end_vertex = Some(point_along_segment(
+                &shape[i - 1],
+                &shape[i],
+                f64::from(pct),
+            ));
             break;
         }
         accumulated += seg_len;
@@ -157,8 +198,13 @@ fn shape_to_mercator(
     projection: &TileProjection,
 ) -> Vec<Point> {
     let (min, max) = clip;
-    let mut mercator_line: Vec<Point2d> =
-        shape.iter().map(|p| Point2d { x: lon_to_merc_x(p.lng()), y: lat_to_merc_y(p.lat()) }).collect();
+    let mut mercator_line: Vec<Point2d> = shape
+        .iter()
+        .map(|p| Point2d {
+            x: lon_to_merc_x(p.lng()),
+            y: lat_to_merc_y(p.lat()),
+        })
+        .collect();
     // scale the epsilon with the generalize query parameter
     let gen_factor = PEUCKER_EPSILONS.get(z as usize).copied().unwrap_or(0.0) * generalize;
     if generalize > 0.0 && gen_factor > 0.5 {
@@ -167,7 +213,7 @@ fn shape_to_mercator(
     let mut out: Vec<Point> = Vec::with_capacity(mercator_line.len());
     let mut last = Point::new(i32::MIN, i32::MIN);
     for p in mercator_line {
-        let c = projection.to_tile(p);
+        let c = projection.project(p);
         // skip consecutive duplicate points (can happen after rounding)
         if c == last {
             continue;
@@ -184,7 +230,12 @@ fn shape_to_mercator(
 fn clip_line(line: &[Point], min: Point, max: Point) -> Vec<Vec<Point>> {
     let mut parts: Vec<Vec<Point>> = Vec::new();
     let mut current: Vec<Point> = Vec::new();
-    let (xmin, ymin, xmax, ymax) = (f64::from(min.x), f64::from(min.y), f64::from(max.x), f64::from(max.y));
+    let (xmin, ymin, xmax, ymax) = (
+        f64::from(min.x),
+        f64::from(min.y),
+        f64::from(max.x),
+        f64::from(max.y),
+    );
     for w in line.windows(2) {
         let (x0, y0) = (f64::from(w[0].x), f64::from(w[0].y));
         let (dx, dy) = (f64::from(w[1].x) - x0, f64::from(w[1].y) - y0);
@@ -192,7 +243,12 @@ fn clip_line(line: &[Point], min: Point, max: Point) -> Vec<Vec<Point>> {
         let mut t0 = 0.0f64;
         let mut t1 = 1.0f64;
         let mut inside = true;
-        for (p, q) in [(-dx, x0 - xmin), (dx, xmax - x0), (-dy, y0 - ymin), (dy, ymax - y0)] {
+        for (p, q) in [
+            (-dx, x0 - xmin),
+            (dx, xmax - x0),
+            (-dy, y0 - ymin),
+            (dy, ymax - y0),
+        ] {
             if p == 0.0 {
                 if q < 0.0 {
                     inside = false;
@@ -368,22 +424,40 @@ type NodeProp = fn(&NodeInfo) -> Value;
 
 /// `kNodeAttributes`.
 const NODE_ATTRIBUTES: &[(&str, &str, NodeProp)] = &[
-    ("drive_on_right", "node.drive_on_right", |n| Value::Bool(n.drive_on_right())),
-    ("elevation", "node.elevation", |n| Value::Float(n.elevation())),
-    ("tagged_access", "node.tagged_access", |n| Value::Bool(n.tagged_access())),
-    ("private_access", "node.private_access", |n| Value::Bool(n.private_access())),
-    ("cash_only_toll", "node.cash_only_toll", |n| Value::Bool(n.cash_only_toll())),
-    ("mode_change_allowed", "node.mode_change_allowed", |n| Value::Bool(n.mode_change())),
-    ("named_intersection", "node.named_intersection", |n| Value::Bool(n.named_intersection())),
+    ("drive_on_right", "node.drive_on_right", |n| {
+        Value::Bool(n.drive_on_right())
+    }),
+    ("elevation", "node.elevation", |n| {
+        Value::Float(n.elevation())
+    }),
+    ("tagged_access", "node.tagged_access", |n| {
+        Value::Bool(n.tagged_access())
+    }),
+    ("private_access", "node.private_access", |n| {
+        Value::Bool(n.private_access())
+    }),
+    ("cash_only_toll", "node.cash_only_toll", |n| {
+        Value::Bool(n.cash_only_toll())
+    }),
+    ("mode_change_allowed", "node.mode_change_allowed", |n| {
+        Value::Bool(n.mode_change())
+    }),
+    ("named_intersection", "node.named_intersection", |n| {
+        Value::Bool(n.named_intersection())
+    }),
     ("timezone", "node.time_zone", |n| {
         let tz = n.timezone();
         Value::String(if tz != 0 {
-            baldr::datetime::get_tz_db().from_index(tz as usize).map(|z| z.name().to_string()).unwrap_or_default()
+            baldr::datetime::get_tz_db()
+                .from_index(tz as usize)
+                .map_or_default(|z| z.name().to_string())
         } else {
             String::new()
         })
     }),
-    ("access", "node.access", |n| Value::Uint(u64::from(n.access()))),
+    ("access", "node.access", |n| {
+        Value::Uint(u64::from(n.access()))
+    }),
 ];
 
 /// `incidentTypeToString`.
@@ -423,23 +497,53 @@ type IncidentProp = fn(&Metadata) -> Value;
 
 /// `kIncidentAttributes`.
 const INCIDENT_ATTRIBUTES: &[(&str, &str, IncidentProp)] = &[
-    ("description", "incident.description", |m| Value::String(m.description.clone())),
-    ("type", "incident.type", |m| Value::from(incident_type_to_string(m.r#type))),
-    ("impact", "incident.impact", |m| Value::from(incident_impact_to_string(m.impact))),
-    ("sub_type", "incident.sub_type", |m| Value::String(m.sub_type.clone())),
-    ("sub_type_description", "incident.sub_type_description", |m| Value::String(m.sub_type_description.clone())),
-    ("start_time", "incident.start_time", |m| Value::Uint(m.start_time)),
+    ("description", "incident.description", |m| {
+        Value::String(m.description.clone())
+    }),
+    ("type", "incident.type", |m| {
+        Value::from(incident_type_to_string(m.r#type))
+    }),
+    ("impact", "incident.impact", |m| {
+        Value::from(incident_impact_to_string(m.impact))
+    }),
+    ("sub_type", "incident.sub_type", |m| {
+        Value::String(m.sub_type.clone())
+    }),
+    (
+        "sub_type_description",
+        "incident.sub_type_description",
+        |m| Value::String(m.sub_type_description.clone()),
+    ),
+    ("start_time", "incident.start_time", |m| {
+        Value::Uint(m.start_time)
+    }),
     ("end_time", "incident.end_time", |m| Value::Uint(m.end_time)),
-    ("road_closed", "incident.road_closed", |m| Value::Bool(m.road_closed)),
-    ("congestion_value", "incident.congestion_value", |m| u(m.congestion.as_ref().map_or(0, |c| c.value))),
-    ("creation_time", "incident.creation_time", |m| Value::Uint(m.creation_time)),
-    ("long_description", "incident.long_description", |m| Value::String(m.long_description.clone())),
-    ("clear_lanes", "incident.clear_lanes", |m| Value::String(m.clear_lanes.clone())),
-    ("num_lanes_blocked", "incident.num_lanes_blocked", |m| Value::Uint(m.num_lanes_blocked)),
+    ("road_closed", "incident.road_closed", |m| {
+        Value::Bool(m.road_closed)
+    }),
+    ("congestion_value", "incident.congestion_value", |m| {
+        u(m.congestion.as_ref().map_or(0, |c| c.value))
+    }),
+    ("creation_time", "incident.creation_time", |m| {
+        Value::Uint(m.creation_time)
+    }),
+    ("long_description", "incident.long_description", |m| {
+        Value::String(m.long_description.clone())
+    }),
+    ("clear_lanes", "incident.clear_lanes", |m| {
+        Value::String(m.clear_lanes.clone())
+    }),
+    ("num_lanes_blocked", "incident.num_lanes_blocked", |m| {
+        Value::Uint(m.num_lanes_blocked)
+    }),
     ("length", "incident.length", |m| u(m.length)),
     ("id", "incident.id", |m| Value::Uint(m.id)),
-    ("iso_3166_1_alpha2", "incident.iso_3166_1_alpha2", |m| Value::String(m.iso_3166_1_alpha2.clone())),
-    ("iso_3166_1_alpha3", "incident.iso_3166_1_alpha3", |m| Value::String(m.iso_3166_1_alpha3.clone())),
+    ("iso_3166_1_alpha2", "incident.iso_3166_1_alpha2", |m| {
+        Value::String(m.iso_3166_1_alpha2.clone())
+    }),
+    ("iso_3166_1_alpha3", "incident.iso_3166_1_alpha3", |m| {
+        Value::String(m.iso_3166_1_alpha3.clone())
+    }),
 ];
 
 /// `controller(flag)`.
@@ -462,7 +566,11 @@ fn prop_flag(layer: &str, key: &str) -> Option<&'static str> {
     if layer == K_INCIDENT_LAYER_NAME {
         return INCIDENT_ATTRIBUTES.iter().find(|a| a.0 == key).map(|a| a.1);
     }
-    for list in [FORWARD_EDGE_ATTRIBUTES, REVERSE_EDGE_ATTRIBUTES, SHARED_EDGE_ATTRIBUTES] {
+    for list in [
+        FORWARD_EDGE_ATTRIBUTES,
+        REVERSE_EDGE_ATTRIBUTES,
+        SHARED_EDGE_ATTRIBUTES,
+    ] {
         if let Some(a) = list.iter().find(|a| a.key == key) {
             return Some(a.flag);
         }
@@ -492,13 +600,14 @@ impl EdgesLayer {
         let mut keys = HashMap::new();
         keys.insert("tile_level", lb.add_key_without_dup_check("tile_level"));
         keys.insert("road_class", lb.add_key_without_dup_check("road_class"));
-        let init = |attrs: &[EdgeAttr], lb: &mut LayerBuilder, keys: &mut HashMap<&'static str, u32>| {
-            for a in attrs {
-                if enabled(controller, a.flag) {
-                    keys.insert(a.key, lb.add_key_without_dup_check(a.key));
+        let init =
+            |attrs: &[EdgeAttr], lb: &mut LayerBuilder, keys: &mut HashMap<&'static str, u32>| {
+                for a in attrs {
+                    if enabled(controller, a.flag) {
+                        keys.insert(a.key, lb.add_key_without_dup_check(a.key));
+                    }
                 }
-            }
-        };
+            };
         init(SHARED_EDGE_ATTRIBUTES, lb, &mut keys);
         init(FORWARD_EDGE_ATTRIBUTES, lb, &mut keys);
         for k in FORWARD_LIVE_KEYS {
@@ -536,7 +645,15 @@ impl EdgesLayer {
         }
     }
 
-    fn set_live(&self, lb: &mut LayerBuilder, f: &mut FeatureBuilder, keys: &[&str; 9], flag: &str, controller: &AttributesController, s: &TrafficSpeed) {
+    fn set_live(
+        &self,
+        lb: &mut LayerBuilder,
+        f: &mut FeatureBuilder,
+        keys: &[&str; 9],
+        flag: &str,
+        controller: &AttributesController,
+        s: TrafficSpeed,
+    ) {
         if !enabled(controller, flag) {
             return;
         }
@@ -567,7 +684,8 @@ impl EdgesLayer {
         edge_info: &EdgeInfo<'_>,
         controller: &AttributesController,
     ) {
-        let Some((edge_id, edge)) = forward.map(|f| (f.0, f.1)).or(reverse.map(|r| (r.0, r.1))) else {
+        let Some((edge_id, edge)) = forward.map(|f| (f.0, f.1)).or(reverse.map(|r| (r.0, r.1)))
+        else {
             return;
         };
         let lb = &mut tile.layers[self.layer];
@@ -575,23 +693,62 @@ impl EdgesLayer {
         f.set_id(edge_id.value);
         f.add_linestring(geometry);
         f.add_property(lb, self.keys["tile_level"], &u(edge_id.level()));
-        f.add_property(lb, self.keys["road_class"], &u(u32::from(edge.classification().0)));
-        self.set_values(lb, &mut f, SHARED_EDGE_ATTRIBUTES, controller, edge, edge_info);
+        f.add_property(
+            lb,
+            self.keys["road_class"],
+            &u(u32::from(edge.classification().0)),
+        );
+        self.set_values(
+            lb,
+            &mut f,
+            SHARED_EDGE_ATTRIBUTES,
+            controller,
+            edge,
+            edge_info,
+        );
         if let Some((id, e, traffic)) = forward {
             if enabled(controller, "edge.id") {
                 f.add_property(lb, self.keys["edge_id:fwd"], &u(id.id()));
             }
-            self.set_values(lb, &mut f, FORWARD_EDGE_ATTRIBUTES, controller, e, edge_info);
-            self.set_live(lb, &mut f, &FORWARD_LIVE_KEYS, FORWARD_LIVE_FLAG, controller, traffic);
+            self.set_values(
+                lb,
+                &mut f,
+                FORWARD_EDGE_ATTRIBUTES,
+                controller,
+                e,
+                edge_info,
+            );
+            self.set_live(
+                lb,
+                &mut f,
+                &FORWARD_LIVE_KEYS,
+                FORWARD_LIVE_FLAG,
+                controller,
+                *traffic,
+            );
         }
-        if let Some((id, e, traffic)) = reverse {
-            if id.is_valid() {
-                if enabled(controller, "edge.id") {
-                    f.add_property(lb, self.keys["edge_id:bwd"], &u(id.id()));
-                }
-                self.set_values(lb, &mut f, REVERSE_EDGE_ATTRIBUTES, controller, e, edge_info);
-                self.set_live(lb, &mut f, &REVERSE_LIVE_KEYS, REVERSE_LIVE_FLAG, controller, traffic);
+        if let Some((id, e, traffic)) = reverse
+            && id.is_valid()
+        {
+            if enabled(controller, "edge.id") {
+                f.add_property(lb, self.keys["edge_id:bwd"], &u(id.id()));
             }
+            self.set_values(
+                lb,
+                &mut f,
+                REVERSE_EDGE_ATTRIBUTES,
+                controller,
+                e,
+                edge_info,
+            );
+            self.set_live(
+                lb,
+                &mut f,
+                &REVERSE_LIVE_KEYS,
+                REVERSE_LIVE_FLAG,
+                controller,
+                *traffic,
+            );
         }
         f.commit(lb);
     }
@@ -641,7 +798,11 @@ impl NodesLayer {
         f.add_property(lb, self.keys["tile_level"], &u(node_id.level()));
         f.add_property(lb, self.keys["node_id"], &u(node_id.id()));
         f.add_property(lb, self.keys["type"], &u(u32::from(node.node_type().0)));
-        f.add_property(lb, self.keys["traffic_signal"], &Value::Bool(node.traffic_signal()));
+        f.add_property(
+            lb,
+            self.keys["traffic_signal"],
+            &Value::Bool(node.traffic_signal()),
+        );
         for a in NODE_ATTRIBUTES {
             if enabled(controller, a.1) {
                 f.add_property(lb, self.keys[a.0], &(a.2)(node));
@@ -667,11 +828,17 @@ impl AccessRestrictionLayer {
     fn new(tile: &mut TileBuilder) -> Self {
         let layer = tile.add_layer(K_ACCESS_RESTRICTION_LAYER_NAME);
         let lb = &mut tile.layers[layer];
-        let keys = ["edge_id", "type", "modes", "except_destination", "value"].map(|k| lb.add_key_without_dup_check(k));
+        let keys = ["edge_id", "type", "modes", "except_destination", "value"]
+            .map(|k| lb.add_key_without_dup_check(k));
         Self { layer, keys }
     }
 
-    fn add_feature(&self, tile: &mut TileBuilder, geometry: &[Point], restrictions: [(GraphId, Vec<baldr::AccessRestriction>, usize); 2]) {
+    fn add_feature(
+        &self,
+        tile: &mut TileBuilder,
+        geometry: &[Point],
+        restrictions: [(GraphId, Vec<baldr::AccessRestriction>, usize); 2],
+    ) {
         let lb = &mut tile.layers[self.layer];
         for (edge_id, list, first) in restrictions {
             let mut restriction_id = edge_id;
@@ -724,7 +891,13 @@ impl IncidentsLayer {
         Self { layer, keys }
     }
 
-    fn add_properties(&self, lb: &mut LayerBuilder, f: &mut FeatureBuilder, meta: &Metadata, controller: &AttributesController) {
+    fn add_properties(
+        &self,
+        lb: &mut LayerBuilder,
+        f: &mut FeatureBuilder,
+        meta: &Metadata,
+        controller: &AttributesController,
+    ) {
         for a in INCIDENT_ATTRIBUTES {
             if enabled(controller, a.1) {
                 f.add_property(lb, self.keys[a.0], &(a.2)(meta));
@@ -732,7 +905,13 @@ impl IncidentsLayer {
         }
     }
 
-    fn add_point_feature(&self, tile: &mut TileBuilder, meta: &Metadata, p: Point, controller: &AttributesController) {
+    fn add_point_feature(
+        &self,
+        tile: &mut TileBuilder,
+        meta: &Metadata,
+        p: Point,
+        controller: &AttributesController,
+    ) {
         let lb = &mut tile.layers[self.layer];
         let mut f = FeatureBuilder::typed(GeomType::Point);
         f.add_point(p);
@@ -740,7 +919,13 @@ impl IncidentsLayer {
         f.commit(lb);
     }
 
-    fn add_line_feature(&self, tile: &mut TileBuilder, meta: &Metadata, geometry: &[Point], controller: &AttributesController) {
+    fn add_line_feature(
+        &self,
+        tile: &mut TileBuilder,
+        meta: &Metadata,
+        geometry: &[Point],
+        controller: &AttributesController,
+    ) {
         let lb = &mut tile.layers[self.layer];
         let mut f = FeatureBuilder::typed(GeomType::Linestring);
         f.set_id(meta.id);
@@ -750,8 +935,10 @@ impl IncidentsLayer {
     }
 }
 
-fn traffic_of(tile: &TilePtr, edge_id: GraphId) -> TrafficSpeed {
-    tile.traffic().trafficspeed(edge_id.id()).unwrap_or_default()
+fn traffic_of(tile: &baldr::GraphTile, edge_id: GraphId) -> TrafficSpeed {
+    tile.traffic()
+        .trafficspeed(edge_id.id())
+        .unwrap_or_default()
 }
 
 /// Everything `build_layers` writes into.
@@ -804,10 +991,15 @@ fn build_incidents_layer(
                 }
                 None => shape_point_along(shape, f64::from(loc.start_offset)),
             };
-            let c = projection.to_tile(Point2d { x: lon_to_merc_x(pt.lng()), y: lat_to_merc_y(pt.lat()) });
+            let c = projection.project(Point2d {
+                x: lon_to_merc_x(pt.lng()),
+                y: lat_to_merc_y(pt.lat()),
+            });
             // only render nodes that are within the tile (including buffer)
             if projection.in_buffer(c) {
-                layers.incidents.add_point_feature(tile, meta, c, controller);
+                layers
+                    .incidents
+                    .add_point_feature(tile, meta, c, controller);
             }
             // if there really is no line, bail
             if loc.start_offset == loc.end_offset {
@@ -820,11 +1012,15 @@ fn build_incidents_layer(
         let mut leaves = false;
         let line = shape_to_mercator(&trimmed, clip, &mut leaves, generalize, z, projection);
         if !leaves {
-            layers.incidents.add_line_feature(tile, meta, &line, controller);
+            layers
+                .incidents
+                .add_line_feature(tile, meta, &line, controller);
             return;
         }
         for part in clip_line(&line, clip.0, clip.1) {
-            layers.incidents.add_line_feature(tile, meta, &part, controller);
+            layers
+                .incidents
+                .add_line_feature(tile, meta, &part, controller);
         }
     }
 }
@@ -843,14 +1039,18 @@ fn build_nodes_layer(
     let node_ll = node.latlng(graph_tile.header().base_ll());
     let admin = graph_tile
         .admin(node.admin_index() as usize)
-        .map(|a| (a.country_iso(), a.state_iso()))
-        .unwrap_or_default();
-    let c = projection.to_tile(Point2d { x: lon_to_merc_x(node_ll.lng()), y: lat_to_merc_y(node_ll.lat()) });
+        .map_or_default(|a| (a.country_iso(), a.state_iso()));
+    let c = projection.project(Point2d {
+        x: lon_to_merc_x(node_ll.lng()),
+        y: lat_to_merc_y(node_ll.lat()),
+    });
     // only render nodes that are within the tile (including buffer)
     if !projection.in_buffer(c) {
         return;
     }
-    layers.nodes.add_feature(tile, c, node_id, node, admin, controller);
+    layers
+        .nodes
+        .add_feature(tile, c, node_id, node, admin, controller);
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -868,7 +1068,10 @@ fn build_layers(
     // a clip box with a buffer for edges crossing the tile boundaries, in MVT units
     let clip = (
         Point::new(-projection.buffer, -projection.buffer),
-        Point::new(projection.extent + projection.buffer, projection.extent + projection.buffer),
+        Point::new(
+            projection.extent + projection.buffer,
+            projection.extent + projection.buffer,
+        ),
     );
     let layers = Layers {
         edges: EdgesLayer::new(tile, K_EDGE_LAYER_NAME, controller),
@@ -899,7 +1102,14 @@ fn build_layers(
             shape.reverse();
         }
         let mut line_leaves_bbox = false;
-        let unclipped = shape_to_mercator(&shape, clip, &mut line_leaves_bbox, generalize, z, &projection);
+        let unclipped = shape_to_mercator(
+            &shape,
+            clip,
+            &mut line_leaves_bbox,
+            generalize,
+            z,
+            &projection,
+        );
         // Must have at least 2 unique points to create a valid linestring
         if unclipped.len() < 2 {
             continue;
@@ -913,18 +1123,56 @@ fn build_layers(
         };
 
         if forward_traffic.has_incidents() {
-            build_incidents_layer(tile, &layers, reader, edge_id, &shape, clip, generalize, z, &projection, controller);
+            build_incidents_layer(
+                tile,
+                &layers,
+                reader,
+                edge_id,
+                &shape,
+                clip,
+                generalize,
+                z,
+                &projection,
+                controller,
+            );
         }
         if opp_edge.is_some() && reverse_traffic.has_incidents() {
-            build_incidents_layer(tile, &layers, reader, opp_edge_id, &shape, clip, generalize, z, &projection, controller);
+            build_incidents_layer(
+                tile,
+                &layers,
+                reader,
+                opp_edge_id,
+                &shape,
+                clip,
+                generalize,
+                z,
+                &projection,
+                controller,
+            );
         }
 
         let mut process_single_line = |tile: &mut TileBuilder, line: &[Point]| {
-            let reverse = opp_edge.as_ref().map(|oe| (opp_edge_id, oe, &reverse_traffic));
+            let reverse = opp_edge
+                .as_ref()
+                .map(|oe| (opp_edge_id, oe, &reverse_traffic));
             if edge.is_shortcut() {
-                layers.shortcuts.add_feature(tile, line, Some((edge_id, &edge, &forward_traffic)), reverse, &edge_info, controller);
+                layers.shortcuts.add_feature(
+                    tile,
+                    line,
+                    Some((edge_id, &edge, &forward_traffic)),
+                    reverse,
+                    &edge_info,
+                    controller,
+                );
             } else {
-                layers.edges.add_feature(tile, line, Some((edge_id, &edge, &forward_traffic)), reverse, &edge_info, controller);
+                layers.edges.add_feature(
+                    tile,
+                    line,
+                    Some((edge_id, &edge, &forward_traffic)),
+                    reverse,
+                    &edge_info,
+                    controller,
+                );
                 let fwd = if edge.access_restriction() != 0 {
                     let (r, first) = et.get_access_restrictions_all(edge_id.id());
                     (edge_id, r.to_vec(), first)
@@ -939,7 +1187,9 @@ fn build_layers(
                     _ => (opp_edge_id, Vec::new(), 0),
                 };
                 if !(fwd.1.is_empty() && bwd.1.is_empty()) {
-                    layers.access_restrictions.add_feature(tile, line, [fwd, bwd]);
+                    layers
+                        .access_restrictions
+                        .add_feature(tile, line, [fwd, bwd]);
                 }
             }
             // adding nodes only works if we have the opposing tile, skip for shortcuts
@@ -965,7 +1215,11 @@ fn build_layers(
 }
 
 /// `filter_tile`: copies a full tile without the excluded layers and the disabled properties.
-fn filter_tile(tile_bytes: &[u8], controller: &AttributesController, exclude_layers: &HashSet<String>) -> Vec<u8> {
+fn filter_tile(
+    tile_bytes: &[u8],
+    controller: &AttributesController,
+    exclude_layers: &HashSet<String>,
+) -> Vec<u8> {
     let Ok(full) = mvt::decode(tile_bytes) else {
         return Vec::new();
     };
@@ -973,8 +1227,14 @@ fn filter_tile(tile_bytes: &[u8], controller: &AttributesController, exclude_lay
     for layer in &full.layers {
         let name = layer.name.as_str();
         if exclude_layers.contains(name)
-            && [K_NODE_LAYER_NAME, K_EDGE_LAYER_NAME, K_SHORTCUT_LAYER_NAME, K_ACCESS_RESTRICTION_LAYER_NAME, K_INCIDENT_LAYER_NAME]
-                .contains(&name)
+            && [
+                K_NODE_LAYER_NAME,
+                K_EDGE_LAYER_NAME,
+                K_SHORTCUT_LAYER_NAME,
+                K_ACCESS_RESTRICTION_LAYER_NAME,
+                K_INCIDENT_LAYER_NAME,
+            ]
+            .contains(&name)
         {
             continue;
         }
@@ -984,7 +1244,11 @@ fn filter_tile(tile_bytes: &[u8], controller: &AttributesController, exclude_lay
         let allowed: Vec<bool> = layer
             .keys
             .iter()
-            .map(|k| prop_flag(name, k).and_then(|flag| controller.get(flag)).unwrap_or(true))
+            .map(|k| {
+                prop_flag(name, k)
+                    .and_then(|flag| controller.get(flag))
+                    .unwrap_or(true)
+            })
             .collect();
         // property_mapper: keys and values are added on first use
         let mut key_map: HashMap<u32, u32> = HashMap::new();
@@ -1006,7 +1270,12 @@ fn filter_tile(tile_bytes: &[u8], controller: &AttributesController, exclude_lay
                     .entry(k)
                     .or_insert_with(|| lb.add_key_without_dup_check(&layer.keys[k as usize]));
                 let nv = *value_map.entry(v).or_insert_with(|| {
-                    lb.add_value_without_dup_check(layer.values.get(v as usize).map(mvt::encode_pb_value).unwrap_or_default())
+                    lb.add_value_without_dup_check(
+                        layer
+                            .values
+                            .get(v as usize)
+                            .map_or_default(mvt::encode_pb_value),
+                    )
                 });
                 f.add_property_indexes(nk, nv);
             }
@@ -1020,14 +1289,21 @@ fn filter_tile(tile_bytes: &[u8], controller: &AttributesController, exclude_lay
 pub fn mvt_local_path(z: u32, x: u32, y: u32, root: &str) -> PathBuf {
     let dim: u64 = 1u64 << z;
     let max_index = dim * dim - 1;
-    let mut path_width = if max_index == 0 { 0 } else { (max_index as f64).log10() as usize } + 1;
+    let mut path_width = if max_index == 0 {
+        0
+    } else {
+        (max_index as f64).log10() as usize
+    } + 1;
     let remainder = path_width % 3;
     if remainder != 0 {
         path_width += 3 - remainder;
     }
     let tile_index = u64::from(y) * dim + u64::from(x);
     let digits = format!("{tile_index:0path_width$}");
-    let groups: Vec<&str> = (0..digits.len()).step_by(3).map(|i| &digits[i..(i + 3).min(digits.len())]).collect();
+    let groups: Vec<&str> = (0..digits.len())
+        .step_by(3)
+        .map(|i| &digits[i..(i + 3).min(digits.len())])
+        .collect();
     let mut p = PathBuf::from(root);
     p.push(z.to_string());
     for g in &groups[..groups.len() - 1] {
@@ -1045,7 +1321,11 @@ pub fn make_temp_name(template_name: &str) -> String {
         return template_name.to_string();
     };
     let mut h = std::collections::hash_map::RandomState::new().build_hasher();
-    h.write_u128(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos()));
+    h.write_u128(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_nanos()),
+    );
     let mut seed = h.finish();
     let mut out = template_name.as_bytes().to_vec();
     for b in &mut out[pos..pos + 6] {
@@ -1072,7 +1352,7 @@ impl LokiWorker {
     /// `render_tile`: the MVT bytes of the requested tile.
     pub fn render_tile(&mut self, api: &mut Api) -> Result<Vec<u8>, ValhallaError> {
         let options = api.options.clone().unwrap_or_default();
-        let xyz = options.tile_xyz.clone().unwrap_or_default();
+        let xyz = options.tile_xyz.unwrap_or_default();
         let get = |v: Option<u32>| v.unwrap_or(0);
         let z = get(xyz.has_z.map(|proto::tile::HasZ::Z(v)| v));
         let x = get(xyz.has_x.map(|proto::tile::HasX::X(v)| v));
@@ -1081,20 +1361,27 @@ impl LokiWorker {
             return Ok(TileBuilder::new().serialize());
         } else if z > self.min_zoom_road_class[7] {
             // throwing allows clients (maplibre at least) to overzoom
-            return Err(ValhallaError::new(175, &self.min_zoom_road_class[7].to_string()));
+            return Err(ValhallaError::new(
+                175,
+                &self.min_zoom_road_class[7].to_string(),
+            ));
         }
         let start = std::time::Instant::now();
         let result = self.render_tile_impl(&options, x, y, z);
-        api.info.get_or_insert_with(Default::default).statistics.push(proto::Statistic {
-            key: "tile.info.loki.latency_ms".to_string(),
-            value: start.elapsed().as_secs_f64() * 1000.0,
-            frequency: 0.0,
-            r#type: proto::StatisticType::Timing as i32,
-        });
+        let result = Ok(result);
+        api.info
+            .get_or_insert_with(Default::default)
+            .statistics
+            .push(proto::Statistic {
+                key: "tile.info.loki.latency_ms".to_string(),
+                value: start.elapsed().as_secs_f64() * 1000.0,
+                frequency: 0.0,
+                r#type: proto::StatisticType::Timing as i32,
+            });
         result
     }
 
-    fn render_tile_impl(&mut self, options: &proto::Options, x: u32, y: u32, z: u32) -> Result<Vec<u8>, ValhallaError> {
+    fn render_tile_impl(&mut self, options: &proto::Options, x: u32, y: u32, z: u32) -> Vec<u8> {
         let return_verbose = options.verbose() && self.allow_tile_verbose;
         // disables all attributes by default, but respects filters & verbose
         let get_controller = || {
@@ -1104,7 +1391,8 @@ impl LokiWorker {
                 options.elevation_interval,
                 true,
             );
-            let only_base_props = options.filter_action == proto::FilterAction::NoAction as i32 && !return_verbose;
+            let only_base_props =
+                options.filter_action == proto::FilterAction::NoAction as i32 && !return_verbose;
             if only_base_props {
                 controller.set_all(false);
             } else if return_verbose {
@@ -1113,8 +1401,10 @@ impl LokiWorker {
             controller
         };
         let mut controller = get_controller();
-        let exclude_layers: HashSet<String> =
-            options.tile_options.as_ref().map(|t| t.exclude_layers.iter().cloned().collect()).unwrap_or_default();
+        let exclude_layers: HashSet<String> = options
+            .tile_options
+            .as_ref()
+            .map_or_default(|t| t.exclude_layers.iter().cloned().collect());
 
         // do we have it cached?
         let tile_path = mvt_local_path(z, x, y, &self.mvt_cache_dir);
@@ -1126,9 +1416,9 @@ impl LokiWorker {
                 let buffer = std::fs::read(&tile_path).unwrap_or_default();
                 // we only have cached tiles with all attributes
                 if return_verbose && exclude_layers.is_empty() {
-                    return Ok(buffer);
+                    return buffer;
                 }
-                return Ok(filter_tile(&buffer, &controller, &exclude_layers));
+                return filter_tile(&buffer, &controller, &exclude_layers);
             }
             // if we're caching, we need the full attributes
             controller.set_all(true);
@@ -1137,14 +1427,28 @@ impl LokiWorker {
         // query edges in bbox, omits opposing edges, sorted for cache friendliness
         let bounds = tile_to_bbox(x, y, z);
         self.bbox_intersection.clear();
-        self.search.edges_in_bounds(&bounds, &mut self.bbox_intersection);
+        self.search
+            .edges_in_bounds(&bounds, &mut self.bbox_intersection);
         let mut sorted_ids: Vec<GraphId> = self.bbox_intersection.iter().copied().collect();
         sorted_ids.sort_by(GraphId::cache_cmp);
 
         // generalize scales our default generalization
-        let generalize = if options.has_generalize_case() { f64::from(options.generalize()) } else { 4.0 };
+        let generalize = if options.has_generalize_case() {
+            f64::from(options.generalize())
+        } else {
+            4.0
+        };
         let mut tile = TileBuilder::new();
-        build_layers(self.reader.as_ref(), &mut tile, &bounds, &sorted_ids, &self.min_zoom_road_class, z, generalize, &controller);
+        build_layers(
+            self.reader.as_ref(),
+            &mut tile,
+            &bounds,
+            &sorted_ids,
+            &self.min_zoom_road_class,
+            z,
+            generalize,
+            &controller,
+        );
         let tile_bytes = tile.serialize();
 
         if cache_allowed && !is_cached {
@@ -1162,12 +1466,12 @@ impl LokiWorker {
         }
 
         if return_verbose && exclude_layers.is_empty() {
-            Ok(tile_bytes)
+            tile_bytes
         } else if cache_allowed || !exclude_layers.is_empty() {
             // a full tile (due to caching) for a request that wants a filtered one
-            Ok(filter_tile(&tile_bytes, &get_controller(), &exclude_layers))
+            filter_tile(&tile_bytes, &get_controller(), &exclude_layers)
         } else {
-            Ok(tile_bytes)
+            tile_bytes
         }
     }
 }

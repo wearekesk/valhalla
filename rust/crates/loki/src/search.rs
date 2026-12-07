@@ -4,7 +4,9 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use baldr::{DirectedEdge, GraphId, GraphTile, K_CURRENT_FLOW_MASK, K_MAX_LEVEL, Use, get_offset_for_heading};
+use baldr::{
+    DirectedEdge, GraphId, GraphTile, K_CURRENT_FLOW_MASK, K_MAX_LEVEL, Use, get_offset_for_heading,
+};
 use proto::location::{PreferredSide, SideOfStreet, Type as LocationType};
 use proto::path_edge::BoundingCircle;
 use proto::{Location, PathEdge, SearchFilter};
@@ -12,11 +14,13 @@ use sif::CostPtr;
 use sif::dynamic_cost::K_DISALLOW_SHORTCUT;
 
 use crate::geo::{
-    BBox, ClosestFirst, DistanceApproximator, K_METERS_PER_DEGREE_LAT, K_RAD_PER_DEG, PointLL, Projector, Tiles,
-    distance, distance_squared, heading, ll, sqr, tangent_angle,
+    BBox, ClosestFirst, DistanceApproximator, K_METERS_PER_DEGREE_LAT, K_RAD_PER_DEG, PointLL,
+    Projector, Tiles, distance, distance_squared, heading, ll, sqr, tangent_angle,
 };
 use crate::graph::{GraphAccess, TilePtr};
-use crate::pbf::{LocationExt, SearchFilterExt, latlng, loc_ll, point_ll, search_filter as loc_search_filter};
+use crate::pbf::{
+    LocationExt, SearchFilterExt, latlng, loc_ll, point_ll, search_filter as loc_search_filter,
+};
 use crate::reach::{DirectedReach, K_INBOUND, K_OUTBOUND, Reach};
 use crate::street_name;
 
@@ -31,11 +35,19 @@ struct EdgeInfoRef {
 
 impl EdgeInfoRef {
     fn shape(&self) -> Vec<PointLL> {
-        self.tile.edgeinfo(&self.edge).ok().and_then(|ei| ei.shape().ok()).unwrap_or_default()
+        self.tile
+            .edgeinfo(&self.edge)
+            .ok()
+            .and_then(|ei| ei.shape().ok())
+            .unwrap_or_default()
     }
 
     fn layer(&self) -> i8 {
-        self.tile.edgeinfo(&self.edge).ok().and_then(|ei| ei.layer().ok()).unwrap_or(0)
+        self.tile
+            .edgeinfo(&self.edge)
+            .ok()
+            .and_then(|ei| ei.layer().ok())
+            .unwrap_or(0)
     }
 
     fn names(&self) -> street_name::Names {
@@ -48,11 +60,17 @@ impl EdgeInfoRef {
 }
 
 fn includes_level(tile: &GraphTile, edge: &DirectedEdge, level: f32) -> bool {
-    tile.edgeinfo(edge).ok().and_then(|ei| ei.includes_level(level).ok()).unwrap_or(false)
+    tile.edgeinfo(edge)
+        .ok()
+        .and_then(|ei| ei.includes_level(level).ok())
+        .unwrap_or(false)
 }
 
 fn is_closed(tile: &GraphTile, edge_id: GraphId) -> bool {
-    tile.directededge(edge_id.id() as usize).ok().and_then(|e| tile.is_closed(e).ok()).unwrap_or(false)
+    tile.directededge(edge_id.id() as usize)
+        .ok()
+        .and_then(|e| tile.is_closed(e).ok())
+        .unwrap_or(false)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -64,7 +82,11 @@ enum CircleInBbox {
 
 fn circle_intersects_bounds(center: &PointLL, radius_deg: f32, b: &BBox) -> CircleInBbox {
     let r = f64::from(radius_deg);
-    if center.lng() - r >= b.minx && center.lng() + r <= b.maxx && center.lat() - r >= b.miny && center.lat() + r <= b.maxy {
+    if center.lng() - r >= b.minx
+        && center.lng() + r <= b.maxx
+        && center.lat() - r >= b.miny
+        && center.lat() + r <= b.maxy
+    {
         return CircleInBbox::Inside;
     }
     let closest_x = b.minx.max(center.lng().min(b.maxx)) as f32;
@@ -72,11 +94,21 @@ fn circle_intersects_bounds(center: &PointLL, radius_deg: f32, b: &BBox) -> Circ
     let dx = (f64::from(closest_x) - center.lng()) as f32;
     let dy = (f64::from(closest_y) - center.lat()) as f32;
     let distance_squared = dx * dx + dy * dy;
-    if distance_squared <= radius_deg * radius_deg { CircleInBbox::Intersects } else { CircleInBbox::Outside }
+    if distance_squared <= radius_deg * radius_deg {
+        CircleInBbox::Intersects
+    } else {
+        CircleInBbox::Outside
+    }
 }
 
 /// `search_filter`: whether the edge is excluded by the location's filter.
-fn search_filter(edge: &DirectedEdge, edge_id: GraphId, costing: &CostPtr, tile: &GraphTile, filter: &SearchFilter) -> bool {
+fn search_filter(
+    edge: &DirectedEdge,
+    edge_id: GraphId,
+    costing: &CostPtr,
+    tile: &GraphTile,
+    filter: &SearchFilter,
+) -> bool {
     // check if this edge matches any of the exclusion filters
     let road_class = u32::from(edge.classification().0);
     let min_road_class = filter.min_road_class() as u32;
@@ -89,16 +121,21 @@ fn search_filter(edge: &DirectedEdge, edge_id: GraphId, costing: &CostPtr, tile:
         || (filter.exclude_bridge && edge.bridge())
         || (filter.exclude_toll && edge.toll())
         || (filter.exclude_ramp && (edge.use_type() == Use::Ramp))
-        || (filter.exclude_ferry && (edge.use_type() == Use::Ferry || edge.use_type() == Use::RailFerry))
+        || (filter.exclude_ferry
+            && (edge.use_type() == Use::Ferry || edge.use_type() == Use::RailFerry))
         || (filter.exclude_steps() && edge.use_type() == Use::Steps)
-        || (filter.exclude_closures() && (costing.base().flow_mask & K_CURRENT_FLOW_MASK) != 0 && is_closed(tile, edge_id))
+        || (filter.exclude_closures()
+            && (costing.base().flow_mask & K_CURRENT_FLOW_MASK) != 0
+            && is_closed(tile, edge_id))
         || (filter.level() != K_MAX_LEVEL && !includes_level(tile, edge, filter.level()))
         || (filter.exclude_restricted && !costing.meets_access_restrictions(edge, tile, edge_id))
 }
 
 fn side_filter(edge: &PathEdge, location: &Location, reader: &dyn GraphAccess) -> bool {
     // nothing to filter if you dont want to filter or if there is no side of street
-    if edge.side_of_street == SideOfStreet::KNone as i32 || location.preferred_side == PreferredSide::Either as i32 {
+    if edge.side_of_street == SideOfStreet::KNone as i32
+        || location.preferred_side == PreferredSide::Either as i32
+    {
         return false;
     }
     // need this for further checking of driving side and road class
@@ -144,13 +181,20 @@ fn layer_filter(location: &Location, layer: i8) -> bool {
 
 fn flip_side(side: i32) -> i32 {
     if side != SideOfStreet::KNone as i32 {
-        return if side == SideOfStreet::KLeft as i32 { SideOfStreet::KRight as i32 } else { SideOfStreet::KLeft as i32 };
+        return if side == SideOfStreet::KLeft as i32 {
+            SideOfStreet::KRight as i32
+        } else {
+            SideOfStreet::KLeft as i32
+        };
     }
     side
 }
 
 fn bounding_circle(circle: &(PointLL, u16)) -> BoundingCircle {
-    BoundingCircle { radius: u32::from(circle.1), latlng: Some(latlng(&circle.0)) }
+    BoundingCircle {
+        radius: u32::from(circle.1),
+        latlng: Some(latlng(&circle.0)),
+    }
 }
 
 fn heading_offset(edge: &DirectedEdge) -> f32 {
@@ -180,7 +224,10 @@ impl Default for Candidate {
             distance: 0.0,
             point: ll(crate::geo::midgard_invalid(), crate::geo::midgard_invalid()),
             index: 0,
-            bounding_circle: (ll(crate::geo::midgard_invalid(), crate::geo::midgard_invalid()), 0),
+            bounding_circle: (
+                ll(crate::geo::midgard_invalid(), crate::geo::midgard_invalid()),
+                0,
+            ),
             prefiltered: false,
             edge_id: GraphId::INVALID,
             edge: None,
@@ -191,7 +238,14 @@ impl Default for Candidate {
 }
 
 impl Candidate {
-    fn get_side(&self, original: &PointLL, tang_angle: f32, sq_distance: f64, sq_tolerance: f64, sq_max_distance: f64) -> i32 {
+    fn get_side(
+        &self,
+        original: &PointLL,
+        tang_angle: f32,
+        sq_distance: f64,
+        sq_tolerance: f64,
+        sq_max_distance: f64,
+    ) -> i32 {
         // point is so close to the edge that its basically on the edge, or its too far from the
         // edge that we shouldn't use it to determine side of street
         if sq_distance < sq_tolerance || sq_distance > sq_max_distance {
@@ -222,7 +276,10 @@ fn bin_center_of(tiles: &Tiles, tile_index: i32, bin_index: u16) -> PointLL {
     // size_t * float: computed in float
     let lat_offset = f32::from(bin_index / K_BINS_DIM) * ss + ss / 2.0;
     let lng_offset = f32::from(bin_index % K_BINS_DIM) * ss + ss / 2.0;
-    ll(bounds.minx + f64::from(lng_offset), bounds.miny + f64::from(lat_offset))
+    ll(
+        bounds.minx + f64::from(lng_offset),
+        bounds.miny + f64::from(lat_offset),
+    )
 }
 
 /// `projector_wrapper`: the projection state of one location.
@@ -258,7 +315,11 @@ impl ProjectorWrapper {
             unreachable: Vec::with_capacity(64),
             reachable: Vec::with_capacity(64),
             closest_external_reachable: f64::MAX,
-            hint_radius: if location.street.is_empty() { 0.0 } else { f64::from(location.street_radius) },
+            hint_radius: if location.street.is_empty() {
+                0.0
+            } else {
+                f64::from(location.street_radius)
+            },
             hint_pool: Vec::new(),
             project: Projector::new(&p),
         };
@@ -271,7 +332,9 @@ impl ProjectorWrapper {
     }
 
     fn tile_key(&self) -> u64 {
-        self.cur_tile.as_ref().map_or(0, |t| t.id().value.wrapping_add(1))
+        self.cur_tile
+            .as_ref()
+            .map_or(0, |t| t.id().value.wrapping_add(1))
     }
 
     fn has_same_bin(&self, other: &Self) -> bool {
@@ -344,10 +407,18 @@ impl BinHandler {
     }
 
     fn costing(&self) -> CostPtr {
-        self.costing.clone().expect("costing is set before searching")
+        self.costing
+            .clone()
+            .expect("costing is set before searching")
     }
 
-    fn correlate_node(&mut self, reader: &dyn GraphAccess, location: &mut Location, found_node: GraphId, candidate: &Candidate) {
+    fn correlate_node(
+        &mut self,
+        reader: &dyn GraphAccess,
+        location: &mut Location,
+        found_node: GraphId,
+        candidate: &Candidate,
+    ) {
         // the search cutoff is a hard filter so skip any outside of that
         let pt = point_ll(&loc_ll(location));
         if distance(&candidate.point, &pt) > f64::from(location.search_cutoff()) {
@@ -355,7 +426,9 @@ impl BinHandler {
         }
         // we need this because we might need to go to different levels
         let mut dist = f64::MIN;
-        self.crawl(reader, location, found_node, true, candidate, &pt, &mut dist);
+        self.crawl(
+            reader, location, found_node, true, candidate, &pt, &mut dist,
+        );
     }
 
     fn crawl(
@@ -390,7 +463,10 @@ impl BinHandler {
             // get some info about this edge and the opposing
             let mut id = tile.id();
             id.set_id(node.edge_index() + i);
-            let info = EdgeInfoRef { tile: tile.clone(), edge };
+            let info = EdgeInfoRef {
+                tile: tile.clone(),
+                edge,
+            };
             let shape = info.shape();
             if shape.len() < 2 {
                 continue;
@@ -398,7 +474,13 @@ impl BinHandler {
 
             // calculate the heading of the snapped point to the shape for use in heading filter
             let index = if edge.forward() { 0 } else { shape.len() - 2 };
-            let angle = tangent_angle(index, &candidate.point, &shape, heading_offset(&edge), edge.forward());
+            let angle = tangent_angle(
+                index,
+                &candidate.point,
+                &shape,
+                heading_offset(&edge),
+                edge.forward(),
+            );
             let layer = info.layer();
             // do we want this edge, note we have to re-evaluate the filter check because we may be
             // seeing these edges a second time (filtered out before)
@@ -419,10 +501,20 @@ impl BinHandler {
                     bounding_circle: Some(bounding_circle(&candidate.bounding_circle)),
                     ..Default::default()
                 };
-                if (heading_filter(location, angle) || layer_filter(location, layer)) && self.correlated_edges.insert(id.value) {
-                    location.correlation.get_or_insert_with(Default::default).filtered_edges.push(path_edge);
+                if (heading_filter(location, angle) || layer_filter(location, layer))
+                    && self.correlated_edges.insert(id.value)
+                {
+                    location
+                        .correlation
+                        .get_or_insert_with(Default::default)
+                        .filtered_edges
+                        .push(path_edge);
                 } else if self.correlated_edges.insert(id.value) {
-                    location.correlation.get_or_insert_with(Default::default).edges.push(path_edge);
+                    location
+                        .correlation
+                        .get_or_insert_with(Default::default)
+                        .edges
+                        .push(path_edge);
                 }
             }
 
@@ -454,24 +546,46 @@ impl BinHandler {
                 if (heading_filter(location, opp_angle) || layer_filter(location, layer))
                     && self.correlated_edges.insert(other_id.value)
                 {
-                    location.correlation.get_or_insert_with(Default::default).filtered_edges.push(path_edge);
+                    location
+                        .correlation
+                        .get_or_insert_with(Default::default)
+                        .filtered_edges
+                        .push(path_edge);
                 } else if self.correlated_edges.insert(other_id.value) {
-                    location.correlation.get_or_insert_with(Default::default).edges.push(path_edge);
+                    location
+                        .correlation
+                        .get_or_insert_with(Default::default)
+                        .edges
+                        .push(path_edge);
                 }
             }
         }
 
         // Follow transition to other hierarchy levels
-        if follow_transitions && node.transition_count() > 0 {
-            if let Ok(transitions) = tile.node_transitions(&node) {
-                for trans in transitions.to_vec() {
-                    self.crawl(reader, location, trans.endnode(), false, candidate, pt, dist);
-                }
+        if follow_transitions
+            && node.transition_count() > 0
+            && let Ok(transitions) = tile.node_transitions(&node)
+        {
+            for trans in transitions {
+                self.crawl(
+                    reader,
+                    location,
+                    trans.endnode(),
+                    false,
+                    candidate,
+                    pt,
+                    dist,
+                );
             }
         }
     }
 
-    fn correlate_edge(&mut self, reader: &dyn GraphAccess, location: &mut Location, candidate: &Candidate) {
+    fn correlate_edge(
+        &mut self,
+        reader: &dyn GraphAccess,
+        location: &mut Location,
+        candidate: &Candidate,
+    ) {
         let pt = point_ll(&loc_ll(location));
         // get the distance between the result
         let dist = distance(&candidate.point, &pt);
@@ -503,16 +617,26 @@ impl BinHandler {
         }
         // calculate the heading of the snapped point to the shape for use in heading filter and
         // side of street calculation
-        let angle = tangent_angle(candidate.index, &candidate.point, &shape, heading_offset(&edge), edge.forward());
+        let angle = tangent_angle(
+            candidate.index,
+            &candidate.point,
+            &shape,
+            heading_offset(&edge),
+            edge.forward(),
+        );
         let layer = edge_info.layer();
         let sq_tolerance = sqr(f64::from(location.street_side_tolerance()));
         let sq_max_distance = sqr(f64::from(location.street_side_max_distance()));
-        let display_pt = point_ll(&location.display_ll.clone().unwrap_or_default());
+        let display_pt = point_ll(&location.display_ll.unwrap_or_default());
         let has_display_ll = location.display_ll.is_some();
         let side = candidate.get_side(
             if has_display_ll { &display_pt } else { &pt },
             angle,
-            if has_display_ll { distance_squared(&display_pt, &candidate.point) } else { candidate.sq_distance },
+            if has_display_ll {
+                distance_squared(&display_pt, &candidate.point)
+            } else {
+                candidate.sq_distance
+            },
             sq_tolerance,
             sq_max_distance,
         );
@@ -535,55 +659,96 @@ impl BinHandler {
         let filter = loc_search_filter(location);
         let hard_filtered = search_filter(&edge, candidate.edge_id, &costing, &tile, &filter);
         if !hard_filtered
-            && (side_filter(&path_edge, location, reader) || heading_filter(location, angle) || layer_filter(location, layer))
+            && (side_filter(&path_edge, location, reader)
+                || heading_filter(location, angle)
+                || layer_filter(location, layer))
         {
-            location.correlation.get_or_insert_with(Default::default).filtered_edges.push(path_edge);
+            location
+                .correlation
+                .get_or_insert_with(Default::default)
+                .filtered_edges
+                .push(path_edge);
         } else if !hard_filtered && self.correlated_edges.insert(candidate.edge_id.value) {
-            location.correlation.get_or_insert_with(Default::default).edges.push(path_edge);
+            location
+                .correlation
+                .get_or_insert_with(Default::default)
+                .edges
+                .push(path_edge);
         }
 
         // correlate its evil twin
         let mut other_tile = None;
-        let (opposing_edge_id, other_edge) = reader.get_opposing_edge_with(candidate.edge_id, &mut other_tile);
-        if let (Some(other_edge), Some(other_tile)) = (other_edge, other_tile) {
-            if costing.allowed_edge(&other_edge, &other_tile, opposing_edge_id, K_DISALLOW_SHORTCUT)
-                && !search_filter(&other_edge, opposing_edge_id, &costing, &other_tile, &filter)
+        let (opposing_edge_id, other_edge) =
+            reader.get_opposing_edge_with(candidate.edge_id, &mut other_tile);
+        if let (Some(other_edge), Some(other_tile)) = (other_edge, other_tile)
+            && costing.allowed_edge(
+                &other_edge,
+                &other_tile,
+                opposing_edge_id,
+                K_DISALLOW_SHORTCUT,
+            )
+            && !search_filter(
+                &other_edge,
+                opposing_edge_id,
+                &costing,
+                &other_tile,
+                &filter,
+            )
+        {
+            let opp_angle = (angle + 180.0) % 360.0;
+            reach = self.get_reach(reader, opposing_edge_id, &other_edge);
+            let other_path_edge = PathEdge {
+                graph_id: opposing_edge_id.value,
+                percent_along: 1.0 - length_ratio,
+                ll: Some(latlng(&candidate.point)),
+                distance: dist,
+                inbound_reach: i32::from(reach.inbound),
+                outbound_reach: i32::from(reach.outbound),
+                heading: opp_angle,
+                side_of_street: flip_side(side),
+                bounding_circle: Some(bounding_circle(&candidate.bounding_circle)),
+                ..Default::default()
+            };
+            // angle is 180 degrees opposite of the one above
+            if side_filter(&other_path_edge, location, reader)
+                || heading_filter(location, opp_angle)
+                || layer_filter(location, layer)
             {
-                let opp_angle = (angle + 180.0) % 360.0;
-                reach = self.get_reach(reader, opposing_edge_id, &other_edge);
-                let other_path_edge = PathEdge {
-                    graph_id: opposing_edge_id.value,
-                    percent_along: 1.0 - length_ratio,
-                    ll: Some(latlng(&candidate.point)),
-                    distance: dist,
-                    inbound_reach: i32::from(reach.inbound),
-                    outbound_reach: i32::from(reach.outbound),
-                    heading: opp_angle,
-                    side_of_street: flip_side(side),
-                    bounding_circle: Some(bounding_circle(&candidate.bounding_circle)),
-                    ..Default::default()
-                };
-                // angle is 180 degrees opposite of the one above
-                if side_filter(&other_path_edge, location, reader)
-                    || heading_filter(location, opp_angle)
-                    || layer_filter(location, layer)
-                {
-                    location.correlation.get_or_insert_with(Default::default).filtered_edges.push(other_path_edge);
-                } else if self.correlated_edges.insert(opposing_edge_id.value) {
-                    location.correlation.get_or_insert_with(Default::default).edges.push(other_path_edge);
-                }
+                location
+                    .correlation
+                    .get_or_insert_with(Default::default)
+                    .filtered_edges
+                    .push(other_path_edge);
+            } else if self.correlated_edges.insert(opposing_edge_id.value) {
+                location
+                    .correlation
+                    .get_or_insert_with(Default::default)
+                    .edges
+                    .push(other_path_edge);
             }
         }
     }
 
-    fn get_reach(&mut self, reader: &dyn GraphAccess, edge_id: GraphId, edge: &DirectedEdge) -> DirectedReach {
+    fn get_reach(
+        &mut self,
+        reader: &dyn GraphAccess,
+        edge_id: GraphId,
+        edge: &DirectedEdge,
+    ) -> DirectedReach {
         // if its in cache return it
         if let Some(r) = self.directed_reaches.get(&edge_id.value) {
             return *r;
         }
         // we do both directions here because in the end we use this reach for all input locations
         let costing = self.costing();
-        let reach = self.reach_finder.reach(edge, edge_id, self.max_reach_limit, reader, &costing, K_INBOUND | K_OUTBOUND);
+        let reach = self.reach_finder.reach(
+            edge,
+            edge_id,
+            self.max_reach_limit,
+            reader,
+            &costing,
+            K_INBOUND | K_OUTBOUND,
+        );
         self.directed_reaches.insert(edge_id.value, reach);
         reach
     }
@@ -613,14 +778,22 @@ impl BinHandler {
             let pp = &self.pps[p];
             check = check
                 || pp.reachable.is_empty()
-                || self.bin_candidates[k].sq_distance < pp.reachable.last().map_or(f64::MAX, |c| c.sq_distance);
+                || self.bin_candidates[k].sq_distance
+                    < pp.reachable.last().map_or(f64::MAX, |c| c.sq_distance);
         }
         // assume its reachable
         if !check {
             return DirectedReach::new(self.max_reach_limit, self.max_reach_limit);
         }
         let costing = self.costing();
-        let reach = self.reach_finder.reach(edge, edge_id, self.max_reach_limit, reader, &costing, K_INBOUND | K_OUTBOUND);
+        let reach = self.reach_finder.reach(
+            edge,
+            edge_id,
+            self.max_reach_limit,
+            reader,
+            &costing,
+            K_INBOUND | K_OUTBOUND,
+        );
         self.directed_reaches.insert(edge_id.value, reach);
 
         // if the inbound reach is not 0 and the outbound reach is not 0 and the opposing edge is
@@ -628,17 +801,23 @@ impl BinHandler {
         if reach.outbound > 0 && reach.inbound > 0 {
             let mut t = tile;
             let (opp_edge_id, opp_edge) = reader.get_opposing_edge_with(edge_id, &mut t);
-            if let (true, Some(opp_edge), Some(t)) = (opp_edge_id.is_valid(), opp_edge, t) {
-                if costing.allowed_edge(&opp_edge, &t, opp_edge_id, K_DISALLOW_SHORTCUT) {
-                    self.directed_reaches.insert(opp_edge_id.value, reach);
-                }
+            if let (true, Some(opp_edge), Some(t)) = (opp_edge_id.is_valid(), opp_edge, t)
+                && costing.allowed_edge(&opp_edge, &t, opp_edge_id, K_DISALLOW_SHORTCUT)
+            {
+                self.directed_reaches.insert(opp_edge_id.value, reach);
             }
         }
         reach
     }
 
     /// handle a bin for the range of candidates that share it
-    fn handle_bin(&mut self, reader: &dyn GraphAccess, locations: &[Location], begin: usize, end: usize) {
+    fn handle_bin(
+        &mut self,
+        reader: &dyn GraphAccess,
+        locations: &[Location],
+        begin: usize,
+        end: usize,
+    ) {
         let costing = self.costing();
         let Some(bin_tile) = self.pps[begin].cur_tile.clone() else {
             return;
@@ -646,17 +825,27 @@ impl BinHandler {
         let mut tile: Option<TilePtr> = Some(bin_tile.clone());
         let has_bounding_circles = bin_tile.header().has_bounding_circles();
         let bin_index = self.pps[begin].bin_index as usize;
-        let edges: Vec<GraphId> = bin_tile.get_bin(bin_index).map(<[GraphId]>::to_vec).unwrap_or_default();
-        let bounding_circles = bin_tile.get_bounding_circles(bin_index).map(<[_]>::to_vec).unwrap_or_default();
+        let edges: Vec<GraphId> = bin_tile
+            .get_bin(bin_index)
+            .map_or_default(<[GraphId]>::to_vec);
+        let bounding_circles = bin_tile
+            .get_bounding_circles(bin_index)
+            .map_or_default(<[_]>::to_vec);
         let bin_center = self.pps[begin].bin_center;
-        let bin_center_meters_per_lng = self.pps[begin].bin_center_approximator.get_meters_per_lng_degree();
+        let bin_center_meters_per_lng = self.pps[begin]
+            .bin_center_approximator
+            .get_meters_per_lng_degree();
         let n = end - begin;
 
         for (edge_index, &bin_edge_id) in edges.iter().enumerate() {
             let mut edge_id = bin_edge_id;
             let mut all_prefiltered = true;
             let mut circle: (PointLL, f64) = (ll(0.0, 0.0), 0.0);
-            if has_bounding_circles && bounding_circles.get(edge_index).is_some_and(baldr::DiscretizedBoundingCircle::is_valid) {
+            if has_bounding_circles
+                && bounding_circles
+                    .get(edge_index)
+                    .is_some_and(baldr::DiscretizedBoundingCircle::is_valid)
+            {
                 circle = bounding_circles[edge_index].get(bin_center_meters_per_lng, bin_center);
             }
             let radius = circle.1;
@@ -682,7 +871,9 @@ impl BinHandler {
                     }
                     // if we don't have any reachable candidates yet, we can't reject any edge
                     // within the cutoff distance, nor any within the hint radius
-                    if pp.reachable.is_empty() || (pp.hint_radius > 0.0 && dsqr <= sqr(pp.hint_radius + radius)) {
+                    if pp.reachable.is_empty()
+                        || (pp.hint_radius > 0.0 && dsqr <= sqr(pp.hint_radius + radius))
+                    {
                         all_prefiltered = false;
                         break;
                     }
@@ -699,7 +890,8 @@ impl BinHandler {
                         let d = dsqr.sqrt();
                         let min_distance = d - radius;
                         c.prefiltered = min_distance >= f64::from(loc.search_cutoff())
-                            || (min_distance >= f64::from(loc.radius()) && min_distance >= c.distance);
+                            || (min_distance >= f64::from(loc.radius())
+                                && min_distance >= c.distance);
                     }
                     if !c.prefiltered {
                         all_prefiltered = false;
@@ -736,7 +928,9 @@ impl BinHandler {
                 opp_edgeid = id;
                 opp_edge = e;
                 let allowed = match (&opp_edge, &opp_tile) {
-                    (Some(oe), Some(ot)) if opp_edgeid.is_valid() => costing.allowed_edge(oe, ot, opp_edgeid, K_DISALLOW_SHORTCUT),
+                    (Some(oe), Some(ot)) if opp_edgeid.is_valid() => {
+                        costing.allowed_edge(oe, ot, opp_edgeid, K_DISALLOW_SHORTCUT)
+                    }
                     _ => false,
                 };
                 if !allowed {
@@ -769,7 +963,9 @@ impl BinHandler {
                         opp_edge = e;
                         id.is_valid()
                             && match (&opp_edge, &opp_tile) {
-                                (Some(oe), Some(ot)) => search_filter(oe, opp_edgeid, &costing, ot, &filter),
+                                (Some(oe), Some(ot)) => {
+                                    search_filter(oe, opp_edgeid, &costing, ot, &filter)
+                                }
                                 _ => false,
                             }
                     }
@@ -784,7 +980,10 @@ impl BinHandler {
             }
 
             // get some shape of the edge
-            let edge_info = EdgeInfoRef { tile: edge_tile.clone(), edge };
+            let edge_info = EdgeInfoRef {
+                tile: edge_tile.clone(),
+                edge,
+            };
             let shape = edge_info.shape();
 
             // iterate along this edges segments projecting each of the points
@@ -813,7 +1012,8 @@ impl BinHandler {
 
             // if we already have a better reachable candidate we can just assume this one is
             // reachable
-            let mut reach = self.check_reachability(reader, begin, end, tile.clone(), &edge, edge_id);
+            let mut reach =
+                self.check_reachability(reader, begin, end, tile.clone(), &edge, edge_id);
 
             // keep the best point along this edge if it makes sense
             for k in 0..n {
@@ -824,7 +1024,8 @@ impl BinHandler {
                 let loc = &locations[self.pps[begin + k].location];
                 let filter = loc_search_filter(loc);
                 // is this edge reachable in the right way
-                let mut reachable = u32::from(reach.outbound) >= loc.minimum_outbound_reachability()
+                let mut reachable = u32::from(reach.outbound)
+                    >= loc.minimum_outbound_reachability()
                     && u32::from(reach.inbound) >= loc.minimum_inbound_reachability();
                 // it's possible that it isnt reachable but the opposing is, switch to that if so
                 if !reachable {
@@ -840,7 +1041,14 @@ impl BinHandler {
                     };
                     if ok {
                         let oe = opp_edge.expect("checked above");
-                        let opp_reach = self.check_reachability(reader, begin, end, opp_tile.clone(), &oe, opp_edgeid);
+                        let opp_reach = self.check_reachability(
+                            reader,
+                            begin,
+                            end,
+                            opp_tile.clone(),
+                            &oe,
+                            opp_edgeid,
+                        );
                         if u32::from(opp_reach.outbound) >= loc.minimum_outbound_reachability()
                             && u32::from(opp_reach.inbound) >= loc.minimum_inbound_reachability()
                         {
@@ -871,13 +1079,20 @@ impl BinHandler {
                         prefiltered: false,
                         edge_id,
                         edge: Some(edge),
-                        edge_info: Some(EdgeInfoRef { tile: edge_tile.clone(), edge }),
+                        edge_info: Some(EdgeInfoRef {
+                            tile: edge_tile.clone(),
+                            edge,
+                        }),
                         tile: Some(edge_tile.clone()),
                     });
                 }
 
                 // which batch of findings will this go into
-                let batch = if reachable { &mut pp.reachable } else { &mut pp.unreachable };
+                let batch = if reachable {
+                    &mut pp.reachable
+                } else {
+                    &mut pp.unreachable
+                };
 
                 // if its empty append
                 if batch.is_empty() {
@@ -898,7 +1113,8 @@ impl BinHandler {
                 let in_radius = c.sq_distance < pp.sq_radius;
                 let better = c.sq_distance < back_sq;
                 let last_in_radius = back_sq < pp.sq_radius;
-                let closer_external_reachable = reachable && c.sq_distance < pp.closest_external_reachable;
+                let closer_external_reachable =
+                    reachable && c.sq_distance < pp.closest_external_reachable;
 
                 // it has to either be better or in the radius to move on
                 if in_radius || better {
@@ -913,17 +1129,29 @@ impl BinHandler {
                         if closer_external_reachable {
                             pp.closest_external_reachable = back_sq;
                         }
-                        let batch = if reachable { &mut pp.reachable } else { &mut pp.unreachable };
+                        let batch = if reachable {
+                            &mut pp.reachable
+                        } else {
+                            &mut pp.unreachable
+                        };
                         if let Some(b) = batch.last_mut() {
                             *b = c.clone();
                         }
                     } else if better {
                         // last one is in the radius but this one is better so put it on the end
-                        let batch = if reachable { &mut pp.reachable } else { &mut pp.unreachable };
+                        let batch = if reachable {
+                            &mut pp.reachable
+                        } else {
+                            &mut pp.unreachable
+                        };
                         batch.push(c.clone());
                     } else {
                         // last one and this one are both in the radius but this one is not as good
-                        let batch = if reachable { &mut pp.reachable } else { &mut pp.unreachable };
+                        let batch = if reachable {
+                            &mut pp.reachable
+                        } else {
+                            &mut pp.unreachable
+                        };
                         batch.push(c.clone());
                         let len = batch.len();
                         batch.swap(len - 1, len - 2);
@@ -950,7 +1178,9 @@ impl BinHandler {
         while cur.1 != len && self.pps[cur.0].has_bin() {
             cur.0 = cur.1;
             let first = cur.0;
-            cur.1 = (first..len).find(|&i| !self.pps[first].has_same_bin(&self.pps[i])).unwrap_or(len);
+            cur.1 = (first..len)
+                .find(|&i| !self.pps[first].has_same_bin(&self.pps[i]))
+                .unwrap_or(len);
             if self.pps[cur.0].has_bin() && cur.1 - cur.0 > best.1 - best.0 {
                 best = cur;
             }
@@ -961,7 +1191,11 @@ impl BinHandler {
     /// Unfinished wrappers first, grouped by tile then bin. The C++ orders tiles by pointer
     /// value; the tile id gives the same grouping deterministically.
     fn sort_pps(pps: &mut [ProjectorWrapper]) {
-        pps.sort_by(|a, b| b.tile_key().cmp(&a.tile_key()).then(a.bin_index.cmp(&b.bin_index)));
+        pps.sort_by(|a, b| {
+            b.tile_key()
+                .cmp(&a.tile_key())
+                .then(a.bin_index.cmp(&b.bin_index))
+        });
     }
 
     fn search(&mut self, reader: &dyn GraphAccess, locations: &mut [Location], costing: &CostPtr) {
@@ -975,7 +1209,9 @@ impl BinHandler {
         self.max_reach_limit = 0;
         for (i, loc) in locations.iter().enumerate() {
             self.pps.push(ProjectorWrapper::new(loc, i, reader));
-            self.max_reach_limit = self.max_reach_limit.max(loc.minimum_outbound_reachability());
+            self.max_reach_limit = self
+                .max_reach_limit
+                .max(loc.minimum_outbound_reachability());
             self.max_reach_limit = self.max_reach_limit.max(loc.minimum_inbound_reachability());
         }
         self.bin_candidates = vec![Candidate::default(); self.pps.len()];
@@ -988,7 +1224,8 @@ impl BinHandler {
             self.handle_bin(reader, locations, b, e);
             // partition then sort the unfinished ones
             let mut pps = std::mem::take(&mut self.pps);
-            let (mut with_bin, without): (Vec<_>, Vec<_>) = pps.drain(..).partition(ProjectorWrapper::has_bin);
+            let (mut with_bin, without): (Vec<_>, Vec<_>) =
+                pps.drain(..).partition(ProjectorWrapper::has_bin);
             Self::sort_pps(&mut with_bin);
             with_bin.extend(without);
             self.pps = with_bin;
@@ -999,20 +1236,31 @@ impl BinHandler {
 
     /// Correlates the candidates matching the location's street name hint, returns whether any
     /// of them made it into the location's edges.
-    fn correlate_hint(&mut self, reader: &dyn GraphAccess, pp: &mut ProjectorWrapper, location: &mut Location) -> bool {
+    fn correlate_hint(
+        &mut self,
+        reader: &dyn GraphAccess,
+        pp: &mut ProjectorWrapper,
+        location: &mut Location,
+    ) -> bool {
         if pp.hint_pool.is_empty() || location.street.is_empty() {
             return false;
         }
         let pool = &mut pp.hint_pool;
         // closest first, so the closest of equally scored candidates wins
-        pool.sort_by(|a, b| a.sq_distance.partial_cmp(&b.sq_distance).unwrap_or(std::cmp::Ordering::Equal));
+        pool.sort_by(|a, b| {
+            a.sq_distance
+                .partial_cmp(&b.sq_distance)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
         // an edge spanning several bins was projected once per bin with the same point
         let mut seen = HashSet::with_capacity(pool.len());
         pool.retain(|c| seen.insert(c.edge_id.value));
 
         // record all names first, deduping happens when scoring
-        let pool_names: Vec<street_name::Names> =
-            pool.iter().map(|c| c.edge_info.as_ref().map(EdgeInfoRef::names).unwrap_or_default()).collect();
+        let pool_names: Vec<street_name::Names> = pool
+            .iter()
+            .map(|c| c.edge_info.as_ref().map_or_default(EdgeInfoRef::names))
+            .collect();
         let scores = street_name::score_candidates(&location.street, &pool_names);
         let mut best_hint_score = scores[0];
         for &s in &scores[1..] {
@@ -1022,7 +1270,10 @@ impl BinHandler {
         }
 
         // we keep the best score regardless of the threshold, so it's in the response
-        location.correlation.get_or_insert_with(Default::default).street_score = best_hint_score;
+        location
+            .correlation
+            .get_or_insert_with(Default::default)
+            .street_score = best_hint_score;
         // nothing in common is never a match
         if best_hint_score == 0.0 || best_hint_score < location.street_threshold {
             return false;
@@ -1032,7 +1283,8 @@ impl BinHandler {
         let min_out = location.minimum_outbound_reachability();
         let min_in = location.minimum_inbound_reachability();
         let filter = loc_search_filter(location);
-        let is_reachable = |r: &DirectedReach| u32::from(r.outbound) >= min_out && u32::from(r.inbound) >= min_in;
+        let is_reachable =
+            |r: &DirectedReach| u32::from(r.outbound) >= min_out && u32::from(r.inbound) >= min_in;
 
         // the closest reachable of the best matches is always taken, the others only within the
         // location's radius, the pool is sorted by distance
@@ -1053,7 +1305,8 @@ impl BinHandler {
             let r = self.get_reach(reader, candidate.edge_id, &edge);
             if !is_reachable(&r) {
                 let mut opp_tile = candidate.tile.clone();
-                let (opp_edgeid, opp_edge) = reader.get_opposing_edge_with(candidate.edge_id, &mut opp_tile);
+                let (opp_edgeid, opp_edge) =
+                    reader.get_opposing_edge_with(candidate.edge_id, &mut opp_tile);
                 let (Some(oe), Some(ot)) = (opp_edge, opp_tile) else {
                     continue;
                 };
@@ -1078,7 +1331,10 @@ impl BinHandler {
                 matched = true;
             }
         }
-        location.correlation.get_or_insert_with(Default::default).street_matched = matched;
+        location
+            .correlation
+            .get_or_insert_with(Default::default)
+            .street_matched = matched;
         matched
     }
 
@@ -1093,7 +1349,11 @@ impl BinHandler {
             // concatenate and sort
             let mut unreachable = std::mem::take(&mut pp.unreachable);
             pp.reachable.append(&mut unreachable);
-            pp.reachable.sort_by(|a, b| a.sq_distance.partial_cmp(&b.sq_distance).unwrap_or(std::cmp::Ordering::Equal));
+            pp.reachable.sort_by(|a, b| {
+                a.sq_distance
+                    .partial_cmp(&b.sq_distance)
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            });
             // keep a look up around so we dont add duplicates with worse scores
             self.correlated_edges.clear();
             self.correlated_edges.reserve(pp.reachable.len());
@@ -1107,7 +1367,8 @@ impl BinHandler {
             let pp_pt = point_ll(&loc_ll(location));
             let snap = f64::from(location.node_snap_tolerance());
             for candidate in pp.reachable.clone() {
-                let (Some(edge), Some(info)) = (candidate.edge, candidate.edge_info.as_ref()) else {
+                let (Some(edge), Some(info)) = (candidate.edge, candidate.edge_info.as_ref())
+                else {
                     continue;
                 };
                 let shape = info.shape();
@@ -1121,7 +1382,8 @@ impl BinHandler {
                 if (front && edge.forward()) || (back && !edge.forward()) {
                     // it was the begin node
                     let mut other_tile = None;
-                    let opposing_edge = reader.get_opposing_edge(candidate.edge_id, &mut other_tile);
+                    let opposing_edge =
+                        reader.get_opposing_edge(candidate.edge_id, &mut other_tile);
                     let (Some(opposing_edge), Some(_)) = (opposing_edge, other_tile) else {
                         continue;
                     };
@@ -1135,7 +1397,8 @@ impl BinHandler {
                 }
             }
 
-            let through = location.r#type == LocationType::KThrough as i32 || location.r#type == LocationType::KBreakThrough as i32;
+            let through = location.r#type == LocationType::KThrough as i32
+                || location.r#type == LocationType::KBreakThrough as i32;
             let has_heading = location.has_heading_case();
             let correlation = location.correlation.get_or_insert_with(Default::default);
 
@@ -1149,11 +1412,16 @@ impl BinHandler {
             // a through location with a heading exits the location at the heading, so if it was
             // node snapped we only want the outbound edges
             if through && has_heading {
-                let (keep, moved): (Vec<PathEdge>, Vec<PathEdge>) = correlation.edges.drain(..).partition(|e| !e.end_node);
+                let (keep, moved): (Vec<PathEdge>, Vec<PathEdge>) =
+                    correlation.edges.drain(..).partition(|e| !e.end_node);
                 correlation.edges = keep;
                 correlation.filtered_edges.extend(moved);
             }
-            for e in correlation.edges.iter_mut().chain(correlation.filtered_edges.iter_mut()) {
+            for e in correlation
+                .edges
+                .iter_mut()
+                .chain(correlation.filtered_edges.iter_mut())
+            {
                 if let Ok(names) = reader.edgeinfo_names(GraphId::from_value(e.graph_id)) {
                     e.names.extend(names);
                 }
@@ -1177,7 +1445,10 @@ impl std::fmt::Debug for Search {
 
 impl Search {
     pub fn new(reader: Arc<dyn GraphAccess>) -> Self {
-        Self { reader, handler: BinHandler::new() }
+        Self {
+            reader,
+            handler: BinHandler::new(),
+        }
     }
 
     /// The reach finder, e.g. to install the exact (`thor::Dijkstras`) expansion.
@@ -1187,7 +1458,11 @@ impl Search {
 
     /// `search(locations, costing)`: fills the correlation of each location. Errors (C++ throws
     /// `std::runtime_error`) without a costing.
-    pub fn search(&mut self, locations: &mut [Location], costing: Option<&CostPtr>) -> Result<(), String> {
+    pub fn search(
+        &mut self,
+        locations: &mut [Location],
+        costing: Option<&CostPtr>,
+    ) -> Result<(), String> {
         // we cannot continue without costing
         let Some(costing) = costing else {
             return Err("No costing was provided for edge candidate search".to_string());
@@ -1222,27 +1497,43 @@ impl Search {
                 // get the center of the current bin
                 let bin_center = bin_center_of(&tiles, *tileidx, bin);
                 let approx = DistanceApproximator::new(&bin_center);
-                let edges = bin_tile.get_bin(bin as usize).map(<[GraphId]>::to_vec).unwrap_or_default();
-                let circles = bin_tile.get_bounding_circles(bin as usize).map(<[_]>::to_vec).unwrap_or_default();
+                let edges = bin_tile
+                    .get_bin(bin as usize)
+                    .map_or_default(<[GraphId]>::to_vec);
+                let circles = bin_tile
+                    .get_bounding_circles(bin as usize)
+                    .map_or_default(<[_]>::to_vec);
                 for (edge_index, &edge_id) in edges.iter().enumerate() {
                     let Some(tile) = reader.get_graph_tile(edge_id) else {
                         continue;
                     };
                     let mut circle: (PointLL, f64) = (ll(0.0, 0.0), 0.0);
-                    if has_bounding_circles && circles.get(edge_index).is_some_and(baldr::DiscretizedBoundingCircle::is_valid) {
-                        circle = circles[edge_index].get(approx.get_meters_per_lng_degree(), bin_center);
+                    if has_bounding_circles
+                        && circles
+                            .get(edge_index)
+                            .is_some_and(baldr::DiscretizedBoundingCircle::is_valid)
+                    {
+                        circle =
+                            circles[edge_index].get(approx.get_meters_per_lng_degree(), bin_center);
                     }
                     let radius = circle.1;
                     let shape_intersects = || {
                         let Ok(edge) = tile.directededge(edge_id.id() as usize) else {
                             return false;
                         };
-                        let shape = EdgeInfoRef { tile: tile.clone(), edge: *edge }.shape();
-                        shape.windows(2).any(|w| bounds.intersects_line(&w[0], &w[1]))
+                        let shape = EdgeInfoRef {
+                            tile: tile.clone(),
+                            edge: *edge,
+                        }
+                        .shape();
+                        shape
+                            .windows(2)
+                            .any(|w| bounds.intersects_line(&w[0], &w[1]))
                     };
                     if radius != 0.0 {
                         // we have a circle
-                        let denom = (K_METERS_PER_DEGREE_LAT as f32) * ((circle.0.lat() * f64::from(K_RAD_PER_DEG)) as f32).cos();
+                        let denom = (K_METERS_PER_DEGREE_LAT as f32)
+                            * ((circle.0.lat() * f64::from(K_RAD_PER_DEG)) as f32).cos();
                         let radius_deg = (radius / f64::from(denom)) as f32;
                         match circle_intersects_bounds(&circle.0, radius_deg, bounds) {
                             CircleInBbox::Outside => {}

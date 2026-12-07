@@ -10,16 +10,24 @@ use std::sync::{Arc, OnceLock};
 use std::time::Instant;
 
 use baldr::graph_tile_header::VALHALLA_VERSION;
-use baldr::{GraphId, K_DEFAULT_INDOOR_SEARCH_CUTOFF, K_MAX_INDOOR_SEARCH_CUTOFF, K_MAX_LEVEL, TileHierarchy};
+use baldr::{
+    GraphId, K_DEFAULT_INDOOR_SEARCH_CUTOFF, K_MAX_INDOOR_SEARCH_CUTOFF, K_MAX_LEVEL, TileHierarchy,
+};
 use config::Config;
 use errors::ValhallaError;
 use proto::costing::{self, Type as CostingType};
 use proto::options::Action;
-use proto::{Api, CodedDescription, Info, Location, Options, RoadClass as PbfRoadClass, SearchFilter, ShapeFormat, ShapeMatch};
+use proto::{
+    Api, CodedDescription, Info, Location, Options, RoadClass as PbfRoadClass, SearchFilter,
+    ShapeFormat, ShapeMatch,
+};
 use proto::{Statistic, StatisticType, status};
 use sif::{CostPtr, ModeCosting, TravelMode};
 
-use crate::geo::{BBox, DistanceApproximator, K_METERS_PER_DEGREE_LAT, PointLL, Tiles, distance, encode_polyline, ll};
+use crate::geo::{
+    BBox, DistanceApproximator, K_METERS_PER_DEGREE_LAT, PointLL, Tiles, distance, encode_polyline,
+    ll,
+};
 use crate::graph::{GraphAccess, TilePtr};
 use crate::linear_cost_factors::{RouteMatcher, add_cost_factor_edges};
 use crate::pbf::{LocationExt, OptionsExt, SearchFilterExt, latlng, point_ll, to_ll};
@@ -68,7 +76,10 @@ pub fn add_warning(info: &mut Option<Info>, code: u32, extra: &str) {
     if let Some(w) = errors::warning(code, extra) {
         info.get_or_insert_with(Default::default)
             .warnings
-            .push(CodedDescription { description: w.description, code: u64::from(w.code) });
+            .push(CodedDescription {
+                description: w.description,
+                code: u64::from(w.code),
+            });
     }
 }
 
@@ -153,7 +164,11 @@ pub fn costing_options_mut(options: &mut Options, ty: i32) -> &mut costing::Opti
 }
 
 fn costing_options(options: &Options, ty: i32) -> costing::Options {
-    match options.costings.get(&ty).and_then(|c| c.has_options.clone()) {
+    match options
+        .costings
+        .get(&ty)
+        .and_then(|c| c.has_options.clone())
+    {
         Some(costing::HasOptions::Options(o)) => o,
         None => costing::Options::default(),
     }
@@ -222,7 +237,9 @@ pub struct LokiWorker {
 
 impl std::fmt::Debug for LokiWorker {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("LokiWorker").field("action_str", &self.action_str).finish_non_exhaustive()
+        f.debug_struct("LokiWorker")
+            .field("action_str", &self.action_str)
+            .finish_non_exhaustive()
     }
 }
 
@@ -233,17 +250,25 @@ fn cfg<T: config::FromPtree>(config: &Config, path: &str) -> Result<T, String> {
 impl LokiWorker {
     /// `loki_worker_t(config, graph_reader)`. Errors mirror the C++ `std::runtime_error`s and
     /// ptree lookups of missing keys.
-    pub fn new(config: &Config, reader: Arc<dyn GraphAccess>, deps: LokiDeps) -> Result<Self, String> {
+    pub fn new(
+        config: &Config,
+        reader: Arc<dyn GraphAccess>,
+        deps: LokiDeps,
+    ) -> Result<Self, String> {
         let mut actions = [false; 14];
         let mut action_str = String::new();
-        let action_list = config.get_child("loki.actions").map_err(|e| e.to_string())?;
+        let action_list = config
+            .get_child("loki.actions")
+            .map_err(|e| e.to_string())?;
         for (_, kv) in action_list.children() {
             let path: String = kv.value().map_err(|e| e.to_string())?;
             let Some(action) = action_from_name(&path) else {
                 return Err(format!("Action not supported {path}"));
             };
             actions[action as usize] = true;
-            action_str.push_str(&format!("'/{path}' "));
+            action_str.push_str("'/");
+            action_str.push_str(&path);
+            action_str.push_str("' ");
         }
         if action_str.is_empty() {
             return Err("The config actions for Loki are incorrectly loaded".to_string());
@@ -253,14 +278,18 @@ impl LokiWorker {
         let mut min_zoom_road_class: ZoomConfig = [0; 8];
         let max_road_classes = min_zoom_road_class.len();
         let mut i = 0usize;
-        let zooms = config.get_child("loki.service_defaults.mvt_min_zoom_road_class").map_err(|e| e.to_string())?;
+        let zooms = config
+            .get_child("loki.service_defaults.mvt_min_zoom_road_class")
+            .map_err(|e| e.to_string())?;
         for (_, zoom) in zooms.children() {
             if i >= max_road_classes {
                 break;
             }
             min_zoom_road_class[i] = zoom.value::<u32>().map_err(|e| e.to_string())?;
             if i > 0 && min_zoom_road_class[i] < min_zoom_road_class[i - 1] {
-                return Err("mvt_min_zoom_road_class doesn't accept descending zoom levels".to_string());
+                return Err(
+                    "mvt_min_zoom_road_class doesn't accept descending zoom levels".to_string(),
+                );
             }
             i += 1;
         }
@@ -282,7 +311,9 @@ impl LokiWorker {
         let mut max_distance = HashMap::new();
         let mut max_matrix_distance = HashMap::new();
         let mut max_matrix_locations = HashMap::new();
-        let limits = config.get_child("service_limits").map_err(|e| e.to_string())?;
+        let limits = config
+            .get_child("service_limits")
+            .map_err(|e| e.to_string())?;
         for (key, _) in limits.children() {
             const SKIP: [&str; 17] = [
                 "max_exclude_locations",
@@ -313,18 +344,28 @@ impl LokiWorker {
                     return Err("Max locations for centroid action must be < 128".to_string());
                 }
             }
-            max_distance.insert(key.clone(), cfg::<f32>(config, &format!("service_limits.{key}.max_distance"))?);
+            max_distance.insert(
+                key.clone(),
+                cfg::<f32>(config, &format!("service_limits.{key}.max_distance"))?,
+            );
             if key != "centroid" && key != "trace" && key != "isochrone" {
-                max_matrix_distance
-                    .insert(key.clone(), cfg::<f32>(config, &format!("service_limits.{key}.max_matrix_distance"))?);
+                max_matrix_distance.insert(
+                    key.clone(),
+                    cfg::<f32>(config, &format!("service_limits.{key}.max_matrix_distance"))?,
+                );
                 max_matrix_locations.insert(
                     key.clone(),
-                    cfg::<f32>(config, &format!("service_limits.{key}.max_matrix_location_pairs"))?,
+                    cfg::<f32>(
+                        config,
+                        &format!("service_limits.{key}.max_matrix_location_pairs"),
+                    )?,
                 );
             }
         }
         // multi-location routes don't make sense for auto_pedestrian (emplace keeps a config value)
-        max_locations.entry("auto_pedestrian".to_string()).or_insert(2);
+        max_locations
+            .entry("auto_pedestrian".to_string())
+            .or_insert(2);
         if max_locations.is_empty() {
             return Err("Missing max_locations configuration".to_string());
         }
@@ -341,14 +382,21 @@ impl LokiWorker {
         // renamed parameters fall back to their old names
         let min_multimodal_walking_dist = config
             .get_optional::<usize>("service_limits.pedestrian.min_multimodal_walking_distance")
-            .or_else(|| config.get_optional::<usize>("service_limits.pedestrian.min_transit_walking_distance"))
+            .or_else(|| {
+                config
+                    .get_optional::<usize>("service_limits.pedestrian.min_transit_walking_distance")
+            })
             .ok_or("No such node (service_limits.pedestrian.min_transit_walking_distance)")?;
         let max_multimodal_walking_dist = config
             .get_optional::<usize>("service_limits.pedestrian.max_multimodal_walking_distance")
-            .or_else(|| config.get_optional::<usize>("service_limits.pedestrian.max_transit_walking_distance"))
+            .or_else(|| {
+                config
+                    .get_optional::<usize>("service_limits.pedestrian.max_transit_walking_distance")
+            })
             .ok_or("No such node (service_limits.pedestrian.max_transit_walking_distance)")?;
 
-        let mvt_cache_dir = config.get_or::<String>("loki.service_defaults.mvt_cache_dir", String::new());
+        let mvt_cache_dir =
+            config.get_or::<String>("loki.service_defaults.mvt_cache_dir", String::new());
         if !mvt_cache_dir.is_empty() && !std::path::Path::new(&mvt_cache_dir).exists() {
             std::fs::create_dir(&mvt_cache_dir).map_err(|e| e.to_string())?;
         }
@@ -366,11 +414,13 @@ impl LokiWorker {
             max_distance,
             max_matrix_distance,
             mvt_headers,
-            max_timedep_dist_matrix: config.get_or::<usize>("service_limits.max_timedep_distance_matrix", 0),
+            max_timedep_dist_matrix: config
+                .get_or::<usize>("service_limits.max_timedep_distance_matrix", 0),
             max_matrix_locations,
             max_exclude_locations: cfg(config, "service_limits.max_exclude_locations")?,
             max_exclude_polygons_length: cfg(config, "service_limits.max_exclude_polygons_length")?,
-            max_exclude_polygons_vertices: config.get_or::<usize>("service_limits.max_exclude_polygons_vertices", 100),
+            max_exclude_polygons_vertices: config
+                .get_or::<usize>("service_limits.max_exclude_polygons_vertices", 100),
             max_reachability: cfg(config, "service_limits.max_reachability")?,
             default_reachability: cfg(config, "loki.service_defaults.minimum_reachability")?,
             max_radius: cfg(config, "service_limits.max_radius")?,
@@ -378,12 +428,20 @@ impl LokiWorker {
             default_heading_tolerance: cfg(config, "loki.service_defaults.heading_tolerance")?,
             default_node_snap_tolerance: cfg(config, "loki.service_defaults.node_snap_tolerance")?,
             default_search_cutoff: cfg(config, "loki.service_defaults.search_cutoff")?,
-            default_street_side_tolerance: cfg(config, "loki.service_defaults.street_side_tolerance")?,
-            default_street_side_max_distance: cfg(config, "loki.service_defaults.street_side_max_distance")?,
+            default_street_side_tolerance: cfg(
+                config,
+                "loki.service_defaults.street_side_tolerance",
+            )?,
+            default_street_side_max_distance: cfg(
+                config,
+                "loki.service_defaults.street_side_max_distance",
+            )?,
             default_breakage_distance: cfg(config, "meili.default.breakage_distance")?,
-            default_street_hint_radius: config.get_or::<u32>("loki.service_defaults.street_radius", 200),
+            default_street_hint_radius: config
+                .get_or::<u32>("loki.service_defaults.street_radius", 200),
             max_street_hint_radius: config.get_or::<u32>("service_limits.max_street_radius", 5000),
-            default_street_hint_threshold: config.get_or::<f32>("loki.service_defaults.street_threshold", 0.6),
+            default_street_hint_threshold: config
+                .get_or::<f32>("loki.service_defaults.street_threshold", 0.6),
             min_multimodal_walking_dist,
             max_multimodal_walking_dist,
             max_contours: cfg(config, "service_limits.isochrone.max_contours")?,
@@ -397,13 +455,17 @@ impl LokiWorker {
             max_elevation_shape: cfg(config, "service_limits.skadi.max_shape")?,
             min_resample: cfg(config, "service_limits.skadi.min_resample")?,
             max_alternates: cfg(config, "service_limits.max_alternates")?,
-            allow_status_verbose: config.get_or::<bool>("service_limits.status.allow_verbose", false),
+            allow_status_verbose: config
+                .get_or::<bool>("service_limits.status.allow_verbose", false),
             allow_tile_verbose: config.get_or::<bool>("service_limits.tile.allow_verbose", false),
-            allow_hard_exclusions: config.get_or::<bool>("service_limits.allow_hard_exclusions", false),
+            allow_hard_exclusions: config
+                .get_or::<bool>("service_limits.allow_hard_exclusions", false),
             max_distance_disable_hierarchy_culling: config
                 .get_or::<f32>("service_limits.max_distance_disable_hierarchy_culling", 0.0),
-            min_linear_cost_factor: config.get_or::<f64>("service_limits.min_linear_cost_factor", 1.0),
-            max_linear_cost_edges: config.get_or::<u64>("service_limits.max_linear_cost_edges", 50000),
+            min_linear_cost_factor: config
+                .get_or::<f64>("service_limits.min_linear_cost_factor", 1.0),
+            max_linear_cost_edges: config
+                .get_or::<u64>("service_limits.max_linear_cost_edges", 50000),
             bbox_intersection: HashSet::with_capacity(100_000),
             min_zoom_road_class,
             mvt_cache_dir,
@@ -415,7 +477,11 @@ impl LokiWorker {
 
     /// Whether the action is in the configured `loki.actions`.
     pub fn action_allowed(&self, action: i32) -> bool {
-        usize::try_from(action).ok().and_then(|a| self.actions.get(a)).copied().unwrap_or(false)
+        usize::try_from(action)
+            .ok()
+            .and_then(|a| self.actions.get(a))
+            .copied()
+            .unwrap_or(false)
     }
 
     /// The `'/action' ...` list of error 106.
@@ -453,15 +519,23 @@ impl LokiWorker {
         let agnostic = location.has_minimum_reachability_case();
 
         let inbound = if has_reachability {
-            (if agnostic { location.minimum_reachability() } else { location.minimum_inbound_reachability() })
-                .min(self.max_reachability)
+            (if agnostic {
+                location.minimum_reachability()
+            } else {
+                location.minimum_inbound_reachability()
+            })
+            .min(self.max_reachability)
         } else {
             self.default_reachability
         };
         location.set_minimum_inbound_reachability(inbound);
         let outbound = if has_reachability {
-            (if agnostic { location.minimum_reachability() } else { location.minimum_outbound_reachability() })
-                .min(self.max_reachability)
+            (if agnostic {
+                location.minimum_reachability()
+            } else {
+                location.minimum_outbound_reachability()
+            })
+            .min(self.max_reachability)
         } else {
             self.default_reachability
         };
@@ -479,7 +553,10 @@ impl LokiWorker {
             location.set_node_snap_tolerance(self.default_node_snap_tolerance);
         }
 
-        let has_level = location.search_filter.as_ref().is_some_and(|f| f.level() != K_MAX_LEVEL);
+        let has_level = location
+            .search_filter
+            .as_ref()
+            .is_some_and(|f| f.level() != K_MAX_LEVEL);
         if !location.has_search_cutoff_case() && !has_level {
             // no level and no cutoff, provide regular default
             location.set_search_cutoff(self.default_search_cutoff);
@@ -504,7 +581,9 @@ impl LokiWorker {
             location.set_street_side_max_distance(self.default_street_side_max_distance);
         }
 
-        let filter = location.search_filter.get_or_insert_with(SearchFilter::default);
+        let filter = location
+            .search_filter
+            .get_or_insert_with(SearchFilter::default);
         if !filter.has_min_road_class_case() {
             filter.set_min_road_class(PbfRoadClass::KServiceOther as i32);
         }
@@ -559,7 +638,9 @@ impl LokiWorker {
     }
 
     fn costing_ptr(&self, mode: TravelMode) -> Option<CostPtr> {
-        self.mode_costing.get(mode.0 as usize).and_then(Clone::clone)
+        self.mode_costing
+            .get(mode.0 as usize)
+            .and_then(Clone::clone)
     }
 
     /// `parse_costing`.
@@ -574,7 +655,11 @@ impl LokiWorker {
         if !self.allow_hard_exclusions {
             let exclusion_detected = options.costings.values().any(|c| match &c.has_options {
                 Some(costing::HasOptions::Options(o)) => {
-                    o.exclude_bridges || o.exclude_tolls || o.exclude_tunnels || o.exclude_highways || o.exclude_ferries
+                    o.exclude_bridges
+                        || o.exclude_tolls
+                        || o.exclude_tunnels
+                        || o.exclude_highways
+                        || o.exclude_ferries
                 }
                 None => false,
             });
@@ -594,12 +679,15 @@ impl LokiWorker {
         } else {
             self.deps.factory.create_mode_costing(options)
         };
-        let (mode_costing, mode) = created.map_err(|_| ValhallaError::new(125, &format!("'{costing_str}'")))?;
+        let (mode_costing, mode) =
+            created.map_err(|_| ValhallaError::new(125, &format!("'{costing_str}'")))?;
         self.mode_costing = mode_costing;
         self.mode = mode;
 
         if !options.exclude_polygons.is_empty() {
-            let costing = self.costing_ptr(self.mode).ok_or_else(|| ValhallaError::new(125, &format!("'{costing_str}'")))?;
+            let costing = self
+                .costing_ptr(self.mode)
+                .ok_or_else(|| ValhallaError::new(125, &format!("'{costing_str}'")))?;
             let edges = edges_in_rings(
                 options,
                 self.reader.as_ref(),
@@ -622,12 +710,20 @@ impl LokiWorker {
         // Process avoid locations. Add to a list of edgeids and percent along the edge.
         if !options.exclude_locations.is_empty() {
             if options.exclude_locations.len() > self.max_exclude_locations {
-                return Err(ValhallaError::new(157, &self.max_exclude_locations.to_string()));
+                return Err(ValhallaError::new(
+                    157,
+                    &self.max_exclude_locations.to_string(),
+                ));
             }
             // swallow all failures on optional avoids
             let mut excludes = std::mem::take(&mut options.exclude_locations);
-            let ok = self.parse_locations(&mut excludes, &mut api.info, None).is_ok()
-                && self.search.search(&mut excludes, self.costing_ptr(self.mode).as_ref()).is_ok();
+            let ok = self
+                .parse_locations(&mut excludes, &mut api.info, None)
+                .is_ok()
+                && self
+                    .search
+                    .search(&mut excludes, self.costing_ptr(self.mode).as_ref())
+                    .is_ok();
             self.search.clear();
             let options = api.options.get_or_insert_with(Default::default);
             if ok {
@@ -639,7 +735,8 @@ impl LokiWorker {
                         // add the edge and the shortcut including it
                         if avoids.insert(edge.graph_id) {
                             add.push((edge.graph_id, edge.percent_along as f32));
-                            let shortcut = self.reader.get_shortcut(GraphId::from_value(edge.graph_id));
+                            let shortcut =
+                                self.reader.get_shortcut(GraphId::from_value(edge.graph_id));
                             if shortcut.is_valid() && avoids.insert(shortcut.value) {
                                 add.push((shortcut.value, 0.0));
                             }
@@ -650,7 +747,9 @@ impl LokiWorker {
                 for (id, pct) in add {
                     co.exclude_edges.push(proto::AvoidEdge {
                         has_id: Some(proto::avoid_edge::HasId::Id(id)),
-                        has_percent_along: Some(proto::avoid_edge::HasPercentAlong::PercentAlong(pct)),
+                        has_percent_along: Some(proto::avoid_edge::HasPercentAlong::PercentAlong(
+                            pct,
+                        )),
                     });
                 }
             } else {
@@ -663,10 +762,14 @@ impl LokiWorker {
 
         // If more alternates are requested than we support we cap it
         let options = api.options.get_or_insert_with(Default::default);
-        if options.action != Action::TraceAttributes as i32 && options.alternates() > self.max_alternates {
+        if options.action != Action::TraceAttributes as i32
+            && options.alternates() > self.max_alternates
+        {
             options.set_alternates(self.max_alternates);
         }
-        if options.action == Action::TraceAttributes as i32 && options.alternates() > self.max_trace_alternates {
+        if options.action == Action::TraceAttributes as i32
+            && options.alternates() > self.max_trace_alternates
+        {
             options.set_alternates(self.max_trace_alternates);
         }
         Ok(())
@@ -696,11 +799,9 @@ impl LokiWorker {
         }
 
         // the provided lines represent subsequent edge shapes so we don't care about costing
-        let none_costing = self
-            .deps
-            .factory
-            .create(CostingType::None)
-            .map_err(|_| ValhallaError::new(173, "No edges near start/end of linear cost feature."))?;
+        let none_costing = self.deps.factory.create(CostingType::None).map_err(|_| {
+            ValhallaError::new(173, "No edges near start/end of linear cost feature.")
+        })?;
         let none_mode = none_costing.base().travel_mode;
         let mut none_mode_costing: ModeCosting = Default::default();
         none_mode_costing[none_mode.0 as usize] = Some(none_costing.clone());
@@ -708,22 +809,31 @@ impl LokiWorker {
         let searched = self.search.search(&mut endpoints, Some(&none_costing));
         self.search.clear();
         if searched.is_err() {
-            return Err(ValhallaError::new(173, "No edges near start/end of linear cost feature."));
+            return Err(ValhallaError::new(
+                173,
+                "No edges near start/end of linear cost feature.",
+            ));
         }
 
         for (i, line) in options.cost_factor_lines.iter_mut().enumerate() {
             let empty = |l: &Location| l.correlation.as_ref().is_none_or(|c| c.edges.is_empty());
             if empty(&endpoints[2 * i]) || empty(&endpoints[2 * i + 1]) {
-                return Err(ValhallaError::new(173, "No edges near start/end of linear cost feature."));
+                return Err(ValhallaError::new(
+                    173,
+                    "No edges near start/end of linear cost feature.",
+                ));
             }
             // move the correlated start and end back into place
             line.locations.push(std::mem::take(&mut endpoints[2 * i]));
-            line.locations.push(std::mem::take(&mut endpoints[2 * i + 1]));
+            line.locations
+                .push(std::mem::take(&mut endpoints[2 * i + 1]));
         }
 
         let Some(matcher) = self.deps.route_matcher.clone() else {
             // nothing can be edge walked: every line fails
-            let indices: Vec<String> = (0..options.cost_factor_lines.len()).map(|i| i.to_string()).collect();
+            let indices: Vec<String> = (0..options.cost_factor_lines.len())
+                .map(|i| i.to_string())
+                .collect();
             add_warning(&mut api.info, 216, &indices.join(", "));
             return Ok(());
         };
@@ -739,9 +849,10 @@ impl LokiWorker {
         // the costing used for candidate search predates the resolved edges
         let co = costing_options(options, options.costing_type);
         if let Some(Some(costing)) = self.mode_costing.get_mut(self.mode.0 as usize) {
-            match Arc::get_mut(costing) {
-                Some(c) => c.base_mut().set_cost_factor_edges(&co),
-                None => tracing::warn!("costing is shared, its cost factor edges were not updated"),
+            if let Some(c) = Arc::get_mut(costing) {
+                c.base_mut().set_cost_factor_edges(&co)
+            } else {
+                tracing::warn!("costing is shared, its cost factor edges were not updated")
             }
         }
         if !failed_lines.is_empty() {
@@ -756,7 +867,9 @@ impl LokiWorker {
     pub fn check_hierarchy_distance(&self, api: &mut Api) {
         let options = api.options.get_or_insert_with(Default::default);
         // bike and pedestrian don't use hierarchies anyway
-        if options.costing_type == CostingType::Bicycle as i32 || options.costing_type == CostingType::Pedestrian as i32 {
+        if options.costing_type == CostingType::Bicycle as i32
+            || options.costing_type == CostingType::Pedestrian as i32
+        {
             return;
         }
         if !costing_options(options, options.costing_type).disable_hierarchy_pruning {
@@ -793,15 +906,22 @@ impl LokiWorker {
     /// `measure_scope_time`: the latency statistic of the action.
     fn record_latency(api: &mut Api, start: Instant) {
         let action = action_name(api.options.as_ref().map_or(0, |o| o.action));
-        api.info.get_or_insert_with(Default::default).statistics.push(Statistic {
-            key: format!("{action}.info.loki.latency_ms"),
-            value: start.elapsed().as_secs_f64() * 1000.0,
-            frequency: 0.0,
-            r#type: StatisticType::Timing as i32,
-        });
+        api.info
+            .get_or_insert_with(Default::default)
+            .statistics
+            .push(Statistic {
+                key: format!("{action}.info.loki.latency_ms"),
+                value: start.elapsed().as_secs_f64() * 1000.0,
+                frequency: 0.0,
+                r#type: StatisticType::Timing as i32,
+            });
     }
 
-    fn timed<T>(&mut self, api: &mut Api, f: impl FnOnce(&mut Self, &mut Api) -> Result<T, ValhallaError>) -> Result<T, ValhallaError> {
+    fn timed<T>(
+        &mut self,
+        api: &mut Api,
+        f: impl FnOnce(&mut Self, &mut Api) -> Result<T, ValhallaError>,
+    ) -> Result<T, ValhallaError> {
         let start = Instant::now();
         let r = f(self, api);
         Self::record_latency(api, start);
@@ -810,7 +930,11 @@ impl LokiWorker {
 
     /// Searches with two costings for `auto_pedestrian`: drive at the first location and walk at
     /// the second.
-    fn search_auto_pedestrian(&mut self, locations: &mut [Location], clear_between: bool) -> Result<(), String> {
+    fn search_auto_pedestrian(
+        &mut self,
+        locations: &mut [Location],
+        clear_between: bool,
+    ) -> Result<(), String> {
         let drive = self.costing_ptr(TravelMode::Drive);
         let walk = self.costing_ptr(TravelMode::Pedestrian);
         let (start, end) = locations.split_at_mut(1);
@@ -825,8 +949,13 @@ impl LokiWorker {
 
     /// `init_locate`.
     pub fn init_locate(&mut self, api: &mut Api) -> Result<(), ValhallaError> {
-        let mut locations = std::mem::take(&mut api.options.get_or_insert_with(Default::default).locations);
-        let r = self.parse_locations(&mut locations, &mut api.info, Some(ValhallaError::from_code(110)));
+        let mut locations =
+            std::mem::take(&mut api.options.get_or_insert_with(Default::default).locations);
+        let r = self.parse_locations(
+            &mut locations,
+            &mut api.info,
+            Some(ValhallaError::from_code(110)),
+        );
         api.options.get_or_insert_with(Default::default).locations = locations;
         r?;
         if api.options.as_ref().is_none_or(|o| o.locations.is_empty()) {
@@ -840,16 +969,23 @@ impl LokiWorker {
         self.timed(api, |w, api| {
             w.init_locate(api)?;
             let costing_type = api.options.as_ref().map_or(0, |o| o.costing_type);
-            let mut locations = std::mem::take(&mut api.options.get_or_insert_with(Default::default).locations);
+            let mut locations =
+                std::mem::take(&mut api.options.get_or_insert_with(Default::default).locations);
             let r = if costing_name(costing_type) == "auto_pedestrian" {
                 if locations.len() > 2 {
-                    Err(ValhallaError::new(150, &format!("for auto_pedestrian: {}", locations.len())))
+                    Err(ValhallaError::new(
+                        150,
+                        &format!("for auto_pedestrian: {}", locations.len()),
+                    ))
                 } else {
-                    w.search_auto_pedestrian(&mut locations, true).map_err(|e| ValhallaError::new(199, &e))
+                    w.search_auto_pedestrian(&mut locations, true)
+                        .map_err(|e| ValhallaError::new(199, &e))
                 }
             } else {
                 let c = w.costing_ptr(w.mode);
-                w.search.search(&mut locations, c.as_ref()).map_err(|e| ValhallaError::new(199, &e))
+                w.search
+                    .search(&mut locations, c.as_ref())
+                    .map_err(|e| ValhallaError::new(199, &e))
             };
             api.options.get_or_insert_with(Default::default).locations = locations;
             r
@@ -865,15 +1001,24 @@ impl LokiWorker {
         Ok(())
     }
 
-    fn check_distance(locations: &[Location], max_distance: f32, all_pairs: bool) -> Result<(), ValhallaError> {
+    fn check_distance(
+        locations: &[Location],
+        max_distance: f32,
+        all_pairs: bool,
+    ) -> Result<(), ValhallaError> {
         // the polyline through the locations or, with all_pairs, every pair of locations
         let mut total_path_distance = 0.0f32;
         for i in 0..locations.len() {
             for j in i + 1..locations.len() {
                 let dist = distance(&to_ll(&locations[i]), &to_ll(&locations[j])) as f32;
                 total_path_distance += if i + 1 == j { dist } else { 0.0 };
-                if (!all_pairs && total_path_distance > max_distance) || (all_pairs && dist > max_distance) {
-                    return Err(ValhallaError::new(154, &format!("{} meters", max_distance as usize)));
+                if (!all_pairs && total_path_distance > max_distance)
+                    || (all_pairs && dist > max_distance)
+                {
+                    return Err(ValhallaError::new(
+                        154,
+                        &format!("{} meters", max_distance as usize),
+                    ));
                 }
                 if !all_pairs {
                     break;
@@ -885,8 +1030,13 @@ impl LokiWorker {
 
     /// `init_route`.
     pub fn init_route(&mut self, api: &mut Api) -> Result<(), ValhallaError> {
-        let mut locations = std::mem::take(&mut api.options.get_or_insert_with(Default::default).locations);
-        let r = self.parse_locations(&mut locations, &mut api.info, Some(ValhallaError::from_code(110)));
+        let mut locations =
+            std::mem::take(&mut api.options.get_or_insert_with(Default::default).locations);
+        let r = self.parse_locations(
+            &mut locations,
+            &mut api.info,
+            Some(ValhallaError::from_code(110)),
+        );
         api.options.get_or_insert_with(Default::default).locations = locations;
         r?;
         // locate needs a different size, so this is checked here
@@ -896,7 +1046,13 @@ impl LokiWorker {
         self.parse_costing(api, false)
     }
 
-    fn color_counts(&self, level: u8, locations: &[Location], radius: u32, counts: &mut HashMap<usize, usize>) {
+    fn color_counts(
+        &self,
+        level: u8,
+        locations: &[Location],
+        radius: u32,
+        counts: &mut HashMap<usize, usize>,
+    ) {
         if let Some(map) = &self.deps.connectivity {
             for l in locations {
                 for color in map.get_colors(level, l, radius) {
@@ -916,11 +1072,25 @@ impl LokiWorker {
         let options = api.options.get_or_insert_with(Default::default);
         let name = costing_name(options.costing_type);
         if options.action == Action::Centroid as i32 {
-            Self::check_locations(options.locations.len(), self.max_locations.get("centroid").copied().unwrap_or(0))?;
-            Self::check_distance(&options.locations, self.max_distance.get("centroid").copied().unwrap_or(0.0), true)?;
+            Self::check_locations(
+                options.locations.len(),
+                self.max_locations.get("centroid").copied().unwrap_or(0),
+            )?;
+            Self::check_distance(
+                &options.locations,
+                self.max_distance.get("centroid").copied().unwrap_or(0.0),
+                true,
+            )?;
         } else {
-            Self::check_locations(options.locations.len(), self.max_locations.get(name).copied().unwrap_or(0))?;
-            Self::check_distance(&options.locations, self.max_distance.get(name).copied().unwrap_or(0.0), false)?;
+            Self::check_locations(
+                options.locations.len(),
+                self.max_locations.get(name).copied().unwrap_or(0),
+            )?;
+            Self::check_distance(
+                &options.locations,
+                self.max_distance.get(name).copied().unwrap_or(0.0),
+                false,
+            )?;
         }
 
         // check distance for hierarchy pruning
@@ -942,28 +1112,37 @@ impl LokiWorker {
                 None => 0,
             };
             if ped.has_transit_transfer_max_distance.is_some() {
-                ped.has_multimodal_start_end_max_distance = Some(HasMm::MultimodalStartEndMaxDistance(tse));
+                ped.has_multimodal_start_end_max_distance =
+                    Some(HasMm::MultimodalStartEndMaxDistance(tse));
             }
             // we have renamed this parameter
             if ped.has_multimodal_start_end_max_distance.is_none() {
-                ped.has_multimodal_start_end_max_distance =
-                    Some(HasMm::MultimodalStartEndMaxDistance(self.min_multimodal_walking_dist as u32));
+                ped.has_multimodal_start_end_max_distance = Some(
+                    HasMm::MultimodalStartEndMaxDistance(self.min_multimodal_walking_dist as u32),
+                );
             }
-            let Some(HasMm::MultimodalStartEndMaxDistance(mm)) = ped.has_multimodal_start_end_max_distance else {
+            let Some(HasMm::MultimodalStartEndMaxDistance(mm)) =
+                ped.has_multimodal_start_end_max_distance
+            else {
                 unreachable!("set above")
             };
             if ped.has_transit_transfer_max_distance.is_none() {
-                ped.has_transit_transfer_max_distance =
-                    Some(HasTt::TransitTransferMaxDistance(self.min_multimodal_walking_dist as u32));
+                ped.has_transit_transfer_max_distance = Some(HasTt::TransitTransferMaxDistance(
+                    self.min_multimodal_walking_dist as u32,
+                ));
             }
-            let Some(HasTt::TransitTransferMaxDistance(tt)) = ped.has_transit_transfer_max_distance else {
+            let Some(HasTt::TransitTransferMaxDistance(tt)) = ped.has_transit_transfer_max_distance
+            else {
                 unreachable!("set above")
             };
             let range = format!(
                 " Min: {} Max: {} (Meters)",
                 self.min_multimodal_walking_dist, self.max_multimodal_walking_dist
             );
-            let (min, max) = (self.min_multimodal_walking_dist, self.max_multimodal_walking_dist);
+            let (min, max) = (
+                self.min_multimodal_walking_dist,
+                self.max_multimodal_walking_dist,
+            );
             if (mm as usize) < min || (mm as usize) > max {
                 return Err(ValhallaError::new(155, &range));
             }
@@ -989,12 +1168,18 @@ impl LokiWorker {
             // auto_pedestrian only allows two locations and needs two costings
             if name == "auto_pedestrian" {
                 if locations.len() > 2 {
-                    return Err(ValhallaError::new(150, &format!("for auto_pedestrian: {}", locations.len())));
+                    return Err(ValhallaError::new(
+                        150,
+                        &format!("for auto_pedestrian: {}", locations.len()),
+                    ));
                 }
-                self.search_auto_pedestrian(&mut locations, true).map_err(|_| ValhallaError::from_code(171))?;
+                self.search_auto_pedestrian(&mut locations, true)
+                    .map_err(|_| ValhallaError::from_code(171))?;
             } else {
                 let c = self.costing_ptr(self.mode);
-                self.search.search(&mut locations, c.as_ref()).map_err(|_| ValhallaError::from_code(171))?;
+                self.search
+                    .search(&mut locations, c.as_ref())
+                    .map_err(|_| ValhallaError::from_code(171))?;
             }
             // throw if there's a location we did not find any candidates for
             for location in &locations {
@@ -1003,7 +1188,12 @@ impl LokiWorker {
                     return Err(ValhallaError::from_code(171));
                 }
             }
-            self.color_counts(connectivity_level, &locations, connectivity_radius, &mut color_counts);
+            self.color_counts(
+                connectivity_level,
+                &locations,
+                connectivity_radius,
+                &mut color_counts,
+            );
             Ok(())
         })();
         let n = locations.len();
@@ -1025,12 +1215,24 @@ impl LokiWorker {
     /// `init_matrix`.
     pub fn init_matrix(&mut self, api: &mut Api) -> Result<(), ValhallaError> {
         let options = api.options.get_or_insert_with(Default::default);
-        if options.action == Action::SourcesToTargets as i32 || options.action == Action::Expansion as i32 {
+        if options.action == Action::SourcesToTargets as i32
+            || options.action == Action::Expansion as i32
+        {
             let mut sources = std::mem::take(&mut options.sources);
             let mut targets = std::mem::take(&mut options.targets);
             let r = self
-                .parse_locations(&mut sources, &mut api.info, Some(ValhallaError::from_code(112)))
-                .and_then(|()| self.parse_locations(&mut targets, &mut api.info, Some(ValhallaError::from_code(112))));
+                .parse_locations(
+                    &mut sources,
+                    &mut api.info,
+                    Some(ValhallaError::from_code(112)),
+                )
+                .and_then(|()| {
+                    self.parse_locations(
+                        &mut targets,
+                        &mut api.info,
+                        Some(ValhallaError::from_code(112)),
+                    )
+                });
             let options = api.options.get_or_insert_with(Default::default);
             options.sources = sources;
             options.targets = targets;
@@ -1038,7 +1240,11 @@ impl LokiWorker {
         } else {
             // optimized route uses locations but needs to do a matrix
             let mut locations = std::mem::take(&mut options.locations);
-            let r = self.parse_locations(&mut locations, &mut api.info, Some(ValhallaError::from_code(112)));
+            let r = self.parse_locations(
+                &mut locations,
+                &mut api.info,
+                Some(ValhallaError::from_code(112)),
+            );
             let options = api.options.get_or_insert_with(Default::default);
             options.locations = locations;
             r?;
@@ -1092,7 +1298,10 @@ impl LokiWorker {
                     max_location_distance = path_distance;
                 }
                 if path_distance > matrix_max_distance {
-                    return Err(ValhallaError::new(154, &format!("{} meters", matrix_max_distance as usize)));
+                    return Err(ValhallaError::new(
+                        154,
+                        &format!("{} meters", matrix_max_distance as usize),
+                    ));
                 }
                 if path_distance as usize > self.max_timedep_dist_matrix {
                     source.date_time.clear();
@@ -1113,9 +1322,16 @@ impl LokiWorker {
 
         // correlate the various locations to the underlying graph
         let options = api.options.get_or_insert_with(Default::default);
-        let mut sources_targets: Vec<Location> = options.sources.iter().chain(options.targets.iter()).cloned().collect();
+        let mut sources_targets: Vec<Location> = options
+            .sources
+            .iter()
+            .chain(options.targets.iter())
+            .cloned()
+            .collect();
         let c = self.costing_ptr(self.mode);
-        self.search.search(&mut sources_targets, c.as_ref()).map_err(|_| ValhallaError::from_code(171))?;
+        self.search
+            .search(&mut sources_targets, c.as_ref())
+            .map_err(|_| ValhallaError::from_code(171))?;
         let n_sources = options.sources.len();
         let level = TileHierarchy::levels().last().map_or(2, |l| l.level);
         let mut color_counts: HashMap<usize, usize> = HashMap::new();
@@ -1143,8 +1359,13 @@ impl LokiWorker {
 
     /// `init_isochrones`.
     pub fn init_isochrones(&mut self, api: &mut Api) -> Result<(), ValhallaError> {
-        let mut locations = std::mem::take(&mut api.options.get_or_insert_with(Default::default).locations);
-        let r = self.parse_locations(&mut locations, &mut api.info, Some(ValhallaError::from_code(110)));
+        let mut locations =
+            std::mem::take(&mut api.options.get_or_insert_with(Default::default).locations);
+        let r = self.parse_locations(
+            &mut locations,
+            &mut api.info,
+            Some(ValhallaError::from_code(110)),
+        );
         let options = api.options.get_or_insert_with(Default::default);
         options.locations = locations;
         r?;
@@ -1162,15 +1383,15 @@ impl LokiWorker {
         }
         // check the contour metrics
         for contour in &options.contours {
-            if let Some(proto::contour::HasTime::Time(t)) = contour.has_time {
-                if f64::from(t) > self.max_contour_min as f64 {
-                    return Err(ValhallaError::new(151, &self.max_contour_min.to_string()));
-                }
+            if let Some(proto::contour::HasTime::Time(t)) = contour.has_time
+                && f64::from(t) > self.max_contour_min as f64
+            {
+                return Err(ValhallaError::new(151, &self.max_contour_min.to_string()));
             }
-            if let Some(proto::contour::HasDistance::Distance(d)) = contour.has_distance {
-                if f64::from(d) > self.max_contour_km as f64 {
-                    return Err(ValhallaError::new(166, &self.max_contour_km.to_string()));
-                }
+            if let Some(proto::contour::HasDistance::Distance(d)) = contour.has_distance
+                && f64::from(d) > self.max_contour_km as f64
+            {
+                return Err(ValhallaError::new(166, &self.max_contour_km.to_string()));
             }
         }
         self.parse_costing(api, false)
@@ -1190,12 +1411,17 @@ impl LokiWorker {
             for (i, source) in options.locations.iter().enumerate() {
                 for target in &options.locations[i + 1..] {
                     if distance(&to_ll(source), &to_ll(target)) as f32 > max_iso_distance {
-                        return Err(ValhallaError::new(154, &format!("{} meters", max_iso_distance as usize)));
+                        return Err(ValhallaError::new(
+                            154,
+                            &format!("{} meters", max_iso_distance as usize),
+                        ));
                     }
                 }
             }
             let c = w.costing_ptr(w.mode);
-            w.search.search(&mut options.locations, c.as_ref()).map_err(|_| ValhallaError::from_code(171))
+            w.search
+                .search(&mut options.locations, c.as_ref())
+                .map_err(|_| ValhallaError::from_code(171))
         })
     }
 
@@ -1212,17 +1438,27 @@ impl LokiWorker {
             return Err(ValhallaError::from_code(114));
         }
         // edge_walk allows more shape
-        let max_factor = if options.shape_match == ShapeMatch::EdgeWalk as i32 { 5.0f32 } else { 1.0 };
+        let max_factor = if options.shape_match == ShapeMatch::EdgeWalk as i32 {
+            5.0f32
+        } else {
+            1.0
+        };
 
         // Validate shape count and distance (only the distance gets the max_factor)
         let shape_len = options.shape.len();
         if shape_len < 2 {
             return Err(ValhallaError::from_code(123));
         } else if shape_len > self.max_trace_shape {
-            return Err(ValhallaError::new(153, &format!("({shape_len}). The limit is {}", self.max_trace_shape)));
+            return Err(ValhallaError::new(
+                153,
+                &format!("({shape_len}). The limit is {}", self.max_trace_shape),
+            ));
         }
-        let breakage_distance =
-            if options.has_breakage_distance_case() { options.breakage_distance() } else { self.default_breakage_distance };
+        let breakage_distance = if options.has_breakage_distance_case() {
+            options.breakage_distance()
+        } else {
+            self.default_breakage_distance
+        };
         let max_distance = self.max_distance.get("trace").copied().unwrap_or(0.0) * max_factor;
         let mut can_be_matched = false;
         let mut crow_distance = 0.0f32;
@@ -1234,11 +1470,17 @@ impl LokiWorker {
                 can_be_matched = true;
             }
             if crow_distance > max_distance {
-                return Err(ValhallaError::new(154, &format!("{} meters", max_distance as usize)));
+                return Err(ValhallaError::new(
+                    154,
+                    &format!("{} meters", max_distance as usize),
+                ));
             }
         }
         if !can_be_matched {
-            return Err(ValhallaError::new(172, &format!("{} meters", breakage_distance as usize)));
+            return Err(ValhallaError::new(
+                172,
+                &format!("{} meters", breakage_distance as usize),
+            ));
         }
 
         // Validate best paths and best paths shape for `map_snap` requests
@@ -1248,7 +1490,10 @@ impl LokiWorker {
         {
             return Err(ValhallaError::new(
                 153,
-                &format!("({shape_len}). The best paths shape limit is {}", self.max_trace_alternates_shape),
+                &format!(
+                    "({shape_len}). The best paths shape limit is {}",
+                    self.max_trace_alternates_shape
+                ),
             ));
         }
 
@@ -1307,7 +1552,11 @@ impl LokiWorker {
             return SideOfStreet::KNone as i32;
         }
         let is_left = crate::geo::is_left(&shape[idx], &shape[idx + 1], p) > 0.0;
-        if is_left == de.forward() { SideOfStreet::KLeft as i32 } else { SideOfStreet::KRight as i32 }
+        if is_left == de.forward() {
+            SideOfStreet::KLeft as i32
+        } else {
+            SideOfStreet::KRight as i32
+        }
     }
 
     /// `locations_from_shape`: the first and last shape points become the correlated locations;
@@ -1315,27 +1564,46 @@ impl LokiWorker {
     pub fn locations_from_shape(&mut self, api: &mut Api) -> Result<(), ValhallaError> {
         let options = api.options.get_or_insert_with(Default::default);
         let (orig_dest, has_locations) = if options.locations.len() == 2 {
-            (Some((to_ll(&options.locations[0]), to_ll(&options.locations[1]))), true)
+            (
+                Some((to_ll(&options.locations[0]), to_ll(&options.locations[1]))),
+                true,
+            )
         } else {
             (None, false)
         };
-        let (Some(first), Some(last)) = (options.shape.first().cloned(), options.shape.last().cloned()) else {
+        let (Some(first), Some(last)) = (
+            options.shape.first().cloned(),
+            options.shape.last().cloned(),
+        ) else {
             return Err(ValhallaError::from_code(171));
         };
         let mut locations = vec![first, last];
         for location in &mut locations {
             apply_trace_location_defaults(location);
         }
-        self.parse_locations(&mut locations, &mut api.info, Some(ValhallaError::from_code(110)))?;
+        self.parse_locations(
+            &mut locations,
+            &mut api.info,
+            Some(ValhallaError::from_code(110)),
+        )?;
         let c = self.costing_ptr(self.mode);
-        self.search.search(&mut locations, c.as_ref()).map_err(|_| ValhallaError::from_code(171))?;
+        self.search
+            .search(&mut locations, c.as_ref())
+            .map_err(|_| ValhallaError::from_code(171))?;
 
         // backfill the origin and destination and their sides of street
         if let (true, Some((orig_ll, dest_ll))) = (has_locations, orig_dest) {
             for (loc, p) in locations.iter_mut().zip([orig_ll, dest_ll]) {
                 loc.ll = Some(latlng(&p));
-                let ids: Vec<u64> = loc.correlation.iter().flat_map(|c| c.edges.iter().map(|e| e.graph_id)).collect();
-                let sides: Vec<i32> = ids.iter().map(|&id| self.shape_side(GraphId::from_value(id), &p)).collect();
+                let ids: Vec<u64> = loc
+                    .correlation
+                    .iter()
+                    .flat_map(|c| c.edges.iter().map(|e| e.graph_id))
+                    .collect();
+                let sides: Vec<i32> = ids
+                    .iter()
+                    .map(|&id| self.shape_side(GraphId::from_value(id), &p))
+                    .collect();
                 if let Some(c) = loc.correlation.as_mut() {
                     for (e, side) in c.edges.iter_mut().zip(sides) {
                         e.side_of_street = side;
@@ -1362,18 +1630,35 @@ impl LokiWorker {
         let mut resampled = false;
         if options.has_resample_distance_case() {
             if options.resample_distance() < f64::from(self.min_resample) {
-                return Err(ValhallaError::new(313, &format!(" {:.6} meters", self.min_resample)));
+                return Err(ValhallaError::new(
+                    313,
+                    &format!(" {:.6} meters", self.min_resample),
+                ));
             }
             if options.shape.len() > 1 {
                 // resample the shape but make sure to keep the first and last shapepoint
                 let last = *shape.last().expect("not empty");
-                shape = crate::geo::resample_spherical_polyline(&shape, options.resample_distance(), false);
+                shape = crate::geo::resample_spherical_polyline(
+                    &shape,
+                    options.resample_distance(),
+                    false,
+                );
                 shape.push(last);
                 // put it back
-                options.shape = shape.iter().map(|p| Location { ll: Some(latlng(p)), ..Default::default() }).collect();
+                options.shape = shape
+                    .iter()
+                    .map(|p| Location {
+                        ll: Some(latlng(p)),
+                        ..Default::default()
+                    })
+                    .collect();
                 // re-encode it for display if they sent it encoded
                 if options.has_encoded_polyline_case() {
-                    let precision = if options.shape_format() == ShapeFormat::Polyline5 as i32 { 100_000 } else { 1_000_000 };
+                    let precision = if options.shape_format() == ShapeFormat::Polyline5 as i32 {
+                        100_000
+                    } else {
+                        1_000_000
+                    };
                     options.set_encoded_polyline(encode_polyline(&shape, precision));
                 }
                 resampled = true;
@@ -1401,7 +1686,11 @@ impl LokiWorker {
         self.timed(api, |w, api| {
             let shape = w.init_height(api)?;
             // get the elevation of each posting
-            let heights = w.deps.sample.as_ref().map_or_else(|| vec![-32768.0; shape.len()], |s| s.get_all(&shape));
+            let heights = w
+                .deps
+                .sample
+                .as_ref()
+                .map_or_else(|| vec![-32768.0; shape.len()], |s| s.get_all(&shape));
             // get the distances between the postings if desired
             let mut ranges = Vec::new();
             if api.options.as_ref().is_some_and(|o| o.range) {
@@ -1435,8 +1724,14 @@ impl LokiWorker {
                 // the tiles within the radius of the point
                 let p = to_ll(location);
                 let latdeg = f64::from(location.radius()) / K_METERS_PER_DEGREE_LAT;
-                let lngdeg = f64::from(location.radius()) / DistanceApproximator::meters_per_lng_degree(p.lat());
-                let bbox = BBox::new(p.lng() - lngdeg, p.lat() - latdeg, p.lng() + lngdeg, p.lat() + latdeg);
+                let lngdeg = f64::from(location.radius())
+                    / DistanceApproximator::meters_per_lng_degree(p.lat());
+                let bbox = BBox::new(
+                    p.lng() - lngdeg,
+                    p.lat() - latdeg,
+                    p.lng() + lngdeg,
+                    p.lat() + latdeg,
+                );
                 for id in tiles.tile_list(&bbox) {
                     // transit is level hierarchy level 3
                     if connectivity.get_color(GraphId::new(id as u32, 3, 0)) != 0 {
@@ -1457,10 +1752,11 @@ impl LokiWorker {
                 let mut tile = None;
                 for tile_id in self.reader.get_tile_set() {
                     tile = self.reader.get_graph_tile(tile_id);
-                    if let Some(t) = &tile {
-                        if t.id().level() < transit_level && t.header().nodecount() > 0 {
-                            break;
-                        }
+                    if let Some(t) = &tile
+                        && t.id().level() < transit_level
+                        && t.header().nodecount() > 0
+                    {
+                        break;
                     }
                 }
                 tile
@@ -1485,7 +1781,9 @@ impl LokiWorker {
         status.tileset_last_modified = self.tileset_last_modified();
         for (i, allowed) in self.actions.iter().enumerate() {
             if *allowed {
-                status.available_actions.push(action_name(i as i32).to_string());
+                status
+                    .available_actions
+                    .push(action_name(i as i32).to_string());
             }
         }
         // only return more info if explicitly asked for (can be very expensive)
@@ -1496,29 +1794,42 @@ impl LokiWorker {
         let transit_level = TileHierarchy::get_transit_level().level;
         if let Some(map) = &self.deps.connectivity {
             status.has_bbox = Some(status::HasBbox::Bbox(map.to_geojson(2)));
-            status.has_has_transit_tiles = Some(status::HasHasTransitTiles::HasTransitTiles(map.level_color_exists(transit_level)));
+            status.has_has_transit_tiles = Some(status::HasHasTransitTiles::HasTransitTiles(
+                map.level_color_exists(transit_level),
+            ));
         } else {
-            let has = *self.status_has_transit_tiles.get_or_init(|| !self.reader.get_tile_set_level(transit_level).is_empty());
+            let has = *self
+                .status_has_transit_tiles
+                .get_or_init(|| !self.reader.get_tile_set_level(transit_level).is_empty());
             status.has_has_transit_tiles = Some(status::HasHasTransitTiles::HasTransitTiles(has));
         }
         status.has_has_tiles = Some(status::HasHasTiles::HasTiles(tile.is_some()));
-        status.has_has_admins =
-            Some(status::HasHasAdmins::HasAdmins(tile.as_ref().is_some_and(|t| t.header().admincount() > 0)));
-        status.has_has_timezones = Some(status::HasHasTimezones::HasTimezones(
-            tile.as_ref().and_then(|t| t.node(0).ok().map(|n| n.timezone() > 0)).unwrap_or(false),
+        status.has_has_admins = Some(status::HasHasAdmins::HasAdmins(
+            tile.as_ref().is_some_and(|t| t.header().admincount() > 0),
         ));
-        status.has_has_live_traffic = Some(status::HasHasLiveTraffic::HasLiveTraffic(self.reader.has_live_traffic()));
-        status.has_osm_changeset =
-            Some(status::HasOsmChangeset::OsmChangeset(tile.as_ref().map_or(0, |t| t.header().dataset_id())));
+        status.has_has_timezones = Some(status::HasHasTimezones::HasTimezones(
+            tile.as_ref()
+                .and_then(|t| t.node(0).ok().map(|n| n.timezone() > 0))
+                .unwrap_or(false),
+        ));
+        status.has_has_live_traffic = Some(status::HasHasLiveTraffic::HasLiveTraffic(
+            self.reader.has_live_traffic(),
+        ));
+        status.has_osm_changeset = Some(status::HasOsmChangeset::OsmChangeset(
+            tile.as_ref().map_or(0, |t| t.header().dataset_id()),
+        ));
     }
 
     /// The location a point maps to when the response needs one (`to_ll` helper for callers).
     pub fn location_ll(location: &Location) -> PointLL {
-        point_ll(&location.ll.clone().unwrap_or_default())
+        point_ll(&location.ll.unwrap_or_default())
     }
 
     /// The point used by tests to build a location.
     pub fn make_location(lng: f64, lat: f64) -> Location {
-        Location { ll: Some(latlng(&ll(lng, lat))), ..Default::default() }
+        Location {
+            ll: Some(latlng(&ll(lng, lat))),
+            ..Default::default()
+        }
     }
 }

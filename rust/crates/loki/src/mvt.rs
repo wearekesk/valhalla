@@ -152,7 +152,14 @@ impl LayerBuilder {
         add_varint_field(&mut head, 15, u64::from(version));
         add_bytes_field(&mut head, 1, name.as_bytes());
         add_varint_field(&mut head, 5, u64::from(extent));
-        Self { head, features: Vec::new(), num_features: 0, keys: Vec::new(), values: Vec::new(), values_index: HashMap::new() }
+        Self {
+            head,
+            features: Vec::new(),
+            num_features: 0,
+            keys: Vec::new(),
+            values: Vec::new(),
+            values_index: HashMap::new(),
+        }
     }
 
     /// `add_key_without_dup_check`.
@@ -216,7 +223,10 @@ impl FeatureBuilder {
     pub fn typed(geom_type: GeomType) -> Self {
         let mut data = Vec::new();
         add_varint_field(&mut data, 3, geom_type as u64);
-        Self { data, tags: Vec::new() }
+        Self {
+            data,
+            tags: Vec::new(),
+        }
     }
 
     /// `geometry_feature_builder`: nothing written until the id and geometry are copied.
@@ -230,7 +240,11 @@ impl FeatureBuilder {
 
     /// `add_point`.
     pub fn add_point(&mut self, p: Point) {
-        add_packed_u32(&mut self.data, 4, &[(1 << 3) | 1, zigzag32(p.x), zigzag32(p.y)]);
+        add_packed_u32(
+            &mut self.data,
+            4,
+            &[(1 << 3) | 1, zigzag32(p.x), zigzag32(p.y)],
+        );
     }
 
     /// `add_linestring_from_container`. Zero length segments are dropped (vtzero refuses them).

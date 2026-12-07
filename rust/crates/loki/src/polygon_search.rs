@@ -10,8 +10,8 @@ use sif::CostPtr;
 use static_aabb2d_index::{StaticAABB2DIndex, StaticAABB2DIndexBuilder};
 
 use crate::geo::{
-    BBox, DistanceApproximator, PointLL, Tiles, distance, distance_squared, ll, point_in_poly, polygon_area,
-    segments_intersect,
+    BBox, DistanceApproximator, PointLL, Tiles, distance, distance_squared, ll, point_in_poly,
+    polygon_area, segments_intersect,
 };
 use crate::graph::GraphAccess;
 use crate::pbf::LatLngExt;
@@ -25,7 +25,10 @@ fn crosses_antimeridian(lon1: f64, lon2: f64) -> bool {
 
 /// Whether the closest point of the box to the circle center is outside the circle.
 fn circle_outside_bounds(center: &PointLL, radius_sq: f32, b: &BBox) -> bool {
-    let closest = ll(center.lng().clamp(b.minx, b.maxx), center.lat().clamp(b.miny, b.maxy));
+    let closest = ll(
+        center.lng().clamp(b.minx, b.maxx),
+        center.lat().clamp(b.miny, b.maxy),
+    );
     distance_squared(center, &closest) > f64::from(radius_sq)
 }
 
@@ -34,7 +37,9 @@ struct RTree(Option<StaticAABB2DIndex<f64>>);
 
 impl RTree {
     fn search(&self, b: &BBox) -> Vec<usize> {
-        self.0.as_ref().map_or_else(Vec::new, |t| t.query(b.minx, b.miny, b.maxx, b.maxy))
+        self.0
+            .as_ref()
+            .map_or_else(Vec::new, |t| t.query(b.minx, b.miny, b.maxx, b.maxy))
     }
 }
 
@@ -58,11 +63,14 @@ fn point_in_ring(pt: &PointLL, ring: &[PointLL], rtree: &RTree) -> bool {
         let b = &ring[idx + 1];
         // skip if the ray does not intersect with the segment (half open to avoid double counting
         // at vertices)
-        if !((a.lat() <= pt.lat() && b.lat() > pt.lat()) || (b.lat() <= pt.lat() && a.lat() > pt.lat())) {
+        if !((a.lat() <= pt.lat() && b.lat() > pt.lat())
+            || (b.lat() <= pt.lat() && a.lat() > pt.lat()))
+        {
             continue;
         }
         // x coordinate of the intersection of segment ab with the horizontal ray
-        let x_intersect = a.lng() + (pt.lat() - a.lat()) * (b.lng() - a.lng()) / (b.lat() - a.lat());
+        let x_intersect =
+            a.lng() + (pt.lat() - a.lat()) * (b.lng() - a.lng()) / (b.lat() - a.lat());
         if pt.lng() < x_intersect {
             crossings += 1;
         }
@@ -105,7 +113,11 @@ fn correct_ring(ring: &mut Vec<PointLL>) {
 }
 
 fn pbf_to_ring(ring_pbf: &Ring) -> Vec<PointLL> {
-    let mut ring: Vec<PointLL> = ring_pbf.coords.iter().map(|c| ll(c.lng(), c.lat())).collect();
+    let mut ring: Vec<PointLL> = ring_pbf
+        .coords
+        .iter()
+        .map(|c| ll(c.lng(), c.lat()))
+        .collect();
     correct_ring(&mut ring);
     ring
 }
@@ -131,7 +143,12 @@ pub fn edges_in_rings(
 
     // keep a lookup for the excluded levels per ring/feature
     let mut exclude_levels: Vec<HashSet<u32>> = vec![HashSet::new(); rings_pbf.len()];
-    for (i, levels) in options.exclude_levels.iter().enumerate().take(rings_pbf.len()) {
+    for (i, levels) in options
+        .exclude_levels
+        .iter()
+        .enumerate()
+        .take(rings_pbf.len())
+    {
         for &l in &levels.levels {
             exclude_levels[i].insert(l.to_bits());
         }
@@ -156,7 +173,10 @@ pub fn edges_in_rings(
     }
 
     if rings_length > f64::from(max_length) {
-        return Err(ValhallaError::new(167, &format!("{} meters", max_length as usize)));
+        return Err(ValhallaError::new(
+            167,
+            &format!("{} meters", max_length as usize),
+        ));
     }
     if vertex_count > max_vertices {
         return Err(ValhallaError::new(176, &max_vertices.to_string()));
@@ -192,10 +212,19 @@ pub fn edges_in_rings(
         let line_intersection = tiles.intersect(&ring.0);
         for (tile, bins) in &line_intersection {
             for &b in bins {
-                bins_intersected.entry(*tile as u32).or_default().entry(b).or_default().push(ring_idx);
+                bins_intersected
+                    .entry(*tile as u32)
+                    .or_default()
+                    .entry(b)
+                    .or_default()
+                    .push(ring_idx);
             }
         }
-        let on_boundary = |t: u32, b: u16| line_intersection.get(&(t as i32)).is_some_and(|s| s.contains(&b));
+        let on_boundary = |t: u32, b: u16| {
+            line_intersection
+                .get(&(t as i32))
+                .is_some_and(|s| s.contains(&b))
+        };
 
         // flood fill to find all bins completely inside the ring, starting from a bin next to the
         // boundary whose center is inside the ring. only the first area found is filled, so very
@@ -229,7 +258,12 @@ pub fn edges_in_rings(
                 }
                 n += 1;
                 // settle this bin and add its neighbors
-                contained_bins.entry(bin.0).or_default().entry(bin.1).or_default().push(ring_idx);
+                contained_bins
+                    .entry(bin.0)
+                    .or_default()
+                    .entry(bin.1)
+                    .or_default()
+                    .push(ring_idx);
                 // skip diagonal neighbors, the Bresenham bins don't move diagonally either
                 for neighbor in tiles.get_neighboring_bins(bin.0, bin.1, true) {
                     if !processed_bins.insert(to_value(neighbor.0, neighbor.1)) {
@@ -249,8 +283,12 @@ pub fn edges_in_rings(
             return;
         };
         let has_bounding_circles = bin_tile.header().has_bounding_circles();
-        let edges = bin_tile.get_bin(bin as usize).map(<[GraphId]>::to_vec).unwrap_or_default();
-        let circles = bin_tile.get_bounding_circles(bin as usize).map(<[_]>::to_vec).unwrap_or_default();
+        let edges = bin_tile
+            .get_bin(bin as usize)
+            .map_or_default(<[GraphId]>::to_vec);
+        let circles = bin_tile
+            .get_bounding_circles(bin as usize)
+            .map_or_default(<[_]>::to_vec);
         let bounds = tiles.tile_bounds_of(tileid as i32);
         let mut tile = Some(bin_tile.clone());
         for (edge_index, &edge_id) in edges.iter().enumerate() {
@@ -265,16 +303,27 @@ pub fn edges_in_rings(
                 let ss = tiles.subdivision_size();
                 let lat_offset = f32::from(bin / K_BINS_DIM) * ss + ss / 2.0;
                 let lng_offset = f32::from(bin % K_BINS_DIM) * ss + ss / 2.0;
-                let bin_center = ll(bounds.minx + f64::from(lng_offset), bounds.miny + f64::from(lat_offset));
+                let bin_center = ll(
+                    bounds.minx + f64::from(lng_offset),
+                    bounds.miny + f64::from(lat_offset),
+                );
                 let approx = DistanceApproximator::new(&bin_center);
-                if has_bounding_circles && circles.get(edge_index).is_some_and(baldr::DiscretizedBoundingCircle::is_valid) {
-                    circle = circles[edge_index].get(approx.get_meters_per_lng_degree(), bin_center);
+                if has_bounding_circles
+                    && circles
+                        .get(edge_index)
+                        .is_some_and(baldr::DiscretizedBoundingCircle::is_valid)
+                {
+                    circle =
+                        circles[edge_index].get(approx.get_meters_per_lng_degree(), bin_center);
                 }
                 radius = circle.1;
                 radius_sq = (radius * radius) as f32;
             }
 
-            if edge_id.tile_base() != tile.as_ref().map_or(GraphId::INVALID, |t| t.header().graphid().tile_base())
+            if edge_id.tile_base()
+                != tile
+                    .as_ref()
+                    .map_or(GraphId::INVALID, |t| t.header().graphid().tile_base())
                 && !reader.get_graph_tile_reuse(edge_id, &mut tile)
             {
                 continue;
@@ -312,8 +361,13 @@ pub fn edges_in_rings(
 
                 // check edges individually when there is no bounding circle, or there is one and
                 // it touches the ring's bounding box
-                if intersect && (radius == 0.0 || !circle_outside_bounds(&circle.0, radius_sq, &ring.1)) && !intersects {
-                    let s = shape.get_or_insert_with(|| edgeinfo().and_then(|e| e.shape().ok()).unwrap_or_default());
+                if intersect
+                    && (radius == 0.0 || !circle_outside_bounds(&circle.0, radius_sq, &ring.1))
+                    && !intersects
+                {
+                    let s = shape.get_or_insert_with(|| {
+                        edgeinfo().and_then(|e| e.shape().ok()).unwrap_or_default()
+                    });
                     intersects = line_intersects_ring(s, &ring.0, rtree);
                 }
 
@@ -324,8 +378,12 @@ pub fn edges_in_rings(
                         break;
                     }
                     // only exclude the edges which run on (not across) that level
-                    let levels = edgeinfo().and_then(|e| e.levels().ok()).map(|l| l.0).unwrap_or_default();
-                    if levels.len() == 1 && levels[0].0 == levels[0].1 && exclude_levels[ring_loc].contains(&levels[0].0.to_bits())
+                    let levels = edgeinfo()
+                        .and_then(|e| e.levels().ok())
+                        .map_or_default(|l| l.0);
+                    if levels.len() == 1
+                        && levels[0].0 == levels[0].1
+                        && exclude_levels[ring_loc].contains(&levels[0].0.to_bits())
                     {
                         exclude = true;
                         break;
@@ -334,7 +392,11 @@ pub fn edges_in_rings(
             }
             if exclude {
                 avoid_edge_ids.insert(edge_id);
-                let opp = if opp_id.is_valid() { opp_id } else { reader.get_opposing_edge_id(edge_id, &mut opp_tile) };
+                let opp = if opp_id.is_valid() {
+                    opp_id
+                } else {
+                    reader.get_opposing_edge_id(edge_id, &mut opp_tile)
+                };
                 avoid_edge_ids.insert(opp);
             }
         }

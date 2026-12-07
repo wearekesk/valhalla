@@ -2,6 +2,13 @@
 //! upstream coverage is `test/gurka/test_vector_tiles.cc` (gurka agents); these check the
 //! layer contents, the attribute controller, layer exclusion and the cache.
 
+#![allow(
+    clippy::many_single_char_names,
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    clippy::case_sensitive_file_extension_comparisons
+)]
+
 mod common;
 
 use std::collections::HashSet;
@@ -20,12 +27,24 @@ use common::{ALL_ACTIONS, GraphSpec, TestFactory, make_config_with};
 
 #[test]
 fn tile_mvt_local_path() {
-    assert_eq!(mvt_local_path(0, 0, 0, "/c").to_string_lossy(), "/c/0/000.mvt");
-    assert_eq!(mvt_local_path(1, 1, 1, "/c").to_string_lossy(), "/c/1/003.mvt");
+    assert_eq!(
+        mvt_local_path(0, 0, 0, "/c").to_string_lossy(),
+        "/c/0/000.mvt"
+    );
+    assert_eq!(
+        mvt_local_path(1, 1, 1, "/c").to_string_lossy(),
+        "/c/1/003.mvt"
+    );
     // 2^14 * 2^14 - 1 has 9 digits: 2 directories and the file
-    assert_eq!(mvt_local_path(14, 8425, 5405, "/c").to_string_lossy(), "/c/14/088/563/945.mvt");
+    assert_eq!(
+        mvt_local_path(14, 8425, 5405, "/c").to_string_lossy(),
+        "/c/14/088/563/945.mvt"
+    );
     // 10 digits are padded to 12
-    assert_eq!(mvt_local_path(17, 1, 2, "/c").to_string_lossy(), "/c/17/000/000/262/145.mvt");
+    assert_eq!(
+        mvt_local_path(17, 1, 2, "/c").to_string_lossy(),
+        "/c/17/000/000/262/145.mvt"
+    );
 }
 
 #[test]
@@ -62,7 +81,12 @@ fn tile_writer_layout() {
     f.add_property(lb, k, &Value::Uint(3));
     f.commit(lb);
     let mut f = FeatureBuilder::typed(GeomType::Linestring);
-    f.add_linestring(&[Point::new(0, 0), Point::new(2, 0), Point::new(2, 0), Point::new(2, 2)]);
+    f.add_linestring(&[
+        Point::new(0, 0),
+        Point::new(2, 0),
+        Point::new(2, 0),
+        Point::new(2, 2),
+    ]);
     f.add_property(lb, k, &Value::Uint(3));
     f.commit(lb);
     assert_eq!(t.layers[empty].num_features(), 0);
@@ -92,13 +116,26 @@ fn tile_writer_layout() {
 
 fn town_worker(cache_dir: &str) -> LokiWorker {
     // two parallel streets and a cross street around (5.1, 52.1)
-    let nodes = vec![ll(5.100, 52.100), ll(5.101, 52.100), ll(5.102, 52.100), ll(5.101, 52.101)];
-    let mut spec = GraphSpec { nodes, edges: Vec::new() };
+    let nodes = vec![
+        ll(5.100, 52.100),
+        ll(5.101, 52.100),
+        ll(5.102, 52.100),
+        ll(5.101, 52.101),
+    ];
+    let mut spec = GraphSpec {
+        nodes,
+        edges: Vec::new(),
+    };
     spec.road(0, 1, "Main Street");
     spec.road(1, 2, "Main Street");
     spec.road(1, 3, "Side Street");
     let reader: Arc<dyn GraphAccess> = Arc::new(common::build(&spec));
-    let deps = LokiDeps { factory: Arc::new(TestFactory), connectivity: None, sample: None, route_matcher: None };
+    let deps = LokiDeps {
+        factory: Arc::new(TestFactory),
+        connectivity: None,
+        sample: None,
+        route_matcher: None,
+    };
     LokiWorker::new(&make_config_with(&ALL_ACTIONS, cache_dir), reader, deps).expect("worker")
 }
 
@@ -117,7 +154,10 @@ fn tile_api(z: u32) -> Api {
         }),
         ..Default::default()
     };
-    Api { options: Some(options), ..Default::default() }
+    Api {
+        options: Some(options),
+        ..Default::default()
+    }
 }
 
 fn layer<'a>(t: &'a mvt::pb::Tile, name: &str) -> Option<&'a mvt::pb::tile::Layer> {
@@ -133,10 +173,18 @@ fn tile_render_layers() {
     // one feature per edge pair
     assert_eq!(edges.features.len(), 3);
     // only the base properties without verbose
-    assert_eq!(edges.keys, vec!["tile_level".to_string(), "road_class".to_string()]);
+    assert_eq!(
+        edges.keys,
+        vec!["tile_level".to_string(), "road_class".to_string()]
+    );
     let nodes = layer(&t, "nodes").expect("nodes layer");
     assert_eq!(nodes.features.len(), 4);
-    assert_eq!(nodes.keys, ["tile_level", "node_id", "type", "traffic_signal"].map(String::from).to_vec());
+    assert_eq!(
+        nodes.keys,
+        ["tile_level", "node_id", "type", "traffic_signal"]
+            .map(String::from)
+            .to_vec()
+    );
     // no shortcuts, restrictions nor incidents: empty layers are not written
     assert!(layer(&t, "shortcuts").is_none());
     assert!(layer(&t, "access_restrictions").is_none());
@@ -147,7 +195,14 @@ fn tile_render_layers() {
     api.options.as_mut().unwrap().set_verbose(true);
     let t = mvt::decode(&w.render_tile(&mut api).unwrap()).unwrap();
     let edges = layer(&t, "edges").unwrap();
-    for k in ["speed:fwd", "access:bwd", "osm_id", "edge_id:fwd", "edge_id:bwd", "live_speed:fwd:congestion3"] {
+    for k in [
+        "speed:fwd",
+        "access:bwd",
+        "osm_id",
+        "edge_id:fwd",
+        "edge_id:bwd",
+        "live_speed:fwd:congestion3",
+    ] {
         assert!(edges.keys.iter().any(|x| x == k), "{k}");
     }
     let nodes = layer(&t, "nodes").unwrap();
@@ -158,7 +213,7 @@ fn tile_render_layers() {
 fn tile_render_zoom_limits() {
     let mut w = town_worker("");
     // below the lowest zoom of any road class nothing is rendered
-    assert!(w.render_tile(&mut tile_api(6)).unwrap().is_empty());
+    assert_eq!(w.render_tile(&mut tile_api(6)).unwrap(), [] as [u8; 0]);
     // residential roads show from zoom 13
     let t = mvt::decode(&w.render_tile(&mut tile_api(12)).unwrap()).unwrap();
     assert!(layer(&t, "edges").is_none());
@@ -173,13 +228,20 @@ fn tile_render_exclude_layers_and_filters() {
     let mut w = town_worker("");
     let mut api = tile_api(14);
     let o = api.options.as_mut().unwrap();
-    o.tile_options = Some(TileOptions { exclude_layers: vec!["nodes".to_string()] });
+    o.tile_options = Some(TileOptions {
+        exclude_layers: vec!["nodes".to_string()],
+    });
     o.filter_action = proto::FilterAction::Include as i32;
     o.filter_attributes = vec!["edge.speed_forward".to_string()];
     let t = mvt::decode(&w.render_tile(&mut api).unwrap()).unwrap();
     assert!(layer(&t, "nodes").is_none());
     let edges = layer(&t, "edges").unwrap();
-    assert_eq!(edges.keys, ["tile_level", "road_class", "speed:fwd"].map(String::from).to_vec());
+    assert_eq!(
+        edges.keys,
+        ["tile_level", "road_class", "speed:fwd"]
+            .map(String::from)
+            .to_vec()
+    );
 }
 
 #[test]
@@ -190,7 +252,9 @@ fn tile_render_cache() {
     let api = tile_api(14);
     let o = api.options.clone().unwrap();
     let xyz = o.tile_xyz.unwrap();
-    let (Some(tile::HasX::X(x)), Some(tile::HasY::Y(y))) = (xyz.has_x, xyz.has_y) else { unreachable!() };
+    let (Some(tile::HasX::X(x)), Some(tile::HasY::Y(y))) = (xyz.has_x, xyz.has_y) else {
+        unreachable!()
+    };
     let path = mvt_local_path(14, x, y, &cache.to_string_lossy());
 
     // the cached tile has every attribute, the response only the requested ones
@@ -206,7 +270,10 @@ fn tile_render_cache() {
     assert_eq!(again, fresh);
     let mut verbose = api;
     verbose.options.as_mut().unwrap().set_verbose(true);
-    assert_eq!(w.render_tile(&mut verbose).unwrap(), std::fs::read(&path).unwrap());
+    assert_eq!(
+        w.render_tile(&mut verbose).unwrap(),
+        std::fs::read(&path).unwrap()
+    );
 
     let names: HashSet<String> = cached_full.layers.iter().map(|l| l.name.clone()).collect();
     assert!(names.contains("edges") && names.contains("nodes"));

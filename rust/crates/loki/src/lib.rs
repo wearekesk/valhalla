@@ -15,7 +15,15 @@
     clippy::too_many_lines,
     clippy::too_many_arguments,
     clippy::module_name_repetitions,
-    clippy::unreadable_literal
+    clippy::unreadable_literal,
+    // the C++ arithmetic and constants are kept as they are
+    clippy::many_single_char_names,
+    clippy::manual_midpoint,
+    clippy::excessive_precision,
+    clippy::approx_constant,
+    clippy::unnecessary_min_or_max,
+    clippy::struct_field_names,
+    clippy::items_after_statements
 )]
 
 pub mod geo;

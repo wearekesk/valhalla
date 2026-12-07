@@ -9,24 +9,25 @@ mod common;
 
 use std::sync::Arc;
 
-use config::Config;
 use errors::ValhallaError;
 use loki::geo::{PointLL, ll};
 use loki::graph::{GraphAccess, TileMapReader};
 use loki::pbf::{LocationExt, OptionsExt, latlng};
-use loki::worker::{CostingFactory, LokiDeps, LokiWorker};
+use loki::worker::{LokiDeps, LokiWorker};
 use proto::costing::Type as CostingType;
 use proto::options::Action;
 use proto::{Api, Costing, Location, Options, ShapeMatch, costing};
-use sif::{CostPtr, ModeCosting, TravelMode};
-
-use common::TestCost;
 
 use common::{ALL_ACTIONS, TestFactory, make_config};
 
 fn worker_with(actions: &[&str], reader: TileMapReader) -> LokiWorker {
     let reader: Arc<dyn GraphAccess> = Arc::new(reader);
-    let deps = LokiDeps { factory: Arc::new(TestFactory), connectivity: None, sample: None, route_matcher: None };
+    let deps = LokiDeps {
+        factory: Arc::new(TestFactory),
+        connectivity: None,
+        sample: None,
+        route_matcher: None,
+    };
     LokiWorker::new(&make_config(actions), reader, deps).expect("worker")
 }
 
@@ -35,12 +36,23 @@ fn worker() -> LokiWorker {
 }
 
 fn loc(lng: f64, lat: f64) -> Location {
-    Location { ll: Some(latlng(&ll(lng, lat))), ..Default::default() }
+    Location {
+        ll: Some(latlng(&ll(lng, lat))),
+        ..Default::default()
+    }
 }
 
 fn api(action: Action, costing: CostingType, locations: Vec<Location>) -> Api {
-    let options = Options { action: action as i32, costing_type: costing as i32, locations, ..Default::default() };
-    Api { options: Some(options), ..Default::default() }
+    let options = Options {
+        action: action as i32,
+        costing_type: costing as i32,
+        locations,
+        ..Default::default()
+    };
+    Api {
+        options: Some(options),
+        ..Default::default()
+    }
 }
 
 fn assert_err(r: Result<(), ValhallaError>, code: u32, message: &str) {
@@ -49,7 +61,7 @@ fn assert_err(r: Result<(), ValhallaError>, code: u32, message: &str) {
     assert_eq!(e.message, message);
 }
 
-/// test warning for the disable_hierarchy_pruning costing option
+/// test warning for the `disable_hierarchy_pruning` costing option
 fn test_hierarchy_warning(action: Action, ty: CostingType) {
     let mut request = api(action, ty, vec![loc(8.0, 46.0), loc(8.4, 47.0)]);
     let options = request.options.as_mut().unwrap();
@@ -57,15 +69,25 @@ fn test_hierarchy_warning(action: Action, ty: CostingType) {
         options.sources.push(loc(8.0, 46.0));
         options.targets.push(loc(8.4, 47.0));
     }
-    let costing_options = costing::Options { disable_hierarchy_pruning: true, ..Default::default() };
+    let costing_options = costing::Options {
+        disable_hierarchy_pruning: true,
+        ..Default::default()
+    };
     options.costings.insert(
         ty as i32,
-        Costing { has_options: Some(costing::HasOptions::Options(costing_options)), ..Default::default() },
+        Costing {
+            has_options: Some(costing::HasOptions::Options(costing_options)),
+            ..Default::default()
+        },
     );
 
     let mut worker = worker();
     // ignore all errors
-    let _ = if action == Action::Route { worker.route(&mut request) } else { worker.matrix(&mut request) };
+    let _ = if action == Action::Route {
+        worker.route(&mut request)
+    } else {
+        worker.matrix(&mut request)
+    };
     worker.cleanup();
 
     let warnings = request.info.unwrap_or_default().warnings;
@@ -122,30 +144,50 @@ fn loki_service_test_failure_requests() {
     );
     // /route without costing
     assert_err(
-        w.route(&mut api(Action::Route, CostingType::None, vec![north(), north()])),
+        w.route(&mut api(
+            Action::Route,
+            CostingType::None,
+            vec![north(), north()],
+        )),
         124,
         "No edge/node costing provided",
     );
     assert_err(
-        w.route(&mut api(Action::Route, CostingType::None, vec![north(), north(), north()])),
+        w.route(&mut api(
+            Action::Route,
+            CostingType::None,
+            vec![north(), north(), north()],
+        )),
         124,
         "No edge/node costing provided",
     );
     // pedestrian from pole to pole
     assert_err(
-        w.route(&mut api(Action::Route, CostingType::Pedestrian, vec![north(), loc(0.0, -90.0)])),
+        w.route(&mut api(
+            Action::Route,
+            CostingType::Pedestrian,
+            vec![north(), loc(0.0, -90.0)],
+        )),
         154,
         "Path distance exceeds the max distance limit: 250000 meters",
     );
     // 21 locations for auto
     assert_err(
-        w.route(&mut api(Action::Route, CostingType::Auto, (0..21).map(|_| north()).collect())),
+        w.route(&mut api(
+            Action::Route,
+            CostingType::Auto,
+            (0..21).map(|_| north()).collect(),
+        )),
         150,
         "Exceeded max locations: 20",
     );
     // /optimized_route with one location
     assert_err(
-        w.matrix(&mut api(Action::OptimizedRoute, CostingType::Auto, vec![north()])),
+        w.matrix(&mut api(
+            Action::OptimizedRoute,
+            CostingType::Auto,
+            vec![north()],
+        )),
         120,
         "Insufficient number of locations provided",
     );
@@ -159,21 +201,39 @@ fn loki_service_test_failure_requests() {
     );
     // /optimized_route without costing
     assert_err(
-        w.matrix(&mut api(Action::OptimizedRoute, CostingType::None, vec![north(), north()])),
+        w.matrix(&mut api(
+            Action::OptimizedRoute,
+            CostingType::None,
+            vec![north(), north()],
+        )),
         124,
         "No edge/node costing provided",
     );
     // exclude_locations beyond max_exclude_locations (0)
-    let mut r = api(Action::Route, CostingType::Pedestrian, vec![loc(0.0, 0.0), loc(0.0, 0.0)]);
-    r.options.as_mut().unwrap().exclude_locations.push(loc(0.0, 0.0));
+    let mut r = api(
+        Action::Route,
+        CostingType::Pedestrian,
+        vec![loc(0.0, 0.0), loc(0.0, 0.0)],
+    );
+    r.options
+        .as_mut()
+        .unwrap()
+        .exclude_locations
+        .push(loc(0.0, 0.0));
     assert_err(w.route(&mut r), 157, "Exceeded max avoid locations: 0");
     // map_snap with best_paths 3 and 102 shape points
     let mut r = api(Action::TraceAttributes, CostingType::Auto, vec![]);
     let o = r.options.as_mut().unwrap();
-    o.shape = (0..102).map(|i| loc(-76.3 + f64::from(i) * 0.0001, 40.04)).collect();
+    o.shape = (0..102)
+        .map(|i| loc(-76.3 + f64::from(i) * 0.0001, 40.04))
+        .collect();
     o.shape_match = ShapeMatch::MapSnap as i32;
     o.set_alternates(2);
-    assert_err(w.trace(&mut r), 153, "Too many shape points: (102). The best paths shape limit is 100");
+    assert_err(
+        w.trace(&mut r),
+        153,
+        "Too many shape points: (102). The best paths shape limit is 100",
+    );
 }
 
 #[test]
@@ -191,17 +251,28 @@ fn loki_service_test_actions_whitelist() {
     for action in 1..=13 {
         let name = loki::worker::action_name(action);
         let wrong = if action == 13 { action - 1 } else { action + 1 };
-        let w = worker_with(&[loki::worker::action_name(wrong)], TileMapReader::default());
+        let w = worker_with(
+            &[loki::worker::action_name(wrong)],
+            TileMapReader::default(),
+        );
         assert!(!w.action_allowed(action), "{name}");
         assert!(w.action_allowed(wrong));
-        assert!(w.action_str().contains(&format!("'/{}'", loki::worker::action_name(wrong))));
+        assert!(
+            w.action_str()
+                .contains(&format!("'/{}'", loki::worker::action_name(wrong)))
+        );
     }
 }
 
 #[test]
 fn loki_worker_rejects_unknown_actions() {
     let reader: Arc<dyn GraphAccess> = Arc::new(TileMapReader::default());
-    let deps = LokiDeps { factory: Arc::new(TestFactory), connectivity: None, sample: None, route_matcher: None };
+    let deps = LokiDeps {
+        factory: Arc::new(TestFactory),
+        connectivity: None,
+        sample: None,
+        route_matcher: None,
+    };
     let e = LokiWorker::new(&make_config(&["yak"]), reader, deps).unwrap_err();
     assert_eq!(e, "Action not supported yak");
 }
@@ -239,7 +310,7 @@ fn loki_worker_parse_location_defaults() {
     let mut l = loc(5.1, 52.1);
     let mut f = proto::SearchFilter::default();
     loki::pbf::SearchFilterExt::set_level(&mut f, 1.0);
-    l.search_filter = Some(f.clone());
+    l.search_filter = Some(f);
     assert_eq!(w.parse_location(&mut l), (true, false));
     assert_eq!(l.search_cutoff(), 300);
     let mut l = loc(5.1, 52.1);
@@ -252,7 +323,10 @@ fn loki_worker_parse_location_defaults() {
 /// A route through the synthetic town resolves both locations.
 fn town() -> (TileMapReader, Vec<PointLL>) {
     let nodes = vec![ll(5.10, 52.10), ll(5.11, 52.10), ll(5.12, 52.10)];
-    let mut spec = common::GraphSpec { nodes: nodes.clone(), edges: Vec::new() };
+    let mut spec = common::GraphSpec {
+        nodes: nodes.clone(),
+        edges: Vec::new(),
+    };
     spec.road(0, 1, "Main Street");
     spec.road(1, 2, "Main Street");
     (common::build(&spec), nodes)
@@ -262,7 +336,11 @@ fn town() -> (TileMapReader, Vec<PointLL>) {
 fn loki_worker_route_correlates() {
     let (reader, _) = town();
     let mut w = worker_with(&ALL_ACTIONS, reader);
-    let mut r = api(Action::Route, CostingType::Auto, vec![loc(5.105, 52.1001), loc(5.115, 52.0999)]);
+    let mut r = api(
+        Action::Route,
+        CostingType::Auto,
+        vec![loc(5.105, 52.1001), loc(5.115, 52.0999)],
+    );
     w.route(&mut r).expect("route");
     let options = r.options.unwrap();
     for l in &options.locations {
@@ -275,7 +353,11 @@ fn loki_worker_route_correlates() {
     assert_eq!(stats[0].key, "route.info.loki.latency_ms");
 
     // nothing to correlate to
-    let mut r = api(Action::Route, CostingType::Auto, vec![loc(6.105, 52.1001), loc(6.115, 52.0999)]);
+    let mut r = api(
+        Action::Route,
+        CostingType::Auto,
+        vec![loc(6.105, 52.1001), loc(6.115, 52.0999)],
+    );
     assert_err(w.route(&mut r), 171, "No suitable edges near location");
 }
 
@@ -283,27 +365,58 @@ fn loki_worker_route_correlates() {
 fn loki_worker_matrix_and_isochrone() {
     let (reader, _) = town();
     let mut w = worker_with(&ALL_ACTIONS, reader);
-    let mut r = api(Action::OptimizedRoute, CostingType::Auto, vec![loc(5.105, 52.1001), loc(5.115, 52.0999)]);
+    let mut r = api(
+        Action::OptimizedRoute,
+        CostingType::Auto,
+        vec![loc(5.105, 52.1001), loc(5.115, 52.0999)],
+    );
     w.matrix(&mut r).expect("matrix");
     let o = r.options.unwrap();
-    assert!(o.locations.is_empty());
+    assert_eq!(o.locations, [] as [proto::Location; 0]);
     assert_eq!(o.sources.len(), 2);
-    assert!(o.targets.iter().all(|t| t.correlation.as_ref().is_some_and(|c| !c.edges.is_empty())));
+    assert!(
+        o.targets
+            .iter()
+            .all(|t| t.correlation.as_ref().is_some_and(|c| !c.edges.is_empty()))
+    );
 
-    let mut r = api(Action::Isochrone, CostingType::Auto, vec![loc(5.105, 52.1001)]);
-    assert_err(w.isochrones(&mut r), 113, "Insufficiently specified required parameter 'contours'");
-    let mut r = api(Action::Isochrone, CostingType::Auto, vec![loc(5.105, 52.1001)]);
-    r.options.as_mut().unwrap().contours =
-        vec![proto::Contour { has_time: Some(proto::contour::HasTime::Time(121.0)), ..Default::default() }];
+    let mut r = api(
+        Action::Isochrone,
+        CostingType::Auto,
+        vec![loc(5.105, 52.1001)],
+    );
+    assert_err(
+        w.isochrones(&mut r),
+        113,
+        "Insufficiently specified required parameter 'contours'",
+    );
+    let mut r = api(
+        Action::Isochrone,
+        CostingType::Auto,
+        vec![loc(5.105, 52.1001)],
+    );
+    r.options.as_mut().unwrap().contours = vec![proto::Contour {
+        has_time: Some(proto::contour::HasTime::Time(121.0)),
+        ..Default::default()
+    }];
     assert_err(w.isochrones(&mut r), 151, "Exceeded max time: 120");
-    let mut r = api(Action::Isochrone, CostingType::Auto, vec![loc(5.105, 52.1001)]);
-    r.options.as_mut().unwrap().contours =
-        vec![proto::Contour { has_time: Some(proto::contour::HasTime::Time(10.0)), ..Default::default() }];
+    let mut r = api(
+        Action::Isochrone,
+        CostingType::Auto,
+        vec![loc(5.105, 52.1001)],
+    );
+    r.options.as_mut().unwrap().contours = vec![proto::Contour {
+        has_time: Some(proto::contour::HasTime::Time(10.0)),
+        ..Default::default()
+    }];
     r.options.as_mut().unwrap().locations[0].set_heading(10);
     w.isochrones(&mut r).expect("isochrone");
     let l = &r.options.unwrap().locations[0];
     assert!(!l.has_heading_case());
-    assert!(!l.correlation.as_ref().unwrap().edges.is_empty());
+    assert_ne!(
+        l.correlation.as_ref().unwrap().edges,
+        [] as [proto::PathEdge; 0]
+    );
 }
 
 #[test]
@@ -312,7 +425,15 @@ fn loki_worker_locate_and_trace() {
     let mut w = worker_with(&ALL_ACTIONS, reader);
     let mut r = api(Action::Locate, CostingType::None, vec![loc(5.105, 52.1001)]);
     w.locate(&mut r).expect("locate");
-    assert_eq!(r.options.unwrap().locations[0].correlation.as_ref().unwrap().edges.len(), 2);
+    assert_eq!(
+        r.options.unwrap().locations[0]
+            .correlation
+            .as_ref()
+            .unwrap()
+            .edges
+            .len(),
+        2
+    );
 
     let mut r = api(Action::TraceRoute, CostingType::Auto, vec![]);
     let o = r.options.as_mut().unwrap();
@@ -320,7 +441,11 @@ fn loki_worker_locate_and_trace() {
     w.trace(&mut r).expect("trace");
     let o = r.options.unwrap();
     assert_eq!(o.locations.len(), 2);
-    assert!(o.locations.iter().all(|l| l.radius() == 10 && l.node_snap_tolerance() == 0));
+    assert!(
+        o.locations
+            .iter()
+            .all(|l| l.radius() == 10 && l.node_snap_tolerance() == 0)
+    );
 
     let mut r = api(Action::TraceRoute, CostingType::Auto, vec![]);
     r.options.as_mut().unwrap().shape = vec![loc(5.101, 52.10)];
@@ -331,7 +456,11 @@ fn loki_worker_locate_and_trace() {
 fn loki_worker_height() {
     let mut w = worker();
     let mut r = api(Action::Height, CostingType::None, vec![]);
-    assert_err(w.height(&mut r).map(|_| ()), 312, "Insufficiently specified required parameter 'shape' or 'encoded_polyline'");
+    assert_err(
+        w.height(&mut r).map(|_| ()),
+        312,
+        "Insufficiently specified required parameter 'shape' or 'encoded_polyline'",
+    );
 
     let mut r = api(Action::Height, CostingType::None, vec![]);
     let o = r.options.as_mut().unwrap();
@@ -346,7 +475,11 @@ fn loki_worker_height() {
     let o = r.options.as_mut().unwrap();
     o.shape = vec![loc(5.10, 52.10), loc(5.11, 52.10)];
     o.set_resample_distance(5.0);
-    assert_err(w.height(&mut r).map(|_| ()), 313, "'resample_distance' must be >= :  10.000000 meters");
+    assert_err(
+        w.height(&mut r).map(|_| ()),
+        313,
+        "'resample_distance' must be >= :  10.000000 meters",
+    );
 
     // 1.4 km at 10 m is beyond the 100 shape points of the config
     let mut r = api(Action::Height, CostingType::None, vec![]);
@@ -355,7 +488,11 @@ fn loki_worker_height() {
     o.set_resample_distance(10.0);
     let e = w.height(&mut r).unwrap_err();
     assert_eq!(e.code, 314);
-    assert!(e.message.ends_with("after resampling). The limit is 100"), "{}", e.message);
+    assert!(
+        e.message.ends_with("after resampling). The limit is 100"),
+        "{}",
+        e.message
+    );
 }
 
 #[test]
@@ -373,6 +510,12 @@ fn loki_worker_status() {
     r.status = None;
     w.status(&mut r);
     let s = r.status.unwrap();
-    assert_eq!(s.has_has_tiles, Some(proto::status::HasHasTiles::HasTiles(true)));
-    assert_eq!(s.has_has_transit_tiles, Some(proto::status::HasHasTransitTiles::HasTransitTiles(false)));
+    assert_eq!(
+        s.has_has_tiles,
+        Some(proto::status::HasHasTiles::HasTiles(true))
+    );
+    assert_eq!(
+        s.has_has_transit_tiles,
+        Some(proto::status::HasHasTransitTiles::HasTransitTiles(false))
+    );
 }

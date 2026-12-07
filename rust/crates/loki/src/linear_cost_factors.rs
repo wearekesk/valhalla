@@ -50,18 +50,28 @@ fn directededge_length(reader: &dyn GraphAccess, id: GraphId) -> Option<u32> {
 }
 
 /// `add_shortcut`: adds the shortcut containing `cost_factor`'s edge.
-fn add_shortcut(reader: &dyn GraphAccess, shortcut: GraphId, out: &mut Vec<CostFactorEdge>, cost_factor: &CostFactorEdge) {
+fn add_shortcut(
+    reader: &dyn GraphAccess,
+    shortcut: GraphId,
+    out: &mut Vec<CostFactorEdge>,
+    cost_factor: &CostFactorEdge,
+) {
     // allow applies to the whole edge
     if cost_factor.allow_types != 0 && cost_factor.factor != 1.0 {
-        out.push(CostFactorEdge { id: shortcut.value, allow_types: cost_factor.allow_types, ..Default::default() });
+        out.push(CostFactorEdge {
+            id: shortcut.value,
+            allow_types: cost_factor.allow_types,
+            ..Default::default()
+        });
         return;
     }
     let edge = GraphId::from_value(cost_factor.id);
     // it's part of a shortcut
     let constituents = reader.recover_shortcut(shortcut);
-    let (Some(shortcut_length), Some(current_length)) =
-        (directededge_length(reader, shortcut), directededge_length(reader, edge))
-    else {
+    let (Some(shortcut_length), Some(current_length)) = (
+        directededge_length(reader, shortcut),
+        directededge_length(reader, edge),
+    ) else {
         return;
     };
 
@@ -110,8 +120,16 @@ pub fn add_cost_factor_edges(
             failed_lines.push(line_idx);
             continue;
         };
-        let start_edges = line.locations.first().and_then(|l| l.correlation.clone()).map(|c| c.edges).unwrap_or_default();
-        let end_edges = line.locations.get(1).and_then(|l| l.correlation.clone()).map(|c| c.edges).unwrap_or_default();
+        let start_edges = line
+            .locations
+            .first()
+            .and_then(|l| l.correlation.clone())
+            .map_or_default(|c| c.edges);
+        let end_edges = line
+            .locations
+            .get(1)
+            .and_then(|l| l.correlation.clone())
+            .map_or_default(|c| c.edges);
         for leg in &legs {
             for (i, path_info) in leg.iter().enumerate() {
                 if edge_count > max_allowed_edges {
@@ -129,13 +147,19 @@ pub fn add_cost_factor_edges(
                         allow_types: line.allow_types,
                         ..Default::default()
                     };
-                    if let Some(pe) = start_edges.iter().find(|pe| pe.graph_id == path_info.edgeid.value) {
+                    if let Some(pe) = start_edges
+                        .iter()
+                        .find(|pe| pe.graph_id == path_info.edgeid.value)
+                    {
                         e.start = pe.percent_along;
                     }
-                    if let Some(pe) = end_edges.iter().find(|pe| pe.graph_id == path_info.edgeid.value) {
+                    if let Some(pe) = end_edges
+                        .iter()
+                        .find(|pe| pe.graph_id == path_info.edgeid.value)
+                    {
                         e.end = pe.percent_along;
                     }
-                    added.push(e.clone());
+                    added.push(e);
                     let shortcut = reader.get_shortcut(path_info.edgeid);
                     if shortcut.is_valid() {
                         add_shortcut(reader, shortcut, &mut added, &e);
@@ -143,15 +167,18 @@ pub fn add_cost_factor_edges(
                 } else if is_first || is_last {
                     // beginning or end edge
                     let edges = if is_last { &end_edges } else { &start_edges };
-                    if let Some(pe) = edges.iter().find(|pe| pe.graph_id == path_info.edgeid.value) {
+                    if let Some(pe) = edges
+                        .iter()
+                        .find(|pe| pe.graph_id == path_info.edgeid.value)
+                    {
                         let start = if is_first { pe.percent_along } else { 0.0 };
                         let end = if is_last { pe.percent_along } else { 1.0 };
                         // an endpoint just off a node also correlates to the adjacent edges, skip
                         // those small parts
-                        if let Some(len) = directededge_length(reader, path_info.edgeid) {
-                            if f64::from(len) * (end - start) < K_MIN_COST_FACTOR_EDGE_LENGTH {
-                                continue;
-                            }
+                        if let Some(len) = directededge_length(reader, path_info.edgeid)
+                            && f64::from(len) * (end - start) < K_MIN_COST_FACTOR_EDGE_LENGTH
+                        {
+                            continue;
                         }
                         edge_count += 1;
                         let e = CostFactorEdge {
@@ -162,7 +189,7 @@ pub fn add_cost_factor_edges(
                             start,
                             end,
                         };
-                        added.push(e.clone());
+                        added.push(e);
                         let shortcut = reader.get_shortcut(path_info.edgeid);
                         if shortcut.is_valid() {
                             add_shortcut(reader, shortcut, &mut added, &e);
@@ -178,7 +205,7 @@ pub fn add_cost_factor_edges(
                         start: 0.0,
                         end: 1.0,
                     };
-                    added.push(e.clone());
+                    added.push(e);
                     if path_info.is_shortcut {
                         // if it's a shortcut, also add all of its constituent edges
                         for constituent in reader.recover_shortcut(path_info.edgeid) {

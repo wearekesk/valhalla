@@ -1,6 +1,12 @@
 //! Port of `test/node_search.cc`: a 100x100 grid over (0,0)-(0.5,0.5), both directions of every
 //! edge, binned without bounding circles.
 
+#![allow(
+    clippy::similar_names,
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss
+)]
+
 mod common;
 
 use std::sync::OnceLock;
