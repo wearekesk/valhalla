@@ -1,4 +1,5 @@
 //! Port of `test/servicedays.cc`.
+#![allow(clippy::unreadable_literal)]
 
 use baldr::datetime::{days_from_pivot_date, get_formatted_date, get_tz_db, iso_date_time};
 use baldr::{K_DOW_NONE, K_FRIDAY, K_MONDAY, K_SATURDAY, K_SUNDAY, K_THURSDAY, K_TUESDAY, K_WEDNESDAY};
