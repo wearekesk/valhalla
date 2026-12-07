@@ -18,3 +18,5 @@ pub mod datetime;
 pub mod time_info;
 pub mod timedomain;
 mod tzdata;
+pub mod streetname;
+pub mod verbal_text_formatter;
