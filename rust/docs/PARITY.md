@@ -414,32 +414,32 @@ Test ports: `test/factory.cc` (1/1), `test/parse_request.cc` (67/78 here; the 11
 
 | C++ file | Lines | Rust file | Status | Tests | Notes |
 |---|---|---|---|---|---|
-| `src/odin/directionsbuilder.cc` | 443 | | missing | | |
-| `src/odin/enhancedtrippath.cc` | 1976 | | missing | | |
-| `src/odin/maneuver.cc` | 1570 | | missing | | |
-| `src/odin/maneuversbuilder.cc` | 4097 | | missing | | |
-| `src/odin/markup_formatter.cc` | 124 | | missing | | |
-| `src/odin/narrative_builder_factory.cc` | 46 | | missing | | |
-| `src/odin/narrative_dictionary.cc` | 626 | | missing | | |
-| `src/odin/narrativebuilder.cc` | 4958 | | missing | | |
-| `src/odin/sign.cc` | 62 | | missing | | |
-| `src/odin/signs.cc` | 436 | | missing | | |
-| `src/odin/transitrouteinfo.cc` | 58 | | missing | | |
-| `src/odin/util.cc` | 262 | | missing | | |
-| `src/odin/worker.cc` | 125 | | missing | | |
-| `valhalla/odin/directionsbuilder.h` | 59 | | missing | | |
-| `valhalla/odin/enhancedtrippath.h` | 897 | | missing | | |
-| `valhalla/odin/maneuver.h` | 547 | | missing | | |
-| `valhalla/odin/maneuversbuilder.h` | 336 | | missing | | |
-| `valhalla/odin/markup_formatter.h` | 70 | | missing | | |
-| `valhalla/odin/narrative_builder_factory.h` | 39 | | missing | | |
-| `valhalla/odin/narrative_dictionary.h` | 660 | | missing | | |
-| `valhalla/odin/narrativebuilder.h` | 765 | | missing | | |
-| `valhalla/odin/sign.h` | 72 | | missing | | |
-| `valhalla/odin/signs.h` | 144 | | missing | | |
-| `valhalla/odin/transitrouteinfo.h` | 38 | | missing | | |
-| `valhalla/odin/util.h` | 102 | | missing | | |
-| `valhalla/odin/worker.h` | 45 | | missing | | |
+| `src/odin/directionsbuilder.cc` | 443 | `crates/odin/src/directions_builder.rs` | verified | instructions.rs 6/10, turnlanes.rs 4/4, worker.rs 5 | The 4 validate_osrm_* instructions tests need tyr::serializeDirections and belong in tyr; returns the C++ what() as Err |
+| `src/odin/enhancedtrippath.cc` | 1976 | `crates/odin/src/enhanced_trip_path.rs` | verified | enhancedtrippath.rs 14/14 | Extension traits on the prost TripLeg/Edge/Node/IntersectingEdge/Admin messages |
+| `src/odin/maneuver.cc` | 1570 | `crates/odin/src/maneuver.rs` | verified | via maneuversbuilder.rs, narrativebuilder.rs | No dedicated C++ test file |
+| `src/odin/maneuversbuilder.cc` | 4097 | `crates/odin/src/maneuvers_builder.rs` | verified | maneuversbuilder.rs 19/19 (+2) | std::list -> Vec with index iterators; errors 210/211/212 returned as Err |
+| `src/odin/markup_formatter.cc` | 124 | `crates/odin/src/markup_formatter.rs` | verified | markup_formatter.rs 3 (no C++ file) | Implements baldr MarkupFormatter trait |
+| `src/odin/narrative_builder_factory.cc` | 46 | `crates/odin/src/narrative_builder_factory.rs` | verified | narrativebuilder.rs, narrative_builder_smoke.rs | Also exposes form_verbal_alert_approach_instruction for tyr OSRM voiceInstructions |
+| `src/odin/narrative_dictionary.cc` | 626 | `crates/odin/src/narrative_dictionary.rs` | verified | narrative_dictionary.rs 57/57 | Subset inheritance flattened |
+| `src/odin/narrativebuilder.cc` | 4958 | `crates/odin/src/narrative_builder.rs (+ narrative_builder/{road,transit}.rs)` | verified | narrativebuilder.rs 200/201 (+1 DISABLED_ ignored as in gtest), narrative_builder_smoke.rs 5 | cs-CZ/hi-IN/it-IT/ru-RU subclasses are a language enum; glibc time/number formats on every platform (C++ __APPLE__ branches not ported); panics where C++ throws on unreachable inputs |
+| `src/odin/sign.cc` | 62 | `crates/odin/src/sign.rs` | verified | sign.rs 6/6 |  |
+| `src/odin/signs.cc` | 436 | `crates/odin/src/signs.rs` | verified | signs.rs 19/19 | Stable sort (libstdc++ insertion sort for <=16 elements is stable too) |
+| `src/odin/transitrouteinfo.cc` | 58 | `crates/odin/src/transit_route_info.rs` | verified | via narrativebuilder.rs |  |
+| `src/odin/util.cc` | 262 | `crates/odin/src/util.rs` | verified | util_odin.rs 5/5 | Locales embedded via build.rs include_str!; std::locale replaced by a glibc LC_TIME/LC_NUMERIC table |
+| `src/odin/worker.cc` | 125 | `crates/odin/src/worker.rs` | verified | worker.rs 5 | OdinWorker::narrate fills api.directions (serialization is tyr); any error or panic -> 202 like C++ |
+| `valhalla/odin/directionsbuilder.h` | 59 | `crates/odin/src/directions_builder.rs` | verified | instructions.rs 6/10, turnlanes.rs 4/4, worker.rs 5 | The 4 validate_osrm_* instructions tests need tyr::serializeDirections and belong in tyr; returns the C++ what() as Err |
+| `valhalla/odin/enhancedtrippath.h` | 897 | `crates/odin/src/enhanced_trip_path.rs` | verified | enhancedtrippath.rs 14/14 | Extension traits on the prost TripLeg/Edge/Node/IntersectingEdge/Admin messages |
+| `valhalla/odin/maneuver.h` | 547 | `crates/odin/src/maneuver.rs` | verified | via maneuversbuilder.rs, narrativebuilder.rs | No dedicated C++ test file |
+| `valhalla/odin/maneuversbuilder.h` | 336 | `crates/odin/src/maneuvers_builder.rs` | verified | maneuversbuilder.rs 19/19 (+2) | std::list -> Vec with index iterators; errors 210/211/212 returned as Err |
+| `valhalla/odin/markup_formatter.h` | 70 | `crates/odin/src/markup_formatter.rs` | verified | markup_formatter.rs 3 (no C++ file) | Implements baldr MarkupFormatter trait |
+| `valhalla/odin/narrative_builder_factory.h` | 39 | `crates/odin/src/narrative_builder_factory.rs` | verified | narrativebuilder.rs, narrative_builder_smoke.rs | Also exposes form_verbal_alert_approach_instruction for tyr OSRM voiceInstructions |
+| `valhalla/odin/narrative_dictionary.h` | 660 | `crates/odin/src/narrative_dictionary.rs` | verified | narrative_dictionary.rs 57/57 | Subset inheritance flattened |
+| `valhalla/odin/narrativebuilder.h` | 765 | `crates/odin/src/narrative_builder.rs (+ narrative_builder/{road,transit}.rs)` | verified | narrativebuilder.rs 200/201 (+1 DISABLED_ ignored as in gtest), narrative_builder_smoke.rs 5 | cs-CZ/hi-IN/it-IT/ru-RU subclasses are a language enum; glibc time/number formats on every platform (C++ __APPLE__ branches not ported); panics where C++ throws on unreachable inputs |
+| `valhalla/odin/sign.h` | 72 | `crates/odin/src/sign.rs` | verified | sign.rs 6/6 |  |
+| `valhalla/odin/signs.h` | 144 | `crates/odin/src/signs.rs` | verified | signs.rs 19/19 | Stable sort (libstdc++ insertion sort for <=16 elements is stable too) |
+| `valhalla/odin/transitrouteinfo.h` | 38 | `crates/odin/src/transit_route_info.rs` | verified | via narrativebuilder.rs |  |
+| `valhalla/odin/util.h` | 102 | `crates/odin/src/util.rs` | verified | util_odin.rs 5/5 | Locales embedded via build.rs include_str!; std::locale replaced by a glibc LC_TIME/LC_NUMERIC table |
+| `valhalla/odin/worker.h` | 45 | `crates/odin/src/worker.rs` | verified | worker.rs 5 | OdinWorker::narrate fills api.directions (serialization is tyr); any error or panic -> 202 like C++ |
 
 ## tyr (19 files, 7369 lines)
 

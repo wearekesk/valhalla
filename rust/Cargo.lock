@@ -2470,11 +2470,16 @@ dependencies = [
 name = "odin"
 version = "0.1.0"
 dependencies = [
+ "baldr",
+ "config",
+ "errors",
  "midgard",
- "serde",
+ "prost 0.14.6",
+ "prost-types",
+ "proto",
+ "protox",
+ "regex",
  "serde_json",
- "thiserror 2.0.21",
- "thor",
  "tracing",
 ]
 
