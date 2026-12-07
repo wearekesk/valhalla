@@ -89,7 +89,10 @@ impl<T: Clone + Ord, C: Coord> GridRangeQuery<T, C> {
             return Err(self.out_of_bounds(col, row));
         }
         let key = (col + row * self.ncols) as u32;
-        Ok(self.items.get(&key).map_or(&self.empty_item[..], Vec::as_slice))
+        Ok(self
+            .items
+            .get(&key)
+            .map_or(&self.empty_item[..], Vec::as_slice))
     }
 
     /// `AddLineSegment(item, origin, dest)`

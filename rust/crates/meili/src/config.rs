@@ -31,7 +31,10 @@ fn nonnegative_msg(value: f32, name: &str) -> String {
 }
 
 fn positive_msg(value: f32, name: &str) -> String {
-    format!("Expect '{name}' to be positive (got: {:.6})", f64::from(value))
+    format!(
+        "Expect '{name}' to be positive (got: {:.6})",
+        f64::from(value)
+    )
 }
 
 /// `Config::CandidateSearch`
@@ -58,14 +61,22 @@ impl Default for CandidateSearch {
 
 impl CandidateSearch {
     pub fn read(&mut self, params: &::config::Config) -> Result<()> {
-        read_optional(&mut self.search_radius_meters, params, "default.search_radius");
+        read_optional(
+            &mut self.search_radius_meters,
+            params,
+            "default.search_radius",
+        );
         check(self.search_radius_meters >= 0.0, || {
             nonnegative_msg(self.search_radius_meters, "search_radius")
         })?;
         if let Some(node) = params.get_child_optional("customizable") {
             self.is_search_radius_customizable = find_value(&node, "search_radius");
         }
-        read_optional(&mut self.max_search_radius_meters, params, "default.max_search_radius");
+        read_optional(
+            &mut self.max_search_radius_meters,
+            params,
+            "default.max_search_radius",
+        );
         check(self.max_search_radius_meters > 0.0, || {
             positive_msg(self.max_search_radius_meters, "max_search_radius")
         })?;
@@ -105,7 +116,11 @@ impl TransitionCost {
     pub fn read(&mut self, params: &::config::Config) -> Result<()> {
         read_optional(&mut self.beta, params, "default.beta");
         check(self.beta > 0.0, || positive_msg(self.beta, "beta"))?;
-        read_optional(&mut self.breakage_distance_meters, params, "default.breakage_distance");
+        read_optional(
+            &mut self.breakage_distance_meters,
+            params,
+            "default.breakage_distance",
+        );
         check(self.breakage_distance_meters > 0.0, || {
             positive_msg(self.breakage_distance_meters, "breakage_distance")
         })?;
@@ -120,11 +135,19 @@ impl TransitionCost {
         check(self.max_route_distance_factor > 0.0, || {
             positive_msg(self.max_route_distance_factor, "max_route_distance_factor")
         })?;
-        read_optional(&mut self.max_route_time_factor, params, "default.max_route_time_factor");
+        read_optional(
+            &mut self.max_route_time_factor,
+            params,
+            "default.max_route_time_factor",
+        );
         check(self.max_route_time_factor > 0.0, || {
             positive_msg(self.max_route_time_factor, "max_route_time_factor")
         })?;
-        read_optional(&mut self.turn_penalty_factor, params, "default.turn_penalty_factor");
+        read_optional(
+            &mut self.turn_penalty_factor,
+            params,
+            "default.turn_penalty_factor",
+        );
         check(self.turn_penalty_factor >= 0.0, || {
             nonnegative_msg(self.turn_penalty_factor, "turn_penalty_factor")
         })?;
@@ -157,7 +180,11 @@ impl EmissionCost {
     pub fn read(&mut self, params: &::config::Config) -> Result<()> {
         read_optional(&mut self.sigma_z, params, "default.sigma_z");
         check(self.sigma_z > 0.0, || positive_msg(self.sigma_z, "sigma_z"))?;
-        read_optional(&mut self.gps_accuracy_meters, params, "default.gps_accuracy");
+        read_optional(
+            &mut self.gps_accuracy_meters,
+            params,
+            "default.gps_accuracy",
+        );
         check(self.gps_accuracy_meters >= 0.0, || {
             nonnegative_msg(self.gps_accuracy_meters, "gps_accuracy")
         })?;

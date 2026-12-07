@@ -102,7 +102,8 @@ pub fn cut_segments(
         let prev_gt_curr = prev_match.distance_along > curr_match.distance_along + 1e-3;
         let is_loop = prev_match.edgeid == curr_match.edgeid && prev_gt_curr;
         search_segment += usize::from(is_loop);
-        while search_segment < segments.len() && segments[search_segment].edgeid != curr_match.edgeid
+        while search_segment < segments.len()
+            && segments[search_segment].edgeid != curr_match.edgeid
         {
             search_segment += 1;
         }
@@ -185,7 +186,13 @@ pub fn construct_route_in(
             }
 
             new_segments.clear();
-            cut_segments(match_results, prev_idx, curr_idx, &mut segments, &mut new_segments)?;
+            cut_segments(
+                match_results,
+                prev_idx,
+                curr_idx,
+                &mut segments,
+                &mut new_segments,
+            )?;
 
             // merge the route's last segment with the first new one when on the same edge
             if !prev.is_break_point

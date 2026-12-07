@@ -7,9 +7,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use crate::error::{Error, Result};
 use crate::shared::Shared;
 use crate::stateid::{K_INVALID_TIME, StateId};
-use crate::viterbi_search::{
-    EmissionCostFn, IViterbiSearch, Predecessors, TransitionCostFn,
-};
+use crate::viterbi_search::{EmissionCostFn, IViterbiSearch, Predecessors, TransitionCostFn};
 
 /// `EnlargedViterbiSearch`: the clones of one removed path and the models it replaced.
 struct EnlargedViterbiSearch {
@@ -100,16 +98,16 @@ fn enlarged_emission_cost_model(evs: Arc<EnlargedViterbiSearch>) -> EmissionCost
         if evs.is_removed(original_stateid) {
             return -1.0;
         }
-        cached(&cache, stateid, || evs.emission_cost(stateid, original_stateid))
+        cached(&cache, stateid, || {
+            evs.emission_cost(stateid, original_stateid)
+        })
     })
 }
 
 /// `EnlargedTransitionCostModel`
 fn enlarged_transition_cost_model(evs: Arc<EnlargedViterbiSearch>) -> TransitionCostFn {
     let cache: Mutex<HashMap<(StateId, StateId), f32>> = Mutex::new(HashMap::new());
-    Arc::new(move |vs, lhs, rhs| {
-        cached(&cache, (lhs, rhs), || evs.transition_cost(vs, lhs, rhs))
-    })
+    Arc::new(move |vs, lhs, rhs| cached(&cache, (lhs, rhs), || evs.transition_cost(vs, lhs, rhs)))
 }
 
 /// `TopKSearch`. The C++ class holds a reference to its Viterbi search; here the search is

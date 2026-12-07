@@ -303,7 +303,10 @@ pub struct NaiveViterbiSearch<const MAXIMIZE: bool> {
 
 impl<const MAXIMIZE: bool> Default for NaiveViterbiSearch<MAXIMIZE> {
     fn default() -> Self {
-        Self::new(default_emission_cost_model(), default_transition_cost_model())
+        Self::new(
+            default_emission_cost_model(),
+            default_transition_cost_model(),
+        )
     }
 }
 
@@ -514,7 +517,10 @@ impl std::fmt::Debug for ViterbiSearch {
 
 impl Default for ViterbiSearch {
     fn default() -> Self {
-        Self::new(default_emission_cost_model(), default_transition_cost_model())
+        Self::new(
+            default_emission_cost_model(),
+            default_transition_cost_model(),
+        )
     }
 }
 
@@ -542,8 +548,11 @@ impl ViterbiSearch {
             if Self::is_invalid_cost(f64::from(emission_cost)) {
                 continue;
             }
-            self.queue
-                .push(StateLabel::new(f64::from(emission_cost), stateid, StateId::default()));
+            self.queue.push(StateLabel::new(
+                f64::from(emission_cost),
+                stateid,
+                StateId::default(),
+            ));
         }
     }
 
@@ -702,7 +711,8 @@ impl IViterbiSearch for ViterbiSearch {
         self.queue.clear();
         self.scanned_labels.clear();
         self.base.winner_by_time.clear();
-        self.unreached_states_by_time.clone_from(&self.base.states_by_time);
+        self.unreached_states_by_time
+            .clone_from(&self.base.states_by_time);
     }
 
     fn add_state_id(&mut self, stateid: StateId) -> bool {

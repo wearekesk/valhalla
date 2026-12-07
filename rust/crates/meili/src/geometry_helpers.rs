@@ -68,11 +68,20 @@ pub fn project(
         percent_along = 1.0;
     }
 
-    (closest_point, closest_distance, closest_segment, percent_along)
+    (
+        closest_point,
+        closest_distance,
+        closest_segment,
+        percent_along,
+    )
 }
 
 /// [`project`] over a shape given as points (the C++ test helper encodes then decodes).
-pub fn project_points(p: &Projector, shape: &[PointLL], snap_distance: f64) -> (PointLL, f64, usize, f64) {
+pub fn project_points(
+    p: &Projector,
+    shape: &[PointLL],
+    snap_distance: f64,
+) -> (PointLL, f64, usize, f64) {
     let encoded = midgard::encoded::encode7_default(shape);
     let mut decoder = Shape7Decoder::new(&encoded);
     project(p, &mut decoder, snap_distance)

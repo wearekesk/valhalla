@@ -311,7 +311,11 @@ impl MapMatcher {
     ///
     /// # Errors
     /// `k == 0`; 443 when no measurement has a candidate; routing failures; interruption.
-    pub fn offline_match(&mut self, measurements: &[Measurement], k: u32) -> Result<Vec<MatchResults>> {
+    pub fn offline_match(
+        &mut self,
+        measurements: &[Measurement],
+        k: u32,
+    ) -> Result<Vec<MatchResults>> {
         if k == 0 {
             return Err(Error::InvalidArgument(format!(
                 "expect k to be positive but got {k}"
@@ -484,7 +488,11 @@ impl MapMatcher {
     }
 
     /// `AppendMeasurement`: a column with the measurement's candidates.
-    fn append_measurement(&mut self, measurement: &Measurement, sq_max_search_radius: f32) -> Result<u32> {
+    fn append_measurement(
+        &mut self,
+        measurement: &Measurement,
+        sq_max_search_radius: f32,
+    ) -> Result<u32> {
         let sq_radius = sq_max_search_radius.min(
             measurement
                 .sq_search_radius()
@@ -765,7 +773,10 @@ impl MapMatcher {
             }
 
             // snap at the same node on another level
-            let transition_infos = [(prev_de, prev_edge, 1.0f32), (next_opp_de, next_edge, 0.0f32)];
+            let transition_infos = [
+                (prev_de, prev_edge, 1.0f32),
+                (next_opp_de, next_edge, 0.0f32),
+            ];
             for (target_de, target_edge_id, distance_along) in transition_infos {
                 let Some(target_de) = target_de else {
                     continue;
@@ -832,7 +843,8 @@ impl MapMatcher {
         let end = route.len();
 
         for (idx, segment) in route.iter().enumerate().skip(begin) {
-            let Some(directededge) = self.graphreader.directededge(segment.edgeid, &mut tile) else {
+            let Some(directededge) = self.graphreader.directededge(segment.edgeid, &mut tile)
+            else {
                 continue;
             };
             let Some(t) = tile.as_ref() else {
@@ -862,7 +874,10 @@ impl MapMatcher {
             }
             if idx == end - 1 && f64::from(offset) > segment.target {
                 offset = segment.target as f32;
-                sq_distance = projector.approx.distance_squared(right_most_projected_point) as f32;
+                sq_distance = projector
+                    .approx
+                    .distance_squared(right_most_projected_point)
+                    as f32;
                 projected_point = *right_most_projected_point;
             }
 

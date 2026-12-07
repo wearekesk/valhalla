@@ -62,10 +62,7 @@ impl State {
             }
             dest = dest.wrapping_add(1);
         }
-        tracing::trace!(
-            "Found {found} destinations out of {}",
-            dest.wrapping_sub(1)
-        );
+        tracing::trace!("Found {found} destinations out of {}", dest.wrapping_sub(1));
         let _ = self.route.set(StateRoute {
             labelset,
             label_idx,
@@ -215,10 +212,7 @@ impl StateContainer {
                 state.stateid().id()
             )));
         }
-        self.columns
-            .last_mut()
-            .expect("checked above")
-            .push(state);
+        self.columns.last_mut().expect("checked above").push(state);
         Ok(())
     }
 }

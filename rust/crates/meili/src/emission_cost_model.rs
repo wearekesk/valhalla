@@ -37,7 +37,10 @@ impl EmissionCostModel {
         })
     }
 
-    pub fn from_config(container: Shared<StateContainer>, config: &config::EmissionCost) -> Result<Self> {
+    pub fn from_config(
+        container: Shared<StateContainer>,
+        config: &config::EmissionCost,
+    ) -> Result<Self> {
         Self::new(container, config.sigma_z)
     }
 

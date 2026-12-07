@@ -244,7 +244,12 @@ impl LabelSet {
     }
 
     /// `put(nodeid, mode, edgelabel)`: an origin at a node.
-    pub fn put_node_origin(&mut self, nodeid: GraphId, mode: TravelMode, edgelabel: Option<&Label>) {
+    pub fn put_node_origin(
+        &mut self,
+        nodeid: GraphId,
+        mode: TravelMode,
+        edgelabel: Option<&Label>,
+    ) {
         if !self.node_status.contains_key(&nodeid) {
             let idx = self.labels.len() as u32;
             self.node_status.insert(nodeid, Status::new(idx));
@@ -299,7 +304,8 @@ impl LabelSet {
             Some(status) => {
                 let i = status.label_idx as usize;
                 if !status.permanent && sortcost < self.labels[i].sortcost() {
-                    self.queue.decrease(&self.labels, status.label_idx, sortcost);
+                    self.queue
+                        .decrease(&self.labels, status.label_idx, sortcost);
                     self.labels[i] = Label::new(
                         nodeid,
                         K_INVALID_DESTINATION,
@@ -365,7 +371,8 @@ impl LabelSet {
             Some(status) => {
                 let i = status.label_idx as usize;
                 if !status.permanent && sortcost < self.labels[i].sortcost() {
-                    self.queue.decrease(&self.labels, status.label_idx, sortcost);
+                    self.queue
+                        .decrease(&self.labels, status.label_idx, sortcost);
                     self.labels[i] = Label::new(
                         inv,
                         dest,
@@ -586,12 +593,20 @@ fn get_inbound_edgelabel_heading(reader: &GraphReader, label: &Label, nodeinfo: 
 }
 
 /// `get_outbound_edge_heading`
-fn get_outbound_edge_heading(tile: &GraphTile, outbound_edge: &DirectedEdge, nodeinfo: &NodeInfo) -> u16 {
+fn get_outbound_edge_heading(
+    tile: &GraphTile,
+    outbound_edge: &DirectedEdge,
+    nodeinfo: &NodeInfo,
+) -> u16 {
     let idx = outbound_edge.localedgeidx();
     if idx < 8 {
         return nodeinfo.heading(idx) as u16;
     }
-    let Some(shape) = tile.edgeinfo(outbound_edge).ok().and_then(|ei| ei.shape().ok()) else {
+    let Some(shape) = tile
+        .edgeinfo(outbound_edge)
+        .ok()
+        .and_then(|ei| ei.shape().ok())
+    else {
         return 0;
     };
     if shape.len() >= 2 {
@@ -702,7 +717,8 @@ impl Search<'_> {
                             let secs = self.costing.edge_cost(&directededge, edgeid, &tile).secs;
                             let cost = Cost::new(
                                 (f64::from(label.cost().cost) + length * edge.percent_along) as f32,
-                                (f64::from(label.cost().secs) + f64::from(secs) * edge.percent_along)
+                                (f64::from(label.cost().secs)
+                                    + f64::from(secs) * edge.percent_along)
                                     as f32,
                             );
                             if self.within_limits(cost) {

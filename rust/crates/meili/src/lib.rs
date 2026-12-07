@@ -61,7 +61,9 @@ pub use emission_cost_model::EmissionCostModel;
 pub use error::{Error, Result};
 pub use map_matcher::MapMatcher;
 pub use map_matcher_factory::MapMatcherFactory;
-pub use match_result::{EdgeSegment, K_INVALID_EDGE_INDEX, MatchResult, MatchResultType, MatchResults};
+pub use match_result::{
+    EdgeSegment, K_INVALID_EDGE_INDEX, MatchResult, MatchResultType, MatchResults,
+};
 pub use match_route::{construct_route, merge_route};
 pub use measurement::Measurement;
 pub use routing::{Label, LabelSet, RoutePathIterator, find_shortest_path};

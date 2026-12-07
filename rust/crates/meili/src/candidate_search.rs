@@ -105,8 +105,8 @@ fn within_squared_distance(
         };
         let mut path_edges: Vec<PathEdge> = Vec::new();
 
-        let edge_included = costing
-            .is_none_or(|c| c.allowed_edge(&edge, &edge_tile, edgeid, K_DISALLOW_SHORTCUT));
+        let edge_included =
+            costing.is_none_or(|c| c.allowed_edge(&edge, &edge_tile, edgeid, K_DISALLOW_SHORTCUT));
         if edge_included {
             let mut s = shape.clone();
             (point, sq_distance, _, offset) =
@@ -122,9 +122,8 @@ fn within_squared_distance(
             }
         }
 
-        let oppedge_included = costing.is_none_or(|c| {
-            c.allowed_edge(&opp_edge, &opp_tile, opp_edgeid, K_DISALLOW_SHORTCUT)
-        });
+        let oppedge_included = costing
+            .is_none_or(|c| c.allowed_edge(&opp_edge, &opp_tile, opp_edgeid, K_DISALLOW_SHORTCUT));
         if oppedge_included {
             if !edge_included {
                 let mut s = shape.clone();
@@ -218,9 +217,7 @@ impl std::fmt::Debug for CandidateGridQuery {
 
 impl CandidateGridQuery {
     pub fn new(reader: Arc<GraphReader>, cell_width: f32, cell_height: f32) -> Self {
-        let bin_level = TileHierarchy::levels()
-            .last()
-            .map_or(2, |l| l.level);
+        let bin_level = TileHierarchy::levels().last().map_or(2, |l| l.level);
         Self {
             reader,
             bin_level,
@@ -257,7 +254,12 @@ impl CandidateGridQuery {
     }
 
     /// `GetGrid`: the bin's grid, built on first use; `None` when the tile is missing.
-    fn get_grid(&self, bin_id: i32, tiles: &Tiles<PointLL>, bins: &Tiles<PointLL>) -> Option<Arc<Grid>> {
+    fn get_grid(
+        &self,
+        bin_id: i32,
+        tiles: &Tiles<PointLL>,
+        bins: &Tiles<PointLL>,
+    ) -> Option<Arc<Grid>> {
         if let Some(g) = self
             .grid_cache
             .lock()

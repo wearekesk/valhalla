@@ -145,7 +145,15 @@ impl EdgeSegment {
 
     /// `EdgeSegment(edgeid, source, target)` with the other defaults.
     pub fn simple(edgeid: GraphId, source: f64, target: f64) -> Result<Self> {
-        Self::new(edgeid, source, target, -1, -1, false, i32::from(K_INVALID_RESTRICTION as i8))
+        Self::new(
+            edgeid,
+            source,
+            target,
+            -1,
+            -1,
+            false,
+            i32::from(K_INVALID_RESTRICTION as i8),
+        )
     }
 }
 
