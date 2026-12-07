@@ -278,7 +278,7 @@ mod tests {
     }
 
     #[test]
-    fn client_builds_with_rustcrypto_provider() {
+    fn client_builds_with_ring_provider() {
         HttpClient::new(HttpConfig { user_agent: "x".into(), user_pw: "a:b".into(), ..HttpConfig::default() }).unwrap();
         assert!(rustls::crypto::CryptoProvider::get_default().is_some());
     }

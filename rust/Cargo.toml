@@ -39,15 +39,11 @@ moka = { version = "0.12", features = ["sync"] }
 arc-swap = "1.9"
 tokio = { version = "1", features = ["rt-multi-thread", "time", "sync", "macros", "net"] }
 futures = { version = "0.3", default-features = false, features = ["std", "async-await"] }
-# rustls-no-provider: the crypto provider is rustls-rustcrypto (pure Rust), not aws-lc-rs/ring.
+# TLS/crypto: rustls with the `ring` provider (the one allowed C dependency); never aws-lc-rs.
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "http2"] }
-rustls = { version = "0.23", default-features = false, features = ["std", "tls12"] }
-rustls-rustcrypto = "0.1.0-pre.0"
-# *-base features: no aws-lc-rs; we supply a RustCrypto CryptoProvider.
-object_store = { version = "0.14", default-features = false, features = ["aws-base", "gcp-base", "azure-base", "http-base", "reqwest"] }
-sha2 = "0.10"
-hmac = "0.12"
-rsa = { version = "0.9", features = ["sha2"] }
+rustls = { version = "0.23", default-features = false, features = ["std", "tls12", "ring"] }
+# *-base + ring: object_store signs with ring instead of its default aws-lc-rs.
+object_store = { version = "0.14", default-features = false, features = ["aws-base", "gcp-base", "azure-base", "http-base", "reqwest", "ring"] }
 tar = { version = "0.4", default-features = false }
 fastrand = "2"
 base64 = "0.22"

@@ -1,7 +1,6 @@
 //! Object storage (`mjolnir.tile_store`): S3, R2, GCS, Azure via `object_store`, serving a
 //! `valhalla_build_extract` tar with the same remote-tar protocol as `HttpSource`.
 
-pub mod crypto;
 pub mod source;
 
 use std::sync::Arc;
@@ -11,7 +10,6 @@ use object_store::ObjectStore;
 
 use crate::provisional::StoreError;
 
-pub use crypto::RustCryptoProvider;
 pub use source::{ObjectRangeFetcher, ObjectTarSource, ObjectTarOptions};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -108,7 +106,7 @@ fn read_aws_profile(profile: &str) -> Result<(String, String, Option<String>), S
 }
 
 #[allow(clippy::many_single_char_names, clippy::too_many_lines)]
-/// Builds the `ObjectStore` with the `RustCrypto` provider and rustls (rustcrypto) TLS.
+/// Builds the `ObjectStore` (ring signing, rustls + ring TLS).
 ///
 /// # Errors
 /// Missing settings or builder failures.
@@ -131,7 +129,6 @@ pub fn build_store(cfg: &ObjectStoreConfig) -> Result<Arc<dyn ObjectStore>, Stor
         retry_timeout: cfg.total_timeout.unwrap_or(Duration::from_secs(30)),
         ..object_store::RetryConfig::default()
     };
-    let crypto: Arc<dyn object_store::client::CryptoProvider> = Arc::new(RustCryptoProvider);
     match st {
         StoreType::S3 | StoreType::R2 => {
             let mut b = match cfg.credentials {
@@ -140,8 +137,7 @@ pub fn build_store(cfg: &ObjectStoreConfig) -> Result<Arc<dyn ObjectStore>, Stor
             }
             .with_bucket_name(&cfg.bucket)
             .with_client_options(opts)
-            .with_retry(retry)
-            .with_crypto_provider(crypto);
+            .with_retry(retry);
             let region = cfg.region.clone().or_else(|| (st == StoreType::R2).then(|| "auto".to_string()));
             if let Some(r) = region {
                 b = b.with_region(r);
@@ -177,8 +173,7 @@ pub fn build_store(cfg: &ObjectStoreConfig) -> Result<Arc<dyn ObjectStore>, Stor
             }
             .with_bucket_name(&cfg.bucket)
             .with_client_options(opts)
-            .with_retry(retry)
-            .with_crypto_provider(crypto);
+            .with_retry(retry);
             match &cfg.credentials {
                 Credentials::ServiceAccountPath(p) => b = b.with_service_account_path(p),
                 Credentials::Env | Credentials::Anonymous => {}
@@ -195,8 +190,7 @@ pub fn build_store(cfg: &ObjectStoreConfig) -> Result<Arc<dyn ObjectStore>, Stor
             }
             .with_container_name(&cfg.bucket)
             .with_client_options(opts)
-            .with_retry(retry)
-            .with_crypto_provider(crypto);
+            .with_retry(retry);
             if let Some(e) = &cfg.endpoint {
                 b = b.with_endpoint(e.clone());
             }
