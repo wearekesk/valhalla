@@ -1296,6 +1296,7 @@ dependencies = [
  "thor",
  "tyr",
  "valhalla",
+ "worker",
 ]
 
 [[package]]
