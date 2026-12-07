@@ -27,9 +27,7 @@ fn fields(type_name: &str) -> Option<&'static [Field]> {
 fn read_varint(buf: &[u8], pos: &mut usize) -> Option<u64> {
     let mut value = 0u64;
     for shift in (0..64).step_by(7) {
-        let Some(&byte) = buf.get(*pos) else {
-            return None;
-        };
+        let byte = *buf.get(*pos)?;
         *pos += 1;
         value |= u64::from(byte & 0x7f) << shift;
         if byte & 0x80 == 0 {
@@ -41,10 +39,10 @@ fn read_varint(buf: &[u8], pos: &mut usize) -> Option<u64> {
 
 fn write_varint(out: &mut Vec<u8>, mut value: u64) {
     while value >= 0x80 {
-        out.push((value & 0x7f) as u8 | 0x80);
+        out.push(value.to_le_bytes()[0] | 0x80);
         value >>= 7;
     }
-    out.push(value as u8);
+    out.push(value.to_le_bytes()[0]);
 }
 
 fn advance(buf: &[u8], pos: &mut usize, n: u64) -> Option<()> {
@@ -162,7 +160,7 @@ mod tests {
         ll.extend_from_slice(&52.5f32.to_le_bytes());
         ll.push((2 << 3) | 1);
         ll.extend_from_slice(&5.5f64.to_le_bytes());
-        let mut location = vec![(1 << 3) | 2, ll.len() as u8];
+        let mut location = vec![(1 << 3) | 2, u8::try_from(ll.len()).unwrap()];
         location.extend_from_slice(&ll);
         // Options.locations = 14
         let mut options = Vec::new();

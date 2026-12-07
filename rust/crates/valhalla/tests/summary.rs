@@ -1,6 +1,7 @@
 //! Port of `test/summary.cc`: the maneuver, leg and osrm step times of a utrecht route add up.
 //! The C++ runs `ParseApi` and the loki, thor and odin workers by hand; the actor does the same
 //! and leaves the narrated request in `api`.
+#![allow(clippy::too_many_lines)]
 
 mod common;
 
@@ -51,7 +52,7 @@ fn test_time_summary() {
             let mut accumulated_edge_time = 0.0;
             let shape_times = &trip_leg.shape_attributes.as_ref().unwrap().time;
             for maneuver in &leg.maneuver {
-                let maneuver_time = f64::from(maneuver.time);
+                let maneuver_time = maneuver.time;
                 accumulated_time += maneuver_time;
                 // the transition times are less than or equal to the maneuver time
                 let transition_time: f64 = (maneuver.begin_path_index..maneuver.end_path_index)
@@ -78,7 +79,7 @@ fn test_time_summary() {
                 accumulated_transition_time += transition_time;
                 accumulated_edge_time += edge_time_ms / 1000.0;
             }
-            let summary_time = f64::from(leg.summary.as_ref().unwrap().time);
+            let summary_time = leg.summary.as_ref().unwrap().time;
             // the end of the trip path is the same as the leg's
             assert_eq!(
                 seconds(
