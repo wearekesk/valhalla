@@ -4763,6 +4763,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "worker"
+version = "0.1.0"
+dependencies = [
+ "baldr",
+ "config",
+ "errors",
+ "midgard",
+ "prost 0.14.6",
+ "proto",
+ "serde_json",
+ "sif",
+ "thor",
+ "tracing",
+]
+
+[[package]]
 name = "writeable"
 version = "0.6.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
