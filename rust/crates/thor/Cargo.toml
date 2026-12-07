@@ -27,3 +27,6 @@ bytemuck.workspace = true
 bytes.workspace = true
 tempfile.workspace = true
 tile-store = { path = "../tile-store" }
+odin = { path = "../odin" }
+worker = { path = "../worker" }
+tyr = { path = "../tyr" }

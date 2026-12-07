@@ -3792,6 +3792,7 @@ dependencies = [
  "loki",
  "meili",
  "midgard",
+ "odin",
  "prost",
  "proto",
  "serde_json",
@@ -3799,6 +3800,8 @@ dependencies = [
  "tempfile",
  "tile-store",
  "tracing",
+ "tyr",
+ "worker",
 ]
 
 [[package]]
