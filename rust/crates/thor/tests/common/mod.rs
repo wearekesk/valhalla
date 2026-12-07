@@ -889,8 +889,8 @@ pub fn utrecht_reader() -> GraphReader {
 }
 
 /// The part of `ParseApi(json, Options::route, api)` these tests use: locations (lat, lon,
-/// street, `minimum_reachability`), costing and `costing_options`, `date_time` and
-/// `reverse_time_tracking`.
+/// street, `minimum_reachability`; lon clamped into [-180, 180]), costing and
+/// `costing_options`, `date_time` and `reverse_time_tracking`.
 pub fn parse_route_request(request: &str) -> proto::Api {
     use proto::options::{Action, DateTimeType, ReverseTimeTracking};
     let doc: serde_json::Value = serde_json::from_str(request).unwrap();
@@ -905,7 +905,8 @@ pub fn parse_route_request(request: &str) -> proto::Api {
     for l in doc["locations"].as_array().unwrap() {
         let mut loc = proto::Location {
             ll: Some(latlng(
-                l["lon"].as_f64().unwrap(),
+                midgard::util::circular_range_clamp(l["lon"].as_f64().unwrap(), -180.0, 180.0)
+                    .unwrap(),
                 l["lat"].as_f64().unwrap(),
             )),
             ..Default::default()
