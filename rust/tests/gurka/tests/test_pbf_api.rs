@@ -1,4 +1,5 @@
 //! Port of `test/gurka/test_pbf_api.cc`.
+#![allow(clippy::too_many_lines)]
 
 use std::collections::HashSet;
 
@@ -252,8 +253,7 @@ fn pbf_api_pbf_error() {
 
     for _ in 0..2 {
         api.options.get_or_insert_with(Default::default).format = Format::Pbf as i32;
-        let reader =
-            test_utils::make_clean_graphreader(&map.config.get_child("mjolnir").unwrap());
+        let reader = test_utils::make_clean_graphreader(&map.config.get_child("mjolnir").unwrap());
         let mut actor = valhalla::Actor::new(&map.config, Some(reader)).unwrap();
         let result = actor.act(&mut api, None);
         let Err(valhalla::worker::Error::Valhalla(e)) = result else {

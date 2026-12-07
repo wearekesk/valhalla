@@ -37,13 +37,12 @@ fn check(from: &str, to: &str, expected: [&str; 6]) {
         Vec::<(&str, &str)>::new(),
         None,
         None,
-        "",
+        "break",
         None,
     );
-    let shape: Vec<PointLL> = midgard::encoded::decode_default(
-        &result.trip.as_ref().unwrap().routes[0].legs[0].shape,
-    )
-    .unwrap();
+    let shape: Vec<PointLL> =
+        midgard::encoded::decode_default(&result.trip.as_ref().unwrap().routes[0].legs[0].shape)
+            .unwrap();
     let expected_shape: Vec<PointLL> = expected.iter().map(|n| map.nodes[*n]).collect();
 
     assert_eq!(shape.len(), expected_shape.len());

@@ -8,7 +8,6 @@ use proto::options::Action;
 fn ll(api: &proto::Api, route: usize) -> (f64, f64) {
     let ll = api.trip.as_ref().unwrap().routes[route].legs[0].location[1]
         .ll
-        .clone()
         .unwrap_or_default();
     let lat = match ll.has_lat {
         Some(HasLat::Lat(l)) => l,
@@ -45,7 +44,7 @@ fn centroid_minimal() {
         Vec::<(&str, &str)>::new(),
         None,
         None,
-        "",
+        "break",
         None,
     );
     let trip = api.trip.as_ref().unwrap();

@@ -1,4 +1,9 @@
 //! Port of `test/gurka/test_trace_attributes.cc`.
+#![allow(
+    clippy::too_many_lines,
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss
+)]
 
 use std::sync::{Mutex, MutexGuard};
 
@@ -7,7 +12,9 @@ use baldr::predicted_speeds::K_BUCKETS_PER_WEEK;
 use baldr::traffic_tile::UNKNOWN_TRAFFIC_SPEED_RAW;
 use graph_reader::GraphReader;
 use gurka::detail::{build_valhalla_request, map_to_coordinates_default, to_lls};
-use gurka::{Map, NodeLayout, Nodes, Relations, buildtiles, do_action_waypoints, find_edge_by_nodes};
+use gurka::{
+    Map, NodeLayout, Nodes, Relations, buildtiles, do_action_waypoints, find_edge_by_nodes,
+};
 use midgard::pointll::PointLL;
 use prost::Message;
 use proto::options::Action;
@@ -16,16 +23,29 @@ use serde_json::Value;
 /// Several tests share a work dir.
 fn lock() -> MutexGuard<'static, ()> {
     static LOCK: Mutex<()> = Mutex::new(());
-    LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    LOCK.lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-fn build(ascii_map: &str, gridsize: f64, ways: &gurka::Ways, nodes: &Nodes, dir: &str) -> (NodeLayout, Map) {
+fn build(
+    ascii_map: &str,
+    gridsize: f64,
+    ways: &gurka::Ways,
+    nodes: &Nodes,
+    dir: &str,
+) -> (NodeLayout, Map) {
     let layout = map_to_coordinates_default(ascii_map, gridsize);
     let map = buildtiles(&layout, ways, nodes, &Relations::new(), dir);
     (layout, map)
 }
 
-fn trace(map: &Map, waypoints: &[&str], costing: &str, options: &[(&str, &str)], stop_type: &str) -> String {
+fn trace(
+    map: &Map,
+    waypoints: &[&str],
+    costing: &str,
+    options: &[(&str, &str)],
+    stop_type: &str,
+) -> String {
     let mut trace_json = String::new();
     do_action_waypoints(
         Action::TraceAttributes,
@@ -41,7 +61,13 @@ fn trace(map: &Map, waypoints: &[&str], costing: &str, options: &[(&str, &str)],
     trace_json
 }
 
-fn trace_doc(map: &Map, waypoints: &[&str], costing: &str, options: &[(&str, &str)], stop_type: &str) -> Value {
+fn trace_doc(
+    map: &Map,
+    waypoints: &[&str],
+    costing: &str,
+    options: &[(&str, &str)],
+    stop_type: &str,
+) -> Value {
     serde_json::from_str(&trace(map, waypoints, costing, options, stop_type)).expect("json")
 }
 
@@ -70,7 +96,13 @@ fn standalone_sac_scale_attributes() {
         "BC" => {"highway" => "track", "sac_scale" => "alpine_hiking"},
         "CD" => {"highway" => "track"},
     };
-    let (_, map) = build(ascii_map, 10.0, &ways, &Nodes::new(), "test/data/sac_scale_attributes");
+    let (_, map) = build(
+        ascii_map,
+        10.0,
+        &ways,
+        &Nodes::new(),
+        "test/data/sac_scale_attributes",
+    );
 
     let result = trace_doc(
         &map,
@@ -101,7 +133,13 @@ fn standalone_shoulder_attributes() {
         "AB" => {"highway" => "primary", "shoulder" => "both"},
         "BC" => {"highway" => "primary"},
     };
-    let (_, map) = build(ascii_map, 10.0, &ways, &Nodes::new(), "test/data/shoulder_attributes");
+    let (_, map) = build(
+        ascii_map,
+        10.0,
+        &ways,
+        &Nodes::new(),
+        "test/data/shoulder_attributes",
+    );
 
     let result = trace_doc(&map, &["1", "2", "3", "4"], "bicycle", &[], "via");
     let edges = edges(&result);
@@ -123,12 +161,20 @@ fn standalone_interpolated_points() {
         "AB" => {"highway" => "primary"},
         "BC" => {"highway" => "secondary"},
     };
-    let (_, map) = build(ascii_map, 2.0, &ways, &Nodes::new(), "test/data/shoulder_attributes");
+    let (_, map) = build(
+        ascii_map,
+        2.0,
+        &ways,
+        &Nodes::new(),
+        "test/data/shoulder_attributes",
+    );
 
     let result_doc = trace_doc(&map, &["1", "2", "3", "4", "5", "6"], "bicycle", &[], "via");
 
     // confirm one of the interpolated points has the right edge index
-    let matched = result_doc["matched_points"].as_array().expect("matched_points");
+    let matched = result_doc["matched_points"]
+        .as_array()
+        .expect("matched_points");
     assert_eq!(matched.len(), 6);
     assert_eq!(edges(&result_doc).len(), 2);
 
@@ -145,7 +191,10 @@ fn standalone_interpolated_points() {
 
     // since WP 3 projects on the last edge, it should have distance_along_edge = 0
     assert_eq!(matched[2]["edge_index"].as_i64(), Some(1));
-    assert_eq!(matched[2]["distance_along_edge"].as_f64().map(|f| f as f32), Some(0.0));
+    assert_eq!(
+        matched[2]["distance_along_edge"].as_f64().map(|f| f as f32),
+        Some(0.0)
+    );
 
     assert_eq!(matched[3]["edge_index"].as_i64(), Some(1));
     assert_eq!(matched[4]["edge_index"].as_i64(), Some(1));
@@ -167,7 +216,13 @@ fn standalone_retrieve_node_traffic_signal() {
         "BD" => {"highway" => "primary"},
     };
     let nodes = gurka::nodes! { "B" => {"highway" => "traffic_signals"} };
-    let (_, map) = build(ascii_map, 10.0, &ways, &nodes, "test/data/traffic_signal_node_attributes");
+    let (_, map) = build(
+        ascii_map,
+        10.0,
+        &ways,
+        &nodes,
+        "test/data/traffic_signal_node_attributes",
+    );
 
     let result = trace_doc(&map, &["A", "B", "C"], "auto", &[], "via");
     let edges = edges(&result);
@@ -177,7 +232,10 @@ fn standalone_retrieve_node_traffic_signal() {
     assert_eq!(edges[0]["end_node"]["traffic_signal"].as_bool(), Some(true));
 
     assert!(has(&edges[1]["end_node"], "traffic_signal"));
-    assert_eq!(edges[1]["end_node"]["traffic_signal"].as_bool(), Some(false));
+    assert_eq!(
+        edges[1]["end_node"]["traffic_signal"].as_bool(),
+        Some(false)
+    );
 }
 
 #[test]
@@ -195,7 +253,13 @@ fn standalone_node_stop_impact() {
         "BD" => {"highway" => "residential"},
         "DE" => {"highway" => "residential"},
     };
-    let (layout, map) = build(ascii_map, 10.0, &ways, &Nodes::new(), "test/data/stop_impact_node_attributes");
+    let (layout, map) = build(
+        ascii_map,
+        10.0,
+        &ways,
+        &Nodes::new(),
+        "test/data/stop_impact_node_attributes",
+    );
 
     let reader = GraphReader::new(&map.config.get_child("mjolnir").unwrap()).unwrap();
     let (_, ab) = find_edge_by_nodes(&reader, &layout, "A", "B");
@@ -253,14 +317,26 @@ fn standalone_speed_types() {
         "AB" => {"highway" => "primary"},
         "BC" => {"highway" => "primary", "maxspeed" => "60"},
     };
-    let (_, map) = build(ascii_map, 10.0, &ways, &Nodes::new(), "test/data/speed_types");
+    let (_, map) = build(
+        ascii_map,
+        10.0,
+        &ways,
+        &Nodes::new(),
+        "test/data/speed_types",
+    );
 
     let result = trace_doc(&map, &["A", "B", "C"], "auto", &[], "via");
     let edges = edges(&result);
     assert_eq!(edges.len(), 2);
 
-    assert_eq!(edges[0]["speed_type"].as_str(), Some(SpeedType::Classified.as_str()));
-    assert_eq!(edges[1]["speed_type"].as_str(), Some(SpeedType::Tagged.as_str()));
+    assert_eq!(
+        edges[0]["speed_type"].as_str(),
+        Some(SpeedType::Classified.as_str())
+    );
+    assert_eq!(
+        edges[1]["speed_type"].as_str(),
+        Some(SpeedType::Tagged.as_str())
+    );
 }
 
 #[test]
@@ -284,7 +360,13 @@ fn standalone_additional_speed_attributes() {
     };
 
     // gridsize 2500 = 10km length per edge
-    let (_, mut map) = build(ascii_map, 2500.0, &ways, &Nodes::new(), "test/data/speed_attributes");
+    let (_, mut map) = build(
+        ascii_map,
+        2500.0,
+        &ways,
+        &Nodes::new(),
+        "test/data/speed_attributes",
+    );
     map.config
         .put(
             "mjolnir.traffic_extract",
@@ -463,7 +545,13 @@ fn standalone_retrieve_edge_traffic_signal() {
     let nodes = gurka::nodes! {
         "B" => {"highway" => "traffic_signals", "traffic_signals:direction" => "forward"},
     };
-    let (_, map) = build(ascii_map, 10.0, &ways, &nodes, "test/data/traffic_signal_edge_attributes");
+    let (_, map) = build(
+        ascii_map,
+        10.0,
+        &ways,
+        &nodes,
+        "test/data/traffic_signal_edge_attributes",
+    );
 
     let result = trace_doc(&map, &["A", "B", "C", "D"], "auto", &[], "via");
     let edges = edges(&result);
@@ -487,7 +575,13 @@ fn standalone_via_ferrata_no_sac_scale() {
         "AB" => {"highway" => "via_ferrata"},
         "BC" => {"highway" => "via_ferrata"},
     };
-    let (_, map) = build(ascii_map, 10.0, &ways, &Nodes::new(), "test/data/sac_scale_attributes");
+    let (_, map) = build(
+        ascii_map,
+        10.0,
+        &ways,
+        &Nodes::new(),
+        "test/data/sac_scale_attributes",
+    );
 
     let result = trace_doc(
         &map,
@@ -522,7 +616,13 @@ fn standalone_begin_shape_index_at_discontinuity() {
         "ABCD" => {"highway" => "primary"},
         "EFGH" => {"highway" => "primary"},
     };
-    let (layout, map) = build(ascii_map, 100.0, &ways, &Nodes::new(), "test/data/trace_discontinuity");
+    let (layout, map) = build(
+        ascii_map,
+        100.0,
+        &ways,
+        &Nodes::new(),
+        "test/data/trace_discontinuity",
+    );
 
     let result: Result<Value, _> = serde_json::from_str(&trace(
         &map,
@@ -544,8 +644,12 @@ fn standalone_begin_shape_index_at_discontinuity() {
 
     assert_eq!(result["matched_points"].as_array().map(Vec::len), Some(4));
 
-    let abcd_end_idx = edges[0]["end_shape_index"].as_u64().expect("end_shape_index");
-    let efgh_begin_idx = edges[1]["begin_shape_index"].as_u64().expect("begin_shape_index");
+    let abcd_end_idx = edges[0]["end_shape_index"]
+        .as_u64()
+        .expect("end_shape_index");
+    let efgh_begin_idx = edges[1]["begin_shape_index"]
+        .as_u64()
+        .expect("begin_shape_index");
     assert_eq!(
         abcd_end_idx + 1,
         efgh_begin_idx,
@@ -571,9 +675,21 @@ fn standalone_trivial_single_edge_route_match() {
         "AB" => {"highway" => "primary", "name" => "Main St"},
         "BC" => {"highway" => "primary", "name" => "Main St"},
     };
-    let (_, map) = build(ascii_map, 100.0, &ways, &Nodes::new(), "test/data/trivial_single_edge_route_match");
+    let (_, map) = build(
+        ascii_map,
+        100.0,
+        &ways,
+        &Nodes::new(),
+        "test/data/trivial_single_edge_route_match",
+    );
 
-    let result = trace_doc(&map, &["1", "2"], "auto", &[("/shape_match", "edge_walk")], "via");
+    let result = trace_doc(
+        &map,
+        &["1", "2"],
+        "auto",
+        &[("/shape_match", "edge_walk")],
+        "via",
+    );
     assert!(has(&result, "edges"));
     assert_eq!(edges(&result).len(), 1);
     assert_eq!(result["edges"][0]["names"][0].as_str(), Some("Main St"));
@@ -595,7 +711,13 @@ fn standalone_pbf_out() {
     let nodes = gurka::nodes! {
         "B" => {"highway" => "traffic_signals", "traffic_signals:direction" => "forward"},
     };
-    let (_, map) = build(ascii_map, 10.0, &ways, &nodes, "test/data/trace_attributes_pbf");
+    let (_, map) = build(
+        ascii_map,
+        10.0,
+        &ways,
+        &nodes,
+        "test/data/trace_attributes_pbf",
+    );
 
     // the pbf response is not utf-8, so the actor is called directly for its bytes
     let opts = [
@@ -650,16 +772,34 @@ fn standalone_backward_trace_on_oneway_edge() {
         "AB" => {"highway" => "residential", "oneway" => "yes"},
         "DA" => {"highway" => "residential"},
     };
-    let (_, map) = build(ascii_map, 10.0, &ways, &Nodes::new(), "test/data/backward_trace_oneway");
+    let (_, map) = build(
+        ascii_map,
+        10.0,
+        &ways,
+        &Nodes::new(),
+        "test/data/backward_trace_oneway",
+    );
 
     let opts = [("/elevation_interval", "30")];
 
     // Single edge backwards trace
     for (trace_pts, expected_edges, description) in [
-        (vec!["3", "4", "1", "2"], 2, "forward then backward: 3->4->1->2"),
-        (vec!["1", "3", "2", "4"], 2, "backward middle step: 1->3->2->4"),
+        (
+            vec!["3", "4", "1", "2"],
+            2,
+            "forward then backward: 3->4->1->2",
+        ),
+        (
+            vec!["1", "3", "2", "4"],
+            2,
+            "backward middle step: 1->3->2->4",
+        ),
         // Last pair does not form a trace
-        (vec!["2", "4", "3", "1"], 1, "forward then backward (shifted): 2->4->3->1"),
+        (
+            vec!["2", "4", "3", "1"],
+            1,
+            "forward then backward (shifted): 2->4->3->1",
+        ),
     ] {
         let result = trace_doc(&map, &trace_pts, "auto", &opts, "break");
         assert!(has(&result, "edges"), "{description}");
@@ -677,10 +817,22 @@ fn standalone_backward_trace_on_oneway_edge() {
 
     // Multi edge backwards trace
     for (trace_pts, expected_edges, description) in [
-        (vec!["0", "3", "4", "1", "2"], 3, "forward then backward: 3->4->1->2"),
-        (vec!["0", "1", "3", "2", "4"], 3, "backward middle step: 1->3->2->4"),
+        (
+            vec!["0", "3", "4", "1", "2"],
+            3,
+            "forward then backward: 3->4->1->2",
+        ),
+        (
+            vec!["0", "1", "3", "2", "4"],
+            3,
+            "backward middle step: 1->3->2->4",
+        ),
         // Last pair does not form a trace
-        (vec!["0", "2", "4", "3", "1"], 2, "forward then backward (shifted): 2->4->3->1"),
+        (
+            vec!["0", "2", "4", "3", "1"],
+            2,
+            "forward then backward (shifted): 2->4->3->1",
+        ),
     ] {
         let result = trace_doc(&map, &trace_pts, "auto", &opts, "break");
         assert!(has(&result, "edges"), "{description}");
@@ -726,7 +878,13 @@ fn standalone_duplicate_trace_points_edge_index() {
         "AB" => {"highway" => "residential"},
         "BC" => {"highway" => "residential"},
     };
-    let (_, map) = build(ascii_map, 10.0, &ways, &Nodes::new(), "test/data/duplicate_trace_points");
+    let (_, map) = build(
+        ascii_map,
+        10.0,
+        &ways,
+        &Nodes::new(),
+        "test/data/duplicate_trace_points",
+    );
 
     let result = trace_doc(&map, &["1", "1", "1", "2"], "auto", &[], "");
 
