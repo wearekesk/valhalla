@@ -10,10 +10,10 @@ mod common;
 use std::sync::Arc;
 
 use errors::ValhallaError;
-use loki::geo::{PointLL, ll};
 use graph_reader::GraphReader;
 use loki::pbf::{LocationExt, OptionsExt, latlng};
 use loki::worker::{LokiDeps, LokiWorker};
+use midgard::PointLL;
 use proto::costing::Type as CostingType;
 use proto::options::Action;
 use proto::{Api, Costing, Location, Options, ShapeMatch, costing};
@@ -37,7 +37,7 @@ fn worker() -> LokiWorker {
 
 fn loc(lng: f64, lat: f64) -> Location {
     Location {
-        ll: Some(latlng(&ll(lng, lat))),
+        ll: Some(latlng(&PointLL::new(lng, lat))),
         ..Default::default()
     }
 }
@@ -120,6 +120,7 @@ fn loki_service_test_hierarchy_warning() {
 }
 
 #[test]
+#[allow(clippy::too_many_lines)]
 fn loki_service_test_failure_requests() {
     let mut w = worker();
     let north = || loc(0.0, 90.0);
@@ -251,10 +252,7 @@ fn loki_service_test_actions_whitelist() {
     for action in 1..=13 {
         let name = loki::worker::action_name(action);
         let wrong = if action == 13 { action - 1 } else { action + 1 };
-        let w = worker_with(
-            &[loki::worker::action_name(wrong)],
-            empty_reader(),
-        );
+        let w = worker_with(&[loki::worker::action_name(wrong)], empty_reader());
         assert!(!w.action_allowed(action), "{name}");
         assert!(w.action_allowed(wrong));
         assert!(
@@ -322,7 +320,11 @@ fn loki_worker_parse_location_defaults() {
 
 /// A route through the synthetic town resolves both locations.
 fn town() -> (GraphReader, Vec<PointLL>) {
-    let nodes = vec![ll(5.10, 52.10), ll(5.11, 52.10), ll(5.12, 52.10)];
+    let nodes = vec![
+        PointLL::new(5.10, 52.10),
+        PointLL::new(5.11, 52.10),
+        PointLL::new(5.12, 52.10),
+    ];
     let mut spec = common::GraphSpec {
         nodes: nodes.clone(),
         edges: Vec::new(),

@@ -7,9 +7,9 @@ mod common;
 use std::sync::{Arc, Mutex};
 
 use baldr::{GraphId, K_ALL_ACCESS, K_AUTO_ACCESS};
-use loki::geo::{PointLL, ll};
 use graph_reader::GraphReader;
 use loki::reach::{DirectedReach, K_INBOUND, K_OUTBOUND, Reach, ReachExpansion, ReachVisitor};
+use midgard::PointLL;
 use proto::Location;
 use sif::CostPtr;
 
@@ -38,7 +38,9 @@ fn edge_between(reader: &GraphReader, a: PointLL, b: PointLL) -> (GraphId, baldr
 
 /// A chain of `n` nodes.
 fn chain(n: usize) -> (GraphReader, Vec<PointLL>) {
-    let nodes: Vec<PointLL> = (0..n).map(|i| ll(5.1 + i as f64 * 0.001, 52.1)).collect();
+    let nodes: Vec<PointLL> = (0..n)
+        .map(|i| PointLL::new(5.1 + i as f64 * 0.001, 52.1))
+        .collect();
     let mut spec = GraphSpec {
         nodes: nodes.clone(),
         edges: Vec::new(),
@@ -79,7 +81,11 @@ fn reach_chain() {
 #[test]
 fn reach_one_way_dead_end() {
     // a -> b is one way into a dead end b: no way out of b
-    let nodes = vec![ll(5.1, 52.1), ll(5.101, 52.1), ll(5.102, 52.1)];
+    let nodes = vec![
+        PointLL::new(5.1, 52.1),
+        PointLL::new(5.101, 52.1),
+        PointLL::new(5.102, 52.1),
+    ];
     let mut spec = GraphSpec {
         nodes: nodes.clone(),
         edges: Vec::new(),

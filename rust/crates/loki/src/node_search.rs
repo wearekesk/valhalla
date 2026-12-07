@@ -5,8 +5,8 @@ use std::collections::{HashMap, HashSet};
 
 use baldr::{DirectedEdge, GraphId, NodeInfo};
 
-use crate::geo::{BBox, PointLL, Tiles};
 use graph_reader::{GraphReader, GraphTilePtr};
+use midgard::{AABB2, PointLL, Tiles};
 
 /// `tile_cache`: remembers the last tile looked up.
 struct TileCache<'a> {
@@ -56,31 +56,34 @@ impl<'a> TileCache<'a> {
 }
 
 /// The bounding box of the bin containing `pt` (with the C++ float arithmetic).
-fn bin_bbox(tiles: &Tiles, pt: &PointLL) -> BBox {
+fn bin_bbox(tiles: &Tiles<PointLL>, pt: &PointLL) -> AABB2<PointLL> {
     let tile_id = tiles.tile_id(pt);
-    let tile_box = tiles.tile_bounds_of(tile_id);
+    let tile_box = tiles.tile_bounds_id(tile_id);
     let nsubdivisions = i32::from(tiles.nsubdivisions());
     let row_delta = (f64::from(nsubdivisions) / tile_box.width()) as f32;
     let col_delta = (f64::from(nsubdivisions) / tile_box.height()) as f32;
 
-    let sub_row = ((pt.lng() - tile_box.minx) * f64::from(row_delta)) as i32;
-    let sub_col = ((pt.lat() - tile_box.miny) * f64::from(col_delta)) as i32;
+    let sub_row = ((pt.lng() - tile_box.minx()) * f64::from(row_delta)) as i32;
+    let sub_col = ((pt.lat() - tile_box.miny()) * f64::from(col_delta)) as i32;
 
-    BBox::new(
-        tile_box.minx + f64::from(sub_row as f32 * row_delta),
-        tile_box.miny + f64::from(sub_col as f32 * col_delta),
-        tile_box.minx + f64::from((sub_row + 1) as f32 * row_delta),
-        tile_box.miny + f64::from((sub_col + 1) as f32 * col_delta),
+    AABB2::new(
+        tile_box.minx() + f64::from(sub_row as f32 * row_delta),
+        tile_box.miny() + f64::from(sub_col as f32 * col_delta),
+        tile_box.minx() + f64::from((sub_row + 1) as f32 * row_delta),
+        tile_box.miny() + f64::from((sub_col + 1) as f32 * col_delta),
     )
 }
 
-fn expand_bbox_across_boundaries(bbox: &BBox, tiles: &Tiles) -> Vec<BBox> {
+fn expand_bbox_across_boundaries(
+    bbox: &AABB2<PointLL>,
+    tiles: &Tiles<PointLL>,
+) -> Vec<AABB2<PointLL>> {
     let tolerance = f64::from(f32::EPSILON * 180.0);
 
-    let mut minx = bbox.minx;
-    let mut miny = bbox.miny;
-    let mut maxx = bbox.maxx;
-    let mut maxy = bbox.maxy;
+    let mut minx = bbox.minx();
+    let mut miny = bbox.miny();
+    let mut maxx = bbox.maxx();
+    let mut maxy = bbox.maxy();
 
     let ll_bin_pt = bin_bbox(tiles, &bbox.minpt()).minpt();
     if (ll_bin_pt.lng() - minx).abs() < tolerance {
@@ -110,17 +113,20 @@ fn expand_bbox_across_boundaries(bbox: &BBox, tiles: &Tiles) -> Vec<BBox> {
         minx = -180.0;
         maxx = 180.0;
     } else if minx < -180.0 {
-        boxes.push(BBox::new(minx + 360.0, miny, 180.0, maxy));
+        boxes.push(AABB2::new(minx + 360.0, miny, 180.0, maxy));
         minx = -180.0;
     } else if maxx > 180.0 {
-        boxes.push(BBox::new(-180.0, miny, maxx - 360.0, maxy));
+        boxes.push(AABB2::new(-180.0, miny, maxx - 360.0, maxy));
         maxx = 180.0;
     }
-    boxes.push(BBox::new(minx, miny, maxx, maxy));
+    boxes.push(AABB2::new(minx, miny, maxx, maxy));
     boxes
 }
 
-fn merge_intersections(boxes: &[BBox], tiles: &Tiles) -> HashMap<i32, HashSet<u16>> {
+fn merge_intersections(
+    boxes: &[AABB2<PointLL>],
+    tiles: &Tiles<PointLL>,
+) -> HashMap<i32, HashSet<u16>> {
     let mut result: HashMap<i32, HashSet<u16>> = HashMap::new();
     for b in boxes {
         for (tile, bins) in tiles.intersect_box(b) {
@@ -139,7 +145,7 @@ fn sort_by_tile(a: &GraphId, b: &GraphId) -> std::cmp::Ordering {
 /// `node_collector`: collects the nodes of the edges in the bins, deferring lookups in other
 /// tiles so each tile is only loaded once at a time.
 struct NodeCollector<'a> {
-    bbox: BBox,
+    bbox: AABB2<PointLL>,
     nodes: Vec<GraphId>,
     tweeners: Vec<GraphId>,
     opposite_edges: Vec<(GraphId, u32)>,
@@ -224,11 +230,11 @@ impl NodeCollector<'_> {
 }
 
 /// `nodes_in_bbox`: the nodes in the bounding box (half open, like `AABB2::Contains`).
-pub fn nodes_in_bbox(bbox: &BBox, reader: &GraphReader) -> Vec<GraphId> {
-    let tiles = Tiles::local();
-    let bin_level = u32::from(Tiles::local_level());
-    let expanded = expand_bbox_across_boundaries(bbox, &tiles);
-    let intersections = merge_intersections(&expanded, &tiles);
+pub fn nodes_in_bbox(bbox: &AABB2<PointLL>, reader: &GraphReader) -> Vec<GraphId> {
+    let tiles = &crate::local_level().tiles;
+    let bin_level = u32::from(crate::local_level().level);
+    let expanded = expand_bbox_across_boundaries(bbox, tiles);
+    let intersections = merge_intersections(&expanded, tiles);
 
     let mut cache = TileCache::new(reader);
     let mut collector = NodeCollector {
@@ -264,11 +270,11 @@ pub fn nodes_in_bbox(bbox: &BBox, reader: &GraphReader) -> Vec<GraphId> {
 }
 
 /// `edges_in_bbox`: the edges binned in the bins the bounding box touches.
-pub fn edges_in_bbox(bbox: &BBox, reader: &GraphReader) -> Vec<GraphId> {
-    let tiles = Tiles::local();
-    let bin_level = u32::from(Tiles::local_level());
-    let expanded = expand_bbox_across_boundaries(bbox, &tiles);
-    let intersections = merge_intersections(&expanded, &tiles);
+pub fn edges_in_bbox(bbox: &AABB2<PointLL>, reader: &GraphReader) -> Vec<GraphId> {
+    let tiles = &crate::local_level().tiles;
+    let bin_level = u32::from(crate::local_level().level);
+    let expanded = expand_bbox_across_boundaries(bbox, tiles);
+    let intersections = merge_intersections(&expanded, tiles);
 
     let mut cache = TileCache::new(reader);
     let mut edge_ids = Vec::new();

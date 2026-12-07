@@ -6,10 +6,10 @@ mod common;
 use std::collections::HashSet;
 
 use baldr::{GraphId, K_ALL_ACCESS};
-use loki::geo::{PointLL, ll};
 use graph_reader::GraphReader;
 use loki::pbf::latlng;
 use loki::polygon_search::edges_in_rings;
+use midgard::PointLL;
 use proto::{Levels, Options, Ring};
 
 use common::{GraphSpec, TestCost};
@@ -19,7 +19,7 @@ fn grid() -> (GraphReader, Vec<PointLL>) {
     let mut nodes = Vec::new();
     for row in 0..3 {
         for col in 0..3 {
-            nodes.push(ll(
+            nodes.push(PointLL::new(
                 5.1 + f64::from(col) * 0.01,
                 52.1 + f64::from(row) * 0.01,
             ));
@@ -45,7 +45,10 @@ fn grid() -> (GraphReader, Vec<PointLL>) {
 
 fn ring(points: &[(f64, f64)]) -> Ring {
     Ring {
-        coords: points.iter().map(|(x, y)| latlng(&ll(*x, *y))).collect(),
+        coords: points
+            .iter()
+            .map(|(x, y)| latlng(&PointLL::new(*x, *y)))
+            .collect(),
     }
 }
 
@@ -56,10 +59,7 @@ fn options(rings: Vec<Ring>) -> Options {
     }
 }
 
-fn run(
-    reader: &GraphReader,
-    options: &Options,
-) -> Result<HashSet<GraphId>, errors::ValhallaError> {
+fn run(reader: &GraphReader, options: &Options) -> Result<HashSet<GraphId>, errors::ValhallaError> {
     edges_in_rings(
         options,
         reader,

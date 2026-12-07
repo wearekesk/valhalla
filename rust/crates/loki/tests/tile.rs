@@ -14,12 +14,12 @@ mod common;
 use std::collections::HashSet;
 use std::sync::Arc;
 
-use loki::geo::ll;
 use graph_reader::GraphReader;
 use loki::mvt::{self, FeatureBuilder, GeomType, Point, TileBuilder, Value};
 use loki::pbf::OptionsExt;
 use loki::tile::{make_temp_name, mvt_local_path, tile_to_bbox};
 use loki::worker::{LokiDeps, LokiWorker};
+use midgard::PointLL;
 use proto::options::Action;
 use proto::{Api, Options, Tile, TileOptions, tile};
 
@@ -59,12 +59,12 @@ fn tile_make_temp_name() {
 #[test]
 fn tile_to_bbox_web_mercator() {
     let b = tile_to_bbox(0, 0, 0);
-    assert_eq!((b.minx, b.maxx), (-180.0, 180.0));
-    assert!((b.maxy - 85.051_128_779_806_59).abs() < 1e-9);
-    assert!((b.miny + 85.051_128_779_806_59).abs() < 1e-9);
+    assert_eq!((b.minx(), b.maxx()), (-180.0, 180.0));
+    assert!((b.maxy() - 85.051_128_779_806_59).abs() < 1e-9);
+    assert!((b.miny() + 85.051_128_779_806_59).abs() < 1e-9);
     let b = tile_to_bbox(1, 0, 1);
-    assert_eq!((b.minx, b.maxx), (0.0, 180.0));
-    assert!(b.miny.abs() < 1e-9);
+    assert_eq!((b.minx(), b.maxx()), (0.0, 180.0));
+    assert!(b.miny().abs() < 1e-9);
 }
 
 #[test]
@@ -117,10 +117,10 @@ fn tile_writer_layout() {
 fn town_worker(cache_dir: &str) -> LokiWorker {
     // two parallel streets and a cross street around (5.1, 52.1)
     let nodes = vec![
-        ll(5.100, 52.100),
-        ll(5.101, 52.100),
-        ll(5.102, 52.100),
-        ll(5.101, 52.101),
+        PointLL::new(5.100, 52.100),
+        PointLL::new(5.101, 52.100),
+        PointLL::new(5.102, 52.100),
+        PointLL::new(5.101, 52.101),
     ];
     let mut spec = GraphSpec {
         nodes,

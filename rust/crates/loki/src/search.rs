@@ -13,16 +13,16 @@ use proto::{Location, PathEdge, SearchFilter};
 use sif::CostPtr;
 use sif::dynamic_cost::K_DISALLOW_SHORTCUT;
 
-use crate::geo::{
-    BBox, ClosestFirst, DistanceApproximator, K_METERS_PER_DEGREE_LAT, K_RAD_PER_DEG, PointLL,
-    Projector, Tiles, distance, distance_squared, heading, ll, sqr, tangent_angle,
-};
-use graph_reader::{GraphReader, GraphTilePtr};
 use crate::pbf::{
     LocationExt, SearchFilterExt, latlng, loc_ll, point_ll, search_filter as loc_search_filter,
 };
 use crate::reach::{DirectedReach, K_INBOUND, K_OUTBOUND, Reach};
 use crate::street_name;
+use graph_reader::{GraphReader, GraphTilePtr};
+use midgard::constants::{K_METERS_PER_DEGREE_LAT, K_RAD_PER_DEG};
+use midgard::tiles::ClosestFirstGenerator;
+use midgard::util::{Projector, sqr, tangent_angle};
+use midgard::{AABB2, DistanceApproximator, PointLL, Tiles};
 
 const K_BINS_DIM: u16 = 5;
 
@@ -80,17 +80,17 @@ enum CircleInBbox {
     Intersects,
 }
 
-fn circle_intersects_bounds(center: &PointLL, radius_deg: f32, b: &BBox) -> CircleInBbox {
+fn circle_intersects_bounds(center: &PointLL, radius_deg: f32, b: &AABB2<PointLL>) -> CircleInBbox {
     let r = f64::from(radius_deg);
-    if center.lng() - r >= b.minx
-        && center.lng() + r <= b.maxx
-        && center.lat() - r >= b.miny
-        && center.lat() + r <= b.maxy
+    if center.lng() - r >= b.minx()
+        && center.lng() + r <= b.maxx()
+        && center.lat() - r >= b.miny()
+        && center.lat() + r <= b.maxy()
     {
         return CircleInBbox::Inside;
     }
-    let closest_x = b.minx.max(center.lng().min(b.maxx)) as f32;
-    let closest_y = b.miny.max(center.lat().min(b.maxy)) as f32;
+    let closest_x = b.minx().max(center.lng().min(b.maxx())) as f32;
+    let closest_y = b.miny().max(center.lat().min(b.maxy())) as f32;
     let dx = (f64::from(closest_x) - center.lng()) as f32;
     let dy = (f64::from(closest_y) - center.lat()) as f32;
     let distance_squared = dx * dx + dy * dy;
@@ -222,12 +222,9 @@ impl Default for Candidate {
         Self {
             sq_distance: 0.0,
             distance: 0.0,
-            point: ll(crate::geo::midgard_invalid(), crate::geo::midgard_invalid()),
+            point: PointLL::default(),
             index: 0,
-            bounding_circle: (
-                ll(crate::geo::midgard_invalid(), crate::geo::midgard_invalid()),
-                0,
-            ),
+            bounding_circle: (PointLL::default(), 0),
             prefiltered: false,
             edge_id: GraphId::INVALID,
             edge: None,
@@ -252,7 +249,7 @@ impl Candidate {
             return SideOfStreet::KNone as i32;
         }
         // get the absolute angle between the snap point and the provided point
-        let angle_to_point = heading(&self.point, original);
+        let angle_to_point = self.point.heading(original);
         // add 360 degrees if angle becomes negative
         let mut angle_diff = angle_to_point - f64::from(tang_angle);
         if angle_diff < 0.0 {
@@ -270,21 +267,21 @@ impl Candidate {
     }
 }
 
-fn bin_center_of(tiles: &Tiles, tile_index: i32, bin_index: u16) -> PointLL {
-    let bounds = tiles.tile_bounds_of(tile_index);
+fn bin_center_of(tiles: &Tiles<PointLL>, tile_index: i32, bin_index: u16) -> PointLL {
+    let bounds = tiles.tile_bounds_id(tile_index);
     let ss = tiles.subdivision_size();
     // size_t * float: computed in float
     let lat_offset = f32::from(bin_index / K_BINS_DIM) * ss + ss / 2.0;
     let lng_offset = f32::from(bin_index % K_BINS_DIM) * ss + ss / 2.0;
-    ll(
-        bounds.minx + f64::from(lng_offset),
-        bounds.miny + f64::from(lat_offset),
+    PointLL::new(
+        bounds.minx() + f64::from(lng_offset),
+        bounds.miny() + f64::from(lat_offset),
     )
 }
 
 /// `projector_wrapper`: the projection state of one location.
 struct ProjectorWrapper {
-    binner: ClosestFirst,
+    binner: ClosestFirstGenerator<PointLL>,
     cur_tile: Option<GraphTilePtr>,
     location: usize,
     bin_index: u16,
@@ -303,9 +300,9 @@ struct ProjectorWrapper {
 impl ProjectorWrapper {
     fn new(location: &Location, index: usize, reader: &GraphReader) -> Self {
         let p = point_ll(&loc_ll(location));
-        let bin_center = ll(0.0, 0.0);
+        let bin_center = PointLL::new(0.0, 0.0);
         let mut pw = Self {
-            binner: Tiles::local().closest_first(&p),
+            binner: crate::local_level().tiles.closest_first(&p),
             cur_tile: None,
             location: index,
             bin_index: 0,
@@ -346,7 +343,7 @@ impl ProjectorWrapper {
         loop {
             // give up if the next bin is outside the overall cut off OR we have something AND
             // cant find more in the search radius AND cant find anything better in general
-            let Some((tile_index, bin_index, distance)) = self.binner.next_bin() else {
+            let Some((tile_index, bin_index, distance)) = self.binner.next().ok() else {
                 self.cur_tile = None;
                 break;
             };
@@ -361,9 +358,9 @@ impl ProjectorWrapper {
                 break;
             }
             // grab the tile the lat, lon is in
-            let tile = GraphId::new(tile_index as u32, u32::from(Tiles::local_level()), 0);
+            let tile = GraphId::new(tile_index as u32, u32::from(crate::local_level().level), 0);
             // get the center of the current bin
-            self.bin_center = bin_center_of(&Tiles::local(), tile_index, bin_index);
+            self.bin_center = bin_center_of(&crate::local_level().tiles, tile_index, bin_index);
             self.bin_center_approximator = DistanceApproximator::new(&self.bin_center);
             reader.get_graph_tile_reuse(tile, &mut self.cur_tile);
             if self.cur_tile.is_some() {
@@ -421,7 +418,7 @@ impl BinHandler {
     ) {
         // the search cutoff is a hard filter so skip any outside of that
         let pt = point_ll(&loc_ll(location));
-        if distance(&candidate.point, &pt) > f64::from(location.search_cutoff()) {
+        if candidate.point.distance(&pt) > f64::from(location.search_cutoff()) {
             return;
         }
         // we need this because we might need to go to different levels
@@ -452,7 +449,7 @@ impl BinHandler {
         let node_ll = node.latlng(tile.header().base_ll());
         // cache the distance
         if *dist == f64::MIN {
-            *dist = distance(&node_ll, pt);
+            *dist = node_ll.distance(pt);
         }
         let filter = loc_search_filter(location);
         // add edges entering/leaving this node
@@ -480,6 +477,8 @@ impl BinHandler {
                 &shape,
                 heading_offset(&edge),
                 edge.forward(),
+                0,
+                usize::MAX,
             );
             let layer = info.layer();
             // do we want this edge, note we have to re-evaluate the filter check because we may be
@@ -588,7 +587,7 @@ impl BinHandler {
     ) {
         let pt = point_ll(&loc_ll(location));
         // get the distance between the result
-        let dist = distance(&candidate.point, &pt);
+        let dist = candidate.point.distance(&pt);
         // the search cutoff is a hard filter so skip any outside of that
         if dist > f64::from(location.search_cutoff()) {
             return;
@@ -607,9 +606,9 @@ impl BinHandler {
         // we need the ratio in the direction of the edge we are correlated to
         let mut partial_length = 0.0;
         for i in 0..candidate.index {
-            partial_length += distance(&shape[i], &shape[i + 1]);
+            partial_length += shape[i].distance(&shape[i + 1]);
         }
-        partial_length += distance(&shape[candidate.index], &candidate.point);
+        partial_length += shape[candidate.index].distance(&candidate.point);
         partial_length = partial_length.min(f64::from(edge.length()));
         let mut length_ratio = partial_length / f64::from(edge.length());
         if !edge.forward() {
@@ -623,6 +622,8 @@ impl BinHandler {
             &shape,
             heading_offset(&edge),
             edge.forward(),
+            0,
+            usize::MAX,
         );
         let layer = edge_info.layer();
         let sq_tolerance = sqr(f64::from(location.street_side_tolerance()));
@@ -633,7 +634,7 @@ impl BinHandler {
             if has_display_ll { &display_pt } else { &pt },
             angle,
             if has_display_ll {
-                distance_squared(&display_pt, &candidate.point)
+                display_pt.distance_squared(&candidate.point)
             } else {
                 candidate.sq_distance
             },
@@ -840,7 +841,7 @@ impl BinHandler {
         for (edge_index, &bin_edge_id) in edges.iter().enumerate() {
             let mut edge_id = bin_edge_id;
             let mut all_prefiltered = true;
-            let mut circle: (PointLL, f64) = (ll(0.0, 0.0), 0.0);
+            let mut circle: (PointLL, f64) = (PointLL::new(0.0, 0.0), 0.0);
             if has_bounding_circles
                 && bounding_circles
                     .get(edge_index)
@@ -1377,8 +1378,8 @@ impl BinHandler {
                 };
                 // this may be at a node, either because it was the closest thing or from snap
                 // tolerance
-                let front = candidate.point == *front_pt || distance(&pp_pt, front_pt) < snap;
-                let back = candidate.point == *back_pt || distance(&pp_pt, back_pt) < snap;
+                let front = candidate.point == *front_pt || pp_pt.distance(front_pt) < snap;
+                let back = candidate.point == *back_pt || pp_pt.distance(back_pt) < snap;
                 if (front && edge.forward()) || (back && !edge.forward()) {
                     // it was the begin node
                     let mut other_tile = None;
@@ -1482,9 +1483,9 @@ impl Search {
 
     /// `edges_in_bounds`: every edge in the local level bins of `bounds` whose shape (or bounding
     /// circle) touches it.
-    pub fn edges_in_bounds(&self, bounds: &BBox, edge_container: &mut HashSet<GraphId>) {
-        let tiles = Tiles::local();
-        let level = u32::from(Tiles::local_level());
+    pub fn edges_in_bounds(&self, bounds: &AABB2<PointLL>, edge_container: &mut HashSet<GraphId>) {
+        let tiles = &crate::local_level().tiles;
+        let level = u32::from(crate::local_level().level);
         let intersection = tiles.intersect_box(bounds);
         let reader = self.reader.as_ref();
         for (tileidx, bins) in &intersection {
@@ -1495,7 +1496,7 @@ impl Search {
             let has_bounding_circles = bin_tile.header().has_bounding_circles();
             for &bin in bins {
                 // get the center of the current bin
-                let bin_center = bin_center_of(&tiles, *tileidx, bin);
+                let bin_center = bin_center_of(tiles, *tileidx, bin);
                 let approx = DistanceApproximator::new(&bin_center);
                 let edges = bin_tile
                     .get_bin(bin as usize)
@@ -1507,7 +1508,7 @@ impl Search {
                     let Some(tile) = reader.get_graph_tile(edge_id) else {
                         continue;
                     };
-                    let mut circle: (PointLL, f64) = (ll(0.0, 0.0), 0.0);
+                    let mut circle: (PointLL, f64) = (PointLL::new(0.0, 0.0), 0.0);
                     if has_bounding_circles
                         && circles
                             .get(edge_index)

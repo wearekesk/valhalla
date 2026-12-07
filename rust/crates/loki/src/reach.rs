@@ -11,8 +11,8 @@ use sif::dynamic_cost::{
     K_DISALLOW_SIMPLE_RESTRICTION, K_DISALLOW_START_RESTRICTION,
 };
 
-use graph_reader::{GraphReader, GraphTilePtr};
 use crate::pbf::latlng;
+use graph_reader::{GraphReader, GraphTilePtr};
 
 pub const K_INBOUND: u8 = 1;
 pub const K_OUTBOUND: u8 = 2;

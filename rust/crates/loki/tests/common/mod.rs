@@ -22,9 +22,9 @@ use baldr::{
 };
 use bytes::Bytes;
 use config::Config;
-use loki::geo::{PointLL, Tiles, distance, ll};
 use graph_reader::GraphReader;
 use loki::worker::CostingFactory;
+use midgard::PointLL;
 use proto::costing::Type as CostingType;
 use proto::{Costing, Options};
 use sif::ModeCosting;
@@ -122,7 +122,7 @@ pub fn encode7(points: &[PointLL]) -> Vec<u8> {
 
 /// The coordinate after a shape7 round trip.
 pub fn quantize(p: PointLL) -> PointLL {
-    ll(
+    PointLL::new(
         f64::from(round_coord(p.lng())) * 1e-6,
         f64::from(round_coord(p.lat())) * 1e-6,
     )
@@ -138,7 +138,7 @@ struct TileData {
 }
 
 pub fn build(spec: &GraphSpec) -> GraphReader {
-    let tiles = Tiles::local();
+    let tiles = &loki::local_level().tiles;
     // renumber nodes into tiles
     let mut tile_nodes: BTreeMap<u32, Vec<usize>> = BTreeMap::new();
     let mut node_ids = Vec::new();
@@ -159,7 +159,7 @@ pub fn build(spec: &GraphSpec) -> GraphReader {
     let mut data: BTreeMap<u32, TileData> = BTreeMap::new();
     for (&tile, nodes) in &tile_nodes {
         let base = tiles.base(tile as i32);
-        let base = ll(f64::from(base.lng() as f32), f64::from(base.lat() as f32));
+        let base = PointLL::new(f64::from(base.lng() as f32), f64::from(base.lat() as f32));
         let mut infos = Vec::new();
         for &n in nodes {
             let mut ni = NodeInfo::default();
@@ -206,7 +206,7 @@ pub fn build(spec: &GraphSpec) -> GraphReader {
         if !forward {
             stored.reverse();
         }
-        let len: f64 = shape.windows(2).map(|w| distance(&w[0], &w[1])).sum();
+        let len: f64 = shape.windows(2).map(|w| w[0].distance(&w[1])).sum();
 
         // the opposing edge: same nodes reversed, local index at the end node
         let opp_k = out_edges[b]
@@ -361,7 +361,7 @@ pub fn build(spec: &GraphSpec) -> GraphReader {
 
 /// The node `i` of the spec as stored (7 digit lat/lon offsets).
 pub fn node_id(reader: &GraphReader, p: &PointLL) -> GraphId {
-    let tile = Tiles::local().tile_id(p) as u32;
+    let tile = loki::local_level().tiles.tile_id(p) as u32;
     let t = reader
         .get_graph_tile(GraphId::new(tile, LEVEL, 0))
         .expect("tile");

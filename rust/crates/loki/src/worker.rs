@@ -24,15 +24,15 @@ use proto::{
 use proto::{Statistic, StatisticType, status};
 use sif::{CostPtr, ModeCosting, TravelMode};
 
-use crate::geo::{
-    BBox, DistanceApproximator, K_METERS_PER_DEGREE_LAT, PointLL, Tiles, distance, encode_polyline,
-    ll,
-};
-use graph_reader::{GraphReader, GraphTilePtr};
 use crate::linear_cost_factors::{RouteMatcher, add_cost_factor_edges};
 use crate::pbf::{LocationExt, OptionsExt, SearchFilterExt, latlng, point_ll, to_ll};
 use crate::polygon_search::edges_in_rings;
 use crate::search::Search;
+use graph_reader::{GraphReader, GraphTilePtr};
+use midgard::constants::K_METERS_PER_DEGREE_LAT;
+use midgard::encoded::encode;
+use midgard::util::resample_spherical_polyline;
+use midgard::{AABB2, DistanceApproximator, PointLL};
 
 /// `sif::CostFactory` (B1): creates costings from request options.
 pub trait CostingFactory: Send + Sync {
@@ -250,11 +250,7 @@ fn cfg<T: config::FromPtree>(config: &Config, path: &str) -> Result<T, String> {
 impl LokiWorker {
     /// `loki_worker_t(config, graph_reader)`. Errors mirror the C++ `std::runtime_error`s and
     /// ptree lookups of missing keys.
-    pub fn new(
-        config: &Config,
-        reader: Arc<GraphReader>,
-        deps: LokiDeps,
-    ) -> Result<Self, String> {
+    pub fn new(config: &Config, reader: Arc<GraphReader>, deps: LokiDeps) -> Result<Self, String> {
         let mut actions = [false; 14];
         let mut action_str = String::new();
         let action_list = config
@@ -850,9 +846,9 @@ impl LokiWorker {
         let co = costing_options(options, options.costing_type);
         if let Some(Some(costing)) = self.mode_costing.get_mut(self.mode.0 as usize) {
             if let Some(c) = Arc::get_mut(costing) {
-                c.base_mut().set_cost_factor_edges(&co)
+                c.base_mut().set_cost_factor_edges(&co);
             } else {
-                tracing::warn!("costing is shared, its cost factor edges were not updated")
+                tracing::warn!("costing is shared, its cost factor edges were not updated");
             }
         }
         if !failed_lines.is_empty() {
@@ -880,7 +876,7 @@ impl LokiWorker {
         if options.action == Action::SourcesToTargets as i32 {
             'outer: for source in &options.sources {
                 for target in &options.targets {
-                    if distance(&to_ll(source), &to_ll(target)) > f64::from(limit) {
+                    if (to_ll(source)).distance(&to_ll(target)) > f64::from(limit) {
                         exceeded = true;
                         break 'outer;
                     }
@@ -889,7 +885,7 @@ impl LokiWorker {
         } else {
             let mut arc_distance = 0.0f32;
             for w in options.locations.windows(2) {
-                arc_distance += distance(&to_ll(&w[0]), &to_ll(&w[1])) as f32;
+                arc_distance += (to_ll(&w[0])).distance(&to_ll(&w[1])) as f32;
                 if arc_distance > limit {
                     exceeded = true;
                     break;
@@ -1010,7 +1006,7 @@ impl LokiWorker {
         let mut total_path_distance = 0.0f32;
         for i in 0..locations.len() {
             for j in i + 1..locations.len() {
-                let dist = distance(&to_ll(&locations[i]), &to_ll(&locations[j])) as f32;
+                let dist = (to_ll(&locations[i])).distance(&to_ll(&locations[j])) as f32;
                 total_path_distance += if i + 1 == j { dist } else { 0.0 };
                 if (!all_pairs && total_path_distance > max_distance)
                     || (all_pairs && dist > max_distance)
@@ -1292,7 +1288,7 @@ impl LokiWorker {
         let (sources, targets) = (&mut options.sources, &mut options.targets);
         for source in sources.iter_mut() {
             for target in targets.iter_mut() {
-                let path_distance = distance(&to_ll(source), &to_ll(target)) as f32;
+                let path_distance = (to_ll(source)).distance(&to_ll(target)) as f32;
                 // only want to log the maximum distance between 2 locations for matrix
                 if path_distance >= max_location_distance {
                     max_location_distance = path_distance;
@@ -1410,7 +1406,7 @@ impl LokiWorker {
             let max_iso_distance = w.max_distance.get("isochrone").copied().unwrap_or(0.0);
             for (i, source) in options.locations.iter().enumerate() {
                 for target in &options.locations[i + 1..] {
-                    if distance(&to_ll(source), &to_ll(target)) as f32 > max_iso_distance {
+                    if (to_ll(source)).distance(&to_ll(target)) as f32 > max_iso_distance {
                         return Err(ValhallaError::new(
                             154,
                             &format!("{} meters", max_iso_distance as usize),
@@ -1464,7 +1460,7 @@ impl LokiWorker {
         let mut crow_distance = 0.0f32;
         for w in options.shape.windows(2) {
             // bail when the distance between two locations exceeds the threshold
-            let point_to_point_distance = distance(&to_ll(&w[0]), &to_ll(&w[1])) as f32;
+            let point_to_point_distance = (to_ll(&w[0])).distance(&to_ll(&w[1])) as f32;
             crow_distance += point_to_point_distance;
             if point_to_point_distance <= breakage_distance {
                 can_be_matched = true;
@@ -1542,7 +1538,7 @@ impl LokiWorker {
             .and_then(|t| t.edgeinfo(&de).ok())
             .and_then(|ei| ei.shape().ok())
             .unwrap_or_default();
-        let closest = crate::geo::closest_point(p, &shape);
+        let closest = p.closest_point(&shape);
         // Close to centerline - set to no side of street
         if closest.1 < 5.0 {
             return SideOfStreet::KNone as i32;
@@ -1551,7 +1547,7 @@ impl LokiWorker {
         if idx + 1 >= shape.len() {
             return SideOfStreet::KNone as i32;
         }
-        let is_left = crate::geo::is_left(&shape[idx], &shape[idx + 1], p) > 0.0;
+        let is_left = p.is_left(&shape[idx], &shape[idx + 1]) > 0.0;
         if is_left == de.forward() {
             SideOfStreet::KLeft as i32
         } else {
@@ -1638,11 +1634,7 @@ impl LokiWorker {
             if options.shape.len() > 1 {
                 // resample the shape but make sure to keep the first and last shapepoint
                 let last = *shape.last().expect("not empty");
-                shape = crate::geo::resample_spherical_polyline(
-                    &shape,
-                    options.resample_distance(),
-                    false,
-                );
+                shape = resample_spherical_polyline(&shape, options.resample_distance(), false);
                 shape.push(last);
                 // put it back
                 options.shape = shape
@@ -1659,7 +1651,7 @@ impl LokiWorker {
                     } else {
                         1_000_000
                     };
-                    options.set_encoded_polyline(encode_polyline(&shape, precision));
+                    options.set_encoded_polyline(encode(&shape, precision));
                 }
                 resampled = true;
             }
@@ -1698,7 +1690,7 @@ impl LokiWorker {
                 ranges.push(0.0);
                 for w2 in shape.windows(2) {
                     let last = *ranges.last().expect("not empty");
-                    ranges.push(last + distance(&w2[1], &w2[0]));
+                    ranges.push(last + w2[1].distance(&w2[0]));
                 }
             }
             Ok((heights, ranges))
@@ -1719,14 +1711,14 @@ impl LokiWorker {
                 // the C++ dereferences the missing map, which throws and maps to 170
                 return Err(ValhallaError::from_code(170));
             };
-            let tiles = Tiles::local();
+            let tiles = &crate::local_level().tiles;
             for location in &mut options.locations {
                 // the tiles within the radius of the point
                 let p = to_ll(location);
                 let latdeg = f64::from(location.radius()) / K_METERS_PER_DEGREE_LAT;
                 let lngdeg = f64::from(location.radius())
                     / DistanceApproximator::meters_per_lng_degree(p.lat());
-                let bbox = BBox::new(
+                let bbox = AABB2::new(
                     p.lng() - lngdeg,
                     p.lat() - latdeg,
                     p.lng() + lngdeg,
@@ -1828,7 +1820,7 @@ impl LokiWorker {
     /// The point used by tests to build a location.
     pub fn make_location(lng: f64, lat: f64) -> Location {
         Location {
-            ll: Some(latlng(&ll(lng, lat))),
+            ll: Some(latlng(&PointLL::new(lng, lat))),
             ..Default::default()
         }
     }

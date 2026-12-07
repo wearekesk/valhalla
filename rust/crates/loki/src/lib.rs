@@ -26,7 +26,6 @@
     clippy::items_after_statements
 )]
 
-pub mod geo;
 pub mod linear_cost_factors;
 pub mod mvt;
 pub mod node_search;
@@ -37,3 +36,10 @@ pub mod search;
 pub mod street_name;
 pub mod tile;
 pub mod worker;
+
+/// `TileHierarchy::levels().back()`: the level whose bins loki searches.
+pub fn local_level() -> &'static baldr::TileLevel {
+    baldr::TileHierarchy::levels()
+        .last()
+        .expect("the tile hierarchy has levels")
+}
