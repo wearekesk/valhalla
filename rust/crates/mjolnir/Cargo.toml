@@ -12,6 +12,7 @@ workspace = true
 [dependencies]
 midgard = { path = "../midgard" }
 baldr = { path = "../baldr" }
+sif = { path = "../sif" }
 config = { path = "../config" }
 json = { path = "../json" }
 proto = { path = "../proto" }

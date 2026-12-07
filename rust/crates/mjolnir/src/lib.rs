@@ -35,6 +35,10 @@ pub mod complexrestrictionbuilder;
 pub mod directededgebuilder;
 pub mod edgeinfobuilder;
 pub mod graphtilebuilder;
+pub mod graphfilter;
+pub mod hierarchybuilder;
+pub mod shortcutbuilder;
+pub mod tileutil;
 pub mod seq;
 
 pub mod tags;
