@@ -31,10 +31,6 @@ use crate::pathalgorithm::{
 /// Number of iterations to allow with no convergence to the destination.
 const K_MAX_ITERATIONS_WITHOUT_CONVERGENCE: u32 = 200_000;
 
-/// `static_cast<TravelMode>(mode)` into the protobuf enum.
-pub(crate) fn proto_travel_mode(mode: TravelMode) -> proto::TravelMode {
-    proto::TravelMode::try_from(i32::from(mode.0)).unwrap_or(proto::TravelMode::KDrive)
-}
 
 /// The costing of a mode; C++ dereferences the (possibly null) `mode_costing` entry.
 pub(crate) fn mode_cost(
@@ -371,7 +367,7 @@ impl MultimodalAStar {
                     newcost.cost,
                     proto::expansion::ExpansionType::Forward,
                     K_NO_FLOW_MASK,
-                    proto_travel_mode(current_mode),
+                    i32::from(current_mode.0),
                 );
             }
         }
@@ -457,7 +453,7 @@ impl MultimodalAStar {
                 pred.cost().cost,
                 proto::expansion::ExpansionType::Forward,
                 K_NO_FLOW_MASK,
-                proto_travel_mode(pred.mode()),
+                i32::from(pred.mode().0),
             );
         }
     }
@@ -582,7 +578,7 @@ impl MultimodalAStar {
                     cost.cost,
                     proto::expansion::ExpansionType::Forward,
                     K_NO_FLOW_MASK,
-                    proto_travel_mode(self.start_mode),
+                    i32::from(self.start_mode.0),
                 );
             }
         }

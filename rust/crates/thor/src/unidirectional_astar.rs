@@ -29,7 +29,7 @@ pub const K_MAX_ITERATIONS_WITHOUT_CONVERGENCE: u32 = 1_800_000;
 
 /// The expansion callback's travel mode argument. C++ passes
 /// `TravelMode_INT_MAX_SENTINEL_DO_NOT_USE_`, which the prost enum cannot represent.
-const CALLBACK_TRAVEL_MODE: proto::TravelMode = proto::TravelMode::KDrive;
+const CALLBACK_TRAVEL_MODE: i32 = crate::pathalgorithm::TRAVEL_MODE_SENTINEL;
 
 /// A destination candidate edge (`destinations_` holds references to the location's
 /// `PathEdge`s; only these fields are read).

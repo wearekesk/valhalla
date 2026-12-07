@@ -136,17 +136,6 @@ fn reader_for_dir(dir: &Path) -> GraphReader {
     GraphReader::new(&common::dir_config(dir)).unwrap()
 }
 
-/// An in-memory loki reader over every tile of a reader.
-fn loki_reader(reader: &GraphReader) -> loki::graph::TileMapReader {
-    let mut tiles = std::collections::HashMap::new();
-    for id in reader.get_tile_set() {
-        if let Some(t) = reader.get_graph_tile(id) {
-            tiles.insert(id.tile_base(), t);
-        }
-    }
-    loki::graph::TileMapReader { tiles }
-}
-
 fn fixture_location(lat: f64, lon: f64) -> Location {
     Location {
         ll: Some(common::latlng(lon, lat)),
@@ -181,7 +170,7 @@ fn fixture_route(fixture: &str, request: &str) -> FixtureRoute {
         .iter()
         .map(|l| fixture_location(l["lat"].as_f64().unwrap(), l["lon"].as_f64().unwrap()))
         .collect();
-    let mut search = loki::search::Search::new(Arc::new(loki_reader(&reader)));
+    let mut search = loki::search::Search::new(Arc::new(reader_for_dir(&dir)));
     search
         .search(&mut locations, mc[mode.0 as usize].as_ref())
         .unwrap();
@@ -355,7 +344,7 @@ fn assert_no_bss_departure(costing: &str) {
         fixture_location(48.859895, 2.3610976338),
         fixture_location(48.86271911, 2.367111146),
     ];
-    let mut search = loki::search::Search::new(Arc::new(loki_reader(&reader)));
+    let mut search = loki::search::Search::new(Arc::new(reader_for_dir(&dir)));
     search
         .search(&mut locations, mc[mode.0 as usize].as_ref())
         .unwrap();
@@ -671,7 +660,7 @@ fn synthetic_multimodal_astar_rejects_other_costings() {
         .unwrap_err();
     assert_eq!(
         err.message,
-        "Costing not handled by this algorithm: pedestrian"
+        "Unknown: Costing not handled by this algorithm: pedestrian"
     );
 }
 

@@ -1523,7 +1523,6 @@ fn accumulate_recosting_info_forward(
                     });
                 }
             };
-            let forward = |ti: &TimeInfo, offset: f32, tz: i32| ti.forward(offset, tz, None);
             sif::recost::recost_forward(
                 reader,
                 costing.as_ref(),
@@ -1532,7 +1531,6 @@ fn accumulate_recosting_info_forward(
                 src_pct,
                 tgt_pct,
                 time_info,
-                &forward,
                 invariant,
                 false,
             )

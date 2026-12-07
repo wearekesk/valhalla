@@ -11,9 +11,8 @@ mod common;
 
 use std::sync::Arc;
 
-use baldr::{ConditionalEvaluator, ConditionalTime, GraphId, GraphTile};
+use baldr::{ConditionalEvaluator, ConditionalTime, GraphId};
 use common::{GraphSpec, latlng, spec_path_edge, tile_at};
-use loki::graph::GraphAccess;
 use loki::linear_cost_factors::RouteMatcher as _;
 use midgard::PointLL;
 use proto::costing::Type;
@@ -503,11 +502,7 @@ fn timestamps_override_elapsed_time() {
 fn linear_cost_factor_walk_through_loki_trait() {
     let l = levels(true);
     let fx = common::write_fixture(&l.spec);
-    let tiles = fx
-        .tiles
-        .iter()
-        .map(|(id, b)| GraphTile::new(*id, bytes::Bytes::from(b.clone())).unwrap());
-    let map = loki::graph::TileMapReader::new(tiles);
+    let map = common::reader(&fx);
     let opts = levels_options(&l);
     let line = LinearFeatureCost {
         locations: opts.locations.clone(),
@@ -515,7 +510,7 @@ fn linear_cost_factor_walk_through_loki_trait() {
         cost_factor: 2.0,
         allow_types: 0,
     };
-    let reader: &dyn GraphAccess = &map;
+    let reader = &map;
     let legs = ThorRouteMatcher
         .form_path(&auto_costing(), TravelMode::Drive, reader, &line, false, true)
         .expect("the line is walked");

@@ -2,8 +2,8 @@
 //! matcher for input shapes that are the exact shape of a prior Valhalla route. It walks the
 //! shape comparing it to edge end node positions to form the list of edges.
 //!
-//! The walk is generic over [`WalkReader`], implemented for [`GraphReader`] (`trace_route`) and
-//! for loki's [`GraphAccess`] (linear cost factors, through [`ThorRouteMatcher`]).
+//! The walk is generic over [`WalkReader`], implemented for [`GraphReader`]; loki's linear cost
+//! factors use it through [`ThorRouteMatcher`].
 
 use baldr::datetime::{TzSysInfoCache, get_tz_db, seconds_to_date};
 use baldr::tile_hierarchy::TileHierarchy;
@@ -13,7 +13,6 @@ use baldr::{
 };
 use errors::ValhallaError;
 use graph_reader::GraphReader;
-use loki::graph::GraphAccess;
 use midgard::{Coord as _, PointLL};
 use proto::{LinearFeatureCost, Location, Options, PathEdge};
 use sif::{Cost, CostPtr, EdgeLabel, InternalTurn, ModeCosting, TravelMode};
@@ -37,18 +36,6 @@ pub trait WalkReader {
 }
 
 impl WalkReader for GraphReader {
-    fn walk_tile(&self, id: GraphId) -> Option<GraphTilePtr> {
-        self.get_graph_tile(id)
-    }
-    fn walk_opposing_edge_id(&self, edgeid: GraphId) -> GraphId {
-        self.get_opposing_edge_id(edgeid, &mut None)
-    }
-    fn walk_limited(&self) -> &dyn LimitedGraphReader {
-        self
-    }
-}
-
-impl WalkReader for dyn GraphAccess + '_ {
     fn walk_tile(&self, id: GraphId) -> Option<GraphTilePtr> {
         self.get_graph_tile(id)
     }
@@ -876,7 +863,7 @@ impl loki::linear_cost_factors::RouteMatcher for ThorRouteMatcher {
         &self,
         mode_costing: &ModeCosting,
         mode: TravelMode,
-        reader: &dyn GraphAccess,
+        reader: &GraphReader,
         line: &LinearFeatureCost,
         use_timestamps: bool,
         use_shortcuts: bool,

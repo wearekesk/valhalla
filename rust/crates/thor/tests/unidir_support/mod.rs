@@ -113,28 +113,11 @@ pub fn fixture_dir(name: &str) -> std::path::PathBuf {
         .join(name)
 }
 
-/// The tiles below a fixture dir as a loki reader.
-fn tile_map(dir: &std::path::Path) -> loki::graph::TileMapReader {
-    fn walk(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
-        let Ok(entries) = std::fs::read_dir(dir) else {
-            return;
-        };
-        for e in entries.flatten() {
-            let p = e.path();
-            if p.is_dir() {
-                walk(&p, out);
-            } else if p.extension().is_some_and(|x| x == "gph") {
-                out.push(p);
-            }
-        }
-    }
-    let mut files = Vec::new();
-    walk(dir, &mut files);
-    loki::graph::TileMapReader::new(files.into_iter().filter_map(|p| {
-        let id = GraphId::from_tile_path(&p.to_string_lossy()).ok()?;
-        let raw = std::fs::read(&p).ok()?;
-        baldr::GraphTile::new(id, bytes::Bytes::from(raw)).ok()
-    }))
+/// A reader over a fixture dir.
+fn tile_map(dir: &std::path::Path) -> graph_reader::GraphReader {
+    let cfg = config::Config::from_value(serde_json::json!({ "tile_dir": dir.to_str().unwrap() }))
+        .unwrap();
+    graph_reader::GraphReader::new(&cfg).unwrap()
 }
 
 /// Maximum candidate scores by costing (`kMaxDistances`).

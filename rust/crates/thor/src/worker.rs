@@ -12,8 +12,7 @@ use baldr::{AttributesController, TileHierarchy};
 use config::Config;
 use errors::ValhallaError;
 use graph_reader::GraphReader;
-use proto::statistic::Type as StatisticType;
-use proto::{Api, HierarchyLimits, Location, Options, PathEdge, Statistic, TripLeg};
+use proto::{Api, HierarchyLimits, StatisticType, Location, Options, PathEdge, Statistic, TripLeg};
 use sif::hierarchy_limits::{
     K_DEFAULT_EXPANSION_WITHIN_DIST, K_DEFAULT_EXPANSION_WITHIN_DIST_BIDIR,
     K_DEFAULT_MAX_UP_TRANSITIONS, K_MAX_DISTANCE, K_UNLIMITED_TRANSITIONS,
@@ -193,8 +192,11 @@ pub fn check_hierarchy_limits(
 /// `AttributesController(options)`.
 #[must_use]
 pub fn attributes_controller(options: &Options) -> AttributesController {
-    let action = proto::FilterAction::try_from(options.filter_action)
-        .unwrap_or(proto::FilterAction::NoAction);
+    let action = match proto::FilterAction::try_from(options.filter_action) {
+        Ok(proto::FilterAction::Include) => baldr::attributes_controller::FilterAction::Include,
+        Ok(proto::FilterAction::Exclude) => baldr::attributes_controller::FilterAction::Exclude,
+        _ => baldr::attributes_controller::FilterAction::NoAction,
+    };
     AttributesController::from_options(
         action,
         &options.filter_attributes,
@@ -367,7 +369,7 @@ impl ThorWorker {
     ///
     /// # Errors
     /// When the costing is missing or shared outside the worker.
-    pub fn costing_mut(&mut self) -> Result<&mut dyn DynamicCost, ValhallaError> {
+    pub fn costing_mut(&mut self) -> Result<&mut (dyn DynamicCost + 'static), ValhallaError> {
         costing_mut(&mut self.mode_costing, self.mode)
     }
 
@@ -523,7 +525,7 @@ impl ThorWorker {
 pub fn costing_mut(
     mode_costing: &mut ModeCosting,
     mode: TravelMode,
-) -> Result<&mut dyn DynamicCost, ValhallaError> {
+) -> Result<&mut (dyn DynamicCost + 'static), ValhallaError> {
     let slot = mode_costing
         .get_mut(mode.0 as usize)
         .and_then(Option::as_mut)

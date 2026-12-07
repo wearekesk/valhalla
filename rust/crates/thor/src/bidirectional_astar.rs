@@ -1458,7 +1458,6 @@ impl BidirectionalAStar {
                 source_pct,
                 target_pct,
                 time_info,
-                &|ti: &TimeInfo, secs: f32, tz: i32| ti.forward(secs, tz, None),
                 invariant,
                 true,
             ) {

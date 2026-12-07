@@ -274,18 +274,8 @@ impl ThorWorker {
             cost.set_allow_destination_only(!is_bidir);
             cost.set_pass(0);
         }
-        let mode = self.mode;
         let reader = std::sync::Arc::clone(&self.reader);
-        let mode_costing = self.mode_costing.clone();
-        let paths = self.algorithm_mut(kind).get_best_path(
-            origin,
-            destination,
-            &reader,
-            &mode_costing,
-            mode,
-            &options,
-        )?;
-        drop(mode_costing);
+        let paths = self.run_algorithm(kind, origin, destination, &reader, &options)?;
 
         // Check if we should run a second pass pedestrian route with different A* (to look for
         // better routes where a ferry is taken)
@@ -320,21 +310,45 @@ impl ThorWorker {
             }
             self.algorithm_mut(kind).set_not_thru_pruning(false);
             // Get the best path. Return if not empty (else return the original path)
-            let mode_costing = self.mode_costing.clone();
-            let relaxed_paths = self.algorithm_mut(kind).get_best_path(
-                origin,
-                destination,
-                &reader,
-                &mode_costing,
-                mode,
-                &options,
-            )?;
+            let relaxed_paths = self.run_algorithm(kind, origin, destination, &reader, &options)?;
             if !relaxed_paths.is_empty() {
                 return Ok(relaxed_paths);
             }
         }
 
         Ok(paths)
+    }
+
+    /// `path_algorithm->GetBestPath(...)`. The transit search modifies the costings while it
+    /// runs, so it gets them mutably.
+    fn run_algorithm(
+        &mut self,
+        kind: PathAlgorithmKind,
+        origin: &mut Location,
+        destination: &mut Location,
+        reader: &graph_reader::GraphReader,
+        options: &proto::Options,
+    ) -> Result<Vec<Vec<PathInfo>>, ValhallaError> {
+        let mode = self.mode;
+        if kind == PathAlgorithmKind::MultiModalTransit {
+            return self.multi_modal_transit.get_best_path_mut(
+                origin,
+                destination,
+                reader,
+                &mut self.mode_costing,
+                mode,
+                options,
+            );
+        }
+        let mode_costing = &self.mode_costing;
+        let alg: &mut dyn crate::pathalgorithm::PathAlgorithm = match kind {
+            PathAlgorithmKind::MultiModalTransit => &mut self.multi_modal_transit,
+            PathAlgorithmKind::TimeDepForward => &mut self.timedep_forward,
+            PathAlgorithmKind::TimeDepReverse => &mut self.timedep_reverse,
+            PathAlgorithmKind::BidirectionalAStar => &mut self.bidir_astar,
+            PathAlgorithmKind::MultimodalAStar => &mut self.multimodal_astar,
+        };
+        alg.get_best_path(origin, destination, reader, mode_costing, mode, options)
     }
 
     /// Selects the algorithm for a pair of locations and checks/sets its hierarchy limits.
@@ -581,7 +595,7 @@ impl ThorWorker {
                             &algorithms,
                             self.interrupt.as_ref(),
                             &edge_trimming,
-                            &mut intermediates,
+                            &intermediates,
                         )?;
 
                         // advance the time for the next destination (i.e. algo origin) by the
@@ -823,7 +837,7 @@ impl ThorWorker {
                         let r = route.expect("a route was added");
                         trip.routes[r].legs.push(proto::TripLeg::default());
                         let leg_idx = trip.routes[r].legs.len() - 1;
-                        let mut intermediates: Vec<Location> =
+                        let intermediates: Vec<Location> =
                             correlated[origin_idx + 1..destination_idx].to_vec();
                         let (lo, hi) = correlated.split_at_mut(destination_idx);
                         TripLegBuilder::build(
@@ -838,7 +852,7 @@ impl ThorWorker {
                             &algorithms,
                             self.interrupt.as_ref(),
                             &edge_trimming,
-                            &mut intermediates,
+                            &intermediates,
                         )?;
 
                         path.clear();
