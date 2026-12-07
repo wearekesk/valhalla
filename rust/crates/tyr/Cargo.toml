@@ -10,14 +10,14 @@ workspace = true
 
 [features]
 # OSRM voiceInstructions alert phrases come from odin's narrative builder.
-odin-narrative = []
+odin-narrative = ["dep:odin"]
 
 [dependencies]
 midgard = { path = "../midgard" }
 baldr = { path = "../baldr" }
 graph-reader = { path = "../graph-reader" }
 thor = { path = "../thor" }
-odin = { path = "../odin" }
+odin = { path = "../odin", optional = true }
 meili = { path = "../meili" }
 proto = { path = "../proto" }
 errors = { path = "../errors" }

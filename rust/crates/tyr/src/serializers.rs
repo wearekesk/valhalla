@@ -1,4 +1,4 @@
-//! `src/tyr/serializers.cc`: status, OpenLR references, warnings, pbf, GeoJSON shapes,
+//! `src/tyr/serializers.cc`: status, `OpenLR` references, warnings, pbf, `GeoJSON` shapes,
 //! incidents and the OSRM waypoint helpers shared by the other serializers.
 
 use baldr::openlr::{FormOfWay, LocationReferencePoint, OpenLr};
@@ -35,7 +35,10 @@ pub fn road_class_to_fow(edge: &Edge) -> FormOfWay {
     }
 }
 
-/// Base64 OpenLR line references, one per edge of the leg.
+/// Base64 `OpenLR` line references, one per edge of the leg.
+///
+/// # Panics
+/// When an edge's shape indices are outside the leg shape.
 #[must_use]
 pub fn openlr_edges(leg: &TripLeg) -> Vec<String> {
     let shape = decode_shape(&leg.shape);
@@ -53,8 +56,15 @@ pub fn openlr_edges(leg: &TripLeg) -> Vec<String> {
         let end_index = edge.end_shape_index as usize;
 
         let start = shape[begin_index];
-        let forward_heading =
-            tangent_angle(begin_index, &start, &shape, 20.0, true, begin_index, end_index);
+        let forward_heading = tangent_angle(
+            begin_index,
+            &start,
+            &shape,
+            20.0,
+            true,
+            begin_index,
+            end_index,
+        );
         let end = shape[end_index];
         let reverse_heading =
             tangent_angle(end_index, &end, &shape, 20.0, false, begin_index, end_index);
@@ -93,13 +103,13 @@ pub(crate) fn decode_shape(encoded: &str) -> Vec<PointLL> {
 /// `serializeStatus`
 #[must_use]
 pub fn serialize_status(request: &mut Api) -> Vec<u8> {
+    use proto::status::{
+        HasBbox, HasHasAdmins, HasHasLiveTraffic, HasHasTiles, HasHasTimezones, HasHasTransitTiles,
+        HasOsmChangeset,
+    };
     if request.options.get().format() == Format::Pbf {
         return serialize_pbf(request);
     }
-    use proto::status::{
-        HasBbox, HasHasAdmins, HasHasLiveTraffic, HasHasTiles, HasHasTimezones,
-        HasHasTransitTiles, HasOsmChangeset,
-    };
     let status = request.status.get();
     let mut w = json::Writer::new();
     w.start_object();
@@ -135,11 +145,11 @@ pub fn serialize_status(request: &mut Api) -> Vec<u8> {
         w.bool(v);
     }
     // a 0 changeset means there is none
-    if let Some(HasOsmChangeset::OsmChangeset(v)) = status.has_osm_changeset {
-        if v != 0 {
-            w.string("osm_changeset");
-            w.uint64(v);
-        }
+    if let Some(HasOsmChangeset::OsmChangeset(v)) = status.has_osm_changeset
+        && v != 0
+    {
+        w.string("osm_changeset");
+        w.uint64(v);
     }
     if let Some(HasBbox::Bbox(bbox)) = &status.has_bbox {
         w.string("bbox");
@@ -241,7 +251,7 @@ pub fn serialize_pbf(request: &mut Api) -> Vec<u8> {
         None
     };
 
-    clear_unselected(request, &selection);
+    clear_unselected(request, selection);
     let bytes = request.encode_to_vec();
 
     if skip_options {
@@ -250,7 +260,7 @@ pub fn serialize_pbf(request: &mut Api) -> Vec<u8> {
     bytes
 }
 
-fn clear_unselected(request: &mut Api, selection: &PbfFieldSelector) {
+fn clear_unselected(request: &mut Api, selection: PbfFieldSelector) {
     if !selection.trip {
         request.trip = None;
     }
@@ -279,7 +289,12 @@ fn clear_unselected(request: &mut Api, selection: &PbfFieldSelector) {
 pub fn geojson_shape_json(shape: &[PointLL]) -> Map {
     let coords: Array = shape
         .iter()
-        .map(|p| json::array([Value::from(fixed(p.lng(), 6)), Value::from(fixed(p.lat(), 6))]))
+        .map(|p| {
+            json::array([
+                Value::from(fixed(p.lng(), 6)),
+                Value::from(fixed(p.lat(), 6)),
+            ])
+        })
         .collect();
     let mut geojson = Map::new();
     geojson.emplace("type", "LineString");
@@ -324,12 +339,21 @@ pub fn serialize_incident_properties(
 ) {
     let k = |name: &str| format!("{key_prefix}{name}");
     writer.kv(&k("id"), &incident_metadata.id.to_string());
-    writer.kv(&k("type"), incident_type_to_string(incident_metadata.r#type));
+    writer.kv(
+        &k("type"),
+        incident_type_to_string(incident_metadata.r#type),
+    );
     if !incident_metadata.iso_3166_1_alpha2.is_empty() {
-        writer.kv(&k("iso_3166_1_alpha2"), &incident_metadata.iso_3166_1_alpha2);
+        writer.kv(
+            &k("iso_3166_1_alpha2"),
+            &incident_metadata.iso_3166_1_alpha2,
+        );
     }
     if !incident_metadata.iso_3166_1_alpha3.is_empty() {
-        writer.kv(&k("iso_3166_1_alpha3"), &incident_metadata.iso_3166_1_alpha3);
+        writer.kv(
+            &k("iso_3166_1_alpha3"),
+            &incident_metadata.iso_3166_1_alpha3,
+        );
     }
     if !incident_metadata.description.is_empty() {
         writer.kv(&k("description"), &incident_metadata.description);
@@ -356,13 +380,19 @@ pub fn serialize_incident_properties(
         );
     }
     if incident_metadata.impact != 0 {
-        writer.kv(&k("impact"), incident_impact_to_string(incident_metadata.impact));
+        writer.kv(
+            &k("impact"),
+            incident_impact_to_string(incident_metadata.impact),
+        );
     }
     if !incident_metadata.sub_type.is_empty() {
         writer.kv(&k("sub_type"), &incident_metadata.sub_type);
     }
     if !incident_metadata.sub_type_description.is_empty() {
-        writer.kv(&k("sub_type_description"), &incident_metadata.sub_type_description);
+        writer.kv(
+            &k("sub_type_description"),
+            &incident_metadata.sub_type_description,
+        );
     }
     if !incident_metadata.alertc_codes.is_empty() {
         writer.value(&k("alertc_codes"));
@@ -379,7 +409,10 @@ pub fn serialize_incident_properties(
     }
     writer.end_array();
     if incident_metadata.num_lanes_blocked != 0 {
-        writer.kv(&k("num_lanes_blocked"), &incident_metadata.num_lanes_blocked);
+        writer.kv(
+            &k("num_lanes_blocked"),
+            &incident_metadata.num_lanes_blocked,
+        );
     }
     if !incident_metadata.clear_lanes.is_empty() {
         writer.kv(&k("clear_lanes"), &incident_metadata.clear_lanes);
@@ -450,7 +483,13 @@ pub fn get_elevation(path_leg: &TripLeg, interval: f32, start_distance: f32) -> 
     };
 
     let mut elevation: Vec<f32> = Vec::new();
-    let first_elevation = first_node.edge.get().elevation.first().copied().unwrap_or(0.0);
+    let first_elevation = first_node
+        .edge
+        .get()
+        .elevation
+        .first()
+        .copied()
+        .unwrap_or(0.0);
     if start_distance == 0.0 {
         elevation.push(first_elevation);
     }
@@ -611,7 +650,10 @@ pub mod osrm {
         let correlation = location.correlation.get();
         if !location.street.is_empty() {
             waypoint.emplace("street", location.street.as_str());
-            waypoint.emplace("street_score", fixed(f64::from(correlation.street_score), 3));
+            waypoint.emplace(
+                "street_score",
+                fixed(f64::from(correlation.street_score), 3),
+            );
             waypoint.emplace("street_matched", correlation.street_matched);
         }
 
@@ -725,7 +767,8 @@ pub mod osrm {
     pub fn intermediate_waypoints(leg: &TripLeg) -> Array {
         let mut via_waypoints = Array::new();
         for loc in &leg.location {
-            if loc.r#type == LocationType::KVia as i32 || loc.r#type == LocationType::KThrough as i32
+            if loc.r#type == LocationType::KVia as i32
+                || loc.r#type == LocationType::KThrough as i32
             {
                 let correlation = loc.correlation.get();
                 let mut via_waypoint = Map::new();
@@ -756,15 +799,21 @@ mod tests {
     #[test]
     fn warnings_shape() {
         let mut api = Api::default();
-        api.info.get_or_insert_with(Default::default).warnings.push(proto::CodedDescription {
-            description: "x".into(),
-            code: 100,
-        });
+        api.info
+            .get_or_insert_with(Default::default)
+            .warnings
+            .push(proto::CodedDescription {
+                description: "x".into(),
+                code: 100,
+            });
         let mut w = WriterWrapper::new(0);
         w.start_object();
         serialize_warnings(&api, &mut w);
         w.end_object();
         assert_eq!(w.get_buffer(), r#"{"warnings":[{"code":100,"text":"x"}]}"#);
-        assert_eq!(serialize_warnings_json(&api).to_string(), r#"[{"code":100,"text":"x"}]"#);
+        assert_eq!(
+            serialize_warnings_json(&api).to_string(),
+            r#"[{"code":100,"text":"x"}]"#
+        );
     }
 }

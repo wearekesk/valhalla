@@ -12,9 +12,14 @@ static DEFAULTS: LazyLock<Mutex<HashMap<TypeId, &'static (dyn Any + Send + Sync)
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
 /// The shared default instance of `T`, like a C++ protobuf `default_instance()`.
+///
+/// # Panics
+/// Never: each entry is created for its own `TypeId`.
 #[must_use]
 pub fn default_instance<T: Default + Send + Sync + 'static>() -> &'static T {
-    let mut map = DEFAULTS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut map = DEFAULTS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let any: &'static (dyn Any + Send + Sync) = *map
         .entry(TypeId::of::<T>())
         .or_insert_with(|| Box::leak(Box::new(T::default())));

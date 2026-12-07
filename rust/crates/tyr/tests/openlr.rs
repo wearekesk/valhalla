@@ -1,4 +1,4 @@
-//! The TripLeg to OpenLR tests of `test/openlr.cc` (they go through `tyr::route_references`).
+//! The `TripLeg` to `OpenLR` tests of `test/openlr.cc` (they go through `tyr::route_references`).
 
 use baldr::openlr::{FormOfWay, OpenLr};
 use json::{Map, Value};
@@ -102,7 +102,10 @@ fn route_references_only_for_route_actions() {
         ..Default::default()
     };
     let route = TripRoute {
-        legs: vec![create_leg(&[PointLL::new(0.0, 0.0), PointLL::new(1.0, 1.0)])],
+        legs: vec![create_leg(&[
+            PointLL::new(0.0, 0.0),
+            PointLL::new(1.0, 1.0),
+        ])],
         ..Default::default()
     };
     let mut container = Map::new();
