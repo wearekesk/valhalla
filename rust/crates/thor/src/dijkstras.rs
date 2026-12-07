@@ -14,7 +14,7 @@ use baldr::{
     NodeInfo, NodeType, TimeInfo, Use,
 };
 use config::Config;
-use loki::graph::GraphAccess;
+use graph_reader::GraphReader;
 use loki::reach::{ReachExpansion, ReachVisitor};
 use proto::expansion::{EdgeStatus as ExpansionEdgeStatus, ExpansionType as ProtoExpansionType};
 use proto::{Api, Location, Options};
@@ -37,7 +37,7 @@ pub enum ExpansionRecommendation {
 
 /// What `ExpandingNode` sees: the node being expanded from and the label that reached it.
 pub struct ExpandingNodeCtx<'a> {
-    pub reader: &'a dyn GraphAccess,
+    pub reader: &'a GraphReader,
     pub tile: &'a Arc<GraphTile>,
     pub node: &'a NodeInfo,
     /// the node's id (`tile->header()->graphid()` with `node - tile->node(0)`)
@@ -56,7 +56,7 @@ pub trait DijkstrasHooks {
     /// expansion callback the way `Isochrone::ShouldExpand` swaps `expansion_callback_`.
     fn should_expand(
         &mut self,
-        reader: &dyn GraphAccess,
+        reader: &GraphReader,
         pred: &EdgeLabel,
         previous: Option<&EdgeLabel>,
         route_type: ExpansionType,
@@ -210,7 +210,7 @@ impl Dijkstras {
     }
 
     /// `SetTime`
-    fn set_time(locations: &mut [Location], reader: &dyn GraphAccess) -> Vec<TimeInfo> {
+    fn set_time(locations: &mut [Location], reader: &GraphReader) -> Vec<TimeInfo> {
         locations
             .iter_mut()
             .map(|l| time_info_make(l, reader))
@@ -223,7 +223,7 @@ impl Dijkstras {
         &mut self,
         expansion_type: ExpansionType,
         api: &mut Api,
-        reader: &dyn GraphAccess,
+        reader: &GraphReader,
         mode_costing: &mut ModeCosting,
         mode: TravelMode,
         hooks: &mut dyn DijkstrasHooks,
@@ -253,7 +253,7 @@ impl Dijkstras {
         &mut self,
         forward: bool,
         locations: &mut [Location],
-        reader: &dyn GraphAccess,
+        reader: &GraphReader,
         mode_costing: &ModeCosting,
         mode: TravelMode,
         hooks: &mut dyn DijkstrasHooks,
@@ -362,7 +362,7 @@ impl Dijkstras {
     fn expand_inner(
         &mut self,
         forward: bool,
-        reader: &dyn GraphAccess,
+        reader: &GraphReader,
         node: GraphId,
         pred: &BDEdgeLabel,
         pred_idx: u32,
@@ -622,7 +622,7 @@ impl Dijkstras {
     /// `SetOriginLocations`
     fn set_origin_locations(
         &mut self,
-        reader: &dyn GraphAccess,
+        reader: &GraphReader,
         locations: &[Location],
         time_infos: &[TimeInfo],
         costing: &CostPtr,
@@ -716,7 +716,7 @@ impl Dijkstras {
     /// `SetDestinationLocations`
     fn set_destination_locations(
         &mut self,
-        reader: &dyn GraphAccess,
+        reader: &GraphReader,
         locations: &[Location],
         time_infos: &[TimeInfo],
         costing: &CostPtr,
@@ -812,7 +812,7 @@ impl Dijkstras {
     pub fn compute_multimodal(
         &mut self,
         origin_locations: &mut [Location],
-        reader: &dyn GraphAccess,
+        reader: &GraphReader,
         mode_costing: &mut ModeCosting,
         mode: TravelMode,
         options: &Options,
@@ -917,7 +917,7 @@ impl Dijkstras {
     #[allow(clippy::too_many_arguments)]
     fn expand_forward_multimodal(
         &mut self,
-        reader: &dyn GraphAccess,
+        reader: &GraphReader,
         node: GraphId,
         pred: &MMEdgeLabel,
         pred_idx: u32,
@@ -1226,7 +1226,7 @@ impl Dijkstras {
     /// `SetOriginLocationsMultiModal`
     fn set_origin_locations_multimodal(
         &mut self,
-        reader: &dyn GraphAccess,
+        reader: &GraphReader,
         origin_locations: &mut [Location],
         costing: &CostPtr,
     ) -> Result<()> {
@@ -1339,7 +1339,7 @@ impl DijkstrasHooks for ReachHooks<'_> {
 
     fn should_expand(
         &mut self,
-        _reader: &dyn GraphAccess,
+        _reader: &GraphReader,
         _pred: &EdgeLabel,
         _previous: Option<&EdgeLabel>,
         _route_type: ExpansionType,
@@ -1361,7 +1361,7 @@ impl ReachExpansion for DijkstrasReach {
     fn compute(
         &mut self,
         locations: &[Location],
-        reader: &dyn GraphAccess,
+        reader: &GraphReader,
         costing: &CostPtr,
         forward: bool,
         visitor: &mut dyn ReachVisitor,

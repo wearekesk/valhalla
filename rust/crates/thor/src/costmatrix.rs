@@ -12,7 +12,7 @@ use baldr::{
     K_INVALID_RESTRICTION, K_NO_FLOW_MASK, K_TRUCK_ACCESS, LimitedGraphReader, NodeInfo, TimeInfo,
 };
 use config::Config;
-use loki::graph::GraphAccess;
+use graph_reader::GraphReader;
 use midgard::encoded::encode;
 use midgard::util::trim_shape;
 use midgard::PointLL;
@@ -54,7 +54,7 @@ const FORW: usize = 1;
 fn is_super_trivial(edge: &PathEdge, other_edges: &HashMap<u64, Vec<f64>>) -> bool {
     other_edges
         .get(&edge.graph_id)
-        .is_some_and(|pcts| pcts.iter().any(|p| edge.percent_along == *p))
+        .is_some_and(|pcts| pcts.contains(&edge.percent_along))
 }
 
 /// `GetThreshold`
@@ -253,6 +253,11 @@ impl CostMatrix {
             .collect()
     }
 
+    /// Drops the costing of the last request so that it can be changed in place.
+    pub fn release_costing(&mut self) {
+        self.costing = None;
+    }
+
     /// `Clear`
     pub fn clear(&mut self) {
         if self.base.clear_reserved_memory {
@@ -321,7 +326,7 @@ impl CostMatrix {
     pub fn source_to_target(
         &mut self,
         request: &mut Api,
-        reader: &dyn GraphAccess,
+        reader: &GraphReader,
         mode_costing: &ModeCosting,
         mode: TravelMode,
         max_matrix_distance: f32,
@@ -426,7 +431,7 @@ impl CostMatrix {
                 return Err(ThorError::code(430));
             }
             if self.base.interrupt.is_some() {
-                let check = interrupt_n % K_INTERRUPT_ITERATIONS_INTERVAL == 0;
+                let check = interrupt_n.is_multiple_of(K_INTERRUPT_ITERATIONS_INTERVAL);
                 interrupt_n = interrupt_n.wrapping_add(1);
                 if check {
                     self.base.check_interrupt()?;
@@ -611,7 +616,7 @@ impl CostMatrix {
     fn expand_inner(
         &mut self,
         forward: bool,
-        reader: &dyn GraphAccess,
+        reader: &GraphReader,
         index: u32,
         pred: &BDEdgeLabel,
         opp_pred_edge: Option<&DirectedEdge>,
@@ -884,7 +889,7 @@ impl CostMatrix {
         forward: bool,
         index: u32,
         n: u32,
-        reader: &dyn GraphAccess,
+        reader: &GraphReader,
         options: &Options,
         time_info: &TimeInfo,
         invariant: bool,
@@ -1106,7 +1111,7 @@ impl CostMatrix {
         loc_idx: u32,
         pred: &BDEdgeLabel,
         n: u32,
-        reader: &dyn GraphAccess,
+        reader: &GraphReader,
         options: &Options,
     ) -> Result<()> {
         let fw = usize::from(forward);
@@ -1304,7 +1309,7 @@ impl CostMatrix {
     /// `SetSources`
     fn set_sources(
         &mut self,
-        reader: &dyn GraphAccess,
+        reader: &GraphReader,
         sources: &[Location],
         time_infos: &[TimeInfo],
         targets: &[Location],
@@ -1404,7 +1409,7 @@ impl CostMatrix {
     /// `SetTargets`
     fn set_targets(
         &mut self,
-        reader: &dyn GraphAccess,
+        reader: &GraphReader,
         targets: &[Location],
         time_info: &TimeInfo,
         sources: &[Location],
@@ -1511,7 +1516,7 @@ impl CostMatrix {
     #[allow(clippy::too_many_arguments)]
     fn recost_form_path(
         &self,
-        reader: &dyn GraphAccess,
+        reader: &GraphReader,
         connection: &mut BestCandidate,
         request: &mut Api,
         source_idx: u32,
@@ -1589,7 +1594,6 @@ impl CostMatrix {
                 new_cost = *label.cost();
                 new_distance = label.path_distance();
             };
-            let forward_fn = |ti: &TimeInfo, secs: f32, tz: i32| ti.forward(secs, tz, None);
             if let Err(e) = recost_forward(
                 reader,
                 &*costing,
@@ -1598,7 +1602,6 @@ impl CostMatrix {
                 source_pct,
                 target_pct,
                 time_info,
-                &forward_fn,
                 invariant,
                 true,
             ) {

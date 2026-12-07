@@ -14,6 +14,7 @@ baldr = { path = "../baldr" }
 sif = { path = "../sif" }
 proto = { path = "../proto" }
 loki = { path = "../loki" }
+graph-reader = { path = "../graph-reader" }
 errors = { path = "../errors" }
 config = { path = "../config" }
 tracing.workspace = true

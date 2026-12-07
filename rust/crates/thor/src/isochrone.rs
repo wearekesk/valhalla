@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use baldr::{GraphTile, Use};
 use config::Config;
-use loki::graph::GraphAccess;
+use graph_reader::GraphReader;
 use midgard::constants::{
     K_KM_PER_METER, K_METERS_PER_DEGREE_LAT, K_METERS_PER_KM, K_MIN_PER_SEC, K_MPH_TO_METERS_PER_SEC,
     K_SECONDS_PER_MINUTE, K_SEC_PER_MINUTE,
@@ -86,10 +86,10 @@ impl Default for Isochrone {
 }
 
 /// `std::max_element` with the "has the metric and is larger" comparator.
-fn max_contour<'a>(
-    contours: &'a [proto::Contour],
+fn max_contour(
+    contours: &[proto::Contour],
     has: impl Fn(&proto::Contour) -> Option<f32>,
-) -> Option<&'a proto::Contour> {
+) -> Option<&proto::Contour> {
     let mut it = contours.iter();
     let mut largest = it.next()?;
     for c in it {
@@ -106,17 +106,11 @@ fn max_contour<'a>(
 }
 
 fn contour_time(c: &proto::Contour) -> Option<f32> {
-    match c.has_time {
-        Some(proto::contour::HasTime::Time(t)) => Some(t),
-        None => None,
-    }
+    c.has_time.map(|proto::contour::HasTime::Time(t)| t)
 }
 
 fn contour_distance(c: &proto::Contour) -> Option<f32> {
-    match c.has_distance {
-        Some(proto::contour::HasDistance::Distance(d)) => Some(d),
-        None => None,
-    }
+    c.has_distance.map(|proto::contour::HasDistance::Distance(d)| d)
 }
 
 fn contour_color(c: &proto::Contour) -> String {
@@ -157,7 +151,7 @@ impl Isochrone {
         &mut self,
         expansion_type: ExpansionType,
         api: &mut Api,
-        reader: &dyn GraphAccess,
+        reader: &GraphReader,
         mode_costing: &mut ModeCosting,
         mode: TravelMode,
     ) -> Result<GriddedData<2>> {
@@ -326,7 +320,7 @@ impl IsoState {
     fn update_iso_tile(
         &mut self,
         pred: &EdgeLabel,
-        reader: &dyn GraphAccess,
+        reader: &GraphReader,
         edgestatus: &crate::search_support::EdgeStatus,
         ll: &PointLL,
         secs0: f32,
@@ -411,7 +405,7 @@ impl DijkstrasHooks for IsoState {
 
     fn should_expand(
         &mut self,
-        _reader: &dyn GraphAccess,
+        _reader: &GraphReader,
         pred: &EdgeLabel,
         previous: Option<&EdgeLabel>,
         route_type: ExpansionType,
@@ -465,7 +459,7 @@ pub struct IsochroneResult {
 pub fn isochrones(
     isochrone_gen: &mut Isochrone,
     request: &mut Api,
-    reader: &dyn GraphAccess,
+    reader: &GraphReader,
     mode_costing: &mut ModeCosting,
     mode: TravelMode,
 ) -> Result<Option<IsochroneResult>> {

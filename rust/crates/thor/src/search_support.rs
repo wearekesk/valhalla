@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex};
 use baldr::double_bucket_queue::SortCost;
 use baldr::{GraphId, GraphTile, K_INVALID_LABEL, TimeInfo, TransitDeparture};
 use errors::ValhallaError;
-use loki::graph::GraphAccess;
+use graph_reader::GraphReader;
 use midgard::{DistanceApproximator, PointLL};
 use proto::{Location, Options};
 use sif::{Cost, EdgeLabel, TravelMode};
@@ -134,12 +134,18 @@ pub const K_TRAVEL_MODE_SENTINEL: i32 = i32::MAX;
 
 /// `expansion_callback_t`; shared between algorithms like the C++ lambda copies.
 pub type ExpansionCallback =
-    Arc<Mutex<dyn FnMut(&dyn GraphAccess, &ExpansionEvent) + Send>>;
+    Arc<Mutex<dyn FnMut(&GraphReader, &ExpansionEvent) + Send>>;
 
 /// Invokes an expansion callback.
-pub fn emit(cb: &ExpansionCallback, reader: &dyn GraphAccess, event: &ExpansionEvent) {
+pub fn emit(cb: &ExpansionCallback, reader: &GraphReader, event: &ExpansionEvent) {
     let mut f = cb.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     f(reader, event);
+}
+
+/// The message of `tile_gone_error_t(prefix, edgeid)`.
+#[must_use]
+pub fn tile_gone(prefix: &str, edgeid: GraphId) -> String {
+    format!("{prefix}, tile no longer available {}", edgeid.tile_base().value)
 }
 
 /// `thor::ExpansionType`
@@ -433,7 +439,7 @@ pub fn path_edge_ll(edge: &proto::PathEdge) -> PointLL {
 
 /// `TimeInfo::make(location, reader, tz_cache)`: the timezone of the end node of the first
 /// correlated edge that has one. May replace a `"current"` date time on the location.
-pub fn time_info_make(location: &mut Location, reader: &dyn GraphAccess) -> TimeInfo {
+pub fn time_info_make(location: &mut Location, reader: &GraphReader) -> TimeInfo {
     if location.date_time.is_empty() {
         return TimeInfo::invalid();
     }
@@ -461,35 +467,11 @@ pub fn time_info_make(location: &mut Location, reader: &dyn GraphAccess) -> Time
     TimeInfo::make_from_candidates(&mut location.date_time, tzs, None)
 }
 
-/// `GraphReader::GetTimezone(node, tile)`.
-#[must_use]
-pub fn get_timezone(reader: &dyn GraphAccess, node: GraphId) -> u32 {
-    reader
-        .get_graph_tile(node)
-        .and_then(|t| t.node(node.id() as usize).ok().map(baldr::NodeInfo::timezone))
-        .unwrap_or(0)
-}
-
 /// `GraphReader::GetTimezoneFromEdge(edge, tile)`.
 #[must_use]
-pub fn get_timezone_from_edge(reader: &dyn GraphAccess, edge: GraphId) -> u32 {
+pub fn get_timezone_from_edge(reader: &GraphReader, edge: GraphId) -> u32 {
     let mut tile = None;
-    let Some(de) = reader.directededge(edge, &mut tile) else {
-        return 0;
-    };
-    // GetDirectedEdgeNodes: (begin node, end node)
-    let mut opp_tile = tile.clone();
-    let begin = reader.get_begin_node_id(&de, &mut opp_tile);
-    let end = de.endnode();
-    let mut t = None;
-    if let Some(n) = reader.nodeinfo(begin, &mut t) {
-        return n.timezone();
-    }
-    let mut t = None;
-    if let Some(n) = reader.nodeinfo(end, &mut t) {
-        return n.timezone();
-    }
-    0
+    reader.get_timezone_from_edge(edge, &mut tile)
 }
 
 /// `GraphTile::GetNextDeparture`: the next departure along `lineid` at or after `current_time`
@@ -633,10 +615,7 @@ pub fn opt_matrix_locations(o: &Options) -> u32 {
 /// `options.generalize()` and whether it is set.
 #[must_use]
 pub fn opt_generalize(o: &Options) -> Option<f32> {
-    match o.has_generalize {
-        Some(proto::options::HasGeneralize::Generalize(v)) => Some(v),
-        None => None,
-    }
+    o.has_generalize.map(|proto::options::HasGeneralize::Generalize(v)| v)
 }
 
 /// `options.denoise()`

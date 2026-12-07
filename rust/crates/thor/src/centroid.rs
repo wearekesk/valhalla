@@ -7,7 +7,7 @@ use std::collections::HashMap;
 
 use baldr::{GraphId, K_INVALID_LABEL, K_MAX_MULTI_PATH_ID};
 use config::Config;
-use loki::graph::GraphAccess;
+use graph_reader::GraphReader;
 use loki::pbf::latlng;
 use midgard::util::{length, resample_spherical_polyline};
 use proto::{Api, Location, PathEdge};
@@ -83,7 +83,7 @@ impl DijkstrasHooks for CentroidState {
 
     fn should_expand(
         &mut self,
-        reader: &dyn GraphAccess,
+        reader: &GraphReader,
         label: &EdgeLabel,
         _previous: Option<&EdgeLabel>,
         _route_type: ExpansionType,
@@ -139,7 +139,7 @@ impl Default for Centroid {
 }
 
 /// `make_centroid`: a location at the middle of the edge.
-fn make_centroid(edge_id: GraphId, reader: &dyn GraphAccess) -> Result<Location> {
+fn make_centroid(edge_id: GraphId, reader: &GraphReader) -> Result<Location> {
     let mut tile = None;
     let edge = reader
         .directededge(edge_id, &mut tile)
@@ -205,7 +205,7 @@ impl Centroid {
         &mut self,
         expansion_type: ExpansionType,
         api: &mut Api,
-        reader: &dyn GraphAccess,
+        reader: &GraphReader,
         mode_costing: &mut ModeCosting,
         mode: TravelMode,
         centroid: &mut Location,
@@ -234,7 +234,7 @@ impl Centroid {
     fn form_paths(
         &self,
         expansion_type: ExpansionType,
-        reader: &dyn GraphAccess,
+        reader: &GraphReader,
         centroid: &mut Location,
     ) -> Result<Vec<Vec<PathInfo>>> {
         let labels = &self.dijkstras.bdedgelabels;

@@ -138,7 +138,7 @@ fn shuffle(v: &mut [u32], g: &mut Mt19937) {
     let urange = n as u64;
     if urngrange / urange >= urange {
         let mut i = 1usize;
-        if urange % 2 == 0 {
+        if urange.is_multiple_of(2) {
             let j = uniform_int_32(g, 1) as usize;
             v.swap(i, j);
             i += 1;

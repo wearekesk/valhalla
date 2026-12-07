@@ -21,19 +21,24 @@
     clippy::struct_excessive_bools,
     clippy::fn_params_excessive_bools,
     clippy::items_after_statements,
-    clippy::suboptimal_flops
+    clippy::suboptimal_flops,
+    clippy::many_single_char_names,
+    clippy::comparison_chain,
+    clippy::implicit_hasher,
+    clippy::manual_midpoint,
+    clippy::single_match_else
 )]
 
 // agent C2: matrices, isochrones, dijkstras, expansion, optimizer, centroid
 pub mod centroid;
-// pub mod costmatrix;
+pub mod costmatrix;
 pub mod dijkstras;
-// pub mod expansion_action;
+pub mod expansion_action;
 pub mod isochrone;
-// pub mod matrix_action;
+pub mod matrix_action;
 pub mod matrixalgorithm;
-// pub mod optimized_route_action;
+pub mod optimized_route_action;
 pub mod optimizer;
 pub mod search_support;
-// pub mod timedistancebssmatrix;
-// pub mod timedistancematrix;
+pub mod timedistancebssmatrix;
+pub mod timedistancematrix;
