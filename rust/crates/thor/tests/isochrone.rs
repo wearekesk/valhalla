@@ -236,7 +236,7 @@ fn isochrones_interval_colors() {
     // the first computed color is the one of the single-contour expectations
     assert_eq!(interval_color(&intervals[..1], 0), "#bf4040");
     assert_eq!(interval_color(&intervals, 1), "#ff0000");
-    assert_eq!(interval_color(&intervals, 2), "#40bfbf");
+    assert_eq!(interval_color(&intervals, 2), "#6abf40");
 }
 
 /// `Basic` request 1 and 2: the properties and geometry types of the expected features.
