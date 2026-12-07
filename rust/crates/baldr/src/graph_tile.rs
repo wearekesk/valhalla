@@ -358,11 +358,13 @@ impl GraphTile {
     }
 
     #[must_use]
+    #[inline]
     pub fn id(&self) -> GraphId {
         self.id
     }
 
     #[must_use]
+    #[inline]
     pub fn header(&self) -> &GraphTileHeader {
         bytemuck::from_bytes(&self.memory[..272])
     }
@@ -375,41 +377,49 @@ impl GraphTile {
 
     /// South-west corner of the tile (cached from the header).
     #[must_use]
+    #[inline]
     pub fn base_ll(&self) -> PointLL {
         self.base_ll
     }
 
     #[must_use]
+    #[inline]
     pub fn traffic(&self) -> &TrafficTile {
         &self.traffic
     }
 
+    #[inline]
     fn slice<T: bytemuck::Pod>(&self, r: &Range<usize>) -> &[T] {
         bytemuck::cast_slice(&self.memory[r.clone()])
     }
 
     #[must_use]
+    #[inline]
     pub fn nodes(&self) -> &[NodeInfo] {
         self.slice(&self.sections.nodes)
     }
 
     #[must_use]
+    #[inline]
     pub fn transitions(&self) -> &[NodeTransition] {
         self.slice(&self.sections.transitions)
     }
 
     #[must_use]
+    #[inline]
     pub fn directed_edges(&self) -> &[DirectedEdge] {
         self.slice(&self.sections.edges)
     }
 
     /// Empty when the tile has no extended edge attributes.
     #[must_use]
+    #[inline]
     pub fn ext_directed_edges(&self) -> &[DirectedEdgeExt] {
         self.slice(&self.sections.ext_edges)
     }
 
     #[must_use]
+    #[inline]
     pub fn access_restrictions(&self) -> &[AccessRestriction] {
         self.slice(&self.sections.access_restrictions)
     }
@@ -511,12 +521,14 @@ impl GraphTile {
 
     /// The edge info section.
     #[must_use]
+    #[inline]
     pub fn edgeinfo_bytes(&self) -> &[u8] {
         &self.memory[self.sections.edgeinfo.clone()]
     }
 
     /// The text list (NUL-terminated strings and tagged values).
     #[must_use]
+    #[inline]
     pub fn textlist(&self) -> &[u8] {
         &self.memory[self.sections.textlist.clone()]
     }
@@ -540,27 +552,28 @@ impl GraphTile {
         self.slice(&self.sections.predicted_profiles)
     }
 
+    #[inline]
     pub fn node(&self, idx: usize) -> Result<&NodeInfo> {
-        self.nodes().get(idx).ok_or_else(|| {
-            Error::logic(format!("GraphTile NodeInfo index out of bounds: {},{idx}", self.id))
-        })
+        self.nodes().get(idx).ok_or_else(|| self.node_out_of_bounds(idx))
     }
 
+    #[inline]
     pub fn node_by_id(&self, node: GraphId) -> Result<&NodeInfo> {
         self.node(node.id() as usize)
     }
 
     /// `get_node_ll`.
+    #[inline]
     pub fn node_ll(&self, node: GraphId) -> Result<PointLL> {
         Ok(self.node_by_id(node)?.latlng(self.base_ll))
     }
 
+    #[inline]
     pub fn directededge(&self, idx: usize) -> Result<&DirectedEdge> {
-        self.directed_edges().get(idx).ok_or_else(|| {
-            Error::logic(format!("GraphTile DirectedEdge index out of bounds: {},{idx}", self.id))
-        })
+        self.directed_edges().get(idx).ok_or_else(|| self.edge_out_of_bounds(idx))
     }
 
+    #[inline]
     pub fn directededge_by_id(&self, edge: GraphId) -> Result<&DirectedEdge> {
         self.directededge(edge.id() as usize)
     }
@@ -572,15 +585,35 @@ impl GraphTile {
     }
 
     /// Outbound edges of the node at `idx` (`GetDirectedEdges(idx)`).
+    #[inline]
     pub fn node_edges(&self, idx: usize) -> Result<&[DirectedEdge]> {
         let n = self.node(idx)?;
         let start = n.edge_index() as usize;
         self.directed_edges()
             .get(start..start + n.edge_count() as usize)
-            .ok_or_else(|| Error::logic(format!("GraphTile edge range out of bounds: {},{idx}", self.id)))
+            .ok_or_else(|| self.edge_range_out_of_bounds(idx))
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn node_out_of_bounds(&self, idx: usize) -> Error {
+        Error::logic(format!("GraphTile NodeInfo index out of bounds: {},{idx}", self.id))
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn edge_out_of_bounds(&self, idx: usize) -> Error {
+        Error::logic(format!("GraphTile DirectedEdge index out of bounds: {},{idx}", self.id))
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn edge_range_out_of_bounds(&self, idx: usize) -> Error {
+        Error::logic(format!("GraphTile edge range out of bounds: {},{idx}", self.id))
     }
 
     /// `GetNodeTransitions`.
+    #[inline]
     pub fn node_transitions(&self, node: &NodeInfo) -> Result<&[NodeTransition]> {
         let start = node.transition_index() as usize;
         self.transitions()
@@ -589,6 +622,7 @@ impl GraphTile {
     }
 
     /// `GetOpposingEdgeId`; only meaningful when the edge ends in this tile.
+    #[inline]
     pub fn opposing_edge_id(&self, edge: &DirectedEdge) -> Result<GraphId> {
         let endnode = edge.endnode();
         let n = self.node(endnode.id() as usize)?;
