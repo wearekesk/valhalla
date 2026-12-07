@@ -686,16 +686,20 @@ impl DynamicCostBase {
             }
             let mut matched = true;
             let mut next_pred = *pred;
-            let mut ids: Vec<GraphId> = Vec::with_capacity(16);
+            // the vias plus the from/to edge
+            let mut ids = [GraphId::INVALID; baldr::complex_restriction::K_MAX_VIAS_PER_RESTRICTION + 1];
+            let mut n = 0;
             for via in cr.vias() {
                 if via.value != next_pred.edgeid().value {
                     matched = false;
                     break;
                 }
-                ids.push(next_pred.edgeid());
+                ids[n] = next_pred.edgeid();
+                n += 1;
                 next_pred = next_predecessor(&next_pred);
             }
-            ids.push(next_pred.edgeid());
+            ids[n] = next_pred.edgeid();
+            let ids = &ids[..=n];
             let ends_here = (forward && next_pred.edgeid() == cr.from_graphid())
                 || (!forward && next_pred.edgeid() == cr.to_graphid());
             if matched && ends_here {
@@ -719,14 +723,14 @@ impl DynamicCostBase {
                         current_time,
                         tz_index,
                     ) {
-                        reset_edge_status(&ids);
+                        reset_edge_status(ids);
                         return true;
                     }
                     continue;
                 } else if current_time == 0 && cr.has_dt() {
                     return false;
                 }
-                reset_edge_status(&ids);
+                reset_edge_status(ids);
                 return true;
             }
         }
