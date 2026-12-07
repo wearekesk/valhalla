@@ -452,7 +452,11 @@ impl GraphTileBuilder {
         out.extend_from_slice(bytemuck::cast_slice(&self.access_restriction_builder));
 
         h.set_departurecount(self.departure_builder.len() as u32)?;
-        crate::cxx::sort(&mut self.departure_builder);
+        // TransitDeparture::operator<: line id, type, departure time, trip id
+        crate::cxx::sort_by_less(&mut self.departure_builder, |a, b| {
+            (a.lineid(), a.departure_type(), a.departure_time(), a.tripid())
+                < (b.lineid(), b.departure_type(), b.departure_time(), b.tripid())
+        });
         out.extend_from_slice(bytemuck::cast_slice(&self.departure_builder));
         h.set_stopcount(self.stop_builder.len() as u32)?;
         out.extend_from_slice(bytemuck::cast_slice(&self.stop_builder));
