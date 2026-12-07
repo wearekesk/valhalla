@@ -40,6 +40,7 @@ pub mod seq;
 pub mod tags;
 
 pub mod countryaccess;
+pub mod hilbert;
 pub mod idtable;
 pub mod ingest_transit;
 pub mod osmaccess;
@@ -58,8 +59,12 @@ pub mod servicedays;
 pub mod uniquenames;
 
 pub mod admin;
+pub mod adminbuilder;
+pub mod adminconstants;
+pub mod pbfadminparser;
 pub mod fgb;
 pub mod spatialite;
+pub mod timezonebuilder;
 pub mod sqlite;
 
 pub mod pbfgraphparser;
