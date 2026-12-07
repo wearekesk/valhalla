@@ -492,3 +492,369 @@ fn ingest_is_deterministic_across_thread_counts() {
         assert_eq!(std::fs::read(fa).unwrap(), std::fs::read(fb).unwrap(), "{}", fa.display());
     }
 }
+
+/// Ingest, stitch and convert into transit level tiles; returns the config.
+fn ingest_and_convert(root: &Path, dates: &Dates, concurrency: u32) -> Config {
+    let config = ingest_and_stitch(root, dates, concurrency);
+    let tiles = mjolnir::convert_transit::convert_transit(&config).unwrap();
+    assert!(!tiles.is_empty());
+    config
+}
+
+fn transit_tiles(config: &Config) -> Vec<baldr::GraphTile> {
+    let dir = PathBuf::from(config.get::<String>("mjolnir.transit_dir").unwrap());
+    let mut files = Vec::new();
+    transit_files(&dir, &mut files);
+    files
+        .iter()
+        .filter(|p| p.extension().is_some_and(|e| e == "gph"))
+        .map(|p| {
+            let id = baldr::GraphId::from_tile_path(&p.to_string_lossy()).unwrap();
+            mjolnir::graphtilebuilder::read_tile(&dir, id).unwrap().unwrap()
+        })
+        .collect()
+}
+
+/// The transit level half of `GtfsExample.MakeTile` (the road graph connections need the gurka
+/// build and are covered by the gurka port).
+#[test]
+fn gtfs_example_make_tile_transit_level() {
+    use baldr::datetime::{day_of_week_mask, days_from_pivot_date};
+    use baldr::graphconstants::{K_NO_ELEVATION_DATA, Use};
+
+    let tmp = tempfile::tempdir().unwrap();
+    let config = ingest_and_convert(tmp.path(), &dates(), 1);
+    let layout = create_layout();
+    let station_coords: Vec<PointLL> = ['1', '2', '3', '4'].iter().map(|c| layout[c]).collect();
+
+    let dt = "2023-03-28";
+    let dt_date_days = days_from_pivot_date(get_formatted_date(dt));
+    let dt_dow = day_of_week_mask(dt);
+
+    let mut transit_nodes = 0u32;
+    let mut uses: BTreeMap<u8, usize> = BTreeMap::new();
+    let mut routes_colors = HashSet::new();
+    let mut routes_onestopids = HashSet::new();
+    let mut deps_route_oid = HashSet::new();
+    let mut tz_found = false;
+    for tile in transit_tiles(&config) {
+        let date_created = tile.header().date_created();
+        let date_before_tile = dt_date_days < date_created;
+        let dt_day = if date_before_tile { 0 } else { dt_date_days - date_created };
+        for edge in tile.directed_edges() {
+            *uses.entry(edge.use_type().0).or_default() += 1;
+            assert_eq!(tile.edgeinfo(edge).unwrap().mean_elevation(), K_NO_ELEVATION_DATA);
+            if edge.use_type() == Use::Rail || edge.use_type() == Use::Bus {
+                let dep = mjolnir::validatetransit::get_next_departure(
+                    &tile,
+                    edge.lineid(),
+                    21600,
+                    dt_day,
+                    dt_dow,
+                    date_before_tile,
+                    false,
+                    false,
+                )
+                .unwrap();
+                assert_eq!(dep.elapsed_time(), 180);
+                assert_ne!(tile.edgeinfo(edge).unwrap().encoded_shape().len(), 0);
+            }
+        }
+        transit_nodes += tile.header().nodecount();
+        for node in tile.nodes() {
+            assert!(matches!(
+                node.node_type(),
+                NodeType::MultiUseTransitPlatform | NodeType::TransitStation | NodeType::TransitEgress
+            ));
+            let ll = node.latlng(tile.header().base_ll());
+            let eps = f64::from(midgard::point2::LL_EPSILON);
+            assert!(station_coords.iter().any(|c| midgard::equal(ll.lng(), c.lng(), eps) && midgard::equal(ll.lat(), c.lat(), eps)));
+            // stops without a GTFS timezone fall back to the tz db (not available here)
+            assert!(node.timezone() == 145 || node.timezone() == 0); // America/Toronto
+            tz_found |= node.timezone() == 145;
+        }
+        for route in tile.transit_routes().iter().take(2) {
+            routes_colors.insert(route.route_color());
+            routes_onestopids.insert(tile.get_name(route.one_stop_offset()).unwrap());
+        }
+        for dep in tile.transit_departures() {
+            let route = tile.transit_routes()[dep.routeindex() as usize];
+            deps_route_oid.insert(tile.get_name(route.one_stop_offset()).unwrap());
+        }
+        for s in tile.transit_schedules() {
+            assert_ne!(s.days(), (1u64 << 60) - 1);
+            assert_ne!(s.days(), 0);
+            assert_eq!(s.end_day(), 59);
+        }
+    }
+    for oid in [format!("{F1_NAME}_{R1_ID}"), format!("{F2_NAME}_{R2_ID}")] {
+        assert!(routes_onestopids.contains(&oid), "{oid}");
+        assert!(deps_route_oid.contains(&oid), "{oid}");
+    }
+    for c in [0x0000_00ff_u32, 0x00ff_0000] {
+        assert!(routes_colors.contains(&c));
+    }
+    assert!(tz_found);
+    assert_eq!(transit_nodes, 15);
+    assert_eq!(uses.get(&Use::PlatformConnection.0).copied().unwrap_or(0), 10);
+    assert_eq!(uses.get(&Use::EgressConnection.0).copied().unwrap_or(0), 10);
+    assert_eq!(uses.get(&Use::Rail.0).copied().unwrap_or(0), 3);
+}
+
+/// `GtfsExample.FrequencyDepartureBeforeEndTime` on the transit level tiles.
+#[test]
+fn gtfs_example_frequency_departure_before_end_time() {
+    use baldr::datetime::{day_of_week_mask, days_from_pivot_date};
+    use baldr::transit::K_FREQUENCY_SCHEDULE;
+
+    let tmp = tempfile::tempdir().unwrap();
+    let config = ingest_and_convert(tmp.path(), &dates(), 1);
+    let dt = "2023-03-28";
+    let dt_date_days = days_from_pivot_date(get_formatted_date(dt));
+    let dt_dow = day_of_week_mask(dt);
+    let current_time = 78300;
+    let mut frequency_deps = 0;
+    for tile in transit_tiles(&config) {
+        let date_created = tile.header().date_created();
+        let date_before_tile = dt_date_days < date_created;
+        let dt_day = if date_before_tile { 0 } else { dt_date_days - date_created };
+        for edge in tile.directed_edges() {
+            if !edge.is_transit_line() {
+                continue;
+            }
+            let Some(dep) = mjolnir::validatetransit::get_next_departure(
+                &tile,
+                edge.lineid(),
+                current_time,
+                dt_day,
+                dt_dow,
+                date_before_tile,
+                false,
+                false,
+            ) else {
+                continue;
+            };
+            if dep.departure_type() != K_FREQUENCY_SCHEDULE {
+                continue;
+            }
+            frequency_deps += 1;
+            assert!(dep.departure_time() >= current_time);
+            assert!(dep.departure_time() < dep.end_time());
+            assert_eq!(dep.frequency(), T2_HEADSECS);
+        }
+    }
+    assert_eq!(frequency_deps, 2);
+}
+
+#[test]
+fn convert_is_deterministic_across_thread_counts() {
+    let d = dates();
+    let one = tempfile::tempdir().unwrap();
+    let many = tempfile::tempdir().unwrap();
+    rayon::ThreadPoolBuilder::new()
+        .num_threads(1)
+        .build()
+        .unwrap()
+        .install(|| ingest_and_convert(one.path(), &d, 1));
+    rayon::ThreadPoolBuilder::new()
+        .num_threads(8)
+        .build()
+        .unwrap()
+        .install(|| ingest_and_convert(many.path(), &d, 8));
+    let (mut a, mut b) = (Vec::new(), Vec::new());
+    transit_files(&one.path().join("transit_tiles"), &mut a);
+    transit_files(&many.path().join("transit_tiles"), &mut b);
+    let gph = |v: &Vec<PathBuf>| v.iter().filter(|p| p.extension().is_some_and(|e| e == "gph")).count();
+    assert_ne!(gph(&a), 0);
+    assert_eq!(a.len(), b.len());
+    for (fa, fb) in a.iter().zip(&b) {
+        assert_eq!(std::fs::read(fa).unwrap(), std::fs::read(fb).unwrap(), "{}", fa.display());
+    }
+}
+
+/// A local level tile per transit tile with a footway chain through the stations, so the transit
+/// builder has pedestrian edges to connect the in/egresses to.
+fn write_local_tiles(tile_dir: &Path, transit: &[baldr::GraphTile]) {
+    use baldr::graphconstants::{K_NO_ELEVATION_DATA, K_PEDESTRIAN_ACCESS, RoadClass, Use};
+    use baldr::{DirectedEdge, GraphId, NodeInfo, TileHierarchy};
+    use mjolnir::graphtilebuilder::GraphTileBuilder;
+
+    let level = &TileHierarchy::levels()[2];
+    let layout = create_layout();
+    for t in transit {
+        let tileid = t.id().tileid();
+        let mut coords: Vec<PointLL> = layout
+            .values()
+            .copied()
+            .filter(|c| level.tiles.tile_id(c) as u32 == tileid)
+            .collect();
+        coords.sort_by(|a, b| a.lng().total_cmp(&b.lng()).then(a.lat().total_cmp(&b.lat())));
+        let base = level.tiles.base(tileid as i32);
+        let id = GraphId::new(tileid, u32::from(level.level), 0);
+        let mut tb = GraphTileBuilder::new(tile_dir, id, false, true).unwrap();
+        tb.header_builder_mut().set_base_ll(base);
+        let ped = u32::from(K_PEDESTRIAN_ACCESS);
+        for (i, c) in coords.iter().enumerate() {
+            let mut node = NodeInfo::new(base, *c, ped, NodeType::StreetIntersection, false, false, false, false);
+            let edge_index = tb.directededges().len() as u32;
+            node.set_edge_index(edge_index).unwrap();
+            let mut neighbors = Vec::new();
+            if i > 0 {
+                neighbors.push(i - 1);
+            }
+            if i + 1 < coords.len() {
+                neighbors.push(i + 1);
+            }
+            for (local, &j) in neighbors.iter().enumerate() {
+                let (a, b) = (GraphId::new(tileid, 2, i as u32), GraphId::new(tileid, 2, j as u32));
+                let (lo, hi) = if i < j { (i, j) } else { (j, i) };
+                let shape = [coords[lo], coords[hi]];
+                let (offset, _) = tb.add_edge_info(0, a, b, 1000 + lo as u64, K_NO_ELEVATION_DATA, 0, 0, &shape, &[b"footway".to_vec()], &[], &[], 0, false);
+                let mut de = DirectedEdge::default();
+                de.set_endnode(b);
+                de.set_length(coords[i].distance(&coords[j])).unwrap();
+                de.set_use(Use::Footway);
+                de.set_classification(RoadClass::ServiceOther);
+                de.set_forwardaccess(ped);
+                de.set_reverseaccess(ped);
+                de.set_localedgeidx(local as u32);
+                de.set_edgeinfo_offset(offset).unwrap();
+                de.set_forward(i < j);
+                tb.directededges().push(de);
+            }
+            node.set_edge_count(neighbors.len() as u32);
+            tb.nodes().push(node);
+        }
+        tb.store_tile_data().unwrap();
+    }
+}
+
+/// `TransitBuilder::Build` connects every in/egress to both nodes of the closest footway (the
+/// `kTransitConnection` count of `GtfsExample.MakeTile`).
+#[test]
+fn transit_builder_connects_egresses() {
+    use baldr::graphconstants::Use;
+
+    let tmp = tempfile::tempdir().unwrap();
+    let config = ingest_and_convert(tmp.path(), &dates(), 1);
+    let transit = transit_tiles(&config);
+    let tile_dir = tmp.path().join("tiles");
+    write_local_tiles(&tile_dir, &transit);
+
+    let mut v = config.as_value().clone();
+    v["mjolnir"]["tile_dir"] = serde_json::Value::String(tile_dir.to_string_lossy().into_owned());
+    let config = Config::from_value(v).unwrap();
+    mjolnir::transitbuilder::build(&config).unwrap();
+
+    let mut files = Vec::new();
+    transit_files(&tile_dir, &mut files);
+    let mut conn = [0usize; 2];
+    for p in files.iter().filter(|p| p.extension().is_some_and(|e| e == "gph")) {
+        let id = baldr::GraphId::from_tile_path(&p.to_string_lossy()).unwrap();
+        let tile = mjolnir::graphtilebuilder::read_tile(&tile_dir, id).unwrap().unwrap();
+        for (n, node) in tile.nodes().iter().enumerate() {
+            let edges = tile.node_edges(n).unwrap();
+            for (k, e) in edges.iter().enumerate() {
+                assert_eq!(e.localedgeidx() as usize, k);
+                if e.use_type() == Use::TransitConnection {
+                    conn[usize::from(id.level() == 3)] += 1;
+                    assert!(e.forwardaccess() != 0 || e.reverseaccess() != 0);
+                    assert_ne!(e.endnode().level(), id.level());
+                }
+            }
+            assert_eq!(node.edge_count() as usize, edges.len());
+        }
+    }
+    assert_eq!(conn[0], conn[1]);
+    assert_eq!(conn[0] + conn[1], 20);
+}
+
+#[test]
+fn validate_transit_walks_lines() {
+    use mjolnir::validatetransit::{OneStopTest, parse_test_file, sort_tests, validate};
+
+    let tmp = tempfile::tempdir().unwrap();
+    let config = ingest_and_convert(tmp.path(), &dates(), 1);
+
+    let r1 = format!("{F1_NAME}_{R1_ID}");
+    let test_file = tmp.path().join("tests.csv");
+    std::fs::write(
+        &test_file,
+        format!("\"{F1_NAME}_{ST1_ID}\",\"{F1_NAME}_{ST2_ID}\",\"{r1}\",2023-03-28T06:00\n"),
+    )
+    .unwrap();
+    let mut tests = parse_test_file(&test_file);
+    assert_eq!(
+        tests,
+        vec![OneStopTest {
+            origin: format!("{F1_NAME}_{ST1_ID}"),
+            destination: format!("{F1_NAME}_{ST2_ID}"),
+            route_id: r1.clone(),
+            date_time: "2023-03-28T06:00".into(),
+        }]
+    );
+    sort_tests(&mut tests);
+    let empty = std::collections::BTreeSet::new();
+    let walked = validate(&config, &empty, &tests).unwrap();
+
+    // a route that does not serve the origin can never pass
+    let bad = vec![OneStopTest { route_id: "nope".into(), ..tests[0].clone() }];
+    assert!(!validate(&config, &empty, &bad).unwrap());
+    // without tests nothing is validated
+    assert!(!validate(&config, &empty, &[]).unwrap());
+    assert!(walked, "the first route serves the first two stations");
+}
+
+#[test]
+fn validate_transit_parse_log_file() {
+    let tmp = tempfile::tempdir().unwrap();
+    let log = tmp.path().join("route.log");
+    std::fs::write(
+        &log,
+        "2017/01/26 15:03:16.613184 [ANALYTICS] trip_time::1532s\n\
+         2017/01/26 15:03:16.613226 [ANALYTICS] transit_route_stopid::r-dr5re-path\n\
+         2017/01/26 15:03:16.613242 [ANALYTICS] transit_stopid::s-dr5ru65ku6-33rdstreet<781740\n\
+         2017/01/26 15:03:16.613251 [ANALYTICS] transit_stopid::s-dr5ru300e7-23rdstreet<781739\n\
+         2017/01/26 15:03:16.613291 [ANALYTICS] transit_stopid::s-dr5rdxjncx-journalsquare<781724\n\
+         28 2017/01/26 15:03:16.613753 200 6116\n",
+    )
+    .unwrap();
+    assert_eq!(
+        mjolnir::validatetransit::parse_log_file(&log),
+        vec!["s-dr5ru65ku6-33rdstreet<781740,s-dr5rdxjncx-journalsquare<781724,r-dr5re-path".to_string()]
+    );
+}
+
+#[test]
+fn query_transit_logs_departures_and_routes() {
+    use mjolnir::query_transit::{QueryTransitOptions, query_transit};
+
+    let tmp = tempfile::tempdir().unwrap();
+    let config = ingest_and_stitch(tmp.path(), &dates(), 1);
+    let transit_dir: String = config.get("mjolnir.transit_dir").unwrap();
+    // like the C++ tool, the query looks for the pbfs under the local level (2) directory while
+    // ingest writes them under the transit level (3)
+    let mut files = Vec::new();
+    transit_files(&Path::new(&transit_dir).join("3"), &mut files);
+    for f in files {
+        let rel = f.strip_prefix(Path::new(&transit_dir).join("3")).unwrap();
+        let dst = Path::new(&transit_dir).join("2").join(rel);
+        std::fs::create_dir_all(dst.parent().unwrap()).unwrap();
+        std::fs::copy(&f, &dst).unwrap();
+    }
+    let st1 = create_layout()[&'1'];
+    let opts = QueryTransitOptions {
+        o_lat: st1.lat(),
+        o_lng: st1.lng(),
+        o_onestop_id: format!("{F1_NAME}_{ST1_ID}_platform"),
+        ..QueryTransitOptions::default()
+    };
+    let lines = query_transit(Some(&transit_dir), &opts).unwrap();
+    assert!(lines.iter().any(|l| l == "Departures:"));
+    assert!(lines.iter().any(|l| l == "Routes:"));
+    assert!(lines.iter().any(|l| l.starts_with(" Route: 0 Trip: ")), "{lines:?}");
+    assert!(lines.iter().any(|l| l.starts_with("Route idx = 0: ")));
+
+    let missing = query_transit(Some("/nonexistent/transit"), &opts).unwrap();
+    assert_eq!(missing.last().map(String::as_str), Some("Transit directory not found."));
+}
