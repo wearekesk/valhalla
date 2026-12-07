@@ -75,7 +75,7 @@ pub use double_bucket_queue::DoubleBucketQueue;
 pub use edge_info::{EdgeInfo, EdgeInfoInner, NameInfo};
 pub use error::{Error, Result};
 pub use graph_id::GraphId;
-pub use graph_reader::{GraphTilePtr, LimitedGraphReader};
+pub use graph_reader::{GraphTilePtr, LimitedGraphReader, TileEdge};
 pub use graph_tile::{GraphTile, OneStops};
 pub use graph_tile_header::GraphTileHeader;
 pub use graphconstants::*;
