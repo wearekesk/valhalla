@@ -1,5 +1,7 @@
 //! Port of `test/gurka/test_ramps_tc.cc`.
 
+#![allow(clippy::too_many_lines)]
+
 use baldr::{RoadClass, Use};
 use graph_reader::GraphReader;
 use gurka::detail::map_to_coordinates_default;
