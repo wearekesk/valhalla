@@ -228,17 +228,17 @@ fn shortcut_graph() -> ShortcutGraph {
     // the base edges leaving s0 and s3 are superseded by the shortcut (local index 0)
     let b0 = spec.edge_with(s0, s1, 100, |de, fwd| {
         if fwd {
-            first_superseded(de, fwd)
+            first_superseded(de, fwd);
         } else {
-            base(de, fwd)
+            base(de, fwd);
         }
     });
     let b1 = spec.edge_with(s1, s2, 100, base);
     let b2 = spec.edge_with(s2, s3, 100, |de, fwd| {
         if fwd {
-            base(de, fwd)
+            base(de, fwd);
         } else {
-            first_superseded(de, fwd)
+            first_superseded(de, fwd);
         }
     });
     for (a, b) in [(s0, x0), (s0, x1), (s3, y0), (s3, y1)] {

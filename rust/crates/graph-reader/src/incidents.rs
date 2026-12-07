@@ -438,7 +438,7 @@ impl IncidentWatcher {
             IncidentConfig::from_config(mjolnir),
             tileset,
             Box::new(|config, tileset, state, interrupt| {
-                watch(&config, &tileset, &state, interrupt)
+                watch(&config, &tileset, &state, interrupt);
             }),
         )
     }

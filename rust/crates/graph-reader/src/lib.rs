@@ -19,7 +19,9 @@
     clippy::missing_errors_doc,
     clippy::missing_panics_doc,
     clippy::float_cmp,
-    clippy::similar_names
+    clippy::similar_names,
+    // ports keep the shape of long C++ functions
+    clippy::too_many_lines
 )]
 
 pub mod connectivity_map;
