@@ -3407,9 +3407,17 @@ name = "thor"
 version = "0.1.0"
 dependencies = [
  "baldr",
+ "bytemuck",
+ "bytes",
+ "config",
+ "errors",
+ "graph-reader",
+ "loki",
  "midgard",
  "proto",
+ "serde_json",
  "sif",
+ "tracing",
 ]
 
 [[package]]

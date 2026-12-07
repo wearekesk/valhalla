@@ -1,7 +1,8 @@
 [package]
 name = "thor"
 version = "0.1.0"
-edition = "2021"
+edition.workspace = true
+publish.workspace = true
 description = "Pathfinding algorithms for the Valhalla routing engine"
 
 [lints]
@@ -12,3 +13,13 @@ midgard = { path = "../midgard" }
 baldr = { path = "../baldr" }
 sif = { path = "../sif" }
 proto = { path = "../proto" }
+loki = { path = "../loki" }
+graph-reader = { path = "../graph-reader" }
+errors = { path = "../errors" }
+config = { path = "../config" }
+tracing.workspace = true
+
+[dev-dependencies]
+bytemuck.workspace = true
+bytes.workspace = true
+serde_json.workspace = true
