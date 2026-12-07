@@ -7,7 +7,8 @@
     clippy::cast_precision_loss,
     clippy::cast_possible_wrap,
     clippy::too_many_lines,
-    clippy::similar_names
+    clippy::similar_names,
+    clippy::float_cmp
 )]
 #![allow(dead_code)]
 
@@ -227,6 +228,7 @@ impl GraphSpec {
             ni.set_timezone(spec.timezone).unwrap();
             ni.set_transition_index(transitions.len() as u32);
             ni.set_transition_count(spec.transitions.len() as u32);
+            ni.set_access(u32::from(baldr::K_ALL_ACCESS));
             if let Some(f) = spec.attrs {
                 f(&mut ni);
             }
@@ -236,7 +238,7 @@ impl GraphSpec {
             }
             nodes.push(ni);
 
-            for d in &per[n] {
+            for (local, d) in per[n].iter().enumerate() {
                 let e = &self.edges[d.spec];
                 let mut de = DirectedEdge::default();
                 let end = self.node_id(d.to);
@@ -247,6 +249,8 @@ impl GraphSpec {
                     .position(|r| r.spec == d.spec && r.forward_dir != d.forward_dir)
                     .unwrap_or(0);
                 de.set_opp_index(opp as u32);
+                de.set_localedgeidx(local as u32);
+                de.set_opp_local_idx(opp as u32);
                 de.set_length(f64::from(e.length)).unwrap();
                 de.set_forward(true);
                 de.set_edgeinfo_offset(edgeinfo.len() as u32).unwrap();
