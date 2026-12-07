@@ -3413,6 +3413,7 @@ dependencies = [
  "errors",
  "graph-reader",
  "loki",
+ "meili",
  "midgard",
  "prost 0.14.6",
  "proto",

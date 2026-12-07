@@ -501,8 +501,8 @@ pub struct IsochroneResult {
     pub grid: GriddedData<2>,
 }
 
-/// `thor_worker_t::isochrones` up to serialization. `mode_costing`/`mode` are the request's
-/// costings (`parse_costing`). Returns `None` for an `/expansion` request.
+/// `thor_worker_t::isochrones` from `parse_costing` on: `mode_costing`/`mode` are the request's
+/// costings. Returns `None` for an `/expansion` request.
 pub fn isochrones(
     isochrone_gen: &mut Isochrone,
     request: &mut Api,
@@ -546,6 +546,29 @@ pub fn isochrones(
         return Ok(None);
     }
     Ok(Some(IsochroneResult { intervals, grid }))
+}
+
+impl crate::worker::ThorWorker {
+    /// `isochrones` up to serialization (`tyr::serializeIsochrones` is tyr's). Returns `None`
+    /// for an `/expansion` request.
+    ///
+    /// # Errors
+    /// Costing errors and the errors of the expansion.
+    pub fn isochrones(&mut self, request: &mut Api) -> Result<Option<IsochroneResult>> {
+        let start = std::time::Instant::now();
+        let r = (|| {
+            self.parse_costing(request)?;
+            isochrones(
+                &mut self.isochrone_gen,
+                request,
+                &self.reader,
+                &mut self.mode_costing,
+                self.mode,
+            )
+        })();
+        Self::record_latency(request, start);
+        r
+    }
 }
 
 // ---------------------------------------------------------------------------------------------

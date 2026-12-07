@@ -13,10 +13,11 @@ use std::sync::Arc;
 
 use baldr::{ConditionalEvaluator, ConditionalTime, GraphId};
 use common::{GraphSpec, latlng, tile_at};
+use meili::{EdgeSegment, MatchResult};
 use proto::costing::Type;
 use proto::{Location, Options};
 use sif::{CostFactory, ModeCosting, TravelMode, parse_costing_options};
-use thor::map_matcher::{EdgeSegment, MapMatcher, MatchResult};
+use thor::map_matcher::MapMatcher;
 
 struct NeverActive;
 impl ConditionalEvaluator for NeverActive {
@@ -93,13 +94,7 @@ fn shape(n: usize) -> Vec<Location> {
 }
 
 fn segment(edgeid: GraphId, source: f64, target: f64, first: i32, last: i32) -> EdgeSegment {
-    EdgeSegment {
-        source,
-        target,
-        first_match_idx: first,
-        last_match_idx: last,
-        ..EdgeSegment::new(edgeid)
-    }
+    EdgeSegment::new(edgeid, source, target, first, last, false, -1).unwrap()
 }
 
 fn result(edgeid: GraphId, distance_along: f64, epoch_time: f64) -> MatchResult {

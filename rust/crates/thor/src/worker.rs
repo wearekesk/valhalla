@@ -1,8 +1,11 @@
-//! Port of the route parts of `valhalla/thor/worker.h` / `src/thor/worker.cc` (`thor_worker_t`)
-//! plus the hierarchy limit helpers of `src/worker.cc` the route action needs.
+//! Port of `valhalla/thor/worker.h` / `src/thor/worker.cc` (`thor_worker_t`) plus the hierarchy
+//! limit helpers of `src/worker.cc`.
 //!
-//! The matrix, isochrone, expansion, optimized route and centroid members of `thor_worker_t`
-//! belong to their own modules and are added to [`ThorWorker`] there.
+//! The actions are `impl ThorWorker` blocks in their C++ files' modules: route and centroid in
+//! `route_action`, matrix in `matrix_action`, isochrones in `isochrone`, optimized route,
+//! expansion, trace route and trace attributes in theirs. The actions stop short of
+//! serialization, which is tyr's: they fill the request (`trip`, `matrix`, `expansion`) or
+//! return what the serializer needs.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -12,7 +15,7 @@ use baldr::{AttributesController, TileHierarchy};
 use config::Config;
 use errors::ValhallaError;
 use graph_reader::GraphReader;
-use proto::{Api, HierarchyLimits, StatisticType, Location, Options, PathEdge, Statistic, TripLeg};
+use proto::{Api, HierarchyLimits, Location, Options, PathEdge, Statistic, StatisticType, TripLeg};
 use sif::hierarchy_limits::{
     K_DEFAULT_EXPANSION_WITHIN_DIST, K_DEFAULT_EXPANSION_WITHIN_DIST_BIDIR,
     K_DEFAULT_MAX_UP_TRANSITIONS, K_MAX_DISTANCE, K_UNLIMITED_TRANSITIONS,
@@ -20,11 +23,17 @@ use sif::hierarchy_limits::{
 use sif::{CostFactory, CostingExt, DynamicCost, ModeCosting, TravelMode};
 
 use crate::bidirectional_astar::BidirectionalAStar;
+use crate::centroid::Centroid;
+use crate::costmatrix::CostMatrix;
+use crate::isochrone::Isochrone;
+use crate::matrix_action::SourceToTargetAlgorithm;
 use crate::multimodal::MultiModalPathAlgorithm;
 use crate::multimodal_astar::MultimodalAStar;
-use crate::pathalgorithm::{InterruptFn, PathAlgorithm, std_exception};
+use crate::pathalgorithm::{ExpansionCallback, InterruptFn, PathAlgorithm, std_exception};
 use crate::timedep_forward::TimeDepForward;
 use crate::timedep_reverse::TimeDepReverse;
+use crate::timedistancebssmatrix::TimeDistanceBSSMatrix;
+use crate::timedistancematrix::TimeDistanceMatrix;
 
 /// Default maximum distance (meters) of time dependent routes (single direction A*).
 pub const K_DEFAULT_MAX_TIME_DEPENDENT_DISTANCE: f32 = 500_000.0;
@@ -226,9 +235,11 @@ pub enum PathAlgorithmKind {
     MultimodalAStar,
 }
 
-/// `thor_worker_t` (route parts).
+/// `thor_worker_t`.
 pub struct ThorWorker {
     pub mode: TravelMode,
+    /// the measurements of a trace request (`parse_measurements`)
+    pub trace: Vec<meili::Measurement>,
     pub factory: CostFactory,
     pub mode_costing: ModeCosting,
 
@@ -238,12 +249,21 @@ pub struct ThorWorker {
     pub timedep_forward: TimeDepForward,
     pub timedep_reverse: TimeDepReverse,
 
+    pub costmatrix: CostMatrix,
+    pub time_distance_matrix: TimeDistanceMatrix,
+    pub time_distance_bss_matrix: TimeDistanceBSSMatrix,
+
+    pub isochrone_gen: Isochrone,
+    /// the map matcher of the current trace request
+    pub matcher: Option<meili::MapMatcher>,
     pub max_timedep_distance: f32,
     pub max_matrix_distance: HashMap<String, f32>,
+    pub source_to_target_algorithm: SourceToTargetAlgorithm,
     pub costmatrix_allow_second_pass: bool,
-    pub source_to_target_algorithm: String,
     pub reader: Arc<GraphReader>,
+    pub matcher_factory: meili::MapMatcherFactory,
     pub controller: AttributesController,
+    pub centroid_gen: Centroid,
 
     pub allow_hierarchy_limits_modifications: bool,
     pub hierarchy_limits_config_astar: HierarchyLimitsConfig,
@@ -251,11 +271,6 @@ pub struct ThorWorker {
     pub hierarchy_limits_config_costmatrix: HierarchyLimitsConfig,
 
     pub interrupt: Option<InterruptFn>,
-
-    /// `matcher_factory`: meili's map matcher over a request's shape
-    pub matcher_factory: Option<crate::trace_route_action::TraceMatcherFactory>,
-    /// `matcher`: the map matcher of the current request
-    pub matcher: Option<Box<dyn crate::trace_route_action::TraceMatcher>>,
 }
 
 impl std::fmt::Debug for ThorWorker {
@@ -271,9 +286,11 @@ impl ThorWorker {
     /// `thor_worker_t(config, graph_reader)`: the reader is created from `mjolnir` when not
     /// given.
     ///
+    /// Missing `thor` and `meili` sections are taken as empty.
+    ///
     /// # Errors
-    /// The C++ ptree lookups of missing keys (`service_limits.<costing>.max_matrix_distance`)
-    /// and reader construction failures.
+    /// The C++ ptree lookups of missing keys (`service_limits.<costing>.max_matrix_distance`),
+    /// an invalid `meili` section and reader construction failures.
     pub fn new(config: &Config, graph_reader: Option<Arc<GraphReader>>) -> Result<Self, String> {
         let thor = config.get_child("thor").unwrap_or_default();
         let reader = if let Some(r) = graph_reader {
@@ -318,8 +335,29 @@ impl ThorWorker {
             }
         }
 
+        let conf_algorithm: String = config.get_or(
+            "thor.source_to_target_algorithm",
+            "select_optimal".to_string(),
+        );
+        let source_to_target_algorithm = match conf_algorithm.as_str() {
+            "timedistancematrix" => SourceToTargetAlgorithm::TimeDistanceMatrix,
+            "costmatrix" => SourceToTargetAlgorithm::CostMatrix,
+            _ => SourceToTargetAlgorithm::SelectOptimal,
+        };
+
+        let matcher_factory = if config.get_child("meili").is_ok() {
+            meili::MapMatcherFactory::new(config, Some(Arc::clone(&reader)))
+        } else {
+            let mut root = config.clone().into_value();
+            root["meili"] = serde_json::json!({});
+            let root = Config::from_value(root).map_err(|e| e.to_string())?;
+            meili::MapMatcherFactory::new(&root, Some(Arc::clone(&reader)))
+        }
+        .map_err(|e| e.to_string())?;
+
         Ok(Self {
             mode: TravelMode::Pedestrian,
+            trace: Vec::new(),
             factory: CostFactory::new(Arc::new(baldr::TzConditionalEvaluator)),
             mode_costing: ModeCosting::default(),
             bidir_astar: BidirectionalAStar::new(&thor),
@@ -327,16 +365,22 @@ impl ThorWorker {
             multi_modal_transit: MultiModalPathAlgorithm::new(&thor),
             timedep_forward: TimeDepForward::new(&thor),
             timedep_reverse: TimeDepReverse::new(&thor),
+            costmatrix: CostMatrix::new(&thor),
+            time_distance_matrix: TimeDistanceMatrix::new(&thor),
+            time_distance_bss_matrix: TimeDistanceBSSMatrix::new(&thor),
+            isochrone_gen: Isochrone::new(&thor),
+            matcher: None,
             max_timedep_distance: config.get_or(
                 "service_limits.max_timedep_distance",
                 K_DEFAULT_MAX_TIME_DEPENDENT_DISTANCE,
             ),
             max_matrix_distance,
+            source_to_target_algorithm,
             costmatrix_allow_second_pass: config.get_or("thor.costmatrix.allow_second_pass", false),
-            source_to_target_algorithm: config
-                .get_or("thor.source_to_target_algorithm", "select_optimal".to_string()),
             reader,
+            matcher_factory,
             controller: AttributesController::default(),
+            centroid_gen: Centroid::new(&thor),
             allow_hierarchy_limits_modifications: config
                 .get_or("service_limits.hierarchy_limits.allow_modification", false),
             hierarchy_limits_config_astar: parse_hierarchy_limits_from_config(
@@ -355,8 +399,6 @@ impl ThorWorker {
                 true,
             ),
             interrupt: None,
-            matcher_factory: None,
-            matcher: None,
         })
     }
 
@@ -393,6 +435,33 @@ impl ThorWorker {
         self.mode_costing = mode_costing;
         self.mode = mode;
         Ok(costing_str)
+    }
+
+    /// `check_hierarchy_limits` on the hierarchy limits of the current costing, with the
+    /// request's costing options. Returns whether user limits had to be changed.
+    ///
+    /// # Errors
+    /// When the costing is missing or shared outside the worker.
+    pub fn check_costing_hierarchy_limits(
+        &mut self,
+        options: &Options,
+        config: &HierarchyLimitsConfig,
+    ) -> Result<bool, ValhallaError> {
+        let costing_options = request_costing_options(options);
+        let allow = self.allow_hierarchy_limits_modifications;
+        let cost = costing_mut(&mut self.mode_costing, self.mode)?;
+        let use_limits = cost.base().use_hierarchy_limits();
+        let mut limits = std::mem::take(cost.base_mut().hierarchy_limits_mut());
+        let warn = check_hierarchy_limits(
+            &mut limits,
+            cost,
+            &costing_options,
+            config,
+            allow,
+            use_limits,
+        );
+        *cost.base_mut().hierarchy_limits_mut() = limits;
+        Ok(warn)
     }
 
     /// `adjust_locations`: moves filtered candidates to the regular ones when there are no
@@ -441,8 +510,9 @@ impl ThorWorker {
                         if skip_ranking {
                             candidate.distance = 0.0;
                         } else {
-                            candidate.distance =
-                                candidate.distance * candidate.distance * f64::from(K_DISTANCE_SCALE);
+                            candidate.distance = candidate.distance
+                                * candidate.distance
+                                * f64::from(K_DISTANCE_SCALE);
                         }
                         if f64::from(min_score) > candidate.distance {
                             min_score = candidate.distance as f32;
@@ -476,19 +546,64 @@ impl ThorWorker {
         }
     }
 
-    /// `set_interrupt`.
+    /// `set_interrupt`: also handed to the graph reader.
     pub fn set_interrupt(&mut self, interrupt: Option<InterruptFn>) {
         self.interrupt = interrupt;
+        self.reader.set_interrupt(self.reader_interrupt());
     }
 
-    /// `cleanup`: clears the route algorithms and trims the reader cache.
+    /// The interrupt as the graph reader and meili take it: true to abort.
+    pub fn reader_interrupt(&self) -> Option<graph_reader::Interrupt> {
+        self.interrupt
+            .clone()
+            .map(|f| -> graph_reader::Interrupt { Arc::new(move || f().is_err()) })
+    }
+
+    /// A meili error as a thor error; an interrupted match fails with the interrupt's error.
+    pub fn meili_error(&self, e: meili::Error) -> ValhallaError {
+        if matches!(e, meili::Error::Interrupted)
+            && let Some(Err(interrupted)) = self.interrupt.as_ref().map(|f| f())
+        {
+            return interrupted;
+        }
+        e.into()
+    }
+
+    /// `set_track_expansion` of every path and matrix algorithm and the isochrone's inner
+    /// callback.
+    pub fn set_track_expansion(&mut self, callback: Option<&ExpansionCallback>) {
+        for kind in [
+            PathAlgorithmKind::MultiModalTransit,
+            PathAlgorithmKind::TimeDepForward,
+            PathAlgorithmKind::TimeDepReverse,
+            PathAlgorithmKind::BidirectionalAStar,
+            PathAlgorithmKind::MultimodalAStar,
+        ] {
+            self.algorithm_mut(kind)
+                .set_track_expansion(callback.cloned());
+        }
+        self.costmatrix.base.expansion_callback = callback.cloned();
+        self.time_distance_matrix.base.expansion_callback = callback.cloned();
+        self.time_distance_bss_matrix.base.expansion_callback = callback.cloned();
+        self.isochrone_gen
+            .set_inner_expansion_callback(callback.cloned());
+    }
+
+    /// `cleanup`: clears the algorithms, the trace and the matcher caches, and trims the reader
+    /// cache.
     pub fn cleanup(&mut self) {
         self.bidir_astar.clear();
         self.timedep_forward.clear();
         self.timedep_reverse.clear();
         self.multi_modal_transit.clear();
         self.multimodal_astar.clear();
-        self.matcher = None;
+        self.trace.clear();
+        self.costmatrix.clear();
+        self.time_distance_matrix.clear();
+        self.time_distance_bss_matrix.clear();
+        self.isochrone_gen.clear();
+        self.centroid_gen.clear();
+        self.matcher_factory.clear_full_cache();
         if self.reader.over_committed() {
             self.reader.trim();
         }

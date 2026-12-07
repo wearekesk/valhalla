@@ -55,6 +55,7 @@ pub mod timedep_forward;
 pub mod timedep_reverse;
 pub mod timedistancebssmatrix;
 pub mod timedistancematrix;
+pub mod trace_attributes_action;
 pub mod trace_route_action;
 pub mod triplegbuilder;
 pub mod triplegbuilder_utils;

@@ -14,7 +14,7 @@
 
 mod common;
 
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use baldr::{DirectedEdge, GraphId, K_AUTO_ACCESS};
 use graph_reader::GraphReader;
@@ -31,7 +31,6 @@ use thor::costmatrix::CostMatrix;
 use thor::dijkstras::DijkstrasReach;
 use thor::expansion_action::expansion;
 use thor::isochrone::{Isochrone, isochrones};
-use thor::optimized_route_action::optimized_route;
 use thor::pathalgorithm::ExpansionType;
 
 use common::{ALL_ACTIONS, GraphSpec, SimpleCost, TestCost, TestFactory, make_config};
@@ -432,35 +431,23 @@ fn optimized_route_reorders_locations() {
     };
     loki()(reader.clone()).matrix(&mut request).expect("loki");
 
-    let mut mode_costing = simple_mode_costing();
-    let mut cm = CostMatrix::default();
-    let routed = Arc::new(Mutex::new(Vec::new()));
-    let routed_c = routed.clone();
-    let mut route = |api: &mut Api, _: &mut ModeCosting| {
-        *routed_c.lock().unwrap() = api
-            .options
-            .as_ref()
-            .unwrap()
-            .locations
-            .iter()
-            .map(loki::pbf::to_ll)
-            .collect::<Vec<_>>();
-        Ok(())
-    };
-    let mut no_check = |_: &mut dyn sif::DynamicCost, _: &Options| None;
-    optimized_route(
-        &mut cm,
-        &mut request,
-        &reader,
-        &mut mode_costing,
-        TravelMode::Drive,
-        400_000.0,
-        None,
-        &mut no_check,
-        &mut route,
-    )
+    let config = config::Config::from_value(serde_json::json!({
+        "service_limits": {"auto": {"max_matrix_distance": 400000.0}}
+    }))
     .unwrap();
-    let order = routed.lock().unwrap().clone();
+    let mut worker = ThorWorker::new(&config, Some(reader.clone())).unwrap();
+    ThorWorker::adjust_locations(&mut request);
+    worker.mode_costing = simple_mode_costing();
+    worker.mode = TravelMode::Drive;
+    worker.optimize_locations(&mut request, "auto").unwrap();
+    let order: Vec<PointLL> = request
+        .options
+        .as_ref()
+        .unwrap()
+        .locations
+        .iter()
+        .map(loki::pbf::to_ll)
+        .collect();
     let expected = [nodes[0], nodes[1], nodes[2], nodes[3], nodes[15]];
     assert_eq!(order.len(), 5);
     for (a, b) in order.iter().zip(expected) {

@@ -15,6 +15,7 @@ sif = { path = "../sif" }
 proto = { path = "../proto" }
 graph-reader = { path = "../graph-reader" }
 loki = { path = "../loki" }
+meili = { path = "../meili" }
 errors = { path = "../errors" }
 config = { path = "../config" }
 prost.workspace = true

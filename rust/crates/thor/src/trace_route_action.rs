@@ -1,8 +1,8 @@
 //! Port of `src/thor/trace_route_action.cc`: turns a GPS trace into trip legs, by edge walking
 //! (`edge_walk`), map matching (`map_snap`) or edge walking with a map matching fallback.
 //!
-//! Map matching itself is meili's: the worker reaches it through [`TraceMatcher`], created per
-//! request by [`ThorWorker::matcher_factory`] (`MapMatcherFactory::Create` + `parse_measurements`).
+//! Map matching itself is meili's: `parse_measurements` creates the request's matcher from the
+//! worker's `MapMatcherFactory` and collects the trace measurements.
 
 use std::collections::HashMap;
 use std::time::Instant;
@@ -14,40 +14,17 @@ use midgard::PointLL;
 use proto::options::{Action, Format, HasAlternates};
 use proto::{Api, Location, Options, PathEdge, ShapeMatch, TripLeg, TripRoute};
 
-use crate::map_matcher::{EdgeSegment, MapMatcher, MatchResult, MatchedPath};
-use crate::pathalgorithm::{InterruptFn, PathInfo, correlation_mut, std_exception};
+use meili::{EdgeSegment, MatchResult, MatchResults, Measurement};
+
+use loki::pbf::LocationExt;
+
+use crate::map_matcher::{MapMatcher, MatchedPath};
+use crate::pathalgorithm::{PathInfo, correlation_mut, std_exception};
 use crate::route_matcher::RouteMatcher;
 use crate::triplegbuilder::{EdgeTrimmingInfo, TripLegBuilder};
 use crate::worker::{ThorWorker, attributes_controller};
 
 type EdgeTrimming = HashMap<usize, (EdgeTrimmingInfo, EdgeTrimmingInfo)>;
-
-/// One of the top-k results of `meili::MapMatcher::OfflineMatch`.
-#[derive(Debug, Clone, Default)]
-pub struct MatchResults {
-    /// one per trace point
-    pub results: Vec<MatchResult>,
-    pub segments: Vec<EdgeSegment>,
-    pub score: f32,
-    /// per result: the number of correlated edges of the candidate of its state
-    /// (`state_container().state(stateid).candidate().correlation().edges().size()`), `None`
-    /// for results without a state (`!HasState()`)
-    pub candidate_edge_counts: Vec<Option<usize>>,
-}
-
-/// The part of `meili::MapMatcher` the trace actions use.
-pub trait TraceMatcher: Send {
-    fn set_interrupt(&mut self, interrupt: Option<InterruptFn>);
-    /// The number of trace measurements (`trace.size()`).
-    fn trace_len(&self) -> usize;
-    /// `OfflineMatch(trace, k)`.
-    fn offline_match(&mut self, k: u32) -> Result<Vec<MatchResults>, ValhallaError>;
-}
-
-/// `MapMatcherFactory::Create(options)` followed by `parse_measurements`: a matcher over the
-/// request's shape points.
-pub type TraceMatcherFactory =
-    Box<dyn Fn(&Options) -> Result<Box<dyn TraceMatcher>, ValhallaError> + Send + Sync>;
 
 /// `(normalized score, raw score, match results)` of each top-k map match.
 pub type MapMatchResult = (f32, f32, Vec<MatchResult>);
@@ -56,7 +33,13 @@ pub type MapMatchResult = (f32, f32, Vec<MatchResult>);
 const K_RAW_SCORE_INDEX: usize = 1;
 
 /// `add_path_edge`: makes `edge_id` the only candidate of the location.
-fn add_path_edge(l: &mut Location, edge_id: GraphId, percent_along: f64, ll: PointLL, distance: f64) {
+fn add_path_edge(
+    l: &mut Location,
+    edge_id: GraphId,
+    percent_along: f64,
+    ll: PointLL,
+    distance: f64,
+) {
     let c = correlation_mut(l);
     c.edges.clear();
     c.edges.push(PathEdge {
@@ -189,16 +172,37 @@ impl ThorWorker {
         Ok(())
     }
 
-    /// `parse_measurements`: creates the request's map matcher over its shape.
+    /// `parse_measurements`: creates the request's map matcher and appends the shape points to
+    /// the trace as measurements.
     ///
     /// # Errors
-    /// The factory's errors (`424` for bad measurements); without a factory, a runtime error.
+    /// The factory's errors (C++ rethrows `std::invalid_argument` as `std::runtime_error`, both
+    /// 499 here); `424` for a measurement with a negative accuracy or radius.
     pub fn parse_measurements(&mut self, request: &Api) -> Result<(), ValhallaError> {
         let options = request.options.clone().unwrap_or_default();
-        let Some(factory) = self.matcher_factory.as_ref() else {
-            return Err(std_exception("No map matcher is configured for the thor worker"));
-        };
-        self.matcher = Some(factory(&options)?);
+        let matcher = self.matcher_factory.create(&options)?;
+        let gps_accuracy = matcher.config().emission_cost.gps_accuracy_meters;
+        let search_radius = matcher.config().candidate_search.search_radius_meters;
+        self.matcher = Some(matcher);
+        for pt in &options.shape {
+            let measurement = Measurement::new(
+                loki::pbf::to_ll(pt),
+                if pt.has_accuracy_case() {
+                    pt.accuracy() as f32
+                } else {
+                    gps_accuracy
+                },
+                if pt.has_radius_case() {
+                    pt.radius() as f32
+                } else {
+                    search_radius
+                },
+                pt.time(),
+                meili::pbf::location_type(pt),
+            )
+            .map_err(|_| ValhallaError::from_code(424))?;
+            self.trace.push(measurement);
+        }
         Ok(())
     }
 
@@ -250,7 +254,16 @@ impl ThorWorker {
             let route = trip.routes.last_mut().expect("route was just added");
             route.legs.push(TripLeg::default());
             let leg = route.legs.last_mut().expect("leg was just added");
-            build_leg(self, options, pleg, origin, dest, leg, "edge_walk", &HashMap::new())?;
+            build_leg(
+                self,
+                options,
+                pleg,
+                origin,
+                dest,
+                leg,
+                "edge_walk",
+                &HashMap::new(),
+            )?;
             origin = dest;
         }
         Ok(())
@@ -262,12 +275,12 @@ impl ThorWorker {
     /// # Errors
     /// Matching and leg building errors; a match without segments is a runtime error.
     pub fn map_match(&mut self, request: &mut Api) -> Result<Vec<MapMatchResult>, ValhallaError> {
-        let interrupt = self.interrupt.clone();
+        let interrupt = self.reader_interrupt();
         let Some(matcher) = self.matcher.as_mut() else {
             return Err(std_exception("No map matcher for the request"));
         };
         matcher.set_interrupt(interrupt);
-        if matcher.trace_len() == 0 {
+        if self.trace.is_empty() {
             return Ok(Vec::new());
         }
 
@@ -281,11 +294,11 @@ impl ThorWorker {
         } else {
             1
         };
-        let topk_match_results = match matcher.offline_match(topk) {
+        let topk_match_results = match matcher.offline_match(&self.trace, topk) {
             Ok(r) => r,
             Err(e) => {
                 request.options = Some(options);
-                return Err(e);
+                return Err(self.meili_error(e));
             }
         };
 
@@ -315,7 +328,8 @@ impl ThorWorker {
                 options,
             )?;
 
-            if options.action == Action::TraceRoute as i32 && options.format == Format::Osrm as i32 {
+            if options.action == Action::TraceRoute as i32 && options.format == Format::Osrm as i32
+            {
                 let mut tile: Option<GraphTilePtr> = None;
                 for (i, m) in result.results.iter().enumerate() {
                     if !m.edgeid.is_valid() {
@@ -333,17 +347,32 @@ impl ThorWorker {
                         ..Default::default()
                     });
 
-                    let Some(Some(count)) = result.candidate_edge_counts.get(i) else {
+                    if !m.has_state() {
                         continue;
-                    };
-                    for _ in 0..count.saturating_sub(1) {
+                    }
+                    let count = self.matcher.as_ref().map_or(0, |matcher| {
+                        matcher
+                            .state_container()
+                            .state(m.stateid)
+                            .candidate()
+                            .correlation
+                            .as_ref()
+                            .map_or(0, |c| c.edges.len())
+                    });
+                    for _ in 1..count {
                         c.edges.push(PathEdge::default());
                     }
                 }
             }
 
             if options.action == Action::TraceAttributes as i32 {
-                self.build_trace(&paths, &result.segments, &mut result.results, options, request)?;
+                self.build_trace(
+                    &paths,
+                    &result.segments,
+                    &mut result.results,
+                    options,
+                    request,
+                )?;
             } else {
                 // trace_route can return multiple trip paths
                 self.build_route(&paths, &result.segments, &result.results, options, request)?;

@@ -11,9 +11,12 @@ use graph_reader::GraphTilePtr;
 use midgard::PointLL;
 use proto::location::Type as LocationType;
 use proto::options::{DateTimeType, HasAlternates};
-use proto::{Api, Location, PathEdge, Trip, TripRoute};
+use proto::{Api, Location, PathEdge, Trip, TripLeg, TripRoute};
 
-use crate::pathalgorithm::{PathInfo, correlated_edges, correlation_mut, latlng_lat, latlng_lng};
+use crate::pathalgorithm::{
+    ExpansionType, PathInfo, correlated_edges, correlation_mut, latlng_lat, latlng_lng,
+    std_exception,
+};
 use crate::triplegbuilder::{EdgeTrimmingInfo, TripLegBuilder};
 use crate::worker::{
     PathAlgorithmKind, ThorWorker, add_warning, attributes_controller, check_hierarchy_limits,
@@ -145,6 +148,73 @@ fn location_ll(l: &Location) -> PointLL {
 }
 
 impl ThorWorker {
+    /// `centroid`: one route from each location to the point where their expansions meet.
+    ///
+    /// # Errors
+    /// Costing errors and the errors of the expansion and of trip leg building.
+    pub fn centroid(&mut self, request: &mut Api) -> Result<(), ValhallaError> {
+        let start = Instant::now();
+        let r = self.centroid_impl(request);
+        Self::record_latency(request, start);
+        r
+    }
+
+    fn centroid_impl(&mut self, request: &mut Api) -> Result<(), ValhallaError> {
+        Self::adjust_locations(request);
+        self.controller = attributes_controller(&request.options.clone().unwrap_or_default());
+        self.parse_costing(request)?;
+        let mut destination = Location::default();
+
+        // get all the routes
+        let paths = self.centroid_gen.expand(
+            ExpansionType::Forward,
+            request,
+            &self.reader,
+            &mut self.mode_costing,
+            self.mode,
+            &mut destination,
+        )?;
+
+        // serialize path information of each route into protobuf route objects
+        let options = request.options.clone().unwrap_or_default();
+        let algorithms = ["centroid".to_string()];
+        for (i, path) in paths.iter().enumerate() {
+            // the centroid could be either direction of the edge so here we set which it was by id
+            let mut dest = destination.clone();
+            let last = path
+                .last()
+                .ok_or_else(|| std_exception("Empty centroid path"))?;
+            correlation_mut(&mut dest).edges[0].graph_id = last.edgeid.value;
+
+            // actually build the route object
+            let trip = request.trip.get_or_insert_with(Trip::default);
+            trip.routes.push(TripRoute {
+                legs: vec![TripLeg::default()],
+                ..Default::default()
+            });
+            let leg = &mut trip.routes.last_mut().expect("route was just added").legs[0];
+            let origin = &mut request
+                .options
+                .get_or_insert_with(Default::default)
+                .locations[i];
+            TripLegBuilder::build(
+                &options,
+                &self.controller,
+                &self.reader,
+                &self.mode_costing,
+                path,
+                origin,
+                &mut dest,
+                leg,
+                &algorithms,
+                self.interrupt.as_ref(),
+                &HashMap::new(),
+                &[],
+            )?;
+        }
+        Ok(())
+    }
+
     /// `route`: the trip legs between the request locations.
     ///
     /// # Errors
@@ -205,10 +275,10 @@ impl ThorWorker {
             return PathAlgorithmKind::MultimodalAStar;
         }
 
-        let (date_time_type, prioritize_bidirectional) = request
-            .options
-            .as_ref()
-            .map_or((0, false), |o| (o.date_time_type, o.prioritize_bidirectional));
+        let (date_time_type, prioritize_bidirectional) =
+            request.options.as_ref().map_or((0, false), |o| {
+                (o.date_time_type, o.prioritize_bidirectional)
+            });
         let invariant = date_time_type == DateTimeType::Invariant as i32;
 
         // If the origin has date_time set use timedep_forward method if the distance between
@@ -601,12 +671,8 @@ impl ThorWorker {
                         // advance the time for the next destination (i.e. algo origin) by the
                         // waiting_secs of this origin (i.e. algo destination)
                         if origin.waiting_secs != 0.0 && !origin.date_time.is_empty() {
-                            let origin_dt = offset_date(
-                                &origin.date_time,
-                                in_tz,
-                                in_tz,
-                                -origin.waiting_secs,
-                            );
+                            let origin_dt =
+                                offset_date(&origin.date_time, in_tz, in_tz, -origin.waiting_secs);
                             origin.date_time = origin_dt.date_time;
                             origin.time_zone_offset = origin_dt.time_zone_offset;
                             origin.time_zone_name = origin_dt.time_zone_name;

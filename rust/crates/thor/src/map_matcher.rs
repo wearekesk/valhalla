@@ -1,9 +1,7 @@
 //! Port of `valhalla/thor/map_matcher.h` and `src/thor/map_matcher.cc`: forms paths (legs)
 //! from the edge segments of a meili match.
 //!
-//! The meili crate is ported separately, so this module mirrors the parts of its types that
-//! `FormPath` reads: [`MatchResult`] and [`EdgeSegment`] carry the C++ fields with the C++
-//! types, and the `meili::MapMatcher*` argument is replaced by the graph reader it hands out
+//! The `meili::MapMatcher*` argument is replaced by the graph reader it hands out
 //! (`matcher->graphreader()` is all `FormPath` uses of it).
 
 use baldr::datetime::{TzSysInfoCache, get_tz_db, seconds_to_date};
@@ -13,83 +11,12 @@ use baldr::{
 };
 use errors::ValhallaError;
 use graph_reader::GraphReader;
-use midgard::PointLL;
+use meili::{EdgeSegment, MatchResult};
 use proto::Options;
 use sif::{Cost, EdgeLabel, InternalTurn, ModeCosting, TravelMode};
 
 use crate::pathalgorithm::PathInfo;
 use crate::route_matcher::make_time_info_with_default;
-
-/// `meili::MatchResult` (the fields `FormPath` uses plus the plain data ones; `stateid` is left
-/// to meili).
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct MatchResult {
-    /// Coordinate of the match point
-    pub lnglat: PointLL,
-    /// Distance from measurement to the match point
-    pub distance_from: f64,
-    /// Which edge this match point stays
-    pub edgeid: GraphId,
-    /// Percentage distance along the edge
-    pub distance_along: f64,
-    /// Optional epoch time for this match point copied from original measurement
-    pub epoch_time: f64,
-    /// Whether this match result is a break point (the start or end of a leg)
-    pub is_break_point: bool,
-    /// Whether this match result begins a discontinuity
-    pub begins_discontinuity: bool,
-    /// Whether this match result ends a discontinuity
-    pub ends_discontinuity: bool,
-    /// Index of the edge segment this match is on
-    pub edge_index: usize,
-}
-
-/// `meili::kInvalidEdgeIndex`
-pub const K_INVALID_EDGE_INDEX: usize = usize::MAX;
-
-impl Default for MatchResult {
-    fn default() -> Self {
-        Self {
-            lnglat: PointLL::default(),
-            distance_from: 0.0,
-            edgeid: GraphId::INVALID,
-            distance_along: 0.0,
-            epoch_time: 0.0,
-            is_break_point: false,
-            begins_discontinuity: false,
-            ends_discontinuity: false,
-            edge_index: K_INVALID_EDGE_INDEX,
-        }
-    }
-}
-
-/// `meili::EdgeSegment`
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct EdgeSegment {
-    pub edgeid: GraphId,
-    pub source: f64,
-    pub target: f64,
-    pub first_match_idx: i32,
-    pub last_match_idx: i32,
-    pub restriction_idx: u8,
-    pub discontinuity: bool,
-}
-
-impl EdgeSegment {
-    /// The C++ constructor with its default arguments (`source` 0, `target` 1, no matches).
-    #[must_use]
-    pub fn new(edgeid: GraphId) -> Self {
-        Self {
-            edgeid,
-            source: 0.0,
-            target: 1.0,
-            first_match_idx: -1,
-            last_match_idx: -1,
-            restriction_idx: K_INVALID_RESTRICTION,
-            discontinuity: false,
-        }
-    }
-}
 
 /// One formed path: its edges and, per edge, the index of its segment in the `edge_segments`
 /// passed to [`MapMatcher::form_path`] (C++ keeps segment pointers).
@@ -165,7 +92,11 @@ fn init_time_info(
 fn edge_length(reader: &GraphReader, edgeid: GraphId) -> Result<f32, ValhallaError> {
     reader
         .get_graph_tile(edgeid)
-        .and_then(|t| t.directed_edges().get(edgeid.id() as usize).map(|e| e.length() as f32))
+        .and_then(|t| {
+            t.directed_edges()
+                .get(edgeid.id() as usize)
+                .map(|e| e.length() as f32)
+        })
         .ok_or_else(|| runtime_error("Edge tile is null"))
 }
 
@@ -265,7 +196,8 @@ fn interpolate_matches(
                         - interpolated[left].total_distance)
                         as f32;
                     let distance_ratio: f32 = if distance_diff > 0.0 {
-                        ((interpolated[backfill].total_distance - interpolated[left].total_distance)
+                        ((interpolated[backfill].total_distance
+                            - interpolated[left].total_distance)
                             / f64::from(distance_diff)) as f32
                     } else {
                         0.0
@@ -359,8 +291,7 @@ impl MapMatcher {
                 .map_err(|e| runtime_error(&e.to_string()))?;
 
             // Check if connected to prior edge
-            let disconnected =
-                prev_segment.is_some_and(|p| p.edgeid.is_valid() && p.discontinuity);
+            let disconnected = prev_segment.is_some_and(|p| p.edgeid.is_valid() && p.discontinuity);
 
             let break_point = edge_segment.first_match_idx >= 0
                 && results[edge_segment.first_match_idx as usize].is_break_point;
