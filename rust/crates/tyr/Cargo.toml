@@ -28,3 +28,6 @@ tracing.workspace = true
 
 [dev-dependencies]
 serde_json.workspace = true
+config = { path = "../config" }
+loki = { path = "../loki" }
+sif = { path = "../sif" }
