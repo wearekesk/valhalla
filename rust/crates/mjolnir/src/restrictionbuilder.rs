@@ -115,8 +115,11 @@ impl Search<'_> {
         for j in 0..node_info.edge_count() {
             let edge_id = GraphId::new(tile.id().tileid(), tile.id().level(), node_info.edge_index() + j);
             let de = edge_of(tile, edge_id)?;
-            if de.endnode() != prev_node && is_edge_allowed(&de, self.access, self.forward) {
-                if tile.edgeinfo(&de)?.wayid() == way_id {
+            if de.endnode() != prev_node
+                && is_edge_allowed(&de, self.access, self.forward)
+                && tile.edgeinfo(&de)?.wayid() == way_id
+            {
+                {
                     self.edge_ids.push(EdgeId { way_id, graph_id: edge_id });
                     if self.expand(idx + 1, tile, current_node, de.endnode())? {
                         return Ok(true);
@@ -470,8 +473,9 @@ fn build_tile(
 /// `HandleOnlyRestrictionProperties`: adds restrictions whose `to` edge is in another tile and
 /// flags edges of other tiles that are part of an only-restriction.
 fn handle_only_restriction_properties(results: &[TileResult], reader: &GraphReader) -> Result<()> {
-    let mut restrictions: std::collections::BTreeMap<GraphId, Vec<&ComplexRestrictionBuilder>> = Default::default();
-    let mut part_of: std::collections::BTreeMap<GraphId, Vec<GraphId>> = Default::default();
+    let mut restrictions: std::collections::BTreeMap<GraphId, Vec<&ComplexRestrictionBuilder>> =
+        std::collections::BTreeMap::default();
+    let mut part_of: std::collections::BTreeMap<GraphId, Vec<GraphId>> = std::collections::BTreeMap::default();
     for res in results {
         for r in &res.restrictions {
             restrictions.entry(r.to_graphid().tile_base()).or_default().push(r);

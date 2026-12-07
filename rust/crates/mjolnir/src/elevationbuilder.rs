@@ -6,7 +6,7 @@
 //! in parallel in any order (C++ shuffles them randomly).
 
 use std::cmp::Reverse;
-use std::collections::{BTreeMap, BinaryHeap, HashMap};
+use std::collections::{BTreeSet, BinaryHeap, HashMap};
 use std::path::Path;
 
 use baldr::graphconstants::Use;
@@ -240,14 +240,14 @@ fn add_elevations_to_single_tile(reader: &GraphReader, sample: &Sample, tile_id:
     let count = base.header().directededgecount() as usize;
     let mut cache: HashMap<u32, CacheEntry> = HashMap::with_capacity(2 * count);
     // std::multimap: by offset, then insertion (edge index) order
-    let mut edge_info_offsets: BTreeMap<(u32, u32), ()> = BTreeMap::new();
+    let mut edge_info_offsets: BTreeSet<(u32, u32)> = BTreeSet::new();
     for i in 0..count {
         let o = tb.directededge_at(i)?.edgeinfo_offset() as u32;
-        edge_info_offsets.insert((o, i as u32), ());
+        edge_info_offsets.insert((o, i as u32));
     }
     let mut new_offsets: HashMap<u32, u32> = HashMap::new();
     let mut ei_offset = 0u32;
-    for &(_, idx) in edge_info_offsets.keys() {
+    for &(_, idx) in &edge_info_offsets {
         let de = *tb.directededge_at(idx as usize)?;
         let edge_info_offset = de.edgeinfo_offset() as u32;
         let found = if let Some(f) = cache.get(&edge_info_offset) {
@@ -315,9 +315,10 @@ fn add_elevations_to_single_tile(reader: &GraphReader, sample: &Sample, tile_id:
     for i in 0..count {
         let e = tb.directededge_builder(i)?;
         let o = e.edgeinfo_offset() as u32;
-        match new_offsets.get(&o) {
-            Some(&n) => e.set_edgeinfo_offset(n)?,
-            None => tracing::error!("Could not find edge info offset in the map"),
+        if let Some(&n) = new_offsets.get(&o) {
+            e.set_edgeinfo_offset(n)?;
+        } else {
+            tracing::error!("Could not find edge info offset in the map");
         }
     }
     tb.store_tile_data()?;
@@ -336,11 +337,10 @@ pub fn build(config: &config::Config) -> Result<()> {
 /// empty). Does nothing when `additional_data.elevation` is missing.
 pub fn build_tiles(config: &config::Config, mut tile_ids: Vec<GraphId>) -> Result<()> {
     let elevation: Option<String> = config.get_optional("additional_data.elevation");
-    let Some(elevation) = elevation.filter(|e| Path::new(e).exists()) else {
+    let Some(_elevation) = elevation.filter(|e| Path::new(e).exists()) else {
         tracing::warn!("Elevation storage directory does not exist");
         return Ok(());
     };
-    let _ = elevation;
     let sample = Sample::from_config(config.as_value());
     let nthreads = crate::util::concurrency(config);
     let mjolnir = config.get_child("mjolnir")?;

@@ -29,7 +29,7 @@ fn err(e: impl std::fmt::Display) -> MjolnirError {
 }
 
 /// `graphid_less`: level descending, then tile id, then id.
-fn graphid_cmp(a: &GraphId, b: &GraphId) -> std::cmp::Ordering {
+fn graphid_cmp(a: GraphId, b: GraphId) -> std::cmp::Ordering {
     b.level().cmp(&a.level()).then(a.tileid().cmp(&b.tileid())).then(a.id().cmp(&b.id()))
 }
 
@@ -52,6 +52,8 @@ struct OppResult {
     index: u32,
     end_iso: String,
 }
+
+const ABSURD: u32 = 777_777;
 
 #[allow(clippy::too_many_arguments, clippy::too_many_lines)]
 fn get_opposing_edge_index(
@@ -78,7 +80,6 @@ fn get_opposing_edge_index(
     out.end_iso = end_tile.admin(nodeinfo.admin_index() as usize)?.country_iso();
     edge.set_deadend(nodeinfo.intersection() == IntersectionType::DeadEnd);
 
-    const ABSURD: u32 = 777_777;
     let mut opp_index = ABSURD;
     let shape_of = |t: &GraphTile, e: &DirectedEdge| -> Result<Vec<PointLL>> { Ok(t.edgeinfo(e)?.shape()?) };
     for i in 0..nodeinfo.edge_count() {
@@ -126,12 +127,11 @@ fn get_opposing_edge_index(
                 }
             } else {
                 wayid2 = end_tile.edgeinfo(de)?.wayid();
-                if wayid == wayid2 {
-                    if (sametile && edge.edgeinfo_offset() == de.edgeinfo_offset())
-                        || shapes_match(&shape_of(tile, edge)?, &shape_of(end_tile, de)?)
-                    {
-                        matched = true;
-                    }
+                if wayid == wayid2
+                    && ((sametile && edge.edgeinfo_offset() == de.edgeinfo_offset())
+                        || shapes_match(&shape_of(tile, edge)?, &shape_of(end_tile, de)?))
+                {
+                    matched = true;
                 }
             }
             if matched {
@@ -207,11 +207,11 @@ fn get_tile(reader: &GraphReader, id: GraphId) -> Result<GraphTilePtr> {
 fn sort_bins(bins: &mut Bins) {
     // the ids in a bin are unique, so this equals the C++ std::sort result
     for bin in bins.iter_mut() {
-        bin.sort_by(|a, b| graphid_cmp(&a.0, &b.0));
+        bin.sort_by(|a, b| graphid_cmp(a.0, b.0));
     }
 }
 
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines, clippy::explicit_counter_loop)]
 fn validate_tile(reader: &GraphReader, tile_id: GraphId, build_bounding_circles: bool) -> Result<ValidateResult> {
     let transit_level = u32::from(TileHierarchy::get_transit_level().level);
     let levels = TileHierarchy::levels();
@@ -229,7 +229,7 @@ fn validate_tile(reader: &GraphReader, tile_id: GraphId, build_bounding_circles:
     let mut dupcount = 0u32;
     let mut roadlength = 0.0f32;
     let mut problem_ways = BTreeSet::new();
-    let nodecount = tb.header().map_or(0, |h| h.nodecount());
+    let nodecount = tb.header().map_or(0, baldr::GraphTileHeader::nodecount);
     let mut node = tile_id;
     for i in 0..nodecount as usize {
         let nodeinfo = *tb.base_node(i)?;
@@ -261,12 +261,12 @@ fn validate_tile(reader: &GraphReader, tile_id: GraphId, build_bounding_circles:
             if directededge.shortcut() == 0 {
                 roadlength += directededge.length() as f32;
             }
-            let endnode_tile: Option<GraphTilePtr> = if tile_id != directededge.endnode().tile_base() {
-                directededge.set_leaves_tile(true);
-                reader.get_graph_tile(directededge.endnode())
-            } else {
+            let endnode_tile: Option<GraphTilePtr> = if tile_id == directededge.endnode().tile_base() {
                 directededge.set_leaves_tile(false);
                 Some(tile.clone())
+            } else {
+                directededge.set_leaves_tile(true);
+                reader.get_graph_tile(directededge.endnode())
             };
             let wayid = tile.edgeinfo(&directededge)?.wayid();
             let opp = get_opposing_edge_index(
