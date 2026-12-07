@@ -178,6 +178,8 @@ DAG:
 | Tar | own reader over mmap (as in `midgard::tar`) plus the `tar 0.4` crate for writing extracts | index.bin must be the first entry |
 | Locales | `include_str!` of `../locales/*.json` | No gettext at runtime; the `.po` files stay the source |
 
+**TLS (user decision): `ring` is the single allowed C dependency (rustls crypto provider). Everything else must be pure Rust.**
+
 Allocator: the system default. No jemalloc or mimalloc, since they are C. `cargo deny` with an `exclude *-sys` policy and a CI check that `cargo tree` contains no `-sys`/`cc`-building crates. The exception is `ring`, if rustls pulls it in; prefer the `aws-lc-rs`-free `rustls` + RustCrypto provider (`rustls-rustcrypto`) to stay C-free.
 
 ### 2.3 Binary tile format (baldr) — rules
