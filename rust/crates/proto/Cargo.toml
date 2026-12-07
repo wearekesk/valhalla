@@ -1,0 +1,17 @@
+[package]
+name = "proto"
+version = "0.1.0"
+edition = "2021"
+description = "Protobuf definitions for the Valhalla routing engine"
+
+[lints]
+workspace = true
+
+[build-dependencies]
+prost-build = "0.13"
+
+[dependencies]
+prost.workspace = true
+bytes.workspace = true
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true

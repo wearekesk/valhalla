@@ -1,0 +1,28 @@
+[package]
+name = "tyr"
+version = "0.1.0"
+edition = "2021"
+description = "API layer and serialization for the Valhalla routing engine"
+
+[lints]
+workspace = true
+
+[dependencies]
+midgard = { path = "../midgard" }
+baldr = { path = "../baldr" }
+thor = { path = "../thor" }
+odin = { path = "../odin" }
+proto = { path = "../proto" }
+
+serde = { workspace = true }
+serde_json = { workspace = true }
+prost.workspace = true
+bytes.workspace = true
+
+# Optional service layer
+axum = { version = "0.8", optional = true }
+tokio = { version = "1", optional = true, features = ["full"] }
+tonic = { version = "0.12", optional = true }
+
+tracing.workspace = true
+thiserror.workspace = true

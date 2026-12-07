@@ -1,0 +1,19 @@
+[package]
+name = "meili"
+version = "0.1.0"
+edition = "2021"
+description = "Map matching for the Valhalla routing engine"
+
+[lints]
+workspace = true
+
+[dependencies]
+midgard = { path = "../midgard" }
+baldr = { path = "../baldr" }
+thor = { path = "../thor" }
+sif = { path = "../sif" }
+proto = { path = "../proto" }
+tracing.workspace = true
+thiserror.workspace = true
+prost.workspace = true
+ahash.workspace = true

@@ -1,0 +1,31 @@
+[package]
+name = "valhalla"
+version = "0.1.0"
+edition = "2021"
+description = "Re-export crate and CLI for the Valhalla routing engine"
+
+[lints]
+workspace = true
+
+[dependencies]
+# Re-export all crates
+midgard = { path = "../midgard" }
+baldr = { path = "../baldr" }
+sif = { path = "../sif" }
+mjolnir = { path = "../mjolnir" }
+loki = { path = "../loki" }
+thor = { path = "../thor" }
+meili = { path = "../meili" }
+odin = { path = "../odin" }
+tyr = { path = "../tyr" }
+skadi = { path = "../skadi" }
+
+serde_json.workspace = true
+clap = { version = "4", features = ["derive"], optional = true }
+tokio = { version = "1", features = ["full"], optional = true }
+axum = { version = "0.8", optional = true }
+
+[features]
+default = []
+cli = ["clap"]
+service = ["cli", "tokio", "axum"]

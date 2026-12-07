@@ -1,0 +1,25 @@
+[package]
+name = "mjolnir"
+version = "0.1.0"
+edition = "2021"
+description = "Tile builder for the Valhalla routing engine"
+
+[lints]
+workspace = true
+
+[dependencies]
+midgard = { path = "../midgard" }
+baldr = { path = "../baldr" }
+sif = { path = "../sif" }
+
+# Data path (optional — only needed for Lua tag transformation during tile build)
+rayon = "1"
+mlua = { version = "0.9", features = ["lua54"], optional = true }
+pbf = "0"
+flate2 = "1"
+memmap2 = "0.9"
+
+serde = { workspace = true, optional = true }
+serde_json = { workspace = true, optional = true }
+thiserror.workspace = true
+tracing.workspace = true

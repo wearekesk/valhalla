@@ -1,0 +1,14 @@
+[package]
+name = "skadi"
+version = "0.1.0"
+edition = "2021"
+description = "Elevation access for the Valhalla routing engine"
+
+[lints]
+workspace = true
+
+[dependencies]
+midgard = { path = "../midgard" }
+geotiff = { version = "0.1", optional = true }
+tracing.workspace = true
+thiserror.workspace = true

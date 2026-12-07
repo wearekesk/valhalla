@@ -1,0 +1,19 @@
+[package]
+name = "baldr"
+version = "0.1.0"
+edition = "2021"
+description = "Graph data structures and tile format for the Valhalla routing engine"
+
+[lints]
+workspace = true
+
+[dependencies]
+midgard = { path = "../midgard" }
+bytemuck.workspace = true
+serde = { workspace = true, optional = true }
+serde_json = { workspace = true, optional = true }
+bytes = { workspace = true, optional = true }
+memmap2 = { version = "0.9", optional = true }
+ahash = { workspace = true, optional = true }
+tracing.workspace = true
+thiserror.workspace = true

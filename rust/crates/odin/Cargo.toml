@@ -1,0 +1,16 @@
+[package]
+name = "odin"
+version = "0.1.0"
+edition = "2021"
+description = "Maneuver generation and narratives for the Valhalla routing engine"
+
+[lints]
+workspace = true
+
+[dependencies]
+midgard = { path = "../midgard" }
+thor = { path = "../thor" }
+serde = { workspace = true, optional = true }
+serde_json = { workspace = true, optional = true }
+tracing.workspace = true
+thiserror.workspace = true

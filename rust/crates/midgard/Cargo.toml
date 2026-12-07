@@ -1,0 +1,21 @@
+[package]
+name = "midgard"
+version = "0.1.0"
+edition = "2021"
+description = "Geometry primitives for the Valhalla routing engine"
+
+[lints]
+workspace = true
+
+[dependencies]
+memmap2 = "0.9"
+tracing = "0.1"
+
+[features]
+default = []
+serde_support = []
+full_logging = ["tracing-subscriber"]
+
+[dependencies.tracing-subscriber]
+version = "0.3"
+optional = true
