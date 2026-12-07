@@ -1,5 +1,7 @@
 //! Port of `test/gurka/test_graphreader.cc`.
 
+#![allow(clippy::too_many_lines, clippy::ref_option)]
+
 use graph_reader::{GraphReader, GraphTilePtr};
 use gurka::detail::map_to_coordinates;
 use gurka::{buildtiles_with, find_edge_by_nodes, find_node};
