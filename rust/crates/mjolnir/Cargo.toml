@@ -13,6 +13,7 @@ workspace = true
 midgard = { path = "../midgard" }
 baldr = { path = "../baldr" }
 graph-reader = { path = "../graph-reader" }
+sif = { path = "../sif" }
 config = { path = "../config" }
 json = { path = "../json" }
 proto = { path = "../proto" }
@@ -40,7 +41,6 @@ gtfs-structures = { version = "0.52", default-features = false }
 jiff-gtfs = { package = "jiff", version = "0.2", default-features = false, features = ["std"] }
 rgb = "0.8"
 loki = { path = "../loki" }
-sif = { path = "../sif" }
 
 [dev-dependencies]
 rayon = "1.12"

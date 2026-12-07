@@ -44,6 +44,10 @@ pub mod connectivity;
 pub mod landmarks;
 pub mod statistics;
 pub mod way_edges_processor;
+pub mod graphfilter;
+pub mod hierarchybuilder;
+pub mod shortcutbuilder;
+pub mod tileutil;
 pub mod seq;
 
 pub mod tags;
