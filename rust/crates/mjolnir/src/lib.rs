@@ -35,6 +35,8 @@ pub mod complexrestrictionbuilder;
 pub mod directededgebuilder;
 pub mod edgeinfobuilder;
 pub mod graphtilebuilder;
+pub mod add_predicted_speeds;
+pub mod bssbuilder;
 pub mod seq;
 
 pub mod tags;
