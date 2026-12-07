@@ -1036,3 +1036,9 @@ pub fn process_edge_transitions(
         directededge.set_stopimpact(i, stopimpact);
     }
 }
+
+/// `mjolnir.concurrency` (default: the hardware concurrency), at least 1.
+pub fn concurrency(config: &config::Config) -> usize {
+    let hw = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
+    config.get_or::<usize>("mjolnir.concurrency", hw).max(1)
+}

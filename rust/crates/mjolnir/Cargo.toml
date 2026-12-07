@@ -41,6 +41,8 @@ gtfs-structures = { version = "0.52", default-features = false }
 jiff-gtfs = { package = "jiff", version = "0.2", default-features = false, features = ["std"] }
 rgb = "0.8"
 loki = { path = "../loki" }
+skadi = { path = "../skadi" }
+spade = "2.15"
 
 [dev-dependencies]
 rayon = "1.12"
