@@ -942,16 +942,13 @@ pub fn dump_geojson_graph(graph: &Map) -> String {
     String::from_utf8(out).expect("utf8 json")
 }
 
-#[cfg(feature = "actor")]
 mod actor;
-#[cfg(feature = "actor")]
 pub use actor::{
     convert_to_json, do_action, do_action_api, do_action_matrix, do_action_tile,
     do_action_waypoints,
 };
 
 pub mod assert {
-    #[cfg(feature = "actor")]
     pub use crate::actor::osrm;
 
     pub mod raw {

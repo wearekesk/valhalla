@@ -1,9 +1,6 @@
 //! The request half of gurka: `do_action` through `valhalla::Actor`, `convert_to_json` and the
 //! osrm assertions built on it.
 //!
-//! Actor contract: `Actor::new(&Config, Option<Arc<GraphReader>>)`; every action method takes the
-//! JSON request and the `Api` to fill and returns the serialized response bytes (JSON as UTF-8,
-//! or pbf); `act(&mut Api)` runs a pbf request.
 
 use std::sync::Arc;
 
@@ -18,6 +15,10 @@ fn reader_or_clean(map: &Map, reader: Option<Arc<GraphReader>>) -> Arc<GraphRead
     })
 }
 
+fn actor(map: &Map, reader: Arc<GraphReader>) -> valhalla::Actor {
+    valhalla::Actor::new(&map.config, Some(reader)).unwrap_or_else(|e| panic!("{e}"))
+}
+
 fn bytes_to_string(bytes: Vec<u8>) -> String {
     String::from_utf8(bytes).unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned())
 }
@@ -26,8 +27,9 @@ fn bytes_to_string(bytes: Vec<u8>) -> String {
 pub fn do_action_api(map: &Map, api: &mut proto::Api, reader: Option<Arc<GraphReader>>) -> Vec<u8> {
     eprintln!("[          ] Valhalla request is pbf ");
     let reader = reader_or_clean(map, reader);
-    let mut actor = valhalla::Actor::new(&map.config, Some(reader));
-    actor.act(api).unwrap_or_else(|e| panic!("{e}"))
+    actor(map, reader)
+        .act(api, None)
+        .unwrap_or_else(|e| panic!("{e}"))
 }
 
 /// `do_action(action, map, request_json, reader, json)`: the response body goes to `response`
@@ -41,22 +43,22 @@ pub fn do_action(
 ) -> proto::Api {
     eprintln!("[          ] Valhalla request is: {request_json}");
     let reader = reader_or_clean(map, reader);
-    let mut actor = valhalla::Actor::new(&map.config, Some(reader));
+    let mut actor = actor(map, reader);
     let mut api = proto::Api::default();
     let result = match action {
-        Action::Route => actor.route(request_json, &mut api),
-        Action::TraceRoute => actor.trace_route(request_json, &mut api),
-        Action::TraceAttributes => actor.trace_attributes(request_json, &mut api),
-        Action::Locate => actor.locate(request_json, &mut api),
-        Action::Centroid => actor.centroid(request_json, &mut api),
-        Action::Expansion => actor.expansion(request_json, &mut api),
-        Action::Isochrone => actor.isochrone(request_json, &mut api),
-        Action::OptimizedRoute => actor.optimized_route(request_json, &mut api),
-        Action::SourcesToTargets => actor.matrix(request_json, &mut api),
-        Action::Height => actor.height(request_json, &mut api),
-        Action::Status => actor.status(request_json, &mut api),
-        Action::TransitAvailable => actor.transit_available(request_json, &mut api),
-        Action::Tile => actor.tile(request_json, &mut api),
+        Action::Route => actor.route(request_json, None, Some(&mut api)),
+        Action::TraceRoute => actor.trace_route(request_json, None, Some(&mut api)),
+        Action::TraceAttributes => actor.trace_attributes(request_json, None, Some(&mut api)),
+        Action::Locate => actor.locate(request_json, None, Some(&mut api)),
+        Action::Centroid => actor.centroid(request_json, None, Some(&mut api)),
+        Action::Expansion => actor.expansion(request_json, None, Some(&mut api)),
+        Action::Isochrone => actor.isochrone(request_json, None, Some(&mut api)),
+        Action::OptimizedRoute => actor.optimized_route(request_json, None, Some(&mut api)),
+        Action::SourcesToTargets => actor.matrix(request_json, None, Some(&mut api)),
+        Action::Height => actor.height(request_json, None, Some(&mut api)),
+        Action::Status => actor.status(request_json, None, Some(&mut api)),
+        Action::TransitAvailable => actor.transit_available(request_json, None, Some(&mut api)),
+        Action::Tile => actor.tile(request_json, None, Some(&mut api)),
         other => panic!("Unsupported action {other:?}"),
     };
     let body = result.unwrap_or_else(|e| panic!("{e}"));

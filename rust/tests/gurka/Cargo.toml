@@ -9,10 +9,6 @@ description = "Port of the gurka end-to-end test framework (test/gurka/gurka.h) 
 [lints]
 workspace = true
 
-[features]
-# `do_action`, `convert_to_json` and the osrm assertions run requests through `valhalla::Actor`.
-actor = ["dep:valhalla", "dep:tyr"]
-
 [dependencies]
 baldr = { path = "../../crates/baldr" }
 midgard = { path = "../../crates/midgard" }
@@ -22,8 +18,8 @@ config = { path = "../../crates/config" }
 json = { path = "../../crates/json" }
 proto = { path = "../../crates/proto" }
 test-utils = { path = "../../crates/test-utils" }
-valhalla = { path = "../../crates/valhalla", optional = true }
-tyr = { path = "../../crates/tyr", optional = true }
+valhalla = { path = "../../crates/valhalla" }
+tyr = { path = "../../crates/tyr" }
 prost.workspace = true
 flate2.workspace = true
 serde_json = { workspace = true, features = ["preserve_order"] }

@@ -22,19 +22,13 @@ reqwest = { workspace = true, features = ["blocking"] }
 rustls.workspace = true
 tempfile.workspace = true
 
-# valhalla_service needs odin and tyr (on once they are ported)
-service = { path = "../service", optional = true }
-valhalla = { path = "../valhalla", optional = true }
+service = { path = "../service" }
+valhalla = { path = "../valhalla" }
 
 [features]
 default = []
-full = ["dep:service", "dep:valhalla", "service/full"]
-http = ["service?/http", "tile-store/http"]
-s3 = ["service?/s3", "tile-store/s3"]
-
-[[bin]]
-name = "valhalla_service"
-required-features = ["full"]
+http = ["service/http", "tile-store/http"]
+s3 = ["service/s3", "tile-store/s3"]
 
 [dev-dependencies]
 tempfile.workspace = true

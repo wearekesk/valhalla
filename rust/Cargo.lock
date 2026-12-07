@@ -2474,7 +2474,7 @@ dependencies = [
  "config",
  "errors",
  "midgard",
- "prost 0.14.6",
+ "prost",
  "prost-types",
  "proto",
  "protox",
@@ -4234,6 +4234,7 @@ dependencies = [
  "thor",
  "tiff",
  "tracing",
+ "worker",
 ]
 
 [[package]]
@@ -4723,6 +4724,7 @@ dependencies = [
  "config",
  "errors",
  "midgard",
+ "odin",
  "prost",
  "proto",
  "serde_json",

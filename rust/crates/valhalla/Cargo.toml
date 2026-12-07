@@ -11,8 +11,6 @@ workspace = true
 
 [features]
 default = []
-# The odin narrative and tyr serializers behind `Actor::new`; on once both crates are ported.
-full = []
 # remote tile sources for the GraphReader the actor builds from config
 http = ["graph-reader/http"]
 s3 = ["graph-reader/s3"]

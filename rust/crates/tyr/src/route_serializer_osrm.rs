@@ -1441,30 +1441,23 @@ fn voice_instructions(
             > SECONDS_BEFORE_VERBAL_TRANSITION_ALERT_INSTRUCTION
                 + APPROXIMATE_VERBAL_PRERANSITION_SECONDS
     {
-        // the alert phrase with its distance is built by odin's narrative builder; without it
-        // the alert instruction is left out
-        #[cfg(feature = "odin-narrative")]
+        if maneuver_index == 1
+            && f64::from(distance_before_verbal_transition_alert_instruction) == distance
         {
-            if maneuver_index == 1
-                && f64::from(distance_before_verbal_transition_alert_instruction) == distance
-            {
-                // the depart maneuver plays both even when it is short
-                distance_before_verbal_transition_alert_instruction = (distance / 2.0) as f32;
-            }
-            let distance_km = distance_before_verbal_transition_alert_instruction / 1000.0;
-            let instruction = odin::form_verbal_alert_approach_instruction(
-                options,
-                distance_km,
-                &maneuver.verbal_transition_alert_instruction,
-            );
-            add_voice_instruction(
-                &instruction,
-                f64::from(distance_before_verbal_transition_alert_instruction),
-                &mut voice_instructions,
-            );
+            // the depart maneuver plays both even when it is short
+            distance_before_verbal_transition_alert_instruction = (distance / 2.0) as f32;
         }
-        #[cfg(not(feature = "odin-narrative"))]
-        let _ = options;
+        let distance_km = distance_before_verbal_transition_alert_instruction / 1000.0;
+        let instruction = odin::form_verbal_alert_approach_instruction(
+            options,
+            distance_km,
+            &maneuver.verbal_transition_alert_instruction,
+        );
+        add_voice_instruction(
+            &instruction,
+            f64::from(distance_before_verbal_transition_alert_instruction),
+            &mut voice_instructions,
+        );
     }
 
     if !maneuver.verbal_pre_transition_instruction.is_empty() {
@@ -1780,7 +1773,7 @@ fn serialize_legs(
                     guidance_view.emplace("data_id", gv.data_id.as_str());
                     guidance_view.emplace(
                         "type",
-                        crate::conversions::guidance_view_type_to_string(gv.r#type),
+                        worker::conversions::guidance_view_type_to_string(gv.r#type),
                     );
                     guidance_view.emplace("base_id", gv.base_id.as_str());
                     let overlay_ids: Array = gv.overlay_ids.iter().map(String::as_str).collect();
