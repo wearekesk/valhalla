@@ -28,6 +28,8 @@ pub mod astarheuristic;
 pub mod bidirectional_astar;
 pub mod edgestatus;
 pub mod map_matcher;
+pub mod multimodal;
+pub mod multimodal_astar;
 pub mod pathalgorithm;
 pub mod route_matcher;
 mod stdsort;
