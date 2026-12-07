@@ -93,3 +93,22 @@ pub fn decode_elevation(encoded: &[i8], h1: f32, h2: f32, forward: bool) -> Vec<
     }
     elevation
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // upstream abbd278: fixed precision values are rounded, not truncated
+    #[test]
+    fn to_fixed_precision_rounds() {
+        assert_eq!(to_fixed_precision(1.13), 5);
+        assert_eq!(to_fixed_precision(-1.13), -5);
+        assert_eq!(to_fixed_precision(1.1), 4);
+        let mut error = false;
+        let encoded = encode_elevation(&[0.0, 1.13, 2.4, 3.0], &mut error);
+        assert!(!error);
+        assert_eq!(encoded, vec![5, 5]);
+        let decoded = decode_elevation(&encoded, 0.0, 3.0, true);
+        assert_eq!(decoded, vec![0.0, 1.25, 2.5, 3.0]);
+    }
+}

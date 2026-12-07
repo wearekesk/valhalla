@@ -531,3 +531,20 @@ impl<T: Precision> Coord for GeoPoint<T> {
         true
     }
 }
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unreadable_literal)]
+    use super::PointLL;
+
+    // upstream ac46326: sin(d) underflows to 0 (or NaN) for nearly identical points
+    #[test]
+    fn point_along_segment_very_close_points() {
+        let a = PointLL::new(13.262609100000001, 38.159699600000003);
+        let b = PointLL::new(13.262609100000003, 38.159699600000003);
+        let mid = a.point_along_segment(&b, 0.5);
+        assert!(mid.first.is_finite() && mid.second.is_finite());
+        assert_eq!(mid, a);
+        assert_eq!(a.point_along_segment(&a, 0.25), a);
+    }
+}

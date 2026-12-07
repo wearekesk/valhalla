@@ -7,37 +7,37 @@ Initial status is `missing`; Gemini-era Rust files are re-triaged by each crate 
 
 | C++ file | Lines | Rust file | Status | Tests | Notes |
 |---|---|---|---|---|---|
-| `src/midgard/aabb2.cc` | 212 | | missing | | |
-| `src/midgard/ellipse.cc` | 164 | | missing | | |
-| `src/midgard/linesegment2.cc` | 220 | | missing | | |
-| `src/midgard/logging.cc` | 384 | | missing | | |
-| `src/midgard/obb2.cc` | 86 | | missing | | |
-| `src/midgard/point2.cc` | 166 | | missing | | |
-| `src/midgard/point_tile_index.cc` | 142 | | missing | | |
-| `src/midgard/pointll.cc` | 457 | | missing | | |
-| `src/midgard/polyline2.cc` | 400 | | missing | | |
-| `src/midgard/tiles.cc` | 515 | | missing | | |
-| `src/midgard/util.cc` | 1066 | | missing | | |
-| `valhalla/midgard/aabb2.h` | 354 | | missing | | |
-| `valhalla/midgard/boost_geom_types.h` | 54 | | missing | | |
-| `valhalla/midgard/constants.h` | 63 | | missing | | |
-| `valhalla/midgard/distanceapproximator.h` | 139 | | missing | | |
-| `valhalla/midgard/elevation_encoding.h` | 135 | | missing | | |
-| `valhalla/midgard/ellipse.h` | 88 | | missing | | |
-| `valhalla/midgard/encoded.h` | 357 | | missing | | |
-| `valhalla/midgard/gridded_data.h` | 462 | | missing | | |
-| `valhalla/midgard/linesegment2.h` | 122 | | missing | | |
-| `valhalla/midgard/logging.h` | 222 | | missing | | |
-| `valhalla/midgard/obb2.h` | 63 | | missing | | |
-| `valhalla/midgard/point2.h` | 215 | | missing | | |
-| `valhalla/midgard/point_tile_index.h` | 72 | | missing | | |
-| `valhalla/midgard/pointll.h` | 305 | | missing | | |
-| `valhalla/midgard/polyline2.h` | 183 | | missing | | |
-| `valhalla/midgard/sequence.h` | 789 | | missing | | |
-| `valhalla/midgard/tiles.h` | 502 | | missing | | |
-| `valhalla/midgard/util.h` | 903 | | missing | | |
-| `valhalla/midgard/util_core.h` | 35 | | missing | | |
-| `valhalla/midgard/vector2.h` | 330 | | missing | | |
+| `src/midgard/aabb2.cc` | 212 | `crates/midgard/src/aabb2.rs` | verified | `crates/midgard/tests/aabb2.rs` 15/15 |  |
+| `src/midgard/ellipse.cc` | 164 | `crates/midgard/src/ellipse.rs` | verified | `crates/midgard/tests/ellipse.rs` 4/4 | Intersect returns the 0-2 points as a Vec |
+| `src/midgard/linesegment2.cc` | 220 | `crates/midgard/src/linesegment2.rs` | verified | `crates/midgard/tests/linesegment2.rs` 5/5 | Intersect/ClipToPolygon return Option |
+| `src/midgard/logging.cc` | 384 | `crates/midgard/src/logging.rs` | verified | `crates/midgard/tests/logging.rs` 1/1 | std_out/std_err/file (rolling)/null loggers plus a `tracing` type; level gate is runtime (`logging_level_*` features set the default) |
+| `src/midgard/obb2.cc` | 86 | `crates/midgard/src/obb2.rs` | verified | `crates/midgard/tests/obb2.rs` 1/1 |  |
+| `src/midgard/point2.cc` | 166 | `crates/midgard/src/point2.rs` | verified | `crates/midgard/tests/point2.rs` 9/9 |  |
+| `src/midgard/point_tile_index.cc` | 142 | `crates/midgard/src/point_tile_index.rs` | verified | `crates/midgard/tests/pointtileindex.rs` 2/2 |  |
+| `src/midgard/pointll.cc` | 457 | `crates/midgard/src/pointll.rs` | verified | pointll.rs 9/9; geometry.rs 1/1 (ignored, unregistered upstream); unit: ac46326 close points | PointAlongSegment close-points fix (ac46326) included |
+| `src/midgard/polyline2.cc` | 400 | `crates/midgard/src/polyline2.rs` | verified | `crates/midgard/tests/polyline2.rs` 8/8 | Douglas-Peucker uses a keep mask and an explicit stack (same result as the recursive in-place erase) |
+| `src/midgard/tiles.cc` | 515 | `crates/midgard/src/tiles.rs` | verified | `crates/midgard/tests/tiles.rs` 13/13 | ClosestFirst is a generator struct whose next() returns Err("Subdivisions were exhausted") |
+| `src/midgard/util.cc` | 1066 | `crates/midgard/src/util.rs`, `crates/midgard/src/random.rs` | verified | `crates/midgard/tests/util_midgard.rs` 28/28 | mt19937 + libstdc++ uniform_real_distribution ported for simulate_gps; to_boundary walks inner rings in sorted tile order (C++ unordered_set order is unspecified); minimum_bounding_circle shuffles with a randomly seeded mt19937 like C++ random_device; TestRangedDefaultT uses a local copy of sif::ranged_default_t |
+| `valhalla/midgard/aabb2.h` | 354 | `crates/midgard/src/aabb2.rs` | verified | `crates/midgard/tests/aabb2.rs` 15/15 |  |
+| `valhalla/midgard/boost_geom_types.h` | 54 | `crates/midgard/src/bg.rs` | ported |  | Type aliases only; boolean ops are for `geo` in consumers |
+| `valhalla/midgard/constants.h` | 63 | `crates/midgard/src/constants.rs` | verified | used by every midgard test |  |
+| `valhalla/midgard/distanceapproximator.h` | 139 | `crates/midgard/src/distanceapproximator.rs` | verified | `crates/midgard/tests/distanceapproximator.rs` 3/3 | Generic over f32/f64 with the C++ float/double promotions |
+| `valhalla/midgard/elevation_encoding.h` | 135 | `crates/midgard/src/elevation_encoding.rs` | verified | unit: abbd278 rounding | Rounding fix (abbd278) included; no upstream test file |
+| `valhalla/midgard/ellipse.h` | 88 | `crates/midgard/src/ellipse.rs` | verified | `crates/midgard/tests/ellipse.rs` 4/4 |  |
+| `valhalla/midgard/encoded.h` | 357 | `crates/midgard/src/encoded.rs` | verified | `crates/midgard/tests/encode.rs` 8/8 | Decoders return Result (C++ throws "Bad encoded polyline"); 7-bit encoders return Vec<u8> |
+| `valhalla/midgard/gridded_data.h` | 462 | `crates/midgard/src/gridded_data.rs` | verified | `crates/midgard/tests/gridded_data.rs` 1/1 | CONREC contouring with the C++ segment joining/emplace semantics |
+| `valhalla/midgard/linesegment2.h` | 122 | `crates/midgard/src/linesegment2.rs` | verified | `crates/midgard/tests/linesegment2.rs` 5/5 |  |
+| `valhalla/midgard/logging.h` | 222 | `crates/midgard/src/logging.rs` | verified | `crates/midgard/tests/logging.rs` 1/1 | LOG_* -> log_error!/log_warn!/log_info!/log_debug!/log_trace! (+ logln_*) |
+| `valhalla/midgard/obb2.h` | 63 | `crates/midgard/src/obb2.rs` | verified | `crates/midgard/tests/obb2.rs` 1/1 |  |
+| `valhalla/midgard/point2.h` | 215 | `crates/midgard/src/point2.rs`, `crates/midgard/src/coord.rs` | verified | `crates/midgard/tests/point2.rs` 9/9 | `Coord` trait stands in for the coord_t template parameter |
+| `valhalla/midgard/point_tile_index.h` | 72 | `crates/midgard/src/point_tile_index.rs` | verified | `crates/midgard/tests/pointtileindex.rs` 2/2 |  |
+| `valhalla/midgard/pointll.h` | 305 | `crates/midgard/src/pointll.rs` | verified | `crates/midgard/tests/pointll.rs` 9/9 |  |
+| `valhalla/midgard/polyline2.h` | 183 | `crates/midgard/src/polyline2.rs` | verified | `crates/midgard/tests/polyline2.rs` 8/8 |  |
+| `valhalla/midgard/sequence.h` | 789 | `crates/midgard/src/sequence.rs` | verified | `crates/midgard/tests/sequence.rs` 4/4; util_midgard.rs SequenceSort | mem_map + sequence (PSRS parallel sort) ported; the tar reader belongs to the tile-store crate |
+| `valhalla/midgard/tiles.h` | 502 | `crates/midgard/src/tiles.rs` | verified | `crates/midgard/tests/tiles.rs` 13/13 |  |
+| `valhalla/midgard/util.h` | 903 | `crates/midgard/src/util.rs` | verified | `crates/midgard/tests/util_midgard.rs` 28/28 | `get_bounding_circle` is declared but never defined upstream, so not ported; throwing helpers return Result<_, MidgardError> |
+| `valhalla/midgard/util_core.h` | 35 | `crates/midgard/src/util_core.rs` | verified | `crates/midgard/tests/util_midgard.rs` AppxEqual, TestSimilarAndEqual |  |
+| `valhalla/midgard/vector2.h` | 330 | `crates/midgard/src/vector2.rs` | verified | `crates/midgard/tests/vector2.rs` 30/30 |  |
 
 ## baldr (97 files, 26174 lines)
 
