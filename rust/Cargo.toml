@@ -10,6 +10,7 @@ members = [
     "crates/json",
     "crates/config",
     "crates/tile-store",
+    "crates/graph-reader",
     "crates/sif",
     "crates/mjolnir",
     "crates/loki",

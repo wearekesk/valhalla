@@ -48,22 +48,22 @@ Initial status is `missing`; Gemini-era Rust files are re-triaged by each crate 
 | `src/baldr/attributes_controller.cc` | 300 | `baldr/src/attributes_controller.rs` | verified | attributes_controller.rs | keys generated into attribute_keys.rs |
 | `src/baldr/boundingcircle.cc` | 168 | `baldr/src/bounding_circle.rs` | partial |  | read side only |
 | `src/baldr/compression_utils.cc` | 125 | `baldr/src/compression_utils.rs` | verified | compression.rs |  |
-| `src/baldr/connectivity_map.cc` | 261 | | missing | | |
+| `src/baldr/connectivity_map.cc` | 261 | `crates/graph-reader/src/connectivity_map.rs` | verified | graph-reader/tests/graphreader.rs (ConnectivityMap.Basic) | libstdc++ `uniform_int_distribution` over `Mt19937` for the region colours; regions are visited in tile id order (C++ hash-map order is unspecified), so `to_geojson` feature order and colour ids may differ |
 | `src/baldr/curler.cc` | 275 | `tile-store/src/http/client.rs` | ported | tile-store/tests/http_faults.rs, http_tiles.rs | reqwest + rustls/ring; TLS verification on; retries and total timeout added (feature `http`) |
 | `src/baldr/datetime.cc` | 981 | `baldr/src/datetime.rs` | verified | datetime.rs 14/14 | tzdata 2026f via pinned jiff-tzdb 1.0.0; link table + index map generated from tzdata/datetime.cc |
 | `src/baldr/directededge.cc` | 647 | `baldr/src/directed_edge.rs` | verified | directededge.rs, proptest_layout.rs | json() not ported |
 | `src/baldr/edgeinfo.cc` | 653 | `baldr/src/edge_info.rs` | verified | edgeinfo.rs | json() not ported |
 | `src/baldr/edgetracker.cc` | 36 | `baldr/src/edge_tracker.rs` | ported |  |  |
 | `src/baldr/graphid.cc` | 145 | `baldr/src/graph_id.rs` | verified | graphid.rs, graphtile.rs (graphtile_id_from_string) |  |
-| `src/baldr/graphreader.cc` | 1171 | | missing | | |
-| `src/baldr/graphtile.cc` | 1215 | `baldr/src/graph_tile.rs` | partial | graphtile.rs, real_tiles.rs | Initialize and DecompressTile ported; CacheTileURL/download in tile-store (Wave 1) |
+| `src/baldr/graphreader.cc` | 1171 | `crates/graph-reader/src/reader.rs`, `tile-store/src/cache.rs` | verified | graph-reader/tests/graphreader.rs 33/34 (ConnectTimeout ignored: slow), reader_graph.rs 17, tar_index.rs | One `Send + Sync` reader per process over any `TileSource`; traffic attached from every source; `GetTileSet`/`DoesTileExist` backend-aware; Flat cache keeps the first tile put (single-flight); LRU accounts the size passed to `Put` on eviction (C++ subtracts `end_offset`, mismatching the 1024 B mmap put size); thrown errors are `try_get_graph_tile` errors, `get_graph_tile` keeps them for `take_last_error` |
+| `src/baldr/graphtile.cc` | 1215 | `baldr/src/graph_tile.rs` | partial | graphtile.rs, real_tiles.rs | Initialize and DecompressTile ported; CacheTileURL/download in tile-store; GetSpeed in graph_tile.rs (graph-reader/tests/reader_graph.rs get_speed_*) |
 | `src/baldr/graphtileheader.cc` | 84 | `baldr/src/graph_tile_header.rs` | verified | graphtileheader.rs |  |
-| `src/baldr/incident_singleton.h` | 385 | | missing | | |
+| `src/baldr/incident_singleton.h` | 385 | `crates/graph-reader/src/incidents.rs` | verified | graph-reader/tests/incident_loading.rs 8/8 (6 ported + GetIncidents + watcher shutdown) | Watcher owned by its reader (not a process static) and stopped on drop; log mode maps `incident_log` with memmap2 |
 | `src/baldr/laneconnectivity.cc` | 91 | `baldr/src/lane_connectivity.rs` | verified | laneconnectivity.rs |  |
-| `src/baldr/merge.cc` | 284 | `baldr/src/merge.rs` | partial |  | see merge.h |
+| `src/baldr/merge.cc` | 284 | `crates/graph-reader/src/merge.rs`, `baldr/src/merge.rs` | ported | graph-reader/tests/reader_graph.rs (merge_collapses_chains) | no C++ unit test; edge ids instead of edge pointers |
 | `src/baldr/nodeinfo.cc` | 281 | `baldr/src/node_info.rs` | verified | nodeinfo.rs, proptest_layout.rs | json() not ported |
 | `src/baldr/predictedspeeds.cc` | 118 | `baldr/src/predicted_speeds.rs` | verified | predictedspeeds.rs | C++ may FMA-contract the DCT sum; Rust never does |
-| `src/baldr/shortcut_recovery.h` | 241 | | missing | | |
+| `src/baldr/shortcut_recovery.h` | 241 | `crates/graph-reader/src/shortcut_recovery.rs` | ported | graph-reader/tests/recover_shortcut.rs 4 utrecht (ignored: fixture) + 3 synthetic | Cache belongs to the reader built with `shortcut_caching` (C++: process static) |
 | `src/baldr/streetname.cc` | 66 | `baldr/src/street_name.rs` | verified | streetname.rs |  |
 | `src/baldr/streetname_us.cc` | 61 | `baldr/src/street_name.rs` | verified | streetname_us.rs |  |
 | `src/baldr/streetnames.cc` | 172 | `baldr/src/street_name.rs` | verified | streetnames.rs |  |
@@ -90,26 +90,26 @@ Initial status is `missing`; Gemini-era Rust files are re-triaged by each crate 
 | `valhalla/baldr/complexrestriction.h` | 246 | `baldr/src/complex_restriction.rs` | verified | complexrestriction.rs, graphtile.rs (view tests), proptest_layout.rs |  |
 | `valhalla/baldr/compression_utils.h` | 31 | `baldr/src/compression_utils.rs` | verified | compression.rs 3/3 (+1) | miniz_oxide; z_stream callbacks -> closures; output not byte-identical to zlib |
 | `valhalla/baldr/conditional_speed_limit.h` | 20 | `baldr/src/conditional_speed_limit.rs` | ported | proptest_layout.rs |  |
-| `valhalla/baldr/connectivity_map.h` | 87 | | missing | | |
+| `valhalla/baldr/connectivity_map.h` | 87 | `crates/graph-reader/src/connectivity_map.rs` | verified | see connectivity_map.cc |  |
 | `valhalla/baldr/curl_tilegetter.h` | 83 | `tile-store/src/http/source.rs` | ported | tile-store/tests/http_tiles.rs, http_faults.rs | `HttpSource` (`{tilePath}` and remote-tar modes), feature `http` |
 | `valhalla/baldr/curler.h` | 135 | `tile-store/src/http/client.rs` | ported | tile-store/tests/http_faults.rs | feature `http` |
 | `valhalla/baldr/datetime.h` | 349 | `baldr/src/datetime.rs` | verified | datetime.rs | tz handles are `&TimeZone` (link-resolved); sys_info cache keyed by zone name |
 | `valhalla/baldr/directededge.h` | 1319 | `baldr/src/directed_edge.rs` | verified | directededge.rs, proptest_layout.rs, real_tiles.rs | json() not ported |
 | `valhalla/baldr/double_bucket_queue.h` | 270 | `baldr/src/double_bucket_queue.rs` | verified | double_bucket_queue.rs 5/6 | EdgeLabel sizeof test belongs to sif (Wave 0); labels passed as slice |
 | `valhalla/baldr/edgeinfo.h` | 383 | `baldr/src/edge_info.rs` | verified | edgeinfo.rs, real_tiles.rs | json() not ported |
-| `valhalla/baldr/edgetracker.h` | 84 | `baldr/src/edge_tracker.rs` | partial |  | bitset + tracker ported; create(tiles, reader) is from_tile_counts (reader wiring with A3) |
+| `valhalla/baldr/edgetracker.h` | 84 | `baldr/src/edge_tracker.rs`, `graph-reader/src/reader.rs` | ported |  | `create(tiles, reader)` is `GraphReader::create_edge_tracker` |
 | `valhalla/baldr/graphconstants.h` | 894 | `baldr/src/graphconstants.rs` | ported | graphconstants unit tests | enums are C-like newtypes that keep out-of-range values |
 | `valhalla/baldr/graphid.h` | 286 | `baldr/src/graph_id.rs` | verified | graphid.rs, graphtile.rs | json() not ported |
 | `valhalla/baldr/graphmemory.h` | 21 | | missing | | |
-| `valhalla/baldr/graphreader.h` | 1056 | `baldr/src/graph_reader.rs` | partial |  | LimitedGraphReader trait and GraphTilePtr only; GraphReader is Wave 1 (A3) |
-| `valhalla/baldr/graphtile.h` | 1126 | `baldr/src/graph_tile.rs` | partial | graphtile.rs, real_tiles.rs | view, sections, FileSuffix, bins, edgeinfo, complex restrictions, access restrictions, IsClosed; signs, speeds, transit lookups are Wave 1 |
+| `valhalla/baldr/graphreader.h` | 1056 | `crates/graph-reader/src/reader.rs`, `baldr/src/graph_reader.rs` | verified | see graphreader.cc | Whole public API; `graph_tile_ptr&` out-params are `&mut Option<GraphTilePtr>`, edges/nodes returned by value; `LimitedGraphReader` implemented |
+| `valhalla/baldr/graphtile.h` | 1126 | `baldr/src/graph_tile.rs` | partial | graphtile.rs, real_tiles.rs | view, sections, FileSuffix, bins, edgeinfo, complex restrictions, access restrictions, IsClosed; GetSpeed/trafficspeed ported; signs and transit lookups are Wave 1 |
 | `valhalla/baldr/graphtileheader.h` | 763 | `baldr/src/graph_tile_header.rs` | verified | graphtileheader.rs, proptest_layout.rs |  |
 | `valhalla/baldr/graphtileptr.h` | 20 | | missing | | |
 | `valhalla/baldr/json.h` | 238 | `json/src/value.rs, json/src/fmt.rs` | verified | json/tests/json.rs |  |
 | `valhalla/baldr/landmark.h` | 155 | `baldr/src/landmark.rs` | ported |  |  |
 | `valhalla/baldr/laneconnectivity.h` | 111 | `baldr/src/lane_connectivity.rs` | verified | laneconnectivity.rs |  |
 | `valhalla/baldr/location.h` | 73 | | missing | | |
-| `valhalla/baldr/merge.h` | 144 | `baldr/src/merge.rs` | partial |  | segment/path ported; edge_collapser + merge() need GraphReader (A3) |
+| `valhalla/baldr/merge.h` | 144 | `crates/graph-reader/src/merge.rs`, `baldr/src/merge.rs` | ported | see merge.cc |  |
 | `valhalla/baldr/nodeinfo.h` | 552 | `baldr/src/node_info.rs` | verified | nodeinfo.rs, proptest_layout.rs, real_tiles.rs | json() not ported |
 | `valhalla/baldr/nodetransition.h` | 57 | `baldr/src/node_transition.rs` | verified | nodetransition.rs |  |
 | `valhalla/baldr/openlr.h` | 453 | `baldr/src/openlr.rs` | ported | openlr.rs 7/10 | 3 TripLeg tests need tyr::route_references (Wave 4) |
@@ -496,6 +496,7 @@ Test ports: `test/factory.cc` (1/1), `test/parse_request.cc` (67/78 — the 11 w
 | `json` | `baldr/json.h` DOM and a rapidjson-compatible `Writer` (Grisu2 `dtoa`, `SetMaxDecimalPlaces`) | verified | `json.rs`, `rapidjson_writer.rs` (rapidjson's own dtoa/writer cases) |
 | `config` | boost ptree-style dotted access over JSON config | verified | `configuration.rs` |
 | `tile-store` | `TileSource`/`AsyncTileSource`, `TileKey`, `StoreError`, `DirSource`, `TarSource`, tile caches, `LayeredSource`, `mjolnir.*` resolution; remote backends behind features `http`, `s3`, `gcs`, `azure` (default build is local-only) | ported | `dir_source.rs`, `tar.rs`, `cache.rs`, `equivalence.rs`, `http_tiles.rs`, `http_faults.rs`, `object.rs` |
+| `graph-reader` | `baldr::GraphReader` (`graph_reader::GraphReader`) over `tile-store`: tile caches, every graph helper of `graphreader.h`, shortcut recovery, incidents, connectivity map, `merge`; own crate because `tile-store` depends on `baldr` | verified | `graphreader.rs`, `reader_graph.rs`, `recover_shortcut.rs`, `incident_loading.rs`, `tar_index.rs` |
 
 ## Removed Gemini modules (Wave 0)
 

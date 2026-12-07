@@ -1,6 +1,6 @@
 //! The graph-independent part of `valhalla/baldr/merge.h` / `src/baldr/merge.cc`: the `segment`
-//! and `path` types. The `edge_collapser` and `merge()` walk need the graph reader and live with
-//! it (tile-store agent).
+//! and `path` types. The `edge_collapser` and `merge()` walk need the graph reader and live in
+//! `graph_reader::merge`.
 
 use std::collections::VecDeque;
 

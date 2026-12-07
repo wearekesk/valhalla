@@ -1,7 +1,8 @@
 //! Port of `valhalla/baldr/edgetracker.h` and `src/baldr/edgetracker.cc`.
 //!
 //! `edge_tracker::create(tiles, reader)` only reads each tile's directed edge count; that part is
-//! [`EdgeTracker::from_tile_counts`], so the graph reader is not needed here.
+//! [`EdgeTracker::from_tile_counts`], so the graph reader is not needed here
+//! (`GraphReader::create_edge_tracker` wires the two).
 
 use std::collections::HashMap;
 
