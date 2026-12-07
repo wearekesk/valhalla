@@ -2,7 +2,8 @@
 //! costs) of a known path under some costing.
 
 use baldr::{
-    GraphId, GraphTilePtr, K_DEFAULT_FLOW_MASK, K_INVALID_LABEL, K_INVALID_RESTRICTION, LimitedGraphReader, TimeInfo,
+    GraphId, GraphTilePtr, K_DEFAULT_FLOW_MASK, K_INVALID_LABEL, K_INVALID_RESTRICTION,
+    LimitedGraphReader, TimeInfo,
 };
 
 use crate::cost_constants::{Cost, InternalTurn};
@@ -20,7 +21,11 @@ const K_SECONDS_PER_WEEK: i32 = 604_800;
 /// the timezone offset then needs the tz database.
 // port: baldr::TimeInfo::forward
 #[must_use]
-pub fn time_info_forward_same_tz(ti: &TimeInfo, seconds_offset: f32, next_tz_index: i32) -> Option<TimeInfo> {
+pub fn time_info_forward_same_tz(
+    ti: &TimeInfo,
+    seconds_offset: f32,
+    next_tz_index: i32,
+) -> Option<TimeInfo> {
     if !ti.valid {
         return Some(*ti);
     }
@@ -35,7 +40,9 @@ pub fn time_info_forward_same_tz(ti: &TimeInfo, seconds_offset: f32, next_tz_ind
         sw -= K_SECONDS_PER_WEEK;
     }
     let sign = i64::from(ti.negative_seconds_from_now) * -2 + 1;
-    let sfn = (ti.seconds_from_now as i64).wrapping_mul(sign).wrapping_add(seconds_offset as i64);
+    let sfn = (ti.seconds_from_now as i64)
+        .wrapping_mul(sign)
+        .wrapping_add(seconds_offset as i64);
     Some(TimeInfo {
         valid: ti.valid,
         timezone_index: next_tz_index as u32,
@@ -48,7 +55,9 @@ pub fn time_info_forward_same_tz(ti: &TimeInfo, seconds_offset: f32, next_tz_ind
 
 /// `GraphReader::directededge(edgeid, tile)`: the tile and the index of the edge in it.
 fn directededge(reader: &dyn LimitedGraphReader, edge_id: GraphId) -> Result<Option<GraphTilePtr>> {
-    let Some(tile) = reader.get_graph_tile(edge_id) else { return Ok(None) };
+    let Some(tile) = reader.get_graph_tile(edge_id) else {
+        return Ok(None);
+    };
     tile.directededge(edge_id.id() as usize)?;
     Ok(Some(tile))
 }
@@ -72,7 +81,9 @@ pub fn recost_forward(
 ) -> Result<()> {
     // out of bounds edge scaling
     if !(0.0..=1.0).contains(&source_pct) || !(0.0..=1.0).contains(&target_pct) {
-        return Err(Error::logic("Source and target percentages must be between 0 and 1 inclusive"));
+        return Err(Error::logic(
+            "Source and target percentages must be between 0 and 1 inclusive",
+        ));
     }
 
     // grab the first path edge
@@ -89,7 +100,9 @@ pub fn recost_forward(
 
     // fail if the first edge is filtered
     if !ignore_access && !costing.allowed_edge(edge, &tile, edge_id, K_DISALLOW_NONE) {
-        return Err(Error::runtime("This path requires different edge access than this costing allows"));
+        return Err(Error::runtime(
+            "This path requires different edge access than this costing allows",
+        ));
     }
 
     // the previous edge: its tile and id
@@ -108,7 +121,9 @@ pub fn recost_forward(
                 let ntile = reader
                     .get_graph_tile(endnode)
                     .ok_or_else(|| Error::runtime("Node cannot be found"))?;
-                ntile.node_by_id(endnode).map_err(|_| Error::runtime("Node cannot be found"))?;
+                ntile
+                    .node_by_id(endnode)
+                    .map_err(|_| Error::runtime("Node cannot be found"))?;
                 Some((ntile, endnode))
             }
             None => None,
@@ -125,7 +140,9 @@ pub fn recost_forward(
         let edge = tile.directededge(edge_id.id() as usize)?;
 
         // re-derive uturns, would have been nice to return this but we dont know the next edge yet
-        label.base.set_deadend(label.base.opp_local_idx() == edge.localedgeidx());
+        label
+            .base
+            .set_deadend(label.base.opp_local_idx() == edge.localedgeidx());
 
         // this node is not allowed, unless we made a uturn at it
         if let Some(n) = &node
@@ -133,7 +150,9 @@ pub fn recost_forward(
             && !label.base.deadend()
             && !costing.allowed_node(n)
         {
-            return Err(Error::runtime("This path requires different node access than this costing allows"));
+            return Err(Error::runtime(
+                "This path requires different node access than this costing allows",
+            ));
         }
 
         // Update the time information even if time is invariant to account for timezones
@@ -147,7 +166,11 @@ pub fn recost_forward(
         let mut destonly_restriction_mask = 0u8;
         let mut edge_destonly = false;
         // if its not time dependent set to 0 for Allowed method below
-        let current_unix_time = if offset_time.valid { offset_time.unix_time } else { 0 };
+        let current_unix_time = if offset_time.valid {
+            offset_time.unix_time
+        } else {
+            0
+        };
         // Allowed is evaluated even with ignore_access to evaluate time restrictions
         let next_id = edge_cb();
         if predecessor != K_INVALID_LABEL
@@ -163,7 +186,9 @@ pub fn recost_forward(
                 Some(&mut edge_destonly),
             ) && !ignore_access)
         {
-            return Err(Error::runtime("This path requires different edge access than this costing allows"));
+            return Err(Error::runtime(
+                "This path requires different edge access than this costing allows",
+            ));
         }
 
         // how much of the edge will we use, trim if its the first or last edge
@@ -190,12 +215,22 @@ pub fn recost_forward(
         // update the cost to the end of this edge
         let mut flow_sources = 0u8;
         cost += transition_cost
-            + costing.partial_edge_cost_at(edge, GraphId::INVALID, &tile, &offset_time, &mut flow_sources, start, end);
+            + costing.partial_edge_cost_at(
+                edge,
+                GraphId::INVALID,
+                &tile,
+                &offset_time,
+                &mut flow_sources,
+                start,
+                end,
+            );
         // update the length to the end of this edge
         length += f64::from(edge.length() as f32 * edge_pct);
 
         let turn = match &node {
-            Some(n) => costing.base().turn_type(label.base.opp_local_idx(), n, edge, None),
+            Some(n) => costing
+                .base()
+                .turn_type(label.base.opp_local_idx(), n, edge, None),
             None => InternalTurn::NoTurn,
         };
         label = PathEdgeLabel::new(

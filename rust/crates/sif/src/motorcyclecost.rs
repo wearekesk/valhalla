@@ -3,9 +3,9 @@
 use std::sync::Arc;
 
 use baldr::{
-    ConditionalEvaluator, DirectedEdge, GraphId, GraphTile, K_CURRENT_FLOW_MASK, K_DISABLE_FIXED_SPEED,
-    K_MAX_ASSUMED_SPEED, K_MAX_SPEED_KPH, K_MOTORCYCLE_ACCESS, LimitedGraphReader, NodeInfo, Surface, TimeInfo,
-    TransitDeparture, TurnType, Use,
+    ConditionalEvaluator, DirectedEdge, GraphId, GraphTile, K_CURRENT_FLOW_MASK,
+    K_DISABLE_FIXED_SPEED, K_MAX_ASSUMED_SPEED, K_MAX_SPEED_KPH, K_MOTORCYCLE_ACCESS,
+    LimitedGraphReader, NodeInfo, Surface, TimeInfo, TransitDeparture, TurnType, Use,
 };
 use proto::Costing;
 use proto::costing::Type;
@@ -13,9 +13,9 @@ use serde_json::Value;
 
 use crate::cost_constants::{Cost, InternalTurn, TravelMode, VehicleType};
 use crate::dynamic_cost::{
-    DynamicCost, DynamicCostBase, K_CURVATURE_FACTOR, K_CURVATURE_RURAL_DENSITY, K_CURVATURE_URBAN_DENSITY,
-    K_DENSITY_FACTOR, K_DISALLOW_CLOSURE, K_MAX_HIGHWAY_BIAS_FACTOR, K_NEUTRAL_CURVATURE_STEP, K_SPEED_FACTOR,
-    K_TRANS_DENSITY_FACTOR, RangedDefault,
+    DynamicCost, DynamicCostBase, K_CURVATURE_FACTOR, K_CURVATURE_RURAL_DENSITY,
+    K_CURVATURE_URBAN_DENSITY, K_DENSITY_FACTOR, K_DISALLOW_CLOSURE, K_MAX_HIGHWAY_BIAS_FACTOR,
+    K_NEUTRAL_CURVATURE_STEP, K_SPEED_FACTOR, K_TRANS_DENSITY_FACTOR, RangedDefault,
 };
 use crate::edge_label::EdgeLabel;
 use crate::error::{Error, Result};
@@ -23,8 +23,8 @@ use crate::json;
 use crate::options_ext::{CostingExt, OptionsExt};
 use crate::osrm_car_duration::osrm_car_turn_duration;
 use crate::parse::{
-    BaseCostingOptionsConfig, Warnings, costing_enum_name, json_pbf_ranged_default, parse_base_cost_options,
-    pbf_oneof,
+    BaseCostingOptionsConfig, Warnings, costing_enum_name, json_pbf_ranged_default,
+    parse_base_cost_options, pbf_oneof,
 };
 
 const K_DEFAULT_USE_HIGHWAYS: f32 = 0.5;
@@ -66,11 +66,26 @@ const K_LEFT_SIDE_TURN_COSTS: [f32; 8] = [
     K_TC_SLIGHT,
 ];
 
-pub const K_USE_HIGHWAYS_RANGE: RangedDefault<f32> = RangedDefault { min: 0.0, def: K_DEFAULT_USE_HIGHWAYS, max: 1.0 };
-pub const K_USE_TOLLS_RANGE: RangedDefault<f32> = RangedDefault { min: 0.0, def: K_DEFAULT_USE_TOLLS, max: 1.0 };
-pub const K_USE_TRAILS_RANGE: RangedDefault<f32> = RangedDefault { min: 0.0, def: K_DEFAULT_USE_TRAILS, max: 1.0 };
-pub const K_MOTORCYCLE_SPEED_RANGE: RangedDefault<u32> =
-    RangedDefault { min: 10, def: K_MAX_ASSUMED_SPEED as u32, max: K_MAX_SPEED_KPH };
+pub const K_USE_HIGHWAYS_RANGE: RangedDefault<f32> = RangedDefault {
+    min: 0.0,
+    def: K_DEFAULT_USE_HIGHWAYS,
+    max: 1.0,
+};
+pub const K_USE_TOLLS_RANGE: RangedDefault<f32> = RangedDefault {
+    min: 0.0,
+    def: K_DEFAULT_USE_TOLLS,
+    max: 1.0,
+};
+pub const K_USE_TRAILS_RANGE: RangedDefault<f32> = RangedDefault {
+    min: 0.0,
+    def: K_DEFAULT_USE_TRAILS,
+    max: 1.0,
+};
+pub const K_MOTORCYCLE_SPEED_RANGE: RangedDefault<u32> = RangedDefault {
+    min: 10,
+    def: K_MAX_ASSUMED_SPEED as u32,
+    max: K_MAX_SPEED_KPH,
+};
 
 const K_HIGHWAY_FACTOR: [f32; 8] = [1.0, 0.5, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0];
 const K_MAX_TRAIL_BIAS_FACTOR: f32 = 8.0;
@@ -109,7 +124,8 @@ pub(crate) fn moto_turn_cost(
             K_LEFT_SIDE_TURN_COSTS[turntype.0 as usize]
         };
 
-        if (edge.use_type() != Use::Ramp && pred_use == Use::Ramp) || (edge.use_type() == Use::Ramp && pred_use != Use::Ramp)
+        if (edge.use_type() != Use::Ramp && pred_use == Use::Ramp)
+            || (edge.use_type() == Use::Ramp && pred_use != Use::Ramp)
         {
             turn_cost += K_TC_RAMP;
             if edge.roundabout() {
@@ -126,7 +142,17 @@ pub(crate) fn moto_turn_cost(
             seconds *= stopimpact as f32;
         }
 
-        b.add_uturn_penalty(idx, node, edge, has_reverse, has_left, has_right, false, InternalTurn::NoTurn, &mut seconds);
+        b.add_uturn_penalty(
+            idx,
+            node,
+            edge,
+            has_reverse,
+            has_left,
+            has_right,
+            false,
+            InternalTurn::NoTurn,
+            &mut seconds,
+        );
 
         // Apply density factor and stop impact penalty if there isn't traffic on this edge
         if !has_measured_speed {
@@ -155,8 +181,8 @@ pub(crate) fn moto_allowed_edge(
     if b.allowed_linear_feature(edgeid) {
         return true;
     }
-    let allow_closures =
-        (!b.filter_closures && (disallow_mask & K_DISALLOW_CLOSURE) == 0) || (b.flow_mask & K_CURRENT_FLOW_MASK) == 0;
+    let allow_closures = (!b.filter_closures && (disallow_mask & K_DISALLOW_CLOSURE) == 0)
+        || (b.flow_mask & K_CURRENT_FLOW_MASK) == 0;
     b.allowed_edge_base(edge, disallow_mask)
         && !edge.bss_connection()
         && (allow_closures || !tile.is_closed(edge).unwrap_or(false))
@@ -178,9 +204,20 @@ pub struct MotorcycleCost {
 impl MotorcycleCost {
     #[must_use]
     pub fn new(costing: &Costing, evaluator: Arc<dyn ConditionalEvaluator>) -> Self {
-        let base = DynamicCostBase::new(costing, TravelMode::Drive, u32::from(K_MOTORCYCLE_ACCESS), false, evaluator);
-        let mut c =
-            Self { base, type_: VehicleType::Motorcycle, toll_factor: 0.0, surface_factor: 0.0, highway_factor: 0.0 };
+        let base = DynamicCostBase::new(
+            costing,
+            TravelMode::Drive,
+            u32::from(K_MOTORCYCLE_ACCESS),
+            false,
+            evaluator,
+        );
+        let mut c = Self {
+            base,
+            type_: VehicleType::Motorcycle,
+            toll_factor: 0.0,
+            surface_factor: 0.0,
+            highway_factor: 0.0,
+        };
         c.get_base_costs(costing);
         let co = costing.options();
 
@@ -194,7 +231,11 @@ impl MotorcycleCost {
         }
 
         let use_tolls = co.use_tolls();
-        c.toll_factor = if use_tolls < 0.5 { 2.0 - 4.0 * use_tolls } else { (0.5 - use_tolls) * 0.03 };
+        c.toll_factor = if use_tolls < 0.5 {
+            2.0 - 4.0 * use_tolls
+        } else {
+            (0.5 - use_tolls) * 0.03
+        };
 
         let use_trails = co.use_trails();
         if use_trails >= 0.5 {
@@ -239,7 +280,8 @@ impl DynamicCost for MotorcycleCost {
         }
         if !self.is_accessible(edge)
             || (!pred.deadend() && pred.opp_local_idx() == edge.localedgeidx())
-            || ((pred.restrictions() & (1 << edge.localedgeidx())) != 0 && !b.ignore_turn_restrictions)
+            || ((pred.restrictions() & (1 << edge.localedgeidx())) != 0
+                && !b.ignore_turn_restrictions)
             || edge.surface() > K_MINIMUM_MOTORCYCLE_SURFACE
             || b.is_user_avoid_edge(edgeid)
             || (!b.allow_destination_only && !pred.destonly() && edge.destonly())
@@ -285,7 +327,8 @@ impl DynamicCost for MotorcycleCost {
         }
         if !self.is_accessible(opp_edge)
             || (!pred.deadend() && pred.opp_local_idx() == edge.localedgeidx())
-            || ((opp_edge.restrictions() & (1 << pred.opp_local_idx())) != 0 && !b.ignore_turn_restrictions)
+            || ((opp_edge.restrictions() & (1 << pred.opp_local_idx())) != 0
+                && !b.ignore_turn_restrictions)
             || opp_edge.surface() > K_MINIMUM_MOTORCYCLE_SURFACE
             || b.is_user_avoid_edge(opp_edgeid)
             || (!b.allow_destination_only && !pred.destonly() && opp_edge.destonly())
@@ -311,8 +354,15 @@ impl DynamicCost for MotorcycleCost {
         )
     }
 
-    fn edge_cost_transit(&self, _: &DirectedEdge, _: Option<&TransitDeparture>, _: u32) -> Result<Cost> {
-        Err(Error::runtime("MotorcycleCost::EdgeCost does not support transit edges"))
+    fn edge_cost_transit(
+        &self,
+        _: &DirectedEdge,
+        _: Option<&TransitDeparture>,
+        _: u32,
+    ) -> Result<Cost> {
+        Err(Error::runtime(
+            "MotorcycleCost::EdgeCost does not support transit edges",
+        ))
     }
 
     #[inline]
@@ -361,7 +411,11 @@ impl DynamicCost for MotorcycleCost {
 
         factor = b.apply_edge_factor(factor, edgeid);
         if b.curvature_step > K_NEUTRAL_CURVATURE_STEP {
-            let curvature = if edge.use_type() != Use::Road || edge.link() || edge.roundabout() || edge.internal() {
+            let curvature = if edge.use_type() != Use::Road
+                || edge.link()
+                || edge.roundabout()
+                || edge.internal()
+            {
                 0
             } else {
                 edge.curvature()
@@ -370,13 +424,17 @@ impl DynamicCost for MotorcycleCost {
             if edge.density() < K_CURVATURE_RURAL_DENSITY {
                 factor *= K_CURVATURE_FACTOR[step][curvature as usize];
             } else if edge.density() < K_CURVATURE_URBAN_DENSITY {
-                factor *= b.suburban_curvature_factor * K_CURVATURE_FACTOR[step][curvature as usize];
+                factor *=
+                    b.suburban_curvature_factor * K_CURVATURE_FACTOR[step][curvature as usize];
             } else {
                 factor *= b.urban_curvature_factor;
             }
         }
 
-        Cost::new((sec * b.inv_distance_factor + edge.length() as f32 * b.distance_factor) * factor, sec)
+        Cost::new(
+            (sec * b.inv_distance_factor + edge.length() as f32 * b.distance_factor) * factor,
+            sec,
+        )
     }
 
     #[inline]
@@ -390,9 +448,19 @@ impl DynamicCost for MotorcycleCost {
         edge_destonly: bool,
     ) -> Cost {
         let idx = pred.opp_local_idx();
-        let mut c = self.base.base_transition_cost(node, edge, pred, idx, edge_destonly, false);
+        let mut c = self
+            .base
+            .base_transition_cost(node, edge, pred, idx, edge_destonly, false);
         c.secs += osrm_car_turn_duration(edge, node, idx);
-        moto_turn_cost(&self.base, c, idx, node, edge, pred.use_type(), pred.has_measured_speed())
+        moto_turn_cost(
+            &self.base,
+            c,
+            idx,
+            node,
+            edge,
+            pred.use_type(),
+            pred.has_measured_speed(),
+        )
     }
 
     /// `opp_edge` is the transition's predecessor and `opp_pred_edge` the edge entered.
@@ -410,15 +478,30 @@ impl DynamicCost for MotorcycleCost {
         _internal_turn: InternalTurn,
         opp_edge_destonly: bool,
     ) -> Cost {
-        let mut c =
-            self.base.base_transition_cost(node, opp_pred_edge, opp_edge, idx, pred_label.destonly(), opp_edge_destonly);
+        let mut c = self.base.base_transition_cost(
+            node,
+            opp_pred_edge,
+            opp_edge,
+            idx,
+            pred_label.destonly(),
+            opp_edge_destonly,
+        );
         c.secs += osrm_car_turn_duration(opp_pred_edge, node, opp_edge.opp_local_idx());
-        moto_turn_cost(&self.base, c, idx, node, opp_pred_edge, opp_edge.use_type(), has_measured_speed)
+        moto_turn_cost(
+            &self.base,
+            c,
+            idx,
+            node,
+            opp_pred_edge,
+            opp_edge.use_type(),
+            has_measured_speed,
+        )
     }
 
     fn a_star_cost_factor(&self) -> f32 {
         // float * double, narrowed back to float on return
-        (f64::from(K_SPEED_FACTOR[self.base.top_speed as usize]) * self.base.min_linear_cost_factor) as f32
+        (f64::from(K_SPEED_FACTOR[self.base.top_speed as usize]) * self.base.min_linear_cost_factor)
+            as f32
     }
 
     fn travel_type(&self) -> u8 {
@@ -426,13 +509,24 @@ impl DynamicCost for MotorcycleCost {
     }
 
     #[inline]
-    fn allowed_edge(&self, edge: &DirectedEdge, tile: &GraphTile, edgeid: GraphId, disallow_mask: u16) -> bool {
+    fn allowed_edge(
+        &self,
+        edge: &DirectedEdge,
+        tile: &GraphTile,
+        edgeid: GraphId,
+        disallow_mask: u16,
+    ) -> bool {
         moto_allowed_edge(&self.base, edge, tile, edgeid, disallow_mask)
     }
 }
 
 /// `ParseMotorcycleCostOptions`.
-pub fn parse_motorcycle_cost_options(doc: &Value, costing_options_key: &str, c: &mut Costing, warnings: &mut Warnings) {
+pub fn parse_motorcycle_cost_options(
+    doc: &Value,
+    costing_options_key: &str,
+    c: &mut Costing,
+    warnings: &mut Warnings,
+) {
     c.set_costing_type(Type::Motorcycle);
     c.set_name(costing_enum_name(Type::Motorcycle).to_owned());
     let json = json::get_child_or_null(doc, costing_options_key);
@@ -446,10 +540,21 @@ pub fn parse_motorcycle_cost_options(doc: &Value, costing_options_key: &str, c: 
         warnings,
     );
     co.set_use_highways(v);
-    let v = json_pbf_ranged_default(&K_USE_TOLLS_RANGE, json, "/use_tolls", pbf_oneof(co.has_use_tolls_case(), co.use_tolls()), warnings);
+    let v = json_pbf_ranged_default(
+        &K_USE_TOLLS_RANGE,
+        json,
+        "/use_tolls",
+        pbf_oneof(co.has_use_tolls_case(), co.use_tolls()),
+        warnings,
+    );
     co.set_use_tolls(v);
-    let v =
-        json_pbf_ranged_default(&K_USE_TRAILS_RANGE, json, "/use_trails", pbf_oneof(co.has_use_trails_case(), co.use_trails()), warnings);
+    let v = json_pbf_ranged_default(
+        &K_USE_TRAILS_RANGE,
+        json,
+        "/use_trails",
+        pbf_oneof(co.has_use_trails_case(), co.use_trails()),
+        warnings,
+    );
     co.set_use_trails(v);
     // top_speed is a float field parsed through a uint32 range, as in C++
     let v = json_pbf_ranged_default(
@@ -465,8 +570,8 @@ pub fn parse_motorcycle_cost_options(doc: &Value, costing_options_key: &str, c: 
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use baldr::{ConditionalTime, K_MAX_CURVATURE_FACTOR};
     use crate::dynamic_cost::K_CURVATURE_STEPS;
+    use baldr::{ConditionalTime, K_MAX_CURVATURE_FACTOR};
 
     pub(crate) struct NoTime;
     impl ConditionalEvaluator for NoTime {
@@ -505,16 +610,30 @@ pub(crate) mod tests {
         }
     }
 
-    pub(crate) fn parse(costing: &str, t: Type, property: &str, value: &serde_json::Value) -> Costing {
+    pub(crate) fn parse(
+        costing: &str,
+        t: Type,
+        property: &str,
+        value: &serde_json::Value,
+    ) -> Costing {
         let doc = serde_json::json!({"costing": costing, "costing_options": {costing: {property: value}}});
-        let mut options = proto::Options { costing_type: t as i32, ..Default::default() };
+        let mut options = proto::Options {
+            costing_type: t as i32,
+            ..Default::default()
+        };
         let mut warnings = Warnings::new();
-        crate::parse::parse_costing_options(&doc, "/costing_options", &mut options, &mut warnings).unwrap();
+        crate::parse::parse_costing_options(&doc, "/costing_options", &mut options, &mut warnings)
+            .unwrap();
         options.costings.remove(&(t as i32)).unwrap()
     }
 
     fn make(property: &str, v: f32) -> MotorcycleCost {
-        let c = parse("motorcycle", Type::Motorcycle, property, &serde_json::json!(v));
+        let c = parse(
+            "motorcycle",
+            Type::Motorcycle,
+            property,
+            &serde_json::json!(v),
+        );
         MotorcycleCost::new(&c, Arc::new(NoTime))
     }
 
@@ -523,6 +642,7 @@ pub(crate) mod tests {
     }
 
     #[test]
+    #[allow(clippy::too_many_lines)]
     fn test_motorcycle_cost_params() {
         const N: usize = 250;
         let mut g = Rng::new();
@@ -530,27 +650,51 @@ pub(crate) mod tests {
 
         for _ in 0..N {
             let t = make("maneuver_penalty", g.around(&d.maneuver_penalty));
-            assert!(between(t.base.maneuver_penalty, d.maneuver_penalty.min, d.maneuver_penalty.max));
+            assert!(between(
+                t.base.maneuver_penalty,
+                d.maneuver_penalty.min,
+                d.maneuver_penalty.max
+            ));
         }
         for _ in 0..N {
             let t = make("alley_penalty", g.around(&d.alley_penalty));
-            assert!(between(t.base.alley_penalty, d.alley_penalty.min, d.alley_penalty.max));
+            assert!(between(
+                t.base.alley_penalty,
+                d.alley_penalty.min,
+                d.alley_penalty.max
+            ));
         }
         for _ in 0..N {
             let t = make("destination_only_penalty", g.around(&d.dest_only_penalty));
-            assert!(between(t.base.destination_only_penalty, d.dest_only_penalty.min, d.dest_only_penalty.max));
+            assert!(between(
+                t.base.destination_only_penalty,
+                d.dest_only_penalty.min,
+                d.dest_only_penalty.max
+            ));
         }
         for _ in 0..N {
             let t = make("gate_cost", g.around(&d.gate_cost));
-            assert!(between(t.base.gate_cost.secs, d.gate_cost.min, d.gate_cost.max));
+            assert!(between(
+                t.base.gate_cost.secs,
+                d.gate_cost.min,
+                d.gate_cost.max
+            ));
         }
         for _ in 0..N {
             let t = make("gate_penalty", g.around(&d.gate_penalty));
-            assert!(between(t.base.gate_cost.cost, d.gate_penalty.min, d.gate_penalty.max));
+            assert!(between(
+                t.base.gate_cost.cost,
+                d.gate_penalty.min,
+                d.gate_penalty.max
+            ));
         }
         for _ in 0..N {
             let t = make("toll_booth_cost", g.around(&d.toll_booth_cost));
-            assert!(between(t.base.toll_booth_cost.secs, d.toll_booth_cost.min, d.toll_booth_cost.max));
+            assert!(between(
+                t.base.toll_booth_cost.secs,
+                d.toll_booth_cost.min,
+                d.toll_booth_cost.max
+            ));
         }
         for _ in 0..N {
             let t = make("toll_booth_penalty", g.around(&d.toll_booth_penalty));
@@ -562,10 +706,17 @@ pub(crate) mod tests {
         }
         for _ in 0..N {
             let t = make("country_crossing_cost", g.around(&d.country_crossing_cost));
-            assert!(between(t.base.country_crossing_cost.secs, d.country_crossing_cost.min, d.country_crossing_cost.max));
+            assert!(between(
+                t.base.country_crossing_cost.secs,
+                d.country_crossing_cost.min,
+                d.country_crossing_cost.max
+            ));
         }
         for _ in 0..N {
-            let t = make("country_crossing_penalty", g.around(&d.country_crossing_penalty));
+            let t = make(
+                "country_crossing_penalty",
+                g.around(&d.country_crossing_penalty),
+            );
             assert!(between(
                 t.base.country_crossing_cost.cost,
                 d.country_crossing_penalty.min,
@@ -574,15 +725,27 @@ pub(crate) mod tests {
         }
         for _ in 0..N {
             let t = make("ferry_cost", g.around(&d.ferry_cost));
-            assert!(between(t.base.ferry_transition_cost.secs, d.ferry_cost.min, d.ferry_cost.max));
+            assert!(between(
+                t.base.ferry_transition_cost.secs,
+                d.ferry_cost.min,
+                d.ferry_cost.max
+            ));
         }
         for _ in 0..N {
             let t = make("service_penalty", g.around(&d.service_penalty));
-            assert!(between(t.base.service_penalty, d.service_penalty.min, d.service_penalty.max));
+            assert!(between(
+                t.base.service_penalty,
+                d.service_penalty.min,
+                d.service_penalty.max
+            ));
         }
         for _ in 0..N {
             let t = make("service_factor", g.around(&d.service_factor));
-            assert!(between(t.base.service_factor, d.service_factor.min, d.service_factor.max));
+            assert!(between(
+                t.base.service_factor,
+                d.service_factor.min,
+                d.service_factor.max
+            ));
         }
     }
 

@@ -4,20 +4,24 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use baldr::{
-    ConditionalEvaluator, DirectedEdge, GraphId, GraphTile, K_PEDESTRIAN_ACCESS, LimitedGraphReader, NodeInfo,
-    TimeInfo, TransitDeparture, Use,
+    ConditionalEvaluator, DirectedEdge, GraphId, GraphTile, K_PEDESTRIAN_ACCESS,
+    LimitedGraphReader, NodeInfo, TimeInfo, TransitDeparture, Use,
 };
 use proto::costing::Type;
 use proto::{Costing, FilterAction};
 use serde_json::Value;
 
 use crate::cost_constants::{Cost, TravelMode};
-use crate::dynamic_cost::{DynamicCost, DynamicCostBase, K_MAX_FACTOR, K_MAX_PENALTY, K_MIN_FACTOR, RangedDefault};
+use crate::dynamic_cost::{
+    DynamicCost, DynamicCostBase, K_MAX_FACTOR, K_MAX_PENALTY, K_MIN_FACTOR, RangedDefault,
+};
 use crate::edge_label::EdgeLabel;
 use crate::error::{Error, Result};
 use crate::json;
 use crate::options_ext::{CostingExt, OptionsExt};
-use crate::parse::{Warnings, costing_enum_name, json_pbf_default, json_pbf_ranged_default, pbf_oneof, pbf_v2};
+use crate::parse::{
+    Warnings, costing_enum_name, json_pbf_default, json_pbf_ranged_default, pbf_oneof, pbf_v2,
+};
 
 const K_UNIT_SIZE: u32 = 1;
 const K_IMPOSSIBLE_COST: Cost = Cost::new(10_000_000.0, 10_000_000.0);
@@ -29,15 +33,36 @@ const K_DEFAULT_USE_BUS: f32 = 0.3;
 const K_DEFAULT_USE_RAIL: f32 = 0.6;
 const K_DEFAULT_USE_TRANSFERS: f32 = 0.3;
 
-pub const K_MODE_FACTOR_RANGE: RangedDefault<f32> = RangedDefault { min: K_MIN_FACTOR, def: K_MODE_FACTOR, max: K_MAX_FACTOR };
-pub const K_USE_BUS_RANGE: RangedDefault<f32> = RangedDefault { min: 0.0, def: K_DEFAULT_USE_BUS, max: 1.0 };
-pub const K_USE_RAIL_RANGE: RangedDefault<f32> = RangedDefault { min: 0.0, def: K_DEFAULT_USE_RAIL, max: 1.0 };
-pub const K_USE_TRANSFERS_RANGE: RangedDefault<f32> =
-    RangedDefault { min: 0.0, def: K_DEFAULT_USE_TRANSFERS, max: 1.0 };
-pub const K_TRANSFER_COST_RANGE: RangedDefault<f32> =
-    RangedDefault { min: 0.0, def: K_DEFAULT_TRANSFER_COST, max: K_MAX_PENALTY };
-pub const K_TRANSFER_PENALTY_RANGE: RangedDefault<f32> =
-    RangedDefault { min: 0.0, def: K_DEFAULT_TRANSFER_PENALTY, max: K_MAX_PENALTY };
+pub const K_MODE_FACTOR_RANGE: RangedDefault<f32> = RangedDefault {
+    min: K_MIN_FACTOR,
+    def: K_MODE_FACTOR,
+    max: K_MAX_FACTOR,
+};
+pub const K_USE_BUS_RANGE: RangedDefault<f32> = RangedDefault {
+    min: 0.0,
+    def: K_DEFAULT_USE_BUS,
+    max: 1.0,
+};
+pub const K_USE_RAIL_RANGE: RangedDefault<f32> = RangedDefault {
+    min: 0.0,
+    def: K_DEFAULT_USE_RAIL,
+    max: 1.0,
+};
+pub const K_USE_TRANSFERS_RANGE: RangedDefault<f32> = RangedDefault {
+    min: 0.0,
+    def: K_DEFAULT_USE_TRANSFERS,
+    max: 1.0,
+};
+pub const K_TRANSFER_COST_RANGE: RangedDefault<f32> = RangedDefault {
+    min: 0.0,
+    def: K_DEFAULT_TRANSFER_COST,
+    max: K_MAX_PENALTY,
+};
+pub const K_TRANSFER_PENALTY_RANGE: RangedDefault<f32> = RangedDefault {
+    min: 0.0,
+    def: K_DEFAULT_TRANSFER_PENALTY,
+    max: K_MAX_PENALTY,
+};
 
 /// The onestop id lookups `GraphTile::AssociateOneStopIds` builds for transit tiles.
 // port: baldr::GraphTile::GetStopOneStops / GetRouteOneStops / GetOperatorOneStops
@@ -49,7 +74,11 @@ struct OneStops {
 
 impl OneStops {
     fn new(tile: &GraphTile) -> Self {
-        let mut s = Self { stops: HashMap::new(), routes: HashMap::new(), operators: HashMap::new() };
+        let mut s = Self {
+            stops: HashMap::new(),
+            routes: HashMap::new(),
+            operators: HashMap::new(),
+        };
         let graphid = tile.id();
         // only transit tiles (level 3) carry onestop ids
         if graphid.level() != 3 {
@@ -57,12 +86,17 @@ impl OneStops {
         }
         for (i, stop) in tile.transit_stops().iter().enumerate() {
             if let Ok(name) = tile.get_name(stop.one_stop_offset()) {
-                s.stops.insert(name, GraphId::new(graphid.tileid(), graphid.level(), i as u32));
+                s.stops.insert(
+                    name,
+                    GraphId::new(graphid.tileid(), graphid.level(), i as u32),
+                );
             }
         }
         let routes = tile.transit_routes();
         for dep in tile.transit_departures() {
-            let Some(t) = routes.get(dep.routeindex() as usize) else { continue };
+            let Some(t) = routes.get(dep.routeindex() as usize) else {
+                continue;
+            };
             let line = GraphId::new(graphid.tileid(), graphid.level(), dep.lineid());
             if let Ok(route_one_stop) = tile.get_name(t.one_stop_offset()) {
                 s.routes.entry(route_one_stop).or_default().push(line);
@@ -103,7 +137,12 @@ pub struct TransitCost {
     pub exclude_stops: HashSet<GraphId>,
 }
 
-fn add_filter(action: i32, ids: &[String], exclude: &mut HashSet<String>, include: &mut HashSet<String>) {
+fn add_filter(
+    action: i32,
+    ids: &[String],
+    exclude: &mut HashSet<String>,
+    include: &mut HashSet<String>,
+) {
     for id in ids {
         if action == FilterAction::Exclude as i32 {
             exclude.insert(id.clone());
@@ -116,8 +155,13 @@ fn add_filter(action: i32, ids: &[String], exclude: &mut HashSet<String>, includ
 impl TransitCost {
     #[must_use]
     pub fn new(costing: &Costing, evaluator: Arc<dyn ConditionalEvaluator>) -> Self {
-        let base =
-            DynamicCostBase::new(costing, TravelMode::PublicTransit, u32::from(K_PEDESTRIAN_ACCESS), false, evaluator);
+        let base = DynamicCostBase::new(
+            costing,
+            TravelMode::PublicTransit,
+            u32::from(K_PEDESTRIAN_ACCESS),
+            false,
+            evaluator,
+        );
         let co = costing.options();
         let use_bus = co.use_bus();
         let use_rail = co.use_rail();
@@ -130,10 +174,22 @@ impl TransitCost {
             use_bus,
             use_rail,
             // factors above 0.5 reduce the weight for this mode, below 0.5 increase it
-            bus_factor: if use_bus >= 0.5 { 1.5 - use_bus } else { 5.0 - use_bus * 8.0 },
-            rail_factor: if use_rail >= 0.5 { 1.5 - use_rail } else { 5.0 - use_rail * 8.0 },
+            bus_factor: if use_bus >= 0.5 {
+                1.5 - use_bus
+            } else {
+                5.0 - use_bus * 8.0
+            },
+            rail_factor: if use_rail >= 0.5 {
+                1.5 - use_rail
+            } else {
+                5.0 - use_rail * 8.0
+            },
             use_transfers,
-            transfer_factor: if use_transfers >= 0.5 { 1.5 - use_transfers } else { 5.0 - use_transfers * 8.0 },
+            transfer_factor: if use_transfers >= 0.5 {
+                1.5 - use_transfers
+            } else {
+                5.0 - use_transfers * 8.0
+            },
             transfer_cost: co.transfer_cost(),
             transfer_penalty: co.transfer_penalty(),
             transit_tile_level: 3.0,
@@ -147,7 +203,12 @@ impl TransitCost {
             exclude_stops: HashSet::new(),
         };
 
-        add_filter(co.filter_stop_action, &co.filter_stop_ids, &mut c.stop_exclude_onestops, &mut c.stop_include_onestops);
+        add_filter(
+            co.filter_stop_action,
+            &co.filter_stop_ids,
+            &mut c.stop_exclude_onestops,
+            &mut c.stop_include_onestops,
+        );
         add_filter(
             co.filter_operator_action,
             &co.filter_operator_ids,
@@ -215,7 +276,11 @@ impl DynamicCost for TransitCost {
         if !self.exclude_stops.is_empty()
             && edge.endnode().tileid() == tile.id().tileid()
             && let Ok(node) = tile.node_by_id(edge.endnode())
-            && self.exclude_stops.contains(&GraphId::new(tile.id().tileid(), self.level(), node.stop_index()))
+            && self.exclude_stops.contains(&GraphId::new(
+                tile.id().tileid(),
+                self.level(),
+                node.stop_index(),
+            ))
         {
             return false;
         }
@@ -250,7 +315,8 @@ impl DynamicCost for TransitCost {
         departure: Option<&TransitDeparture>,
         curr_time: u32,
     ) -> Result<Cost> {
-        let departure = departure.ok_or_else(|| Error::logic("TransitCost::EdgeCost requires a transit departure"))?;
+        let departure = departure
+            .ok_or_else(|| Error::logic("TransitCost::EdgeCost requires a transit departure"))?;
         // Separate wait time from time on transit (unsigned difference, as in C++)
         let wait_time = departure.departure_time().wrapping_sub(curr_time) as f32;
         // Cost is modulated by mode-based weight factor
@@ -268,7 +334,14 @@ impl DynamicCost for TransitCost {
     /// Transit costing only works on transit edges: C++ throws
     /// `"TransitCost::EdgeCost only supports transit edges"` here. The trait cannot fail, so the
     /// file's `kImpossibleCost` is returned instead.
-    fn edge_cost_at(&self, _: &DirectedEdge, _: GraphId, _: &GraphTile, _: &TimeInfo, _: &mut u8) -> Cost {
+    fn edge_cost_at(
+        &self,
+        _: &DirectedEdge,
+        _: GraphId,
+        _: &GraphTile,
+        _: &TimeInfo,
+        _: &mut u8,
+    ) -> Cost {
         tracing::error!("TransitCost::EdgeCost only supports transit edges");
         K_IMPOSSIBLE_COST
     }
@@ -296,10 +369,16 @@ impl DynamicCost for TransitCost {
     }
     fn transfer_cost(&self) -> Cost {
         // Defaults...15 seconds for in station transfer and 1 minute otherwise
-        Cost::new((self.transfer_cost + self.transfer_penalty) * self.transfer_factor, self.transfer_cost * 4.0)
+        Cost::new(
+            (self.transfer_cost + self.transfer_penalty) * self.transfer_factor,
+            self.transfer_cost * 4.0,
+        )
     }
     fn default_transfer_cost(&self) -> Cost {
-        Cost::new(self.transfer_cost + self.transfer_penalty, self.transfer_cost)
+        Cost::new(
+            self.transfer_cost + self.transfer_penalty,
+            self.transfer_cost,
+        )
     }
     fn a_star_cost_factor(&self) -> f32 {
         0.0
@@ -308,13 +387,24 @@ impl DynamicCost for TransitCost {
         K_UNIT_SIZE
     }
     /// Used to conflate stops to OSM ways: no ferries or bike share connections.
-    fn allowed_edge(&self, edge: &DirectedEdge, _tile: &GraphTile, _edgeid: GraphId, disallow_mask: u16) -> bool {
-        self.base.allowed_edge_base(edge, disallow_mask) && edge.use_type() < Use::Ferry && !edge.bss_connection()
+    fn allowed_edge(
+        &self,
+        edge: &DirectedEdge,
+        _tile: &GraphTile,
+        _edgeid: GraphId,
+        disallow_mask: u16,
+    ) -> bool {
+        self.base.allowed_edge_base(edge, disallow_mask)
+            && edge.use_type() < Use::Ferry
+            && !edge.bss_connection()
     }
     fn add_to_exclude_list(&mut self, tile: &GraphTile) {
-        let needs_stops = !self.stop_exclude_onestops.is_empty() || !self.stop_include_onestops.is_empty();
-        let needs_operators = !self.operator_exclude_onestops.is_empty() || !self.operator_include_onestops.is_empty();
-        let needs_routes = !self.route_exclude_onestops.is_empty() || !self.route_include_onestops.is_empty();
+        let needs_stops =
+            !self.stop_exclude_onestops.is_empty() || !self.stop_include_onestops.is_empty();
+        let needs_operators = !self.operator_exclude_onestops.is_empty()
+            || !self.operator_include_onestops.is_empty();
+        let needs_routes =
+            !self.route_exclude_onestops.is_empty() || !self.route_include_onestops.is_empty();
         if !(needs_stops || needs_operators || needs_routes) {
             return;
         }
@@ -337,9 +427,9 @@ impl DynamicCost for TransitCost {
         }
 
         let exclude_lines = |lookup: &HashMap<String, Vec<GraphId>>,
-                                 exclude: &HashSet<String>,
-                                 include: &HashSet<String>,
-                                 out: &mut HashSet<GraphId>| {
+                             exclude: &HashSet<String>,
+                             include: &HashSet<String>,
+                             out: &mut HashSet<GraphId>| {
             if lookup.is_empty() {
                 return;
             }
@@ -375,10 +465,18 @@ impl DynamicCost for TransitCost {
         }
     }
     fn is_excluded_edge(&self, tile: &GraphTile, edge: &DirectedEdge) -> bool {
-        self.exclude_routes.contains(&GraphId::new(tile.id().tileid(), self.level(), edge.lineid()))
+        self.exclude_routes.contains(&GraphId::new(
+            tile.id().tileid(),
+            self.level(),
+            edge.lineid(),
+        ))
     }
     fn is_excluded_node(&self, tile: &GraphTile, node: &NodeInfo) -> bool {
-        self.exclude_stops.contains(&GraphId::new(tile.id().tileid(), self.level(), node.stop_index()))
+        self.exclude_stops.contains(&GraphId::new(
+            tile.id().tileid(),
+            self.level(),
+            node.stop_index(),
+        ))
     }
 }
 
@@ -398,12 +496,21 @@ fn parse_filter(json: &Value, kind: &str) -> Option<(FilterAction, Option<Vec<St
     let action = filter_action_parse(&action)?;
     let ids = json::get_child_optional(json, &format!("/filters/{kind}/ids"))
         .and_then(Value::as_array)
-        .map(|a| a.iter().map(|v| v.as_str().unwrap_or_default().to_owned()).collect());
+        .map(|a| {
+            a.iter()
+                .map(|v| v.as_str().unwrap_or_default().to_owned())
+                .collect()
+        });
     Some((action, ids))
 }
 
 /// `ParseTransitCostOptions`. Transit parses none of the base options.
-pub fn parse_transit_cost_options(doc: &Value, costing_options_key: &str, c: &mut Costing, warnings: &mut Warnings) {
+pub fn parse_transit_cost_options(
+    doc: &Value,
+    costing_options_key: &str,
+    c: &mut Costing,
+    warnings: &mut Warnings,
+) {
     c.set_costing_type(Type::Transit);
     c.set_name(costing_enum_name(Type::Transit).to_owned());
     let json = json::get_child_or_null(doc, costing_options_key);
@@ -411,18 +518,54 @@ pub fn parse_transit_cost_options(doc: &Value, costing_options_key: &str, c: &mu
 
     macro_rules! ranged {
         ($range:expr, $key:literal, $get:ident, $set:ident, $has:ident) => {{
-            let v = json_pbf_ranged_default(&$range, json, $key, pbf_oneof(co.$has(), co.$get()), warnings);
+            let v = json_pbf_ranged_default(
+                &$range,
+                json,
+                $key,
+                pbf_oneof(co.$has(), co.$get()),
+                warnings,
+            );
             co.$set(v);
         }};
     }
 
-    ranged!(K_MODE_FACTOR_RANGE, "/mode_factor", mode_factor, set_mode_factor, has_mode_factor_case);
+    ranged!(
+        K_MODE_FACTOR_RANGE,
+        "/mode_factor",
+        mode_factor,
+        set_mode_factor,
+        has_mode_factor_case
+    );
     co.wheelchair = json_pbf_default(false, json, "/wheelchair", pbf_v2(co.wheelchair));
     co.bicycle = json_pbf_default(false, json, "/bicycle", pbf_v2(co.bicycle));
-    ranged!(K_USE_BUS_RANGE, "/use_bus", use_bus, set_use_bus, has_use_bus_case);
-    ranged!(K_USE_RAIL_RANGE, "/use_rail", use_rail, set_use_rail, has_use_rail_case);
-    ranged!(K_USE_TRANSFERS_RANGE, "/use_transfers", use_transfers, set_use_transfers, has_use_transfers_case);
-    ranged!(K_TRANSFER_COST_RANGE, "/transfer_cost", transfer_cost, set_transfer_cost, has_transfer_cost_case);
+    ranged!(
+        K_USE_BUS_RANGE,
+        "/use_bus",
+        use_bus,
+        set_use_bus,
+        has_use_bus_case
+    );
+    ranged!(
+        K_USE_RAIL_RANGE,
+        "/use_rail",
+        use_rail,
+        set_use_rail,
+        has_use_rail_case
+    );
+    ranged!(
+        K_USE_TRANSFERS_RANGE,
+        "/use_transfers",
+        use_transfers,
+        set_use_transfers,
+        has_use_transfers_case
+    );
+    ranged!(
+        K_TRANSFER_COST_RANGE,
+        "/transfer_cost",
+        transfer_cost,
+        set_transfer_cost,
+        has_transfer_cost_case
+    );
     ranged!(
         K_TRANSFER_PENALTY_RANGE,
         "/transfer_penalty",
@@ -469,7 +612,10 @@ mod tests {
             r#"{{"costing": "transit", "costing_options":{{"transit":{{"{property}":{test_val}}}}}}}"#
         ))
         .unwrap();
-        let mut options = proto::Options { costing_type: Type::Transit as i32, ..Default::default() };
+        let mut options = proto::Options {
+            costing_type: Type::Transit as i32,
+            ..Default::default()
+        };
         let mut warnings = Warnings::new();
         crate::parse::parse_costing(
             &doc,
@@ -492,7 +638,11 @@ mod tests {
     impl Distributor {
         fn new(range: &RangedDefault<f32>, seed: u64) -> Self {
             let len = range.max - range.min;
-            Self { state: seed.wrapping_add(0x9E37_79B9_7F4A_7C15), lo: range.min - len, hi: range.max + len }
+            Self {
+                state: seed.wrapping_add(0x9E37_79B9_7F4A_7C15),
+                lo: range.min - len,
+                hi: range.max + len,
+            }
         }
         fn sample(&mut self) -> f32 {
             self.state ^= self.state << 13;
@@ -517,14 +667,20 @@ mod tests {
             ("use_rail", K_USE_RAIL_RANGE, |c| c.use_rail),
             ("use_transfers", K_USE_TRANSFERS_RANGE, |c| c.use_transfers),
             ("transfer_cost", K_TRANSFER_COST_RANGE, |c| c.transfer_cost),
-            ("transfer_penalty", K_TRANSFER_PENALTY_RANGE, |c| c.transfer_penalty),
+            ("transfer_penalty", K_TRANSFER_PENALTY_RANGE, |c| {
+                c.transfer_penalty
+            }),
         ];
         for (i, (key, range, get)) in cases.iter().enumerate() {
             let mut d = Distributor::new(range, i as u64);
             for _ in 0..ITERS {
                 let v = d.sample();
                 let tester = make_transitcost_from_json(key, v);
-                assert!(is_between(get(&tester), range), "{key}={v} -> {}", get(&tester));
+                assert!(
+                    is_between(get(&tester), range),
+                    "{key}={v} -> {}",
+                    get(&tester)
+                );
             }
         }
     }

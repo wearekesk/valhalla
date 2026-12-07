@@ -33,13 +33,17 @@ fn lookup_table(right: bool) -> [f64; 360] {
         *d = if symmetric >= 0 {
             K_TURN_PENALTY
                 / (1.0
-                    + (-((13.0 * if right { K_TURN_BIAS_INV } else { K_TURN_BIAS }) * f64::from(symmetric) / 180.0
+                    + (-((13.0 * if right { K_TURN_BIAS_INV } else { K_TURN_BIAS })
+                        * f64::from(symmetric)
+                        / 180.0
                         - 6.5 * if right { K_TURN_BIAS } else { K_TURN_BIAS_INV }))
                     .exp())
         } else {
             K_TURN_PENALTY
                 / (1.0
-                    + (-((13.0 * if right { K_TURN_BIAS } else { K_TURN_BIAS_INV }) * f64::from(-symmetric) / 180.0
+                    + (-((13.0 * if right { K_TURN_BIAS } else { K_TURN_BIAS_INV })
+                        * f64::from(-symmetric)
+                        / 180.0
                         - 6.5 * if right { K_TURN_BIAS_INV } else { K_TURN_BIAS }))
                     .exp())
         };
@@ -62,7 +66,11 @@ fn right_hand_lookup() -> &'static [f64; 360] {
 #[must_use]
 pub fn osrm_car_turn_duration(edge: &DirectedEdge, node: &NodeInfo, idx_pred_opp: u32) -> f32 {
     // start with the traffic light
-    let mut turn_duration = if node.traffic_signal() { K_TRAFFIC_LIGHT_PENALTY } else { 0.0 };
+    let mut turn_duration = if node.traffic_signal() {
+        K_TRAFFIC_LIGHT_PENALTY
+    } else {
+        0.0
+    };
 
     // for OSRM a uturn is a 0 angle only, not a range
     let turn_degree = calculate_turn_degree(edge, node, idx_pred_opp);
@@ -71,7 +79,11 @@ pub fn osrm_car_turn_duration(edge: &DirectedEdge, node: &NodeInfo, idx_pred_opp
     // if its not a "false node" or its a uturn
     let number_of_roads = node.local_edge_count();
     if number_of_roads > 2 || is_u_turn {
-        let lookup = if node.drive_on_right() { right_hand_lookup() } else { left_hand_lookup() };
+        let lookup = if node.drive_on_right() {
+            right_hand_lookup()
+        } else {
+            left_hand_lookup()
+        };
         turn_duration += lookup[turn_degree as usize];
         turn_duration += if is_u_turn { K_U_TURN_PENALTY } else { 0.0 };
     }

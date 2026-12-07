@@ -20,6 +20,7 @@
 pub mod autocost;
 pub mod bicyclecost;
 pub mod cost_constants;
+pub mod costing;
 pub mod dynamic_cost;
 pub mod edge_label;
 pub mod error;
@@ -37,12 +38,15 @@ pub mod speed;
 pub mod transitcost;
 pub mod truckcost;
 
-pub use cost_constants::{AvoidEdge, BicycleType, Cost, InternalTurn, PedestrianType, TravelMode, VehicleType};
+pub use cost_constants::{
+    AvoidEdge, BicycleType, Cost, InternalTurn, PedestrianType, TravelMode, VehicleType,
+};
+pub use costing::{CostFactory, Costing};
 pub use dynamic_cost::{CostPtr, DynamicCost, DynamicCostBase, ModeCosting, TransitionPredecessor};
 pub use edge_label::{BDEdgeLabel, EdgeLabel, MMEdgeLabel, PathEdgeLabel};
 pub use error::{Error, Result};
 pub use options_ext::{CostingExt, OptionsExt};
 pub use parse::{
-    BaseCostingOptionsConfig, Warnings, costing_enum_name, costing_enum_parse, costing_type_mapping,
-    parse_base_cost_options, parse_costing, parse_costing_options,
+    BaseCostingOptionsConfig, Warnings, costing_enum_name, costing_enum_parse,
+    costing_type_mapping, parse_base_cost_options, parse_costing, parse_costing_options,
 };

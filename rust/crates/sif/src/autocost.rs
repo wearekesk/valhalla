@@ -3,9 +3,10 @@
 use std::sync::Arc;
 
 use baldr::{
-    AccessRestriction, AccessType, ConditionalEvaluator, DirectedEdge, GraphId, GraphTile, HOVEdgeType, K_AUTO_ACCESS,
-    K_BUS_ACCESS, K_CURRENT_FLOW_MASK, K_DEFAULT_FLOW_MASK, K_DISABLE_FIXED_SPEED, K_HOV_ACCESS, K_MAX_ASSUMED_SPEED,
-    K_MAX_SPEED_KPH, K_TAXI_ACCESS, LimitedGraphReader, NodeInfo, Surface, TimeInfo, TransitDeparture, TurnType, Use,
+    AccessRestriction, AccessType, ConditionalEvaluator, DirectedEdge, GraphId, GraphTile,
+    HOVEdgeType, K_AUTO_ACCESS, K_BUS_ACCESS, K_CURRENT_FLOW_MASK, K_DEFAULT_FLOW_MASK,
+    K_DISABLE_FIXED_SPEED, K_HOV_ACCESS, K_MAX_ASSUMED_SPEED, K_MAX_SPEED_KPH, K_TAXI_ACCESS,
+    LimitedGraphReader, NodeInfo, Surface, TimeInfo, TransitDeparture, TurnType, Use,
 };
 use proto::Costing;
 use proto::costing::Type;
@@ -13,8 +14,8 @@ use serde_json::Value;
 
 use crate::cost_constants::{Cost, InternalTurn, TravelMode, VehicleType};
 use crate::dynamic_cost::{
-    DynamicCost, DynamicCostBase, K_DENSITY_FACTOR, K_DISALLOW_CLOSURE, K_MAX_FACTOR, K_MAX_HIGHWAY_BIAS_FACTOR,
-    K_MIN_FACTOR, K_SPEED_FACTOR, K_TRANS_DENSITY_FACTOR, RangedDefault,
+    DynamicCost, DynamicCostBase, K_DENSITY_FACTOR, K_DISALLOW_CLOSURE, K_MAX_FACTOR,
+    K_MAX_HIGHWAY_BIAS_FACTOR, K_MIN_FACTOR, K_SPEED_FACTOR, K_TRANS_DENSITY_FACTOR, RangedDefault,
 };
 use crate::edge_label::EdgeLabel;
 use crate::error::{Error, Result};
@@ -22,8 +23,8 @@ use crate::json;
 use crate::options_ext::{CostingExt, OptionsExt};
 use crate::osrm_car_duration::osrm_car_turn_duration;
 use crate::parse::{
-    BaseCostingOptionsConfig, Warnings, costing_enum_name, json_pbf_ranged_default, parse_base_cost_options,
-    pbf_oneof,
+    BaseCostingOptionsConfig, Warnings, costing_enum_name, json_pbf_ranged_default,
+    parse_base_cost_options, pbf_oneof,
 };
 
 // Base transition costs
@@ -72,14 +73,31 @@ const K_LEFT_SIDE_TURN_COSTS: [f32; 8] = [
     K_TC_SLIGHT,
 ];
 
-pub const K_ALLEY_FACTOR_RANGE: RangedDefault<f32> =
-    RangedDefault { min: K_MIN_FACTOR, def: K_DEFAULT_ALLEY_FACTOR, max: K_MAX_FACTOR };
-pub const K_USE_HIGHWAYS_RANGE: RangedDefault<f32> = RangedDefault { min: 0.0, def: K_DEFAULT_USE_HIGHWAYS, max: 1.0 };
-pub const K_USE_TOLLS_RANGE: RangedDefault<f32> = RangedDefault { min: 0.0, def: K_DEFAULT_USE_TOLLS, max: 1.0 };
-pub const K_PROBABILITY_RANGE: RangedDefault<u32> =
-    RangedDefault { min: 0, def: K_DEFAULT_RESTRICTION_PROBABILITY, max: 100 };
-pub const K_VEHICLE_SPEED_RANGE: RangedDefault<u32> =
-    RangedDefault { min: 10, def: K_MAX_ASSUMED_SPEED as u32, max: K_MAX_SPEED_KPH };
+pub const K_ALLEY_FACTOR_RANGE: RangedDefault<f32> = RangedDefault {
+    min: K_MIN_FACTOR,
+    def: K_DEFAULT_ALLEY_FACTOR,
+    max: K_MAX_FACTOR,
+};
+pub const K_USE_HIGHWAYS_RANGE: RangedDefault<f32> = RangedDefault {
+    min: 0.0,
+    def: K_DEFAULT_USE_HIGHWAYS,
+    max: 1.0,
+};
+pub const K_USE_TOLLS_RANGE: RangedDefault<f32> = RangedDefault {
+    min: 0.0,
+    def: K_DEFAULT_USE_TOLLS,
+    max: 1.0,
+};
+pub const K_PROBABILITY_RANGE: RangedDefault<u32> = RangedDefault {
+    min: 0,
+    def: K_DEFAULT_RESTRICTION_PROBABILITY,
+    max: 100,
+};
+pub const K_VEHICLE_SPEED_RANGE: RangedDefault<u32> = RangedDefault {
+    min: 10,
+    def: K_MAX_ASSUMED_SPEED as u32,
+    max: K_MAX_SPEED_KPH,
+};
 
 const K_HIGHWAY_FACTOR: [f32; 8] = [1.0, 0.5, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0];
 const K_SURFACE_FACTOR: [f32; 7] = [0.0, 0.0, 0.0, 0.1, 0.2, 0.5, 1.0];
@@ -118,7 +136,11 @@ impl AutoCost {
 
     /// `AutoCost(costing, access_mask)`.
     #[must_use]
-    pub fn with_access_mask(costing: &Costing, access_mask: u32, evaluator: Arc<dyn ConditionalEvaluator>) -> Self {
+    pub fn with_access_mask(
+        costing: &Costing,
+        access_mask: u32,
+        evaluator: Arc<dyn ConditionalEvaluator>,
+    ) -> Self {
         let base = DynamicCostBase::new(costing, TravelMode::Drive, access_mask, true, evaluator);
         let mut c = Self {
             base,
@@ -149,7 +171,11 @@ impl AutoCost {
 
         // Preference to use toll roads (separate from toll booth penalty).
         let use_tolls = co.use_tolls();
-        c.toll_factor = if use_tolls < 0.5 { 4.0 - 8.0 * use_tolls } else { (0.5 - use_tolls) * 0.03 };
+        c.toll_factor = if use_tolls < 0.5 {
+            4.0 - 8.0 * use_tolls
+        } else {
+            (0.5 - use_tolls) * 0.03
+        };
 
         c.base.include_hot = co.include_hot;
         c.base.include_hov2 = co.include_hov2;
@@ -184,7 +210,13 @@ impl AutoCost {
 
     /// `AutoCost::Allowed(edge, tile, edgeid, disallow_mask)`.
     #[inline]
-    fn allowed_edge_impl(&self, edge: &DirectedEdge, tile: &GraphTile, edgeid: GraphId, disallow_mask: u16) -> bool {
+    fn allowed_edge_impl(
+        &self,
+        edge: &DirectedEdge,
+        tile: &GraphTile,
+        edgeid: GraphId,
+        disallow_mask: u16,
+    ) -> bool {
         let b = &self.base;
         if b.allowed_linear_feature(edgeid) {
             return true;
@@ -223,7 +255,8 @@ impl AutoCost {
         // case the origin is inside a not thru region and a heading selected an edge entering it.
         if !b.is_accessible_base(edge)
             || (!pred.deadend() && pred.opp_local_idx() == edge.localedgeidx())
-            || ((pred.restrictions() & (1 << edge.localedgeidx())) != 0 && !ignore_simple_restrictions)
+            || ((pred.restrictions() & (1 << edge.localedgeidx())) != 0
+                && !ignore_simple_restrictions)
             || edge.surface() == Surface::Impassable
             || b.is_user_avoid_edge(edgeid)
             || (!b.allow_destination_only && !pred.destonly() && edge.destonly())
@@ -273,7 +306,8 @@ impl AutoCost {
         }
         if !b.is_accessible_base(opp_edge)
             || (!pred.deadend() && pred.opp_local_idx() == edge.localedgeidx())
-            || ((opp_edge.restrictions() & (1 << pred.opp_local_idx())) != 0 && !b.ignore_turn_restrictions)
+            || ((opp_edge.restrictions() & (1 << pred.opp_local_idx())) != 0
+                && !b.ignore_turn_restrictions)
             || opp_edge.surface() == Surface::Impassable
             || b.is_user_avoid_edge(opp_edgeid)
             || (!b.allow_destination_only && !pred.destonly() && opp_edge.destonly())
@@ -345,7 +379,17 @@ impl AutoCost {
                 seconds *= stopimpact as f32;
             }
 
-            b.add_uturn_penalty(idx, node, edge, has_reverse, has_left, has_right, true, internal_turn, &mut seconds);
+            b.add_uturn_penalty(
+                idx,
+                node,
+                edge,
+                has_reverse,
+                has_left,
+                has_right,
+                true,
+                internal_turn,
+                &mut seconds,
+            );
 
             // Apply density factor and stop impact penalty if there isn't traffic on this edge
             if !has_measured_speed {
@@ -403,11 +447,9 @@ impl AutoCost {
             Use::Track => factor *= b.track_factor,
             Use::LivingStreet => factor *= b.living_street_factor,
             Use::ServiceRoad => factor *= b.service_factor,
-            Use::TurnChannel => {
-                if (*flow_sources & K_DEFAULT_FLOW_MASK) != 0 {
-                    // boost only historic & live speeds
-                    factor *= K_TURN_CHANNEL_FACTOR;
-                }
+            // boost only historic & live speeds
+            Use::TurnChannel if (*flow_sources & K_DEFAULT_FLOW_MASK) != 0 => {
+                factor *= K_TURN_CHANNEL_FACTOR;
             }
             _ => {}
         }
@@ -420,7 +462,10 @@ impl AutoCost {
         }
 
         // base cost before the factor is a linear combination of time vs distance
-        Cost::new((sec * b.inv_distance_factor + edge.length() as f32 * b.distance_factor) * factor, sec)
+        Cost::new(
+            (sec * b.inv_distance_factor + edge.length() as f32 * b.distance_factor) * factor,
+            sec,
+        )
     }
 
     /// `TaxiCost::EdgeCost`.
@@ -446,10 +491,14 @@ impl AutoCost {
             return Cost::new(edge.length() as f32, sec);
         }
 
-        let mut factor =
-            if edge.use_type() == Use::Ferry { b.ferry_factor } else { K_DENSITY_FACTOR[edge.density() as usize] };
+        let mut factor = if edge.use_type() == Use::Ferry {
+            b.ferry_factor
+        } else {
+            K_DENSITY_FACTOR[edge.density() as usize]
+        };
         factor += b.speed_penalty(edge, tile, time_info, *flow_sources, edge_speed as f32);
-        if (edge.forwardaccess() & u32::from(K_TAXI_ACCESS)) != 0 && (edge.forwardaccess() & u32::from(K_AUTO_ACCESS)) == 0
+        if (edge.forwardaccess() & u32::from(K_TAXI_ACCESS)) != 0
+            && (edge.forwardaccess() & u32::from(K_AUTO_ACCESS)) == 0
         {
             factor *= K_TAXI_FACTOR;
         }
@@ -467,18 +516,37 @@ impl AutoCost {
 
         factor = b.apply_edge_factor(factor, edgeid);
 
-        Cost::new((sec * b.inv_distance_factor + edge.length() as f32 * b.distance_factor) * factor, sec)
+        Cost::new(
+            (sec * b.inv_distance_factor + edge.length() as f32 * b.distance_factor) * factor,
+            sec,
+        )
     }
 
     /// `AutoCost::TransitionCost`.
     #[inline]
-    fn auto_transition_cost(&self, edge: &DirectedEdge, node: &NodeInfo, pred: &EdgeLabel, edge_destonly: bool) -> Cost {
+    fn auto_transition_cost(
+        &self,
+        edge: &DirectedEdge,
+        node: &NodeInfo,
+        pred: &EdgeLabel,
+        edge_destonly: bool,
+    ) -> Cost {
         // Get the transition cost for country crossing, ferry, gate, toll booth,
         // destination only, alley, maneuver penalty
         let idx = pred.opp_local_idx();
-        let mut c = self.base.base_transition_cost(node, edge, pred, idx, edge_destonly, false);
+        let mut c = self
+            .base
+            .base_transition_cost(node, edge, pred, idx, edge_destonly, false);
         c.secs += osrm_car_turn_duration(edge, node, pred.opp_local_idx());
-        self.turn_cost(c, idx, node, edge, pred.use_type(), pred.has_measured_speed(), pred.internal_turn())
+        self.turn_cost(
+            c,
+            idx,
+            node,
+            edge,
+            pred.use_type(),
+            pred.has_measured_speed(),
+            pred.internal_turn(),
+        )
     }
 
     /// `AutoCost::TransitionCostReverse`. `opp_edge` is the predecessor of the transition and
@@ -505,7 +573,15 @@ impl AutoCost {
             opp_edge_destonly,
         );
         c.secs += osrm_car_turn_duration(opp_pred_edge, node, opp_edge.opp_local_idx());
-        self.turn_cost(c, idx, node, opp_pred_edge, opp_edge.use_type(), has_measured_speed, internal_turn)
+        self.turn_cost(
+            c,
+            idx,
+            node,
+            opp_pred_edge,
+            opp_edge.use_type(),
+            has_measured_speed,
+            internal_turn,
+        )
     }
 
     /// `AutoCost::ModeSpecificAllowed`.
@@ -563,8 +639,15 @@ macro_rules! auto_common_impl {
         fn mode_specific_allowed(&self, restriction: &AccessRestriction) -> bool {
             self.$inner.auto_mode_specific_allowed(restriction)
         }
-        fn edge_cost_transit(&self, _: &DirectedEdge, _: Option<&TransitDeparture>, _: u32) -> Result<Cost> {
-            Err(Error::runtime("AutoCost::EdgeCost does not support transit edges"))
+        fn edge_cost_transit(
+            &self,
+            _: &DirectedEdge,
+            _: Option<&TransitDeparture>,
+            _: u32,
+        ) -> Result<Cost> {
+            Err(Error::runtime(
+                "AutoCost::EdgeCost does not support transit edges",
+            ))
         }
         fn transition_cost(
             &self,
@@ -575,7 +658,8 @@ macro_rules! auto_common_impl {
             _reader: &dyn LimitedGraphReader,
             edge_destonly: bool,
         ) -> Cost {
-            self.$inner.auto_transition_cost(edge, node, pred, edge_destonly)
+            self.$inner
+                .auto_transition_cost(edge, node, pred, edge_destonly)
         }
         fn transition_cost_reverse(
             &self,
@@ -608,8 +692,15 @@ macro_rules! auto_common_impl {
         fn travel_type(&self) -> u8 {
             self.$inner.type_.0
         }
-        fn allowed_edge(&self, edge: &DirectedEdge, tile: &GraphTile, edgeid: GraphId, disallow_mask: u16) -> bool {
-            self.$inner.allowed_edge_impl(edge, tile, edgeid, disallow_mask)
+        fn allowed_edge(
+            &self,
+            edge: &DirectedEdge,
+            tile: &GraphTile,
+            edgeid: GraphId,
+            disallow_mask: u16,
+        ) -> bool {
+            self.$inner
+                .allowed_edge_impl(edge, tile, edgeid, disallow_mask)
         }
     };
 }
@@ -678,8 +769,15 @@ impl DynamicCost for AutoCost {
     fn mode_specific_allowed(&self, restriction: &AccessRestriction) -> bool {
         self.auto_mode_specific_allowed(restriction)
     }
-    fn edge_cost_transit(&self, _: &DirectedEdge, _: Option<&TransitDeparture>, _: u32) -> Result<Cost> {
-        Err(Error::runtime("AutoCost::EdgeCost does not support transit edges"))
+    fn edge_cost_transit(
+        &self,
+        _: &DirectedEdge,
+        _: Option<&TransitDeparture>,
+        _: u32,
+    ) -> Result<Cost> {
+        Err(Error::runtime(
+            "AutoCost::EdgeCost does not support transit edges",
+        ))
     }
     fn edge_cost_at(
         &self,
@@ -732,7 +830,13 @@ impl DynamicCost for AutoCost {
     fn travel_type(&self) -> u8 {
         self.type_.0
     }
-    fn allowed_edge(&self, edge: &DirectedEdge, tile: &GraphTile, edgeid: GraphId, disallow_mask: u16) -> bool {
+    fn allowed_edge(
+        &self,
+        edge: &DirectedEdge,
+        tile: &GraphTile,
+        edgeid: GraphId,
+        disallow_mask: u16,
+    ) -> bool {
         self.allowed_edge_impl(edge, tile, edgeid, disallow_mask)
     }
 }
@@ -787,7 +891,8 @@ impl DynamicCost for BusCost {
         time_info: &TimeInfo,
         flow_sources: &mut u8,
     ) -> Cost {
-        self.auto.auto_edge_cost(edge, edgeid, tile, time_info, flow_sources)
+        self.auto
+            .auto_edge_cost(edge, edgeid, tile, time_info, flow_sources)
     }
 }
 
@@ -800,7 +905,9 @@ pub struct TaxiCost {
 impl TaxiCost {
     #[must_use]
     pub fn new(costing: &Costing, evaluator: Arc<dyn ConditionalEvaluator>) -> Self {
-        Self { auto: AutoCost::with_access_mask(costing, u32::from(K_TAXI_ACCESS), evaluator) }
+        Self {
+            auto: AutoCost::with_access_mask(costing, u32::from(K_TAXI_ACCESS), evaluator),
+        }
     }
 }
 
@@ -839,28 +946,55 @@ impl DynamicCost for TaxiCost {
         time_info: &TimeInfo,
         flow_sources: &mut u8,
     ) -> Cost {
-        self.auto.taxi_edge_cost(edge, edgeid, tile, time_info, flow_sources)
+        self.auto
+            .taxi_edge_cost(edge, edgeid, tile, time_info, flow_sources)
     }
 }
 
 /// `ParseAutoCostOptions`.
-pub fn parse_auto_cost_options(doc: &Value, costing_options_key: &str, c: &mut Costing, warnings: &mut Warnings) {
+pub fn parse_auto_cost_options(
+    doc: &Value,
+    costing_options_key: &str,
+    c: &mut Costing,
+    warnings: &mut Warnings,
+) {
     c.set_costing_type(Type::Auto);
     c.set_name(costing_enum_name(Type::Auto).to_owned());
     let json = json::get_child_or_null(doc, costing_options_key);
     parse_base_cost_options(json, c, &base_cost_opts_config(), warnings);
     let co = c.mutable_options();
-    let v = json_pbf_ranged_default(&K_ALLEY_FACTOR_RANGE, json, "/alley_factor", pbf_oneof(co.has_alley_factor_case(), co.alley_factor()), warnings);
+    let v = json_pbf_ranged_default(
+        &K_ALLEY_FACTOR_RANGE,
+        json,
+        "/alley_factor",
+        pbf_oneof(co.has_alley_factor_case(), co.alley_factor()),
+        warnings,
+    );
     co.set_alley_factor(v);
-    let v = json_pbf_ranged_default(&K_USE_HIGHWAYS_RANGE, json, "/use_highways", pbf_oneof(co.has_use_highways_case(), co.use_highways()), warnings);
+    let v = json_pbf_ranged_default(
+        &K_USE_HIGHWAYS_RANGE,
+        json,
+        "/use_highways",
+        pbf_oneof(co.has_use_highways_case(), co.use_highways()),
+        warnings,
+    );
     co.set_use_highways(v);
-    let v = json_pbf_ranged_default(&K_USE_TOLLS_RANGE, json, "/use_tolls", pbf_oneof(co.has_use_tolls_case(), co.use_tolls()), warnings);
+    let v = json_pbf_ranged_default(
+        &K_USE_TOLLS_RANGE,
+        json,
+        "/use_tolls",
+        pbf_oneof(co.has_use_tolls_case(), co.use_tolls()),
+        warnings,
+    );
     co.set_use_tolls(v);
     let v = json_pbf_ranged_default(
         &K_PROBABILITY_RANGE,
         json,
         "/restriction_probability",
-        pbf_oneof(co.has_restriction_probability_case(), co.restriction_probability()),
+        pbf_oneof(
+            co.has_restriction_probability_case(),
+            co.restriction_probability(),
+        ),
         warnings,
     );
     co.set_restriction_probability(v);
@@ -876,15 +1010,230 @@ pub fn parse_auto_cost_options(doc: &Value, costing_options_key: &str, c: &mut C
 }
 
 /// `ParseBusCostOptions`.
-pub fn parse_bus_cost_options(doc: &Value, costing_options_key: &str, c: &mut Costing, warnings: &mut Warnings) {
+pub fn parse_bus_cost_options(
+    doc: &Value,
+    costing_options_key: &str,
+    c: &mut Costing,
+    warnings: &mut Warnings,
+) {
     parse_auto_cost_options(doc, costing_options_key, c, warnings);
     c.set_costing_type(Type::Bus);
     c.set_name(costing_enum_name(Type::Bus).to_owned());
 }
 
 /// `ParseTaxiCostOptions`.
-pub fn parse_taxi_cost_options(doc: &Value, costing_options_key: &str, c: &mut Costing, warnings: &mut Warnings) {
+pub fn parse_taxi_cost_options(
+    doc: &Value,
+    costing_options_key: &str,
+    c: &mut Costing,
+    warnings: &mut Warnings,
+) {
     parse_auto_cost_options(doc, costing_options_key, c, warnings);
     c.set_costing_type(Type::Taxi);
     c.set_name(costing_enum_name(Type::Taxi).to_owned());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::motorcyclecost::tests::{NoTime, Rng};
+    use baldr::{K_CONSTRAINED_FLOW_MASK, K_FREE_FLOW_MASK, K_PREDICTED_FLOW_MASK};
+
+    /// `make_autocost_from_json`: the costing part of `ParseApi` on
+    /// `{"costing":"auto","costing_options":{"auto":{property: value}} extra_json}`, including the
+    /// worker's flow mask reduction for requests without a date_time.
+    fn make_autocost_from_json(property: &str, value: &str, extra_json: &str) -> AutoCost {
+        let request = format!(
+            r#"{{"costing": "auto", "costing_options":{{"auto":{{"{property}":{value}}}}}{extra_json}}}"#
+        );
+        let doc: Value = serde_json::from_str(&request).unwrap();
+        let mut options = proto::Options {
+            costing_type: Type::Auto as i32,
+            ..Default::default()
+        };
+        let mut warnings = Vec::new();
+        crate::parse::parse_costing_options(&doc, "/costing_options", &mut options, &mut warnings)
+            .unwrap();
+        let has_time = json::get_optional::<u32>(&doc, "/date_time/type").is_some_and(|t| t < 4);
+        if !has_time {
+            for c in options.costings.values_mut() {
+                let mask =
+                    c.options().flow_mask() as u8 & !(K_PREDICTED_FLOW_MASK | K_CURRENT_FLOW_MASK);
+                c.mutable_options().set_flow_mask(u32::from(mask));
+            }
+        }
+        AutoCost::new(&options.costings[&(Type::Auto as i32)], Arc::new(NoTime))
+    }
+
+    #[test]
+    #[allow(clippy::too_many_lines)]
+    fn test_auto_cost_params() {
+        const TEST_ITERATIONS: u32 = 250;
+        let mut generator = Rng::new();
+        let defaults = base_cost_opts_config();
+        let mut check =
+            |key: &str, range: &RangedDefault<f32>, get: &dyn Fn(&AutoCost) -> f32, upper: f32| {
+                for _ in 0..TEST_ITERATIONS {
+                    let v = generator.around(range);
+                    let tester = make_autocost_from_json(key, &v.to_string(), "");
+                    let got = get(&tester);
+                    assert!(
+                        range.min <= got && got <= upper,
+                        "{key}: {got} not in [{}, {upper}]",
+                        range.min
+                    );
+                }
+            };
+        let d = &defaults;
+        check(
+            "maneuver_penalty",
+            &d.maneuver_penalty,
+            &|t| t.base.maneuver_penalty,
+            d.maneuver_penalty.max,
+        );
+        check(
+            "alley_penalty",
+            &d.alley_penalty,
+            &|t| t.base.alley_penalty,
+            d.alley_penalty.max,
+        );
+        check(
+            "alley_factor",
+            &K_ALLEY_FACTOR_RANGE,
+            &|t| t.alley_factor,
+            K_ALLEY_FACTOR_RANGE.max,
+        );
+        check(
+            "destination_only_penalty",
+            &d.dest_only_penalty,
+            &|t| t.base.destination_only_penalty,
+            d.dest_only_penalty.max,
+        );
+        check(
+            "gate_cost",
+            &d.gate_cost,
+            &|t| t.base.gate_cost.secs,
+            d.gate_cost.max,
+        );
+        check(
+            "gate_penalty",
+            &d.gate_penalty,
+            &|t| t.base.gate_cost.cost,
+            d.gate_penalty.max,
+        );
+        check(
+            "toll_booth_cost",
+            &d.toll_booth_cost,
+            &|t| t.base.toll_booth_cost.secs,
+            d.toll_booth_cost.max,
+        );
+        check(
+            "toll_booth_penalty",
+            &d.toll_booth_penalty,
+            &|t| t.base.toll_booth_cost.cost,
+            d.toll_booth_penalty.max + d.toll_booth_cost.def,
+        );
+        check(
+            "country_crossing_cost",
+            &d.country_crossing_cost,
+            &|t| t.base.country_crossing_cost.secs,
+            d.country_crossing_cost.max,
+        );
+        check(
+            "country_crossing_penalty",
+            &d.country_crossing_penalty,
+            &|t| t.base.country_crossing_cost.cost,
+            d.country_crossing_penalty.max + d.country_crossing_cost.def,
+        );
+        check(
+            "ferry_cost",
+            &d.ferry_cost,
+            &|t| t.base.ferry_transition_cost.secs,
+            d.ferry_cost.max,
+        );
+        check(
+            "service_penalty",
+            &d.service_penalty,
+            &|t| t.base.service_penalty,
+            d.service_penalty.max,
+        );
+        check(
+            "service_factor",
+            &d.service_factor,
+            &|t| t.base.service_factor,
+            d.service_factor.max,
+        );
+        check("height", &d.height, &|t| t.height, d.height.max);
+        check("width", &d.width, &|t| t.width, d.width.max);
+        check("length", &d.length, &|t| t.length, d.length.max);
+        check("weight", &d.weight, &|t| t.weight, d.weight.max);
+
+        // flow_mask_
+        let dt = r#","date_time":{"type":0}"#;
+        let cases: &[(&str, &str, u8)] = &[
+            ("", dt, K_DEFAULT_FLOW_MASK),
+            (r#""""#, dt, K_DEFAULT_FLOW_MASK),
+            ("[]", dt, 0),
+            (r#"["foo"]"#, dt, 0),
+            (r#"["freeflow"]"#, dt, K_FREE_FLOW_MASK),
+            (r#"["constrained"]"#, dt, K_CONSTRAINED_FLOW_MASK),
+            (r#"["predicted"]"#, dt, K_PREDICTED_FLOW_MASK),
+            (r#"["current"]"#, dt, K_CURRENT_FLOW_MASK),
+            (
+                r#"["freeflow","current","predicted"]"#,
+                dt,
+                K_FREE_FLOW_MASK | K_CURRENT_FLOW_MASK | K_PREDICTED_FLOW_MASK,
+            ),
+            (
+                r#"["freeflow","constrained","predicted","current"]"#,
+                dt,
+                K_DEFAULT_FLOW_MASK,
+            ),
+            (
+                r#"["constrained","foo","predicted","freeflow"]"#,
+                dt,
+                K_FREE_FLOW_MASK | K_CONSTRAINED_FLOW_MASK | K_PREDICTED_FLOW_MASK,
+            ),
+            ("", "", K_FREE_FLOW_MASK | K_CONSTRAINED_FLOW_MASK),
+            (r#""""#, "", K_FREE_FLOW_MASK | K_CONSTRAINED_FLOW_MASK),
+            ("[]", "", 0),
+            (r#"["foo"]"#, "", 0),
+            (r#"["freeflow"]"#, "", K_FREE_FLOW_MASK),
+            (r#"["constrained"]"#, "", K_CONSTRAINED_FLOW_MASK),
+            (r#"["predicted"]"#, "", 0),
+            (r#"["current"]"#, "", 0),
+            (
+                r#"["freeflow","current","predicted"]"#,
+                "",
+                K_FREE_FLOW_MASK,
+            ),
+            (
+                r#"["constrained","current","predicted"]"#,
+                "",
+                K_CONSTRAINED_FLOW_MASK,
+            ),
+            (
+                r#"["freeflow","constrained","predicted","current"]"#,
+                "",
+                K_FREE_FLOW_MASK | K_CONSTRAINED_FLOW_MASK,
+            ),
+            (
+                r#"["constrained","foo","predicted","freeflow"]"#,
+                "",
+                K_FREE_FLOW_MASK | K_CONSTRAINED_FLOW_MASK,
+            ),
+        ];
+        for &(value, extra_json, expected) in cases {
+            let (key, value) = if value.is_empty() {
+                ("foo", r#""bar""#)
+            } else {
+                ("speed_types", value)
+            };
+            let tester = make_autocost_from_json(key, value, extra_json);
+            assert_eq!(
+                tester.base.flow_mask, expected,
+                "speed_types {value} {extra_json}"
+            );
+        }
+    }
 }

@@ -63,10 +63,16 @@ where
     T: FromJson + PartialOrd + Copy + CppToString,
 {
     let mut clamped = false;
-    let value = range.clamp(json::get(json, json_key, pbf.unwrap_or(range.def)), &mut clamped);
+    let value = range.clamp(
+        json::get(json, json_key, pbf.unwrap_or(range.def)),
+        &mut clamped,
+    );
     if clamped {
         warnings.push(CodedDescription {
-            description: format!("'{json_key}' has been clamped to {}", range.def.cpp_to_string()),
+            description: format!(
+                "'{json_key}' has been clamped to {}",
+                range.def.cpp_to_string()
+            ),
             code: 500,
         });
     }
@@ -168,12 +174,22 @@ const K_DEFAULT_USE_CURVATURE: f32 = 0.5;
 const K_DEFAULT_SERVICE_FACTOR: f32 = 1.0;
 const K_DEFAULT_CLOSURE_FACTOR: f32 = 9.0;
 const K_DEFAULT_USE_DISTANCE: f32 = 0.0;
-pub const K_CLOSURE_FACTOR_RANGE: RangedDefault<f32> = RangedDefault { min: 1.0, def: K_DEFAULT_CLOSURE_FACTOR, max: 10.0 };
+pub const K_CLOSURE_FACTOR_RANGE: RangedDefault<f32> = RangedDefault {
+    min: 1.0,
+    def: K_DEFAULT_CLOSURE_FACTOR,
+    max: 10.0,
+};
 const K_DEFAULT_SPEED_PENALTY_FACTOR: f32 = 0.05;
-pub const K_SPEED_PENALTY_FACTOR_RANGE: RangedDefault<f32> =
-    RangedDefault { min: 0.0, def: K_DEFAULT_SPEED_PENALTY_FACTOR, max: 1.0 };
-pub const K_FIXED_SPEED_RANGE: RangedDefault<u32> =
-    RangedDefault { min: 0, def: K_DISABLE_FIXED_SPEED, max: K_MAX_SPEED_KPH };
+pub const K_SPEED_PENALTY_FACTOR_RANGE: RangedDefault<f32> = RangedDefault {
+    min: 0.0,
+    def: K_DEFAULT_SPEED_PENALTY_FACTOR,
+    max: 1.0,
+};
+pub const K_FIXED_SPEED_RANGE: RangedDefault<u32> = RangedDefault {
+    min: 0,
+    def: K_DISABLE_FIXED_SPEED,
+    max: K_MAX_SPEED_KPH,
+};
 const K_DEFAULT_HEIGHT: f32 = 1.6;
 const K_DEFAULT_WIDTH: f32 = 1.9;
 const K_DEFAULT_LENGTH: f32 = 2.7;
@@ -287,8 +303,12 @@ impl BaseCostingOptionsConfig {
 
 /// `SpeedMask_Parse`.
 fn speed_mask_parse(speed_types: Option<&Value>) -> u8 {
-    let Some(speed_types) = speed_types else { return K_DEFAULT_FLOW_MASK };
-    let Some(arr) = speed_types.as_array() else { return K_DEFAULT_FLOW_MASK };
+    let Some(speed_types) = speed_types else {
+        return K_DEFAULT_FLOW_MASK;
+    };
+    let Some(arr) = speed_types.as_array() else {
+        return K_DEFAULT_FLOW_MASK;
+    };
     let mut mask = 0u8;
     for speed_type in arr {
         if let Some(s) = speed_type.as_str() {
@@ -306,7 +326,12 @@ fn speed_mask_parse(speed_types: Option<&Value>) -> u8 {
 
 /// `ParseBaseCostOptions`: the options common to most costing models.
 #[allow(clippy::too_many_lines)]
-pub fn parse_base_cost_options(json: &Value, c: &mut Costing, cfg: &BaseCostingOptionsConfig, warnings: &mut Warnings) {
+pub fn parse_base_cost_options(
+    json: &Value,
+    c: &mut Costing,
+    cfg: &BaseCostingOptionsConfig,
+    warnings: &mut Warnings,
+) {
     {
         let co = c.mutable_options();
         // ignore bogus input
@@ -328,12 +353,27 @@ pub fn parse_base_cost_options(json: &Value, c: &mut Costing, cfg: &BaseCostingO
     let co = c.mutable_options();
 
     // various traversability flags
-    co.ignore_restrictions = json_pbf_default(false, json, "/ignore_restrictions", pbf_v2(co.ignore_restrictions));
+    co.ignore_restrictions = json_pbf_default(
+        false,
+        json,
+        "/ignore_restrictions",
+        pbf_v2(co.ignore_restrictions),
+    );
     co.ignore_oneways = json_pbf_default(false, json, "/ignore_oneways", pbf_v2(co.ignore_oneways));
     co.ignore_access = json_pbf_default(false, json, "/ignore_access", pbf_v2(co.ignore_access));
-    let ic = json_pbf_default(false, json, "/ignore_closures", pbf_v2(co.ignore_closures()));
+    let ic = json_pbf_default(
+        false,
+        json,
+        "/ignore_closures",
+        pbf_v2(co.ignore_closures()),
+    );
     co.set_ignore_closures(ic);
-    co.ignore_construction = json_pbf_default(false, json, "/ignore_construction", pbf_v2(co.ignore_construction));
+    co.ignore_construction = json_pbf_default(
+        false,
+        json,
+        "/ignore_construction",
+        pbf_v2(co.ignore_construction),
+    );
     co.ignore_non_vehicular_restrictions = json_pbf_default(
         false,
         json,
@@ -345,62 +385,197 @@ pub fn parse_base_cost_options(json: &Value, c: &mut Costing, cfg: &BaseCostingO
     co.shortest = json_pbf_default(false, json, "/shortest", pbf_v2(co.shortest));
 
     // disable hierarchy pruning
-    co.disable_hierarchy_pruning = json::get(json, "/disable_hierarchy_pruning", co.disable_hierarchy_pruning);
+    co.disable_hierarchy_pruning = json::get(
+        json,
+        "/disable_hierarchy_pruning",
+        co.disable_hierarchy_pruning,
+    );
 
     // hierarchy limits
     for level in TileHierarchy::levels() {
         let path = format!("/hierarchy_limits/{}", level.level);
-        let max_up_transitions: u32 = json::get(json, &format!("{path}/max_up_transitions"), K_UNLIMITED_TRANSITIONS);
-        let expand_within_distance: f32 = json::get(json, &format!("{path}/expand_within_distance"), K_MAX_DISTANCE);
+        let max_up_transitions: u32 = json::get(
+            json,
+            &format!("{path}/max_up_transitions"),
+            K_UNLIMITED_TRANSITIONS,
+        );
+        let expand_within_distance: f32 = json::get(
+            json,
+            &format!("{path}/expand_within_distance"),
+            K_MAX_DISTANCE,
+        );
         // don't set anything on the protobuf if the user sent nothing
-        if max_up_transitions == K_UNLIMITED_TRANSITIONS && expand_within_distance == K_MAX_DISTANCE {
+        if max_up_transitions == K_UNLIMITED_TRANSITIONS && expand_within_distance == K_MAX_DISTANCE
+        {
             continue;
         }
         // map insert: an existing (pbf) entry wins
-        co.hierarchy_limits.entry(u32::from(level.level)).or_insert(HierarchyLimits {
-            up_transition_count: 0,
-            max_up_transitions,
-            expand_within_dist: expand_within_distance,
-        });
+        co.hierarchy_limits
+            .entry(u32::from(level.level))
+            .or_insert(HierarchyLimits {
+                up_transition_count: 0,
+                max_up_transitions,
+                expand_within_dist: expand_within_distance,
+            });
     }
 
     macro_rules! ranged {
         ($range:expr, $key:literal, $get:ident, $set:ident, $has:ident) => {{
-            let v = json_pbf_ranged_default(&$range, json, $key, pbf_oneof(co.$has(), co.$get()), warnings);
+            let v = json_pbf_ranged_default(
+                &$range,
+                json,
+                $key,
+                pbf_oneof(co.$has(), co.$get()),
+                warnings,
+            );
             co.$set(v);
         }};
     }
 
-    ranged!(cfg.dest_only_penalty, "/destination_only_penalty", destination_only_penalty, set_destination_only_penalty, has_destination_only_penalty_case);
-    ranged!(cfg.maneuver_penalty, "/maneuver_penalty", maneuver_penalty, set_maneuver_penalty, has_maneuver_penalty_case);
-    ranged!(cfg.alley_penalty, "/alley_penalty", alley_penalty, set_alley_penalty, has_alley_penalty_case);
-    ranged!(cfg.gate_cost, "/gate_cost", gate_cost, set_gate_cost, has_gate_cost_case);
-    ranged!(cfg.gate_penalty, "/gate_penalty", gate_penalty, set_gate_penalty, has_gate_penalty_case);
-    ranged!(cfg.private_access_penalty, "/private_access_penalty", private_access_penalty, set_private_access_penalty, has_private_access_penalty_case);
-    ranged!(cfg.country_crossing_cost, "/country_crossing_cost", country_crossing_cost, set_country_crossing_cost, has_country_crossing_cost_case);
-    ranged!(cfg.country_crossing_penalty, "/country_crossing_penalty", country_crossing_penalty, set_country_crossing_penalty, has_country_crossing_penalty_case);
+    ranged!(
+        cfg.dest_only_penalty,
+        "/destination_only_penalty",
+        destination_only_penalty,
+        set_destination_only_penalty,
+        has_destination_only_penalty_case
+    );
+    ranged!(
+        cfg.maneuver_penalty,
+        "/maneuver_penalty",
+        maneuver_penalty,
+        set_maneuver_penalty,
+        has_maneuver_penalty_case
+    );
+    ranged!(
+        cfg.alley_penalty,
+        "/alley_penalty",
+        alley_penalty,
+        set_alley_penalty,
+        has_alley_penalty_case
+    );
+    ranged!(
+        cfg.gate_cost,
+        "/gate_cost",
+        gate_cost,
+        set_gate_cost,
+        has_gate_cost_case
+    );
+    ranged!(
+        cfg.gate_penalty,
+        "/gate_penalty",
+        gate_penalty,
+        set_gate_penalty,
+        has_gate_penalty_case
+    );
+    ranged!(
+        cfg.private_access_penalty,
+        "/private_access_penalty",
+        private_access_penalty,
+        set_private_access_penalty,
+        has_private_access_penalty_case
+    );
+    ranged!(
+        cfg.country_crossing_cost,
+        "/country_crossing_cost",
+        country_crossing_cost,
+        set_country_crossing_cost,
+        has_country_crossing_cost_case
+    );
+    ranged!(
+        cfg.country_crossing_penalty,
+        "/country_crossing_penalty",
+        country_crossing_penalty,
+        set_country_crossing_penalty,
+        has_country_crossing_penalty_case
+    );
 
     if !cfg.disable_toll_booth {
-        ranged!(cfg.toll_booth_cost, "/toll_booth_cost", toll_booth_cost, set_toll_booth_cost, has_toll_booth_cost_case);
-        ranged!(cfg.toll_booth_penalty, "/toll_booth_penalty", toll_booth_penalty, set_toll_booth_penalty, has_toll_booth_penalty_case);
+        ranged!(
+            cfg.toll_booth_cost,
+            "/toll_booth_cost",
+            toll_booth_cost,
+            set_toll_booth_cost,
+            has_toll_booth_cost_case
+        );
+        ranged!(
+            cfg.toll_booth_penalty,
+            "/toll_booth_penalty",
+            toll_booth_penalty,
+            set_toll_booth_penalty,
+            has_toll_booth_penalty_case
+        );
     }
 
     if !cfg.disable_ferry {
-        ranged!(cfg.ferry_cost, "/ferry_cost", ferry_cost, set_ferry_cost, has_ferry_cost_case);
-        ranged!(cfg.use_ferry, "/use_ferry", use_ferry, set_use_ferry, has_use_ferry_case);
+        ranged!(
+            cfg.ferry_cost,
+            "/ferry_cost",
+            ferry_cost,
+            set_ferry_cost,
+            has_ferry_cost_case
+        );
+        ranged!(
+            cfg.use_ferry,
+            "/use_ferry",
+            use_ferry,
+            set_use_ferry,
+            has_use_ferry_case
+        );
     }
 
     if !cfg.disable_rail_ferry {
-        ranged!(cfg.rail_ferry_cost, "/rail_ferry_cost", rail_ferry_cost, set_rail_ferry_cost, has_rail_ferry_cost_case);
-        ranged!(cfg.use_rail_ferry, "/use_rail_ferry", use_rail_ferry, set_use_rail_ferry, has_use_rail_ferry_case);
+        ranged!(
+            cfg.rail_ferry_cost,
+            "/rail_ferry_cost",
+            rail_ferry_cost,
+            set_rail_ferry_cost,
+            has_rail_ferry_cost_case
+        );
+        ranged!(
+            cfg.use_rail_ferry,
+            "/use_rail_ferry",
+            use_rail_ferry,
+            set_use_rail_ferry,
+            has_use_rail_ferry_case
+        );
     }
 
-    co.exclude_unpaved = json_pbf_default(cfg.exclude_unpaved, json, "/exclude_unpaved", pbf_v2(co.exclude_unpaved));
-    co.exclude_bridges = json_pbf_default(cfg.exclude_bridges, json, "/exclude_bridges", pbf_v2(co.exclude_bridges));
-    co.exclude_tunnels = json_pbf_default(cfg.exclude_tunnels, json, "/exclude_tunnels", pbf_v2(co.exclude_tunnels));
-    co.exclude_tolls = json_pbf_default(cfg.exclude_tolls, json, "/exclude_tolls", pbf_v2(co.exclude_tolls));
-    co.exclude_highways = json_pbf_default(cfg.exclude_highways, json, "/exclude_highways", pbf_v2(co.exclude_highways));
-    co.exclude_ferries = json_pbf_default(cfg.exclude_ferries, json, "/exclude_ferries", pbf_v2(co.exclude_ferries));
+    co.exclude_unpaved = json_pbf_default(
+        cfg.exclude_unpaved,
+        json,
+        "/exclude_unpaved",
+        pbf_v2(co.exclude_unpaved),
+    );
+    co.exclude_bridges = json_pbf_default(
+        cfg.exclude_bridges,
+        json,
+        "/exclude_bridges",
+        pbf_v2(co.exclude_bridges),
+    );
+    co.exclude_tunnels = json_pbf_default(
+        cfg.exclude_tunnels,
+        json,
+        "/exclude_tunnels",
+        pbf_v2(co.exclude_tunnels),
+    );
+    co.exclude_tolls = json_pbf_default(
+        cfg.exclude_tolls,
+        json,
+        "/exclude_tolls",
+        pbf_v2(co.exclude_tolls),
+    );
+    co.exclude_highways = json_pbf_default(
+        cfg.exclude_highways,
+        json,
+        "/exclude_highways",
+        pbf_v2(co.exclude_highways),
+    );
+    co.exclude_ferries = json_pbf_default(
+        cfg.exclude_ferries,
+        json,
+        "/exclude_ferries",
+        pbf_v2(co.exclude_ferries),
+    );
     co.exclude_cash_only_tolls = json_pbf_default(
         cfg.exclude_cash_only_tolls,
         json,
@@ -408,26 +583,96 @@ pub fn parse_base_cost_options(json: &Value, c: &mut Costing, cfg: &BaseCostingO
         pbf_v2(co.exclude_cash_only_tolls),
     );
 
-    ranged!(cfg.service_penalty, "/service_penalty", service_penalty, set_service_penalty, has_service_penalty_case);
-    ranged!(cfg.use_distance, "/use_distance", use_distance, set_use_distance, has_use_distance_case);
-    ranged!(cfg.service_factor, "/service_factor", service_factor, set_service_factor, has_service_factor_case);
-    ranged!(cfg.use_tracks, "/use_tracks", use_tracks, set_use_tracks, has_use_tracks_case);
-    ranged!(cfg.use_living_streets, "/use_living_streets", use_living_streets, set_use_living_streets, has_use_living_streets_case);
+    ranged!(
+        cfg.service_penalty,
+        "/service_penalty",
+        service_penalty,
+        set_service_penalty,
+        has_service_penalty_case
+    );
+    ranged!(
+        cfg.use_distance,
+        "/use_distance",
+        use_distance,
+        set_use_distance,
+        has_use_distance_case
+    );
+    ranged!(
+        cfg.service_factor,
+        "/service_factor",
+        service_factor,
+        set_service_factor,
+        has_service_factor_case
+    );
+    ranged!(
+        cfg.use_tracks,
+        "/use_tracks",
+        use_tracks,
+        set_use_tracks,
+        has_use_tracks_case
+    );
+    ranged!(
+        cfg.use_living_streets,
+        "/use_living_streets",
+        use_living_streets,
+        set_use_living_streets,
+        has_use_living_streets_case
+    );
 
     // use_lit and use_curvature go through the V2 macro (truthiness of the pbf value)
-    co.use_lit = json_pbf_ranged_default(&cfg.use_lit, json, "/use_lit", pbf_v2(co.use_lit), warnings);
-    let uc = json_pbf_ranged_default(&cfg.use_curvature, json, "/use_curvature", pbf_v2(co.use_curvature()), warnings);
+    co.use_lit =
+        json_pbf_ranged_default(&cfg.use_lit, json, "/use_lit", pbf_v2(co.use_lit), warnings);
+    let uc = json_pbf_ranged_default(
+        &cfg.use_curvature,
+        json,
+        "/use_curvature",
+        pbf_v2(co.use_curvature()),
+        warnings,
+    );
     co.set_use_curvature(uc);
 
-    ranged!(cfg.closure_factor, "/closure_factor", closure_factor, set_closure_factor, has_closure_factor_case);
-    ranged!(cfg.speed_penalty_factor, "/speed_penalty_factor", speed_penalty_factor, set_speed_penalty_factor, has_speed_penalty_factor_case);
+    ranged!(
+        cfg.closure_factor,
+        "/closure_factor",
+        closure_factor,
+        set_closure_factor,
+        has_closure_factor_case
+    );
+    ranged!(
+        cfg.speed_penalty_factor,
+        "/speed_penalty_factor",
+        speed_penalty_factor,
+        set_speed_penalty_factor,
+        has_speed_penalty_factor_case
+    );
 
     // HOT/HOV
-    co.include_hot = json_pbf_default(cfg.include_hot, json, "/include_hot", pbf_v2(co.include_hot));
-    co.include_hov2 = json_pbf_default(cfg.include_hov2, json, "/include_hov2", pbf_v2(co.include_hov2));
-    co.include_hov3 = json_pbf_default(cfg.include_hov3, json, "/include_hov3", pbf_v2(co.include_hov3));
+    co.include_hot = json_pbf_default(
+        cfg.include_hot,
+        json,
+        "/include_hot",
+        pbf_v2(co.include_hot),
+    );
+    co.include_hov2 = json_pbf_default(
+        cfg.include_hov2,
+        json,
+        "/include_hov2",
+        pbf_v2(co.include_hov2),
+    );
+    co.include_hov3 = json_pbf_default(
+        cfg.include_hov3,
+        json,
+        "/include_hov3",
+        pbf_v2(co.include_hov3),
+    );
 
-    co.fixed_speed = json_pbf_ranged_default(&K_FIXED_SPEED_RANGE, json, "/fixed_speed", pbf_v2(co.fixed_speed), warnings);
+    co.fixed_speed = json_pbf_ranged_default(
+        &K_FIXED_SPEED_RANGE,
+        json,
+        "/fixed_speed",
+        pbf_v2(co.fixed_speed),
+        warnings,
+    );
 
     // Dimensions
     ranged!(cfg.height, "/height", height, set_height, has_height_case);
@@ -444,7 +689,8 @@ pub fn parse_costing_options(
     options: &mut Options,
     warnings: &mut Warnings,
 ) -> Result<()> {
-    let costing_type = Type::try_from(options.costing_type).map_err(|_| Error::logic("Unknown costing"))?;
+    let costing_type =
+        Type::try_from(options.costing_type).map_err(|_| Error::logic("Unknown costing"))?;
     for &t in costing_type_mapping(costing_type) {
         let costing_str = costing_enum_name(t);
         if costing_str.is_empty() {
@@ -475,20 +721,33 @@ pub fn parse_costing(
             .and_then(|o| o.get("costing"))
             .and_then(Value::as_str)
             .ok_or_else(|| ValhallaError::from_code(127))?;
-        costing_enum_parse(costing_str).ok_or_else(|| ValhallaError::new(125, &format!("'{costing_str}'")))?
+        costing_enum_parse(costing_str)
+            .ok_or_else(|| ValhallaError::new(125, &format!("'{costing_str}'")))?
     };
     match costing_type {
         Type::Auto => crate::autocost::parse_auto_cost_options(doc, key, costing, warnings),
-//TMP         Type::Bicycle => crate::bicyclecost::parse_bicycle_cost_options(doc, key, costing, warnings),
+        Type::Bicycle => {
+            crate::bicyclecost::parse_bicycle_cost_options(doc, key, costing, warnings);
+        }
         Type::Bus => crate::autocost::parse_bus_cost_options(doc, key, costing, warnings),
         Type::Taxi => crate::autocost::parse_taxi_cost_options(doc, key, costing, warnings),
-//TMP         Type::MotorScooter => crate::motorscootercost::parse_motor_scooter_cost_options(doc, key, costing, warnings),
-        Type::Multimodal | Type::Bikeshare | Type::AutoPedestrian => costing.set_costing_type(costing_type),
-//TMP         Type::Pedestrian => crate::pedestriancost::parse_pedestrian_cost_options(doc, key, costing, warnings),
-//TMP         Type::Transit => crate::transitcost::parse_transit_cost_options(doc, key, costing, warnings),
-//TMP         Type::Truck => crate::truckcost::parse_truck_cost_options(doc, key, costing, warnings),
-//TMP         Type::Motorcycle => crate::motorcyclecost::parse_motorcycle_cost_options(doc, key, costing, warnings),
-        _ => {} //TMP
+        Type::MotorScooter => {
+            crate::motorscootercost::parse_motor_scooter_cost_options(doc, key, costing, warnings);
+        }
+        Type::Multimodal | Type::Bikeshare | Type::AutoPedestrian => {
+            costing.set_costing_type(costing_type);
+        }
+        Type::Pedestrian => {
+            crate::pedestriancost::parse_pedestrian_cost_options(doc, key, costing, warnings);
+        }
+        Type::Transit => {
+            crate::transitcost::parse_transit_cost_options(doc, key, costing, warnings);
+        }
+        Type::Truck => crate::truckcost::parse_truck_cost_options(doc, key, costing, warnings),
+        Type::Motorcycle => {
+            crate::motorcyclecost::parse_motorcycle_cost_options(doc, key, costing, warnings);
+        }
+        Type::None => crate::nocost::parse_no_cost_options(doc, key, costing, warnings),
     }
     costing.set_costing_type(costing_type);
     Ok(())

@@ -5,8 +5,8 @@
 use std::sync::Arc;
 
 use baldr::{
-    ConditionalEvaluator, DirectedEdge, GraphId, GraphTile, K_BICYCLE_ACCESS, K_MAX_GRADE_FACTOR, K_MAX_SPEED_KPH,
-    LimitedGraphReader, NodeInfo, Surface, TimeInfo, TransitDeparture, Use,
+    ConditionalEvaluator, DirectedEdge, GraphId, GraphTile, K_BICYCLE_ACCESS, K_MAX_GRADE_FACTOR,
+    K_MAX_SPEED_KPH, LimitedGraphReader, NodeInfo, Surface, TimeInfo, TransitDeparture, Use,
 };
 use proto::Costing;
 use proto::costing::Type;
@@ -14,7 +14,8 @@ use serde_json::Value;
 
 use crate::cost_constants::{BicycleType, Cost, InternalTurn, TravelMode};
 use crate::dynamic_cost::{
-    DynamicCost, DynamicCostBase, K_MAX_FACTOR, K_MAX_PENALTY, K_MIN_FACTOR, K_SPEED_FACTOR, RangedDefault,
+    DynamicCost, DynamicCostBase, K_MAX_FACTOR, K_MAX_PENALTY, K_MIN_FACTOR, K_SPEED_FACTOR,
+    RangedDefault,
 };
 use crate::edge_label::EdgeLabel;
 use crate::error::{Error, Result};
@@ -22,8 +23,8 @@ use crate::hierarchy_limits::K_UNLIMITED_TRANSITIONS;
 use crate::json;
 use crate::options_ext::{CostingExt, OptionsExt};
 use crate::parse::{
-    BaseCostingOptionsConfig, Warnings, costing_enum_name, json_pbf_default, json_pbf_ranged_default,
-    parse_base_cost_options, pbf_oneof,
+    BaseCostingOptionsConfig, Warnings, costing_enum_name, json_pbf_default,
+    json_pbf_ranged_default, parse_base_cost_options, pbf_oneof,
 };
 
 // Base transition costs
@@ -124,7 +125,12 @@ const K_CROSS_SURFACE_SPEED_FACTORS: [f32; 8] = [1.0, 1.0, 1.0, 0.8, 0.7, 0.5, 0
 const K_MOUNTAIN_SURFACE_SPEED_FACTORS: [f32; 8] = [1.0, 1.0, 1.0, 1.0, 0.9, 0.75, 0.55, 0.0];
 
 // Worst allowed surface based on bicycle type
-const K_WORST_ALLOWED_SURFACE: [Surface; 4] = [Surface::Compacted, Surface::Gravel, Surface::Dirt, Surface::Path];
+const K_WORST_ALLOWED_SURFACE: [Surface; 4] = [
+    Surface::Compacted,
+    Surface::Gravel,
+    Surface::Dirt,
+    Surface::Path,
+];
 
 const K_SURFACE_FACTORS: [f32; 4] = [1.0, 2.5, 4.5, 7.0];
 
@@ -132,8 +138,9 @@ const K_SURFACE_FACTORS: [f32; 4] = [1.0, 2.5, 4.5, 7.0];
 const K_ROAD_CLASS_FACTOR: [f32; 8] = [1.0, 0.4, 0.2, 0.1, 0.05, 0.05, 0.0, 0.5];
 
 // Speed adjustment factors based on weighted grade.
-const K_GRADE_BASED_SPEED_FACTOR: [f32; 16] =
-    [2.2, 2.0, 1.9, 1.7, 1.4, 1.2, 1.0, 0.95, 0.85, 0.75, 0.65, 0.55, 0.5, 0.45, 0.4, 0.3];
+const K_GRADE_BASED_SPEED_FACTOR: [f32; 16] = [
+    2.2, 2.0, 1.9, 1.7, 1.4, 1.2, 1.0, 0.95, 0.85, 0.75, 0.65, 0.55, 0.5, 0.45, 0.4, 0.3,
+];
 
 // Cycle lane transition costing factors
 const K_CYCLE_LANE_TRANSITION_FACTOR: [f32; 8] = [1.0, 0.5, 0.25, 0.1, 0.4, 0.5, 0.25, 0.1];
@@ -145,8 +152,9 @@ const K_LIVING_STREET_TRANSITION_FACTOR: f32 = 0.15;
 const K_DEFAULT_USE_HILLS: f32 = 0.25;
 
 // Avoid hills "strength" per weighted grade.
-const K_AVOID_HILLS_STRENGTH: [f32; 16] =
-    [2.0, 1.0, 0.5, 0.2, 0.1, 0.0, 0.05, 0.1, 0.3, 0.8, 2.0, 3.0, 4.5, 6.5, 10.0, 12.0];
+const K_AVOID_HILLS_STRENGTH: [f32; 16] = [
+    2.0, 1.0, 0.5, 0.2, 0.1, 0.0, 0.05, 0.1, 0.3, 0.8, 2.0, 3.0, 4.5, 6.5, 10.0, 12.0,
+];
 
 // Edge speed above which extra penalties apply.
 const K_SPEED_PENALTY_THRESHOLD: u32 = 40;
@@ -155,15 +163,36 @@ const K_SPEED_PENALTY_THRESHOLD: u32 = 40;
 const K_BICYCLE_NETWORK_FACTOR: f32 = 0.95;
 
 // Valid ranges and defaults
-pub const K_USE_ROAD_RANGE: RangedDefault<f32> = RangedDefault { min: 0.0, def: K_DEFAULT_USE_ROAD, max: 1.0 };
-pub const K_USE_HILLS_RANGE: RangedDefault<f32> = RangedDefault { min: 0.0, def: K_DEFAULT_USE_HILLS, max: 1.0 };
-pub const K_AVOID_BAD_SURFACES_RANGE: RangedDefault<f32> =
-    RangedDefault { min: 0.0, def: K_DEFAULT_AVOID_BAD_SURFACES, max: 1.0 };
-pub const K_STEPS_FACTOR_RANGE: RangedDefault<f32> =
-    RangedDefault { min: K_MIN_FACTOR, def: K_DEFAULT_STEPS_FACTOR, max: K_MAX_FACTOR };
-pub const K_BSS_COST_RANGE: RangedDefault<f32> = RangedDefault { min: 0.0, def: K_DEFAULT_BSS_COST, max: K_MAX_PENALTY };
-pub const K_BSS_PENALTY_RANGE: RangedDefault<f32> =
-    RangedDefault { min: 0.0, def: K_DEFAULT_BSS_PENALTY, max: K_MAX_PENALTY };
+pub const K_USE_ROAD_RANGE: RangedDefault<f32> = RangedDefault {
+    min: 0.0,
+    def: K_DEFAULT_USE_ROAD,
+    max: 1.0,
+};
+pub const K_USE_HILLS_RANGE: RangedDefault<f32> = RangedDefault {
+    min: 0.0,
+    def: K_DEFAULT_USE_HILLS,
+    max: 1.0,
+};
+pub const K_AVOID_BAD_SURFACES_RANGE: RangedDefault<f32> = RangedDefault {
+    min: 0.0,
+    def: K_DEFAULT_AVOID_BAD_SURFACES,
+    max: 1.0,
+};
+pub const K_STEPS_FACTOR_RANGE: RangedDefault<f32> = RangedDefault {
+    min: K_MIN_FACTOR,
+    def: K_DEFAULT_STEPS_FACTOR,
+    max: K_MAX_FACTOR,
+};
+pub const K_BSS_COST_RANGE: RangedDefault<f32> = RangedDefault {
+    min: 0.0,
+    def: K_DEFAULT_BSS_COST,
+    max: K_MAX_PENALTY,
+};
+pub const K_BSS_PENALTY_RANGE: RangedDefault<f32> = RangedDefault {
+    min: 0.0,
+    def: K_DEFAULT_BSS_PENALTY,
+    max: K_MAX_PENALTY,
+};
 
 /// The bicycle `BaseCostingOptionsConfig` (`kBaseCostOptsConfig`).
 #[must_use]
@@ -229,11 +258,16 @@ pub struct BicycleCost {
 
 impl BicycleCost {
     // exact comparisons with 1.0 mirror the C++
-    #[allow(clippy::float_cmp)]
+    #[allow(clippy::float_cmp, clippy::too_many_lines)]
     #[must_use]
     pub fn new(costing: &Costing, evaluator: Arc<dyn ConditionalEvaluator>) -> Self {
-        let base =
-            DynamicCostBase::new(costing, TravelMode::Bicycle, u32::from(K_BICYCLE_ACCESS), false, evaluator);
+        let base = DynamicCostBase::new(
+            costing,
+            TravelMode::Bicycle,
+            u32::from(K_BICYCLE_ACCESS),
+            false,
+            evaluator,
+        );
         let mut c = Self {
             base,
             use_roads: 0.0,
@@ -270,8 +304,11 @@ impl BicycleCost {
         c.speed = co.cycling_speed();
         c.avoid_bad_surfaces = co.avoid_bad_surfaces();
         c.minimal_surface_penalized = K_WORST_ALLOWED_SURFACE[c.type_.0 as usize];
-        c.worst_allowed_surface =
-            if c.avoid_bad_surfaces == 1.0 { c.minimal_surface_penalized } else { Surface::Path };
+        c.worst_allowed_surface = if c.avoid_bad_surfaces == 1.0 {
+            c.minimal_surface_penalized
+        } else {
+            Surface::Path
+        };
         c.steps_factor = co.steps_factor();
 
         c.surface_speed_factor = if c.type_ == BicycleType::Road {
@@ -290,7 +327,11 @@ impl BicycleCost {
         c.avoid_roads = 1.0 - use_roads;
 
         // Road classification factor.
-        c.road_factor = if use_roads >= 0.5 { 1.5 - use_roads } else { 2.0 - use_roads * 2.0 };
+        c.road_factor = if use_roads >= 0.5 {
+            1.5 - use_roads
+        } else {
+            2.0 - use_roads * 2.0
+        };
 
         // Edge costing factors
         c.sidepath_factor = 3.0 * (1.0 - use_roads);
@@ -298,20 +339,20 @@ impl BicycleCost {
         c.cyclestreet_factor = 0.2 + use_roads * 0.5;
         c.track_factor = 0.5 + use_roads;
         c.cyclelane_factor = [
-            1.0,                      // No shoulder or cycle lane
-            0.9 + use_roads * 0.05,   // No shoulder, shared cycle lane
-            0.4 + use_roads * 0.45,   // No shoulder, dedicated cycle lane
-            0.15 + use_roads * 0.6,   // No shoulder, separated cycle lane
-            0.7 + use_roads * 0.2,    // Shoulder, no cycle lane
-            0.9 + use_roads * 0.05,   // Shoulder, shared cycle lane
-            0.4 + use_roads * 0.45,   // Shoulder, dedicated cycle lane
-            0.15 + use_roads * 0.6,   // Shoulder, separated cycle lane
+            1.0,                    // No shoulder or cycle lane
+            0.9 + use_roads * 0.05, // No shoulder, shared cycle lane
+            0.4 + use_roads * 0.45, // No shoulder, dedicated cycle lane
+            0.15 + use_roads * 0.6, // No shoulder, separated cycle lane
+            0.7 + use_roads * 0.2,  // Shoulder, no cycle lane
+            0.9 + use_roads * 0.05, // Shoulder, shared cycle lane
+            0.4 + use_roads * 0.45, // Shoulder, dedicated cycle lane
+            0.15 + use_roads * 0.6, // Shoulder, separated cycle lane
         ];
         c.path_cyclelane_factor = [
-            0.2 + use_roads,        // Share path with pedestrians
-            0.2 + use_roads,        // Share path with pedestrians
-            0.1 + use_roads * 0.9,  // Segregated lane from pedestrians
-            use_roads * 0.8,        // No pedestrians allowed on path
+            0.2 + use_roads,       // Share path with pedestrians
+            0.2 + use_roads,       // Share path with pedestrians
+            0.1 + use_roads * 0.9, // Segregated lane from pedestrians
+            use_roads * 0.8,       // No pedestrians allowed on path
         ];
 
         // Speed penalty threshold: with useroads = 1 the threshold is 70 kph.
@@ -364,7 +405,8 @@ impl BicycleCost {
         } else if u == Use::LivingStreet {
             K_LIVING_STREET_TRANSITION_FACTOR
         } else {
-            K_CYCLE_LANE_TRANSITION_FACTOR[usize::from(edge.shoulder()) * 4 + edge.cyclelane().0 as usize]
+            K_CYCLE_LANE_TRANSITION_FACTOR
+                [usize::from(edge.shoulder()) * 4 + edge.cyclelane().0 as usize]
         };
 
         let mut seconds: f32 = 0.0;
@@ -381,8 +423,11 @@ impl BicycleCost {
             turn_stress += turn_penalty;
 
             // Take the higher of the turn degree cost and the crossing cost
-            let mut turn_cost =
-                if node.drive_on_right() { K_RIGHT_SIDE_TURN_COSTS[turn_type] } else { K_LEFT_SIDE_TURN_COSTS[turn_type] };
+            let mut turn_cost = if node.drive_on_right() {
+                K_RIGHT_SIDE_TURN_COSTS[turn_type]
+            } else {
+                K_LEFT_SIDE_TURN_COSTS[turn_type]
+            };
             if turn_cost < K_TC_CROSSING && edge.edge_to_right(idx) && edge.edge_to_left(idx) {
                 turn_cost = K_TC_CROSSING;
             }
@@ -399,14 +444,19 @@ impl BicycleCost {
         if edge.classification() < pred_class && u != Use::LivingStreet {
             penalty += 10.0 * (u32::from(pred_class.0) - u32::from(edge.classification().0)) as f32;
             // Reduce the turn stress if there is a traffic signal (double literals in C++)
-            turn_stress = (f64::from(turn_stress) + if node.traffic_signal() { 0.4 } else { 1.0 }) as f32;
+            turn_stress =
+                (f64::from(turn_stress) + if node.traffic_signal() { 0.4 } else { 1.0 }) as f32;
 
             // Reduce penalty by bike_accom the closer use_roads is to 0
             penalty *= (bike_accom * self.avoid_roads) + self.use_roads;
         }
 
         // Return cost (time and penalty)
-        c.cost += if self.base.shortest { 0.0 } else { seconds * (turn_stress + 1.0) + penalty };
+        c.cost += if self.base.shortest {
+            0.0
+        } else {
+            seconds * (turn_stress + 1.0) + penalty
+        };
         c.secs += seconds;
         c
     }
@@ -442,8 +492,11 @@ impl DynamicCost for BicycleCost {
         // Skip impassable edges and shortcut edges.
         if !b.is_accessible_base(edge)
             || edge.is_shortcut()
-            || (!pred.deadend() && pred.opp_local_idx() == edge.localedgeidx() && pred.mode() == TravelMode::Bicycle)
-            || (!b.ignore_turn_restrictions && (pred.restrictions() & (1 << edge.localedgeidx())) != 0)
+            || (!pred.deadend()
+                && pred.opp_local_idx() == edge.localedgeidx()
+                && pred.mode() == TravelMode::Bicycle)
+            || (!b.ignore_turn_restrictions
+                && (pred.restrictions() & (1 << edge.localedgeidx())) != 0)
             || b.is_user_avoid_edge(edgeid)
             || b.check_exclusions(true, edge, pred)
         {
@@ -452,7 +505,8 @@ impl DynamicCost for BicycleCost {
 
         // Disallow transit connections
         let u = edge.use_type();
-        if u == Use::TransitConnection || u == Use::EgressConnection || u == Use::PlatformConnection {
+        if u == Use::TransitConnection || u == Use::EgressConnection || u == Use::PlatformConnection
+        {
             return false;
         }
 
@@ -503,8 +557,11 @@ impl DynamicCost for BicycleCost {
             || u == Use::TransitConnection
             || u == Use::EgressConnection
             || u == Use::PlatformConnection
-            || (!pred.deadend() && pred.opp_local_idx() == edge.localedgeidx() && pred.mode() == TravelMode::Bicycle)
-            || (!b.ignore_turn_restrictions && (opp_edge.restrictions() & (1 << pred.opp_local_idx())) != 0)
+            || (!pred.deadend()
+                && pred.opp_local_idx() == edge.localedgeidx()
+                && pred.mode() == TravelMode::Bicycle)
+            || (!b.ignore_turn_restrictions
+                && (opp_edge.restrictions() & (1 << pred.opp_local_idx())) != 0)
             || b.is_user_avoid_edge(opp_edgeid)
             || b.check_exclusions(false, opp_edge, pred)
         {
@@ -532,8 +589,15 @@ impl DynamicCost for BicycleCost {
         )
     }
 
-    fn edge_cost_transit(&self, _: &DirectedEdge, _: Option<&TransitDeparture>, _: u32) -> Result<Cost> {
-        Err(Error::runtime("BicycleCost::EdgeCost does not support transit edges"))
+    fn edge_cost_transit(
+        &self,
+        _: &DirectedEdge,
+        _: Option<&TransitDeparture>,
+        _: u32,
+    ) -> Result<Cost> {
+        Err(Error::runtime(
+            "BicycleCost::EdgeCost does not support transit edges",
+        ))
     }
 
     #[inline]
@@ -557,13 +621,27 @@ impl DynamicCost for BicycleCost {
         // Stairs/steps - high cost (travel speed = 1kph) so they are generally avoided.
         if u == Use::Steps {
             let sec = length * K_SPEED_FACTOR[1];
-            return Cost::new(if b.shortest { length } else { sec * self.steps_factor }, sec);
+            return Cost::new(
+                if b.shortest {
+                    length
+                } else {
+                    sec * self.steps_factor
+                },
+                sec,
+            );
         }
 
         // Ferries are a special case - they use the ferry speed (stored on the edge)
         if u == Use::Ferry {
             let sec = length * K_SPEED_FACTOR[edge.speed() as usize];
-            return Cost::new(if b.shortest { length } else { sec * b.ferry_factor }, sec);
+            return Cost::new(
+                if b.shortest {
+                    length
+                } else {
+                    sec * b.ferry_factor
+                },
+                sec,
+            );
         }
 
         // How stressful a roadway is without looking at grade or cycle accommodations
@@ -585,8 +663,8 @@ impl DynamicCost for BicycleCost {
             roadway_stress = self.track_factor;
         } else {
             // Favor roads where a cycle lane and/or shoulder exists
-            accommodation_factor =
-                self.cyclelane_factor[usize::from(edge.shoulder()) * 4 + edge.cyclelane().0 as usize];
+            accommodation_factor = self.cyclelane_factor
+                [usize::from(edge.shoulder()) * 4 + edge.cyclelane().0 as usize];
 
             // Penalize roads that have more than one lane (in the direction of travel)
             if edge.lanecount() > 1 {
@@ -599,7 +677,8 @@ impl DynamicCost for BicycleCost {
             }
 
             // Add in penalization for road classification
-            roadway_stress += self.road_factor * K_ROAD_CLASS_FACTOR[edge.classification().0 as usize];
+            roadway_stress +=
+                self.road_factor * K_ROAD_CLASS_FACTOR[edge.classification().0 as usize];
 
             // Multiply by the edge's assigned speed penalty (not traffic influenced)
             roadway_stress *= self.speedpenalty[edge.speed() as usize];
@@ -616,14 +695,17 @@ impl DynamicCost for BicycleCost {
         }
 
         // Edge factor from total stress and the weighted grade penalty
-        let mut factor =
-            1.0 + self.grade_penalty[edge.weighted_grade() as usize] + (accommodation_factor * roadway_stress);
+        let mut factor = 1.0
+            + self.grade_penalty[edge.weighted_grade() as usize]
+            + (accommodation_factor * roadway_stress);
 
         // If surface is worse than the minimum we add a surface factor
         if edge.surface() >= self.minimal_surface_penalized {
             // C++ indexes past kSurfaceFactors (UB) for a road bike on an impassable edge; clamp
-            let i = (u32::from(edge.surface().0) - u32::from(self.minimal_surface_penalized.0)) as usize;
-            factor += self.avoid_bad_surfaces * K_SURFACE_FACTORS[i.min(K_SURFACE_FACTORS.len() - 1)];
+            let i = (u32::from(edge.surface().0) - u32::from(self.minimal_surface_penalized.0))
+                as usize;
+            factor +=
+                self.avoid_bad_surfaces * K_SURFACE_FACTORS[i.min(K_SURFACE_FACTORS.len() - 1)];
         }
 
         // Bicycle speed: walking speed when dismounting, else based on surface and grade. The C++
@@ -655,7 +737,9 @@ impl DynamicCost for BicycleCost {
         edge_destonly: bool,
     ) -> Cost {
         let idx = pred.opp_local_idx();
-        let c = self.base.base_transition_cost(node, edge, pred, idx, edge_destonly, false);
+        let c = self
+            .base
+            .base_transition_cost(node, edge, pred, idx, edge_destonly, false);
         self.bike_turn_cost(c, idx, node, edge, pred.classification())
     }
 
@@ -690,7 +774,8 @@ impl DynamicCost for BicycleCost {
     /// to float, as in C++.
     #[inline]
     fn a_star_cost_factor(&self) -> f32 {
-        (f64::from(K_SPEED_FACTOR[(2.0 * self.speed) as u32 as usize]) * self.base.min_linear_cost_factor) as f32
+        (f64::from(K_SPEED_FACTOR[(2.0 * self.speed) as u32 as usize])
+            * self.base.min_linear_cost_factor) as f32
     }
 
     fn travel_type(&self) -> u8 {
@@ -703,7 +788,13 @@ impl DynamicCost for BicycleCost {
 
     #[allow(clippy::float_cmp)]
     #[inline]
-    fn allowed_edge(&self, edge: &DirectedEdge, _tile: &GraphTile, edgeid: GraphId, disallow_mask: u16) -> bool {
+    fn allowed_edge(
+        &self,
+        edge: &DirectedEdge,
+        _tile: &GraphTile,
+        edgeid: GraphId,
+        disallow_mask: u16,
+    ) -> bool {
         if self.base.allowed_linear_feature(edgeid) {
             return true;
         }
@@ -714,7 +805,12 @@ impl DynamicCost for BicycleCost {
 }
 
 /// `ParseBicycleCostOptions`.
-pub fn parse_bicycle_cost_options(doc: &Value, costing_options_key: &str, c: &mut Costing, warnings: &mut Warnings) {
+pub fn parse_bicycle_cost_options(
+    doc: &Value,
+    costing_options_key: &str,
+    c: &mut Costing,
+    warnings: &mut Warnings,
+) {
     c.set_costing_type(Type::Bicycle);
     c.set_name(costing_enum_name(Type::Bicycle).to_owned());
     let json = json::get_child_or_null(doc, costing_options_key);
@@ -723,15 +819,45 @@ pub fn parse_bicycle_cost_options(doc: &Value, costing_options_key: &str, c: &mu
 
     macro_rules! ranged {
         ($range:expr, $key:literal, $get:ident, $set:ident, $has:ident) => {{
-            let v = json_pbf_ranged_default(&$range, json, $key, pbf_oneof(co.$has(), co.$get()), warnings);
+            let v = json_pbf_ranged_default(
+                &$range,
+                json,
+                $key,
+                pbf_oneof(co.$has(), co.$get()),
+                warnings,
+            );
             co.$set(v);
         }};
     }
 
-    ranged!(K_USE_ROAD_RANGE, "/use_roads", use_roads, set_use_roads, has_use_roads_case);
-    ranged!(K_USE_HILLS_RANGE, "/use_hills", use_hills, set_use_hills, has_use_hills_case);
-    ranged!(K_AVOID_BAD_SURFACES_RANGE, "/avoid_bad_surfaces", avoid_bad_surfaces, set_avoid_bad_surfaces, has_avoid_bad_surfaces_case);
-    ranged!(K_STEPS_FACTOR_RANGE, "/steps_factor", steps_factor, set_steps_factor, has_steps_factor_case);
+    ranged!(
+        K_USE_ROAD_RANGE,
+        "/use_roads",
+        use_roads,
+        set_use_roads,
+        has_use_roads_case
+    );
+    ranged!(
+        K_USE_HILLS_RANGE,
+        "/use_hills",
+        use_hills,
+        set_use_hills,
+        has_use_hills_case
+    );
+    ranged!(
+        K_AVOID_BAD_SURFACES_RANGE,
+        "/avoid_bad_surfaces",
+        avoid_bad_surfaces,
+        set_avoid_bad_surfaces,
+        has_avoid_bad_surfaces_case
+    );
+    ranged!(
+        K_STEPS_FACTOR_RANGE,
+        "/steps_factor",
+        steps_factor,
+        set_steps_factor,
+        has_steps_factor_case
+    );
     let tt = json_pbf_default(
         K_DEFAULT_BICYCLE_TYPE.to_owned(),
         json,
@@ -745,11 +871,32 @@ pub fn parse_bicycle_cost_options(doc: &Value, costing_options_key: &str, c: &mu
     let t = bicycle_type_from_str(&co.transport_type());
 
     // Average speed on smooth, flat roads; out of range uses the bicycle type's default.
-    let cycle_speed_range =
-        RangedDefault { min: K_MIN_CYCLING_SPEED, def: K_DEFAULT_CYCLING_SPEED[t.0 as usize], max: K_MAX_CYCLING_SPEED };
-    ranged!(cycle_speed_range, "/cycling_speed", cycling_speed, set_cycling_speed, has_cycling_speed_case);
-    ranged!(K_BSS_COST_RANGE, "/bss_return_cost", bike_share_cost, set_bike_share_cost, has_bike_share_cost_case);
-    ranged!(K_BSS_PENALTY_RANGE, "/bss_return_penalty", bike_share_penalty, set_bike_share_penalty, has_bike_share_penalty_case);
+    let cycle_speed_range = RangedDefault {
+        min: K_MIN_CYCLING_SPEED,
+        def: K_DEFAULT_CYCLING_SPEED[t.0 as usize],
+        max: K_MAX_CYCLING_SPEED,
+    };
+    ranged!(
+        cycle_speed_range,
+        "/cycling_speed",
+        cycling_speed,
+        set_cycling_speed,
+        has_cycling_speed_case
+    );
+    ranged!(
+        K_BSS_COST_RANGE,
+        "/bss_return_cost",
+        bike_share_cost,
+        set_bike_share_cost,
+        has_bike_share_cost_case
+    );
+    ranged!(
+        K_BSS_PENALTY_RANGE,
+        "/bss_return_penalty",
+        bike_share_penalty,
+        set_bike_share_penalty,
+        has_bike_share_penalty_case
+    );
 }
 
 #[cfg(test)]
@@ -767,10 +914,16 @@ mod tests {
 
     /// `make_bicyclecost_from_json`: the bicycle part of `ParseApi` then the costing.
     fn make_bicyclecost_from_json(property: &str, test_val: f32) -> BicycleCost {
-        let doc = json!({"costing": "bicycle", "costing_options": {"bicycle": {property: test_val}}});
+        let doc =
+            json!({"costing": "bicycle", "costing_options": {"bicycle": {property: test_val}}});
         let mut costing = Costing::default();
         let mut warnings = Warnings::new();
-        parse_bicycle_cost_options(&doc, "/costing_options/bicycle", &mut costing, &mut warnings);
+        parse_bicycle_cost_options(
+            &doc,
+            "/costing_options/bicycle",
+            &mut costing,
+            &mut warnings,
+        );
         BicycleCost::new(&costing, Arc::new(NoTz))
     }
 
@@ -785,7 +938,11 @@ mod tests {
     impl Distributor {
         fn new(range: &RangedDefault<f32>, seed: u64) -> Self {
             let len = range.max - range.min;
-            Self { state: seed.wrapping_add(0x9E37_79B9_7F4A_7C15), lo: range.min - len, hi: range.max + len }
+            Self {
+                state: seed.wrapping_add(0x9E37_79B9_7F4A_7C15),
+                lo: range.min - len,
+                hi: range.max + len,
+            }
         }
         fn sample(&mut self) -> f32 {
             // splitmix64
@@ -814,21 +971,33 @@ mod tests {
         let mut d = Distributor::new(&defaults.maneuver_penalty, 0);
         for _ in 0..ITERATIONS {
             let t = make_bicyclecost_from_json("maneuver_penalty", d.sample());
-            assert!(between(t.base.maneuver_penalty, t.base.maneuver_penalty, defaults.maneuver_penalty.max));
+            assert!(between(
+                t.base.maneuver_penalty,
+                t.base.maneuver_penalty,
+                defaults.maneuver_penalty.max
+            ));
         }
 
         // alley_penalty
         let mut d = Distributor::new(&defaults.alley_penalty, 1);
         for _ in 0..ITERATIONS {
             let t = make_bicyclecost_from_json("alley_penalty", d.sample());
-            assert!(between(t.base.alley_penalty, defaults.alley_penalty.min, defaults.alley_penalty.max));
+            assert!(between(
+                t.base.alley_penalty,
+                defaults.alley_penalty.min,
+                defaults.alley_penalty.max
+            ));
         }
 
         // service_penalty
         let mut d = Distributor::new(&defaults.service_penalty, 2);
         for _ in 0..ITERATIONS {
             let t = make_bicyclecost_from_json("service_penalty", d.sample());
-            assert!(between(t.base.service_penalty, defaults.service_penalty.min, defaults.service_penalty.max));
+            assert!(between(
+                t.base.service_penalty,
+                defaults.service_penalty.min,
+                defaults.service_penalty.max
+            ));
         }
 
         // destination_only_penalty
@@ -846,14 +1015,22 @@ mod tests {
         let mut d = Distributor::new(&defaults.gate_cost, 4);
         for _ in 0..ITERATIONS {
             let t = make_bicyclecost_from_json("gate_cost", d.sample());
-            assert!(between(t.base.gate_cost.secs, defaults.gate_cost.min, defaults.gate_cost.max));
+            assert!(between(
+                t.base.gate_cost.secs,
+                defaults.gate_cost.min,
+                defaults.gate_cost.max
+            ));
         }
 
         // gate_penalty (Cost.cost)
         let mut d = Distributor::new(&defaults.gate_penalty, 5);
         for _ in 0..ITERATIONS {
             let t = make_bicyclecost_from_json("gate_penalty", d.sample());
-            assert!(between(t.base.gate_cost.cost, defaults.gate_penalty.min, defaults.gate_penalty.max));
+            assert!(between(
+                t.base.gate_cost.cost,
+                defaults.gate_penalty.min,
+                defaults.gate_penalty.max
+            ));
         }
 
         // country_crossing_cost (Cost.secs)
@@ -882,23 +1059,38 @@ mod tests {
         let mut d = Distributor::new(&defaults.ferry_cost, 8);
         for _ in 0..ITERATIONS {
             let t = make_bicyclecost_from_json("ferry_cost", d.sample());
-            assert!(between(t.base.ferry_transition_cost.secs, defaults.ferry_cost.min, defaults.ferry_cost.max));
+            assert!(between(
+                t.base.ferry_transition_cost.secs,
+                defaults.ferry_cost.min,
+                defaults.ferry_cost.max
+            ));
         }
 
         // use_roads
         let mut d = Distributor::new(&K_USE_ROAD_RANGE, 9);
         for _ in 0..ITERATIONS {
             let t = make_bicyclecost_from_json("use_roads", d.sample());
-            assert!(between(t.use_roads, K_USE_ROAD_RANGE.min, K_USE_ROAD_RANGE.max));
+            assert!(between(
+                t.use_roads,
+                K_USE_ROAD_RANGE.min,
+                K_USE_ROAD_RANGE.max
+            ));
         }
 
         // speed
-        let road_cycling_speed_range =
-            RangedDefault { min: K_MIN_CYCLING_SPEED, def: K_DEFAULT_CYCLING_SPEED[0], max: K_MAX_CYCLING_SPEED };
+        let road_cycling_speed_range = RangedDefault {
+            min: K_MIN_CYCLING_SPEED,
+            def: K_DEFAULT_CYCLING_SPEED[0],
+            max: K_MAX_CYCLING_SPEED,
+        };
         let mut d = Distributor::new(&road_cycling_speed_range, 10);
         for _ in 0..ITERATIONS {
             let t = make_bicyclecost_from_json("cycling_speed", d.sample());
-            assert!(between(t.speed, road_cycling_speed_range.min, road_cycling_speed_range.max));
+            assert!(between(
+                t.speed,
+                road_cycling_speed_range.min,
+                road_cycling_speed_range.max
+            ));
         }
     }
 
@@ -907,7 +1099,12 @@ mod tests {
         let doc = json!({"costing_options": {"bicycle": {"bicycle_type": "ROAD"}}});
         let mut costing = Costing::default();
         let mut warnings = Warnings::new();
-        parse_bicycle_cost_options(&doc, "/costing_options/bicycle", &mut costing, &mut warnings);
+        parse_bicycle_cost_options(
+            &doc,
+            "/costing_options/bicycle",
+            &mut costing,
+            &mut warnings,
+        );
         let co = costing.options();
         assert_eq!(co.transport_type(), "road");
         assert_eq!(co.cycling_speed(), 25.0);
@@ -920,15 +1117,29 @@ mod tests {
         assert_eq!(cost.type_, BicycleType::Road);
         assert_eq!(cost.worst_allowed_surface, Surface::Path);
         assert!(!cost.base.use_hierarchy_limits);
-        assert!(cost.base.hierarchy_limits.iter().all(|h| h.max_up_transitions == K_UNLIMITED_TRANSITIONS));
+        assert!(
+            cost.base
+                .hierarchy_limits
+                .iter()
+                .all(|h| h.max_up_transitions == K_UNLIMITED_TRANSITIONS)
+        );
         assert_eq!(cost.a_star_cost_factor(), K_SPEED_FACTOR[50]);
 
         // clamped cycling speed falls back to the type default with a warning
         let doc = json!({"costing_options": {"bicycle": {"cycling_speed": 100.0}}});
         let mut costing = Costing::default();
         let mut warnings = Warnings::new();
-        parse_bicycle_cost_options(&doc, "/costing_options/bicycle", &mut costing, &mut warnings);
+        parse_bicycle_cost_options(
+            &doc,
+            "/costing_options/bicycle",
+            &mut costing,
+            &mut warnings,
+        );
         assert_eq!(costing.options().cycling_speed(), 18.0);
-        assert!(warnings.iter().any(|w| w.description == "'/cycling_speed' has been clamped to 18.000000"));
+        assert!(
+            warnings
+                .iter()
+                .any(|w| w.description == "'/cycling_speed' has been clamped to 18.000000")
+        );
     }
 }

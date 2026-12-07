@@ -10,10 +10,11 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use baldr::{
-    AccessRestriction, AccessType, ConditionalEvaluator, DirectedEdge, GraphId, GraphTile, K_ACCESS_RESTRICTION_MASKS,
-    K_ALL_ACCESS, K_ALLOW_ALL, K_ALLOW_NONE, K_CURRENT_FLOW_MASK, K_DEFAULT_FLOW_MASK, K_DISABLE_FIXED_SPEED,
-    K_MAX_ASSUMED_SPEED, K_MAX_CURVATURE_FACTOR, K_MAX_SPEED_KPH, LimitedGraphReader, NodeInfo, NodeType, RestrictionType,
-    RoadClass, TileHierarchy, TimeDomain, TimeInfo, TransitDeparture, TurnType, Use,
+    AccessRestriction, AccessType, ConditionalEvaluator, DirectedEdge, GraphId, GraphTile,
+    K_ACCESS_RESTRICTION_MASKS, K_ALL_ACCESS, K_ALLOW_ALL, K_ALLOW_NONE, K_CURRENT_FLOW_MASK,
+    K_DEFAULT_FLOW_MASK, K_DISABLE_FIXED_SPEED, K_MAX_ASSUMED_SPEED, K_MAX_CURVATURE_FACTOR,
+    K_MAX_SPEED_KPH, LimitedGraphReader, NodeInfo, NodeType, RestrictionType, RoadClass,
+    TileHierarchy, TimeDomain, TimeInfo, TransitDeparture, TurnType, Use,
 };
 use proto::costing::{HasFilterClosures, HasOptions, Options as CostingOptions, options as opt};
 use proto::{Costing, HierarchyLimits};
@@ -35,7 +36,11 @@ pub struct CostEdge {
 
 impl Default for CostEdge {
     fn default() -> Self {
-        Self { start: 0.0, end: 1.0, factor: 1.0 }
+        Self {
+            start: 0.0,
+            end: 1.0,
+            factor: 1.0,
+        }
     }
 }
 
@@ -49,7 +54,11 @@ pub struct CustomCost {
 
 impl Default for CustomCost {
     fn default() -> Self {
-        Self { ranges: Vec::new(), avg_factor: 1.0, allow_types: K_ALLOW_NONE }
+        Self {
+            ranges: Vec::new(),
+            avg_factor: 1.0,
+            allow_types: K_ALLOW_NONE,
+        }
     }
 }
 
@@ -62,7 +71,11 @@ impl CustomCost {
         if self.ranges.is_empty() {
             return 1.0;
         }
-        self.ranges.sort_by(|a, b| a.start.partial_cmp(&b.start).unwrap_or(std::cmp::Ordering::Equal));
+        self.ranges.sort_by(|a, b| {
+            a.start
+                .partial_cmp(&b.start)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
         let mut uncovered = 1.0;
         let mut avg = 0.0;
         let mut min_factor: f64 = 1.0;
@@ -138,8 +151,9 @@ pub const K_DENSITY_FACTOR: [f32; 16] = {
     f
 };
 
-pub const K_TRANS_DENSITY_FACTOR: [f32; 16] =
-    [1.0, 1.0, 1.0, 1.0, 1.0, 1.1, 1.2, 1.3, 1.4, 1.6, 1.9, 2.2, 2.5, 2.8, 3.1, 3.5];
+pub const K_TRANS_DENSITY_FACTOR: [f32; 16] = [
+    1.0, 1.0, 1.0, 1.0, 1.0, 1.1, 1.2, 1.3, 1.4, 1.6, 1.9, 2.2, 2.5, 2.8, 3.1, 3.5,
+];
 
 pub const K_CURVATURE_STEPS: u32 = 21;
 pub const K_NEUTRAL_CURVATURE_STEP: u32 = K_CURVATURE_STEPS / 2;
@@ -169,7 +183,8 @@ pub const K_CURVATURE_FACTOR: [[f32; CURVE_N]; K_CURVATURE_STEPS as usize] = {
         let strength = curvature_strength(s as u32);
         let mut c = 0;
         while c < CURVE_N {
-            let straightness = (K_MAX_CURVATURE_FACTOR - c as u32) as f32 / K_MAX_CURVATURE_FACTOR as f32;
+            let straightness =
+                (K_MAX_CURVATURE_FACTOR - c as u32) as f32 / K_MAX_CURVATURE_FACTOR as f32;
             out[s][c] = 1.0 + K_MAX_STRAIGHT_ROAD_FACTOR * strength * straightness * straightness;
             c += 1;
         }
@@ -343,7 +358,10 @@ impl DynamicCostBase {
         let o = costing_options(costing);
         let ignore_closures = oneof!(o, has_ignore_closures, HasIgnoreClosures::IgnoreClosures);
         let filter_closures = !ignore_closures
-            && matches!(costing.has_filter_closures, Some(HasFilterClosures::FilterClosures(true)));
+            && matches!(
+                costing.has_filter_closures,
+                Some(HasFilterClosures::FilterClosures(true))
+            );
         let use_distance = oneof!(o, has_use_distance, HasUseDistance::UseDistance);
         let mut b = Self {
             pass: 0,
@@ -449,27 +467,42 @@ impl DynamicCostBase {
                 Some(proto::avoid_edge::HasPercentAlong::PercentAlong(v)) => v,
                 None => 0.0,
             };
-            self.user_exclude_edges.entry(GraphId::from_value(id)).or_insert(pct);
+            self.user_exclude_edges
+                .entry(GraphId::from_value(id))
+                .or_insert(pct);
         }
         for e in &options.cost_factor_edges {
             if e.factor == 0.0 {
-                self.user_exclude_edges.entry(GraphId::from_value(e.id)).or_insert(e.start as f32);
+                self.user_exclude_edges
+                    .entry(GraphId::from_value(e.id))
+                    .or_insert(e.start as f32);
                 continue;
             }
-            let cost_edge = self.linear_cost_edges.entry(GraphId::from_value(e.id)).or_default();
-            cost_edge.ranges.push(CostEdge { start: e.start, end: e.end, factor: e.factor });
+            let cost_edge = self
+                .linear_cost_edges
+                .entry(GraphId::from_value(e.id))
+                .or_default();
+            cost_edge.ranges.push(CostEdge {
+                start: e.start,
+                end: e.end,
+                factor: e.factor,
+            });
             cost_edge.allow_types |= e.allow_types;
             self.has_allowed_linear_edges |= e.allow_types == K_ALLOW_ALL;
         }
         for cost_factors in self.linear_cost_edges.values_mut() {
-            self.min_linear_cost_factor = self.min_linear_cost_factor.min(cost_factors.sort_and_find_smallest());
+            self.min_linear_cost_factor = self
+                .min_linear_cost_factor
+                .min(cost_factors.sort_and_find_smallest());
         }
     }
 
     /// `AddUserAvoidEdges` (an existing entry is kept, like `unordered_map::insert`).
     pub fn add_user_avoid_edges(&mut self, exclude_edges: &[AvoidEdge]) {
         for e in exclude_edges {
-            self.user_exclude_edges.entry(e.id).or_insert(e.percent_along as f32);
+            self.user_exclude_edges
+                .entry(e.id)
+                .or_insert(e.percent_along as f32);
         }
     }
 
@@ -480,12 +513,16 @@ impl DynamicCostBase {
 
     #[must_use]
     pub fn avoid_as_origin_edge(&self, edgeid: GraphId, percent_along: f32) -> bool {
-        self.user_exclude_edges.get(&edgeid).is_some_and(|&p| p >= percent_along)
+        self.user_exclude_edges
+            .get(&edgeid)
+            .is_some_and(|&p| p >= percent_along)
     }
 
     #[must_use]
     pub fn avoid_as_destination_edge(&self, edgeid: GraphId, percent_along: f32) -> bool {
-        self.user_exclude_edges.get(&edgeid).is_some_and(|&p| p <= percent_along)
+        self.user_exclude_edges
+            .get(&edgeid)
+            .is_some_and(|&p| p <= percent_along)
     }
 
     #[must_use]
@@ -539,15 +576,26 @@ impl DynamicCostBase {
     #[must_use]
     pub fn allowed_linear_feature(&self, edgeid: GraphId) -> bool {
         self.has_allowed_linear_edges
-            && self.linear_cost_edges.get(&edgeid).is_some_and(|c| c.allow_types == K_ALLOW_ALL)
+            && self
+                .linear_cost_edges
+                .get(&edgeid)
+                .is_some_and(|c| c.allow_types == K_ALLOW_ALL)
     }
 
     /// `MayAccess`.
     #[inline]
     #[must_use]
     pub fn may_access(&self, edge: &DirectedEdge, forward: bool, access_mode: u32) -> bool {
-        let access = if forward { edge.forwardaccess() } else { edge.reverseaccess() };
-        let rev_access = if forward { edge.reverseaccess() } else { edge.forwardaccess() };
+        let access = if forward {
+            edge.forwardaccess()
+        } else {
+            edge.reverseaccess()
+        };
+        let rev_access = if forward {
+            edge.reverseaccess()
+        } else {
+            edge.forwardaccess()
+        };
         (access & access_mode) != 0
             || (self.ignore_oneways && (rev_access & access_mode) != 0)
             || self.has_allowed_linear_edges
@@ -557,7 +605,9 @@ impl DynamicCostBase {
     #[inline]
     #[must_use]
     pub fn check_exclusions(&self, forward: bool, edge: &DirectedEdge, pred: &EdgeLabel) -> bool {
-        let drive_onto = |condition: bool, pred_condition: bool| forward == condition && pred_condition != condition;
+        let drive_onto = |condition: bool, pred_condition: bool| {
+            forward == condition && pred_condition != condition
+        };
         let is_ferry = |u: Use| u == Use::Ferry || u == Use::RailFerry;
         self.has_excludes
             && ((self.exclude_bridges && drive_onto(edge.bridge(), pred.bridge()))
@@ -568,14 +618,21 @@ impl DynamicCostBase {
                         edge.classification() == RoadClass::Motorway,
                         pred.classification() == RoadClass::Motorway,
                     ))
-                || (self.exclude_ferries && drive_onto(is_ferry(edge.use_type()), is_ferry(pred.use_type()))))
+                || (self.exclude_ferries
+                    && drive_onto(is_ferry(edge.use_type()), is_ferry(pred.use_type()))))
     }
 
     /// `IsConditionalActive`.
     #[must_use]
-    pub fn is_conditional_active(&self, restriction: u64, current_time: u64, tz_index: u32) -> bool {
+    pub fn is_conditional_active(
+        &self,
+        restriction: u64,
+        current_time: u64,
+        tz_index: u32,
+    ) -> bool {
         let td = TimeDomain::from_value(restriction);
-        self.conditional_evaluator.is_conditional_active(&td.conditional(), current_time, tz_index)
+        self.conditional_evaluator
+            .is_conditional_active(&td.conditional(), current_time, tz_index)
     }
 
     /// `Restricted`: is the move from `pred` onto `edge` blocked by a complex restriction?
@@ -611,18 +668,19 @@ impl DynamicCostBase {
             }
         };
         let mut reset_edge_status = |ids: &[GraphId]| {
-            if let Some(cb) = on_reset.as_mut() {
-                if let Some((_, rest)) = ids.split_last() {
-                    for &id in rest {
-                        cb(id);
-                    }
+            if let Some(cb) = on_reset.as_mut()
+                && let Some((_, rest)) = ids.split_last()
+            {
+                for &id in rest {
+                    cb(id);
                 }
             }
         };
         for cr in tile.get_complex_restrictions(forward, edgeid, u64::from(self.access_mask)) {
             let t = cr.restriction_type();
             if (t == RestrictionType::NoProbable || t == RestrictionType::OnlyProbable)
-                && (self.restriction_probability == 0 || self.restriction_probability > cr.probability())
+                && (self.restriction_probability == 0
+                    || self.restriction_probability > cr.probability())
             {
                 continue;
             }
@@ -656,7 +714,11 @@ impl DynamicCostBase {
                         end_month: cr.end_month(),
                         end_day_dow: cr.end_day_dow(),
                     };
-                    if self.conditional_evaluator.is_conditional_active(&cond, current_time, tz_index) {
+                    if self.conditional_evaluator.is_conditional_active(
+                        &cond,
+                        current_time,
+                        tz_index,
+                    ) {
                         reset_edge_status(&ids);
                         return true;
                     }
@@ -684,19 +746,24 @@ impl DynamicCostBase {
     ) -> u8 {
         let mut mask = 0u8;
         if let Some(d) = edge_destonly.as_deref_mut() {
-            *d = if self.is_hgv { edge.destonly_hgv() } else { edge.destonly() };
+            *d = if self.is_hgv {
+                edge.destonly_hgv()
+            } else {
+                edge.destonly()
+            };
         }
-        if self.ignore_restrictions || (edge.access_restriction() & u64::from(self.access_mask)) == 0 {
+        if self.ignore_restrictions
+            || (edge.access_restriction() & u64::from(self.access_mask)) == 0
+        {
             return 0;
         }
         for restr in tile.get_access_restrictions(edgeid.id(), self.access_mask) {
-            if let Some(d) = edge_destonly.as_deref_mut() {
-                if restr.access_type() == AccessType::DestinationAllowed
-                    && current_time != 0
-                    && self.is_conditional_active(restr.value(), current_time, tz_index)
-                {
-                    *d = true;
-                }
+            if let Some(d) = edge_destonly.as_deref_mut()
+                && restr.access_type() == AccessType::DestinationAllowed
+                && current_time != 0
+                && self.is_conditional_active(restr.value(), current_time, tz_index)
+            {
+                *d = true;
             }
             if restr.except_destination() && !self.allow_destination_only {
                 mask |= K_ACCESS_RESTRICTION_MASKS[usize::from(restr.access_type().0) & 31];
@@ -763,7 +830,9 @@ impl DynamicCostBase {
             }
         } else if has_reverse && !edge.name_consistency_at(idx) {
             *seconds += K_TC_NAME_INCONSISTENT_UTURN;
-        } else if has_reverse || (penalize_internal_uturns && internal_turn == InternalTurn::RightTurn && has_right) {
+        } else if has_reverse
+            || (penalize_internal_uturns && internal_turn == InternalTurn::RightTurn && has_right)
+        {
             *seconds += K_TC_UNFAVORABLE_UTURN;
         } else if edge.turntype(idx) == TurnType::SharpRight
             && !edge.edge_to_right(idx)
@@ -777,11 +846,14 @@ impl DynamicCostBase {
 
     /// `PartialEdgeFactor`: cost factor for the `[start, end]` portion of an edge.
     #[must_use]
+    #[allow(clippy::float_cmp)]
     pub fn partial_edge_factor(&self, edgeid: GraphId, start: f32, end: f32) -> f64 {
         if self.linear_cost_edges.is_empty() || start == end {
             return 1.0;
         }
-        let Some(c) = self.linear_cost_edges.get(&edgeid) else { return 1.0 };
+        let Some(c) = self.linear_cost_edges.get(&edgeid) else {
+            return 1.0;
+        };
         let mut partial_factor = 0.0;
         let mut uncovered = 1.0;
         for r in &c.ranges {
@@ -801,16 +873,21 @@ impl DynamicCostBase {
         if self.linear_cost_edges.is_empty() || !edgeid.is_valid() {
             return 1.0;
         }
-        self.linear_cost_edges.get(&edgeid).map_or(1.0, |c| c.avg_factor)
+        self.linear_cost_edges
+            .get(&edgeid)
+            .map_or(1.0, |c| c.avg_factor)
     }
 
     /// `BeeLineTimeEstimate`.
     #[must_use]
     pub fn bee_line_time_estimate(&self, distance_meters: f64, factor: f64) -> u32 {
         if self.fixed_speed == K_DISABLE_FIXED_SPEED {
-            ((distance_meters / (f64::from(self.top_speed) * K_KPH_TO_METERS_PER_SEC)) * factor) as u32
+            ((distance_meters / (f64::from(self.top_speed) * K_KPH_TO_METERS_PER_SEC)) * factor)
+                as u32
         } else {
-            (distance_meters / (f64::from(self.fixed_speed) * K_KPH_TO_METERS_PER_SEC) * factor * 0.85) as u32
+            (distance_meters / (f64::from(self.fixed_speed) * K_KPH_TO_METERS_PER_SEC)
+                * factor
+                * 0.85) as u32
         }
     }
 
@@ -819,14 +896,21 @@ impl DynamicCostBase {
     #[inline]
     #[must_use]
     pub fn allowed_edge_base(&self, edge: &DirectedEdge, disallow_mask: u16) -> bool {
-        let access_mask = if self.ignore_access { u32::from(K_ALL_ACCESS) } else { self.access_mask };
+        let access_mask = if self.ignore_access {
+            u32::from(K_ALL_ACCESS)
+        } else {
+            self.access_mask
+        };
         let accessible = (edge.forwardaccess() & access_mask) != 0
             || (self.ignore_oneways && (edge.reverseaccess() & access_mask) != 0);
-        let assumed_restricted = ((disallow_mask & K_DISALLOW_START_RESTRICTION) != 0 && edge.start_restriction() != 0)
+        let assumed_restricted = ((disallow_mask & K_DISALLOW_START_RESTRICTION) != 0
+            && edge.start_restriction() != 0)
             || ((disallow_mask & K_DISALLOW_END_RESTRICTION) != 0 && edge.end_restriction() != 0)
             || ((disallow_mask & K_DISALLOW_SIMPLE_RESTRICTION) != 0 && edge.restrictions() != 0)
             || ((disallow_mask & K_DISALLOW_SHORTCUT) != 0 && edge.is_shortcut());
-        accessible && !assumed_restricted && (edge.use_type() != Use::Construction || self.ignore_construction)
+        accessible
+            && !assumed_restricted
+            && (edge.use_type() != Use::Construction || self.ignore_construction)
     }
 
     /// The base `IsAccessible`, for models that extend it.
@@ -869,7 +953,9 @@ impl DynamicCostBase {
     ) -> f32 {
         let mut average_edge_speed = edge_speed;
         // dont use current speed layer for penalties as live speeds might be too low/too high
-        if self.top_speed != u32::from(K_MAX_ASSUMED_SPEED) && (flow_sources & K_CURRENT_FLOW_MASK) != 0 {
+        if self.top_speed != u32::from(K_MAX_ASSUMED_SPEED)
+            && (flow_sources & K_CURRENT_FLOW_MASK) != 0
+        {
             let mut tmp = 0u8;
             average_edge_speed = crate::speed::get_speed(
                 tile,
@@ -914,7 +1000,9 @@ impl DynamicCostBase {
     #[inline]
     #[must_use]
     pub fn is_closed(&self, edge: &DirectedEdge, tile: &GraphTile) -> bool {
-        !self.ignore_closures && (self.flow_mask & K_CURRENT_FLOW_MASK) != 0 && tile.is_closed(edge).unwrap_or(false)
+        !self.ignore_closures
+            && (self.flow_mask & K_CURRENT_FLOW_MASK) != 0
+            && tile.is_closed(edge).unwrap_or(false)
     }
 
     pub fn set_project_on_bss_connection(&mut self, project_on_bss_connection: bool) {
@@ -950,19 +1038,30 @@ impl DynamicCostBase {
         let mut c = Cost::default();
         c += self.country_crossing_cost * b2f(nt == NodeType::BorderControl);
         c += self.gate_cost * b2f(nt == NodeType::Gate) * b2f(!node.tagged_access());
-        c += self.private_access_cost * b2f(nt == NodeType::Gate || nt == NodeType::Bollard) * b2f(node.private_access());
+        c += self.private_access_cost
+            * b2f(nt == NodeType::Gate || nt == NodeType::Bollard)
+            * b2f(node.private_access());
         c += self.bike_share_cost * b2f(nt == NodeType::BikeShare);
         c += self.toll_booth_cost * b2f(nt == NodeType::TollBooth || (edge.toll() && !pred.toll()));
-        c += self.ferry_transition_cost * b2f(edge.use_type() == Use::Ferry && pred.use_type() != Use::Ferry);
+        c += self.ferry_transition_cost
+            * b2f(edge.use_type() == Use::Ferry && pred.use_type() != Use::Ferry);
         c += self.rail_ferry_transition_cost
             * b2f(edge.use_type() == Use::RailFerry && pred.use_type() != Use::RailFerry);
-        let is_destonly = edge_destonly || if self.is_hgv { edge.destonly_hgv() } else { edge.destonly() };
-        c.cost += self.destination_only_penalty * b2f(is_destonly && !(pred_destonly || pred.destonly()));
-        c.cost += self.alley_penalty * b2f(edge.use_type() == Use::Alley && pred.use_type() != Use::Alley);
+        let is_destonly = edge_destonly
+            || if self.is_hgv {
+                edge.destonly_hgv()
+            } else {
+                edge.destonly()
+            };
+        c.cost +=
+            self.destination_only_penalty * b2f(is_destonly && !(pred_destonly || pred.destonly()));
+        c.cost += self.alley_penalty
+            * b2f(edge.use_type() == Use::Alley && pred.use_type() != Use::Alley);
         c.cost += self.maneuver_penalty * b2f(!edge.link() && !edge.name_consistency_at(idx));
         c.cost += self.living_street_penalty
             * b2f(edge.use_type() == Use::LivingStreet && pred.use_type() != Use::LivingStreet);
-        c.cost += self.track_penalty * b2f(edge.use_type() == Use::Track && pred.use_type() != Use::Track);
+        c.cost += self.track_penalty
+            * b2f(edge.use_type() == Use::Track && pred.use_type() != Use::Track);
         c.cost += self.service_penalty
             * b2f(edge.use_type() == Use::ServiceRoad && pred.use_type() != Use::ServiceRoad)
             * b2f(!edge.internal());
@@ -1034,6 +1133,12 @@ pub trait DynamicCost: Send + Sync {
         false
     }
 
+    /// `travel_mode()` (non-virtual in C++).
+    #[must_use]
+    fn travel_mode(&self) -> TravelMode {
+        self.base().travel_mode
+    }
+
     #[must_use]
     fn pass(&self) -> u32 {
         self.base().pass
@@ -1063,7 +1168,13 @@ pub trait DynamicCost: Send + Sync {
 
     /// `Allowed(edge, tile, edgeid, disallow_mask)`: the quick access check used by location
     /// search and path recovery.
-    fn allowed_edge(&self, edge: &DirectedEdge, _tile: &GraphTile, _edgeid: GraphId, disallow_mask: u16) -> bool {
+    fn allowed_edge(
+        &self,
+        edge: &DirectedEdge,
+        _tile: &GraphTile,
+        _edgeid: GraphId,
+        disallow_mask: u16,
+    ) -> bool {
         self.base().allowed_edge_base(edge, disallow_mask)
     }
 
@@ -1135,7 +1246,10 @@ pub trait DynamicCost: Send + Sync {
         let mut time_allowed = false;
         let mut time_in_range = false;
         let mut tmp_mask = 0u8;
-        for (i, restriction) in tile.get_access_restrictions(edgeid.id(), access_mode).enumerate() {
+        for (i, restriction) in tile
+            .get_access_restrictions(edgeid.id(), access_mode)
+            .enumerate()
+        {
             let access_type = restriction.access_type();
             if !b.ignore_non_vehicular_restrictions
                 && !time_in_range
@@ -1162,7 +1276,9 @@ pub trait DynamicCost: Send + Sync {
                     }
                 }
             }
-            if restriction.except_destination() && usize::from(access_type.0) < K_ACCESS_RESTRICTION_MASKS.len() {
+            if restriction.except_destination()
+                && usize::from(access_type.0) < K_ACCESS_RESTRICTION_MASKS.len()
+            {
                 let mask = K_ACCESS_RESTRICTION_MASKS[usize::from(access_type.0)];
                 tmp_mask |= mask;
                 if (*destonly_access_restr_mask & mask) != 0 || b.allow_destination_only {
@@ -1178,7 +1294,12 @@ pub trait DynamicCost: Send + Sync {
     }
 
     /// `MeetsAccessRestrictions`.
-    fn meets_access_restrictions(&self, edge: &DirectedEdge, tile: &GraphTile, edgeid: GraphId) -> bool {
+    fn meets_access_restrictions(
+        &self,
+        edge: &DirectedEdge,
+        tile: &GraphTile,
+        edgeid: GraphId,
+    ) -> bool {
         let b = self.base();
         if b.ignore_restrictions || (edge.access_restriction() & u64::from(b.access_mask)) == 0 {
             return true;
@@ -1205,7 +1326,14 @@ pub trait DynamicCost: Send + Sync {
     }
 
     /// `PartialEdgeCost(edge, edgeid, tile, start, end)`.
-    fn partial_edge_cost(&self, edge: &DirectedEdge, edgeid: GraphId, tile: &GraphTile, start: f32, end: f32) -> Cost {
+    fn partial_edge_cost(
+        &self,
+        edge: &DirectedEdge,
+        edgeid: GraphId,
+        tile: &GraphTile,
+        start: f32,
+        end: f32,
+    ) -> Cost {
         self.edge_cost(edge, GraphId::INVALID, tile)
             * (end - start).max(f32::EPSILON)
             * self.base().partial_edge_factor(edgeid, start, end) as f32
@@ -1269,7 +1397,11 @@ pub trait DynamicCost: Send + Sync {
 
     fn set_use_tracks(&mut self, use_tracks: f32) {
         let b = self.base_mut();
-        b.track_penalty = if use_tracks < 0.5 { K_MAX_TRACK_PENALTY * (1.0 - 2.0 * use_tracks) } else { 0.0 };
+        b.track_penalty = if use_tracks < 0.5 {
+            K_MAX_TRACK_PENALTY * (1.0 - 2.0 * use_tracks)
+        } else {
+            0.0
+        };
         b.track_factor = if use_tracks < 0.5 {
             K_MAX_TRACK_FACTOR - 2.0 * use_tracks * (K_MAX_TRACK_FACTOR - 1.0)
         } else {
@@ -1285,15 +1417,20 @@ pub trait DynamicCost: Send + Sync {
             0.0
         };
         b.living_street_factor = if use_living_streets < 0.5 {
-            K_MAX_LIVING_STREET_FACTOR - 2.0 * use_living_streets * (K_MAX_LIVING_STREET_FACTOR - 1.0)
+            K_MAX_LIVING_STREET_FACTOR
+                - 2.0 * use_living_streets * (K_MAX_LIVING_STREET_FACTOR - 1.0)
         } else {
-            K_MIN_LIVING_STREET_FACTOR + 2.0 * (1.0 - use_living_streets) * (1.0 - K_MIN_LIVING_STREET_FACTOR)
+            K_MIN_LIVING_STREET_FACTOR
+                + 2.0 * (1.0 - use_living_streets) * (1.0 - K_MIN_LIVING_STREET_FACTOR)
         };
     }
 
     fn set_use_lit(&mut self, use_lit: f32) {
-        self.base_mut().unlit_factor =
-            if use_lit < 0.5 { K_MIN_LIT_FACTOR + 2.0 * use_lit } else { (K_MIN_LIT_FACTOR - 5.0) + 12.0 * use_lit };
+        self.base_mut().unlit_factor = if use_lit < 0.5 {
+            K_MIN_LIT_FACTOR + 2.0 * use_lit
+        } else {
+            (K_MIN_LIT_FACTOR - 5.0) + 12.0 * use_lit
+        };
     }
 
     fn set_use_curvature(&mut self, use_curvature: f32) {
@@ -1301,39 +1438,76 @@ pub trait DynamicCost: Send + Sync {
         b.curvature_step = (use_curvature * (K_CURVATURE_STEPS - 1) as f32).round() as u32;
         let strength = curvature_strength(b.curvature_step);
         b.suburban_curvature_factor = 1.0 + K_SUBURBAN_CURVATURE_FACTOR * strength;
-        b.urban_curvature_factor =
-            K_URBAN_CURVATURE_FACTOR * K_CURVATURE_FACTOR[(b.curvature_step as usize).min(K_CURVATURE_STEPS as usize - 1)][0];
+        b.urban_curvature_factor = K_URBAN_CURVATURE_FACTOR
+            * K_CURVATURE_FACTOR[(b.curvature_step as usize).min(K_CURVATURE_STEPS as usize - 1)]
+                [0];
     }
 
     /// `get_base_costs`: model constructors call this after building the base.
+    #[allow(clippy::too_many_lines)]
     fn get_base_costs(&mut self, costing: &Costing) {
         let o = costing_options(costing);
         {
             let b = self.base_mut();
             b.alley_penalty = oneof!(o, has_alley_penalty, HasAlleyPenalty::AlleyPenalty);
-            b.destination_only_penalty = oneof!(o, has_destination_only_penalty, HasDestinationOnlyPenalty::DestinationOnlyPenalty);
-            b.maneuver_penalty = oneof!(o, has_maneuver_penalty, HasManeuverPenalty::ManeuverPenalty);
-            b.restriction_probability =
-                oneof!(o, has_restriction_probability, HasRestrictionProbability::RestrictionProbability) as u8;
+            b.destination_only_penalty = oneof!(
+                o,
+                has_destination_only_penalty,
+                HasDestinationOnlyPenalty::DestinationOnlyPenalty
+            );
+            b.maneuver_penalty =
+                oneof!(o, has_maneuver_penalty, HasManeuverPenalty::ManeuverPenalty);
+            b.restriction_probability = oneof!(
+                o,
+                has_restriction_probability,
+                HasRestrictionProbability::RestrictionProbability
+            ) as u8;
             let toll_booth_cost = oneof!(o, has_toll_booth_cost, HasTollBoothCost::TollBoothCost);
             b.toll_booth_cost = Cost::new(
-                toll_booth_cost + oneof!(o, has_toll_booth_penalty, HasTollBoothPenalty::TollBoothPenalty),
+                toll_booth_cost
+                    + oneof!(
+                        o,
+                        has_toll_booth_penalty,
+                        HasTollBoothPenalty::TollBoothPenalty
+                    ),
                 toll_booth_cost,
             );
-            let cc = oneof!(o, has_country_crossing_cost, HasCountryCrossingCost::CountryCrossingCost);
+            let cc = oneof!(
+                o,
+                has_country_crossing_cost,
+                HasCountryCrossingCost::CountryCrossingCost
+            );
             b.country_crossing_cost = Cost::new(
-                cc + oneof!(o, has_country_crossing_penalty, HasCountryCrossingPenalty::CountryCrossingPenalty),
+                cc + oneof!(
+                    o,
+                    has_country_crossing_penalty,
+                    HasCountryCrossingPenalty::CountryCrossingPenalty
+                ),
                 cc,
             );
             let gate_cost = oneof!(o, has_gate_cost, HasGateCost::GateCost);
-            b.gate_cost = Cost::new(gate_cost + oneof!(o, has_gate_penalty, HasGatePenalty::GatePenalty), gate_cost);
+            b.gate_cost = Cost::new(
+                gate_cost + oneof!(o, has_gate_penalty, HasGatePenalty::GatePenalty),
+                gate_cost,
+            );
             b.private_access_cost = Cost::new(
-                gate_cost + oneof!(o, has_private_access_penalty, HasPrivateAccessPenalty::PrivateAccessPenalty),
+                gate_cost
+                    + oneof!(
+                        o,
+                        has_private_access_penalty,
+                        HasPrivateAccessPenalty::PrivateAccessPenalty
+                    ),
                 gate_cost,
             );
             let bss = oneof!(o, has_bike_share_cost, HasBikeShareCost::BikeShareCost);
-            b.bike_share_cost =
-                Cost::new(bss + oneof!(o, has_bike_share_penalty, HasBikeSharePenalty::BikeSharePenalty), bss);
+            b.bike_share_cost = Cost::new(
+                bss + oneof!(
+                    o,
+                    has_bike_share_penalty,
+                    HasBikeSharePenalty::BikeSharePenalty
+                ),
+                bss,
+            );
 
             let use_ferry = oneof!(o, has_use_ferry, HasUseFerry::UseFerry);
             let ferry_penalty = if use_ferry < 0.5 {
@@ -1355,17 +1529,26 @@ pub trait DynamicCost: Send + Sync {
                 0.0
             };
             let rail_ferry_cost = oneof!(o, has_rail_ferry_cost, HasRailFerryCost::RailFerryCost);
-            b.rail_ferry_transition_cost = Cost::new(rail_ferry_cost + rail_ferry_penalty, rail_ferry_cost);
+            b.rail_ferry_transition_cost =
+                Cost::new(rail_ferry_cost + rail_ferry_penalty, rail_ferry_cost);
         }
         self.set_use_tracks(oneof!(o, has_use_tracks, HasUseTracks::UseTracks));
-        self.set_use_living_streets(oneof!(o, has_use_living_streets, HasUseLivingStreets::UseLivingStreets));
+        self.set_use_living_streets(oneof!(
+            o,
+            has_use_living_streets,
+            HasUseLivingStreets::UseLivingStreets
+        ));
         self.set_use_lit(o.use_lit);
         self.set_use_curvature(oneof!(o, has_use_curvature, HasUseCurvature::UseCurvature));
         let b = self.base_mut();
         b.service_penalty = oneof!(o, has_service_penalty, HasServicePenalty::ServicePenalty);
         b.service_factor = oneof!(o, has_service_factor, HasServiceFactor::ServiceFactor);
         b.closure_factor = oneof!(o, has_closure_factor, HasClosureFactor::ClosureFactor);
-        b.speed_penalty_factor = oneof!(o, has_speed_penalty_factor, HasSpeedPenaltyFactor::SpeedPenaltyFactor);
+        b.speed_penalty_factor = oneof!(
+            o,
+            has_speed_penalty_factor,
+            HasSpeedPenaltyFactor::SpeedPenaltyFactor
+        );
         b.flow_mask = oneof!(o, has_flow_mask, HasFlowMask::FlowMask) as u8;
         b.fixed_speed = o.fixed_speed;
         b.top_speed = if b.fixed_speed == K_DISABLE_FIXED_SPEED {
@@ -1379,7 +1562,11 @@ pub trait DynamicCost: Send + Sync {
         b.exclude_tolls = o.exclude_tolls;
         b.exclude_highways = o.exclude_highways;
         b.exclude_ferries = o.exclude_ferries;
-        b.has_excludes = b.exclude_bridges || b.exclude_tunnels || b.exclude_tolls || b.exclude_highways || b.exclude_ferries;
+        b.has_excludes = b.exclude_bridges
+            || b.exclude_tunnels
+            || b.exclude_tolls
+            || b.exclude_highways
+            || b.exclude_ferries;
         b.exclude_cash_only_tolls = o.exclude_cash_only_tolls;
         b.default_hierarchy_limits = o.hierarchy_limits.is_empty();
     }
@@ -1390,4 +1577,3 @@ pub type CostPtr = Arc<dyn DynamicCost>;
 
 /// `mode_costing_t`: one costing per travel mode.
 pub type ModeCosting = [Option<CostPtr>; TravelMode::MaxTravelMode.0 as usize];
-

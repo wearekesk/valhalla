@@ -139,7 +139,9 @@ impl CostingExt for Costing {
         }
     }
     fn mutable_options(&mut self) -> &mut Options {
-        let o = self.has_options.get_or_insert_with(|| HasOptions::Options(Options::default()));
+        let o = self
+            .has_options
+            .get_or_insert_with(|| HasOptions::Options(Options::default()));
         match o {
             HasOptions::Options(o) => o,
         }
@@ -161,7 +163,10 @@ impl CostingExt for Costing {
     }
     fn filter_closures(&self) -> bool {
         // proto default of the oneof is false
-        matches!(self.has_filter_closures, Some(HasFilterClosures::FilterClosures(true)))
+        matches!(
+            self.has_filter_closures,
+            Some(HasFilterClosures::FilterClosures(true))
+        )
     }
     fn set_filter_closures(&mut self, v: bool) {
         self.has_filter_closures = Some(HasFilterClosures::FilterClosures(v));

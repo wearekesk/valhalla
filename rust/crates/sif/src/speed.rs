@@ -3,6 +3,13 @@
 //! ported here privately so the costings can use them.
 // port: baldr::GraphTile::GetSpeed, baldr::PredictedSpeeds::speed, baldr::decompress_speed_bucket
 
+#![allow(
+    clippy::float_cmp,
+    clippy::excessive_precision,
+    clippy::approx_constant,
+    clippy::if_not_else
+)]
+
 use std::sync::OnceLock;
 
 use baldr::traffic_tile::{INVALID_SPEED, UNKNOWN_TRAFFIC_SPEED_RAW};
@@ -51,8 +58,13 @@ pub fn decompress_speed_bucket(coefficients: &[i16], bucket_idx: u32) -> f32 {
 /// `PredictedSpeeds::speed`.
 fn predicted_speed(tile: &GraphTile, idx: u32, seconds_of_week: u32) -> Option<f32> {
     let offset = *tile.predicted_speed_offsets().get(idx as usize)? as usize;
-    let coefficients = tile.predicted_speed_profiles().get(offset..offset + K_COEFFICIENT_COUNT)?;
-    Some(decompress_speed_bucket(coefficients, seconds_of_week / K_SPEED_BUCKET_SIZE_SECONDS))
+    let coefficients = tile
+        .predicted_speed_profiles()
+        .get(offset..offset + K_COEFFICIENT_COUNT)?;
+    Some(decompress_speed_bucket(
+        coefficients,
+        seconds_of_week / K_SPEED_BUCKET_SIZE_SECONDS,
+    ))
 }
 
 /// `GraphTile::GetSpeed`: live traffic, then predicted, constrained, free-flow and finally the
@@ -69,10 +81,11 @@ pub fn get_speed(
     flow_sources: &mut u8,
     seconds_from_now: u64,
 ) -> u32 {
+    const LIVE_SPEED_FADE: f64 = 1. / 3600.;
     *flow_sources = K_NO_FLOW_MASK;
 
-    const LIVE_SPEED_FADE: f64 = 1. / 3600.;
-    let live_traffic_multiplier: f32 = (1. - (seconds_from_now as f64 * LIVE_SPEED_FADE).min(1.)) as f32;
+    let live_traffic_multiplier: f32 =
+        (1. - (seconds_from_now as f64 * LIVE_SPEED_FADE).min(1.)) as f32;
     let mut partial_live_speed: u32 = 0;
     let mut partial_live_pct: f32 = 0.0;
     let invalid_time = seconds == K_INVALID_SECONDS_OF_WEEK;
@@ -82,8 +95,9 @@ pub fn get_speed(
         && (flow_mask & K_CURRENT_FLOW_MASK) != 0
         && tile.traffic().is_present()
         && live_traffic_multiplier != 0.0
+        && let Some(idx) = edge_index
     {
-        if let Some(idx) = edge_index {
+        {
             let live_speed = tile.traffic().trafficspeed(idx).unwrap_or(INVALID_SPEED);
             // only use current speed if its valid and non zero
             if live_speed.speed_valid() && {
@@ -94,19 +108,20 @@ pub fn get_speed(
                 if live_speed.breakpoint1() == 255 {
                     partial_live_pct = 1.0;
                 } else {
-                    let covered = (if live_speed.encoded_speed1() != UNKNOWN_TRAFFIC_SPEED_RAW {
-                        live_speed.breakpoint1() as i32
-                    } else {
-                        0
-                    }) + (if live_speed.encoded_speed2() != UNKNOWN_TRAFFIC_SPEED_RAW {
-                        live_speed.breakpoint2() as i32 - live_speed.breakpoint1() as i32
-                    } else {
-                        0
-                    }) + (if live_speed.encoded_speed3() != UNKNOWN_TRAFFIC_SPEED_RAW {
-                        255 - live_speed.breakpoint2() as i32
-                    } else {
-                        0
-                    });
+                    let covered =
+                        (if live_speed.encoded_speed1() != UNKNOWN_TRAFFIC_SPEED_RAW {
+                            live_speed.breakpoint1() as i32
+                        } else {
+                            0
+                        }) + (if live_speed.encoded_speed2() != UNKNOWN_TRAFFIC_SPEED_RAW {
+                            live_speed.breakpoint2() as i32 - live_speed.breakpoint1() as i32
+                        } else {
+                            0
+                        }) + (if live_speed.encoded_speed3() != UNKNOWN_TRAFFIC_SPEED_RAW {
+                            255 - live_speed.breakpoint2() as i32
+                        } else {
+                            0
+                        });
                     partial_live_pct = (f64::from(covered) / 255.0) as f32;
                 }
                 partial_live_pct *= live_traffic_multiplier;
@@ -119,13 +134,18 @@ pub fn get_speed(
 
     // use predicted speed if a time was passed in, the predicted speed layer was requested, and if
     // the edge has predicted speed
-    if !invalid_time && (flow_mask & K_PREDICTED_FLOW_MASK) != 0 && de.has_predicted_speed() {
-        if let Some(idx) = edge_index {
+    if !invalid_time
+        && (flow_mask & K_PREDICTED_FLOW_MASK) != 0
+        && de.has_predicted_speed()
+        && let Some(idx) = edge_index
+    {
+        {
             seconds %= K_SECONDS_PER_WEEK;
             if let Some(speed) = predicted_speed(tile, idx, seconds as u32) {
                 *flow_sources |= K_PREDICTED_FLOW_MASK;
                 return (partial_live_speed as f32 * partial_live_pct
-                    + (1.0 - partial_live_pct) * (speed.max(0.5) + 0.5)) as u32;
+                    + (1.0 - partial_live_pct) * (speed.max(0.5) + 0.5))
+                    as u32;
             }
         }
     }
@@ -133,7 +153,9 @@ pub fn get_speed(
     // fallback to constrained if time of week is within 7am to 7pm (or if no time was passed in)
     seconds %= K_SECONDS_PER_DAY;
     let is_daytime = 25200 < seconds && seconds < 68400;
-    if (invalid_time || is_daytime) && (flow_mask & K_CONSTRAINED_FLOW_MASK) != 0 && valid_speed(de.constrained_flow_speed())
+    if (invalid_time || is_daytime)
+        && (flow_mask & K_CONSTRAINED_FLOW_MASK) != 0
+        && valid_speed(de.constrained_flow_speed())
     {
         *flow_sources |= K_CONSTRAINED_FLOW_MASK;
         return (partial_live_speed as f32 * partial_live_pct
@@ -141,15 +163,23 @@ pub fn get_speed(
     }
 
     // fallback to freeflow if time of week is not within 7am to 7pm (or if no time was passed in)
-    if (invalid_time || !is_daytime) && (flow_mask & K_FREE_FLOW_MASK) != 0 && valid_speed(de.free_flow_speed()) {
+    if (invalid_time || !is_daytime)
+        && (flow_mask & K_FREE_FLOW_MASK) != 0
+        && valid_speed(de.free_flow_speed())
+    {
         *flow_sources |= K_FREE_FLOW_MASK;
-        return (partial_live_speed as f32 * partial_live_pct + (1.0 - partial_live_pct) * de.free_flow_speed() as f32)
-            as u32;
+        return (partial_live_speed as f32 * partial_live_pct
+            + (1.0 - partial_live_pct) * de.free_flow_speed() as f32) as u32;
     }
 
     // Fallback further to specified or derived speed
-    let speed = (partial_live_speed as f32 * partial_live_pct + (1.0 - partial_live_pct) * de.speed() as f32) as u32;
-    if is_truck && de.truck_speed() > 0 { de.truck_speed().min(speed) } else { speed }
+    let speed = (partial_live_speed as f32 * partial_live_pct
+        + (1.0 - partial_live_pct) * de.speed() as f32) as u32;
+    if is_truck && de.truck_speed() > 0 {
+        de.truck_speed().min(speed)
+    } else {
+        speed
+    }
 }
 
 #[cfg(test)]

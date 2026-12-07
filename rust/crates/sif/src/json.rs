@@ -140,7 +140,11 @@ impl FromJson for i32 {
     fn from_json(v: &Value) -> Option<Self> {
         if let Value::String(s) = v {
             let (neg, mag) = lexical_int(s)?;
-            let signed = if neg { -i64::try_from(mag).ok()? } else { i64::try_from(mag).ok()? };
+            let signed = if neg {
+                -i64::try_from(mag).ok()?
+            } else {
+                i64::try_from(mag).ok()?
+            };
             return i32::try_from(signed).ok();
         }
         Some(match classify(v)? {
@@ -214,7 +218,7 @@ mod tests {
         assert_eq!(get::<u32>(&v, "/e", 0), 2);
         assert_eq!(get::<u32>(&v, "/f", 9), 9);
         assert_eq!(get::<u32>(&v, "/g/1", 0), 2);
-        assert_eq!(get::<bool>(&v, "/a", false), true);
+        assert!(get::<bool>(&v, "/a", false));
         assert_eq!(get::<String>(&v, "/a", "z".into()), "z");
         assert_eq!(get::<u32>(&v, "/missing", 3), 3);
     }

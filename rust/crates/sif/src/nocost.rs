@@ -3,8 +3,8 @@
 use std::sync::Arc;
 
 use baldr::{
-    ConditionalEvaluator, DirectedEdge, GraphId, GraphTile, K_ALL_ACCESS, LimitedGraphReader, NodeInfo, TimeInfo,
-    TransitDeparture,
+    ConditionalEvaluator, DirectedEdge, GraphId, GraphTile, K_ALL_ACCESS, LimitedGraphReader,
+    NodeInfo, TimeInfo, TransitDeparture,
 };
 use proto::Costing;
 use proto::costing::Type;
@@ -26,7 +26,15 @@ pub struct NoCost {
 impl NoCost {
     #[must_use]
     pub fn new(costing: &Costing, evaluator: Arc<dyn ConditionalEvaluator>) -> Self {
-        Self { base: DynamicCostBase::new(costing, TravelMode::Drive, u32::from(K_ALL_ACCESS), false, evaluator) }
+        Self {
+            base: DynamicCostBase::new(
+                costing,
+                TravelMode::Drive,
+                u32::from(K_ALL_ACCESS),
+                false,
+                evaluator,
+            ),
+        }
     }
 }
 
@@ -75,11 +83,25 @@ impl DynamicCost for NoCost {
     fn is_closed(&self, _edge: &DirectedEdge, _tile: &GraphTile) -> bool {
         false
     }
-    fn edge_cost_transit(&self, _: &DirectedEdge, _: Option<&TransitDeparture>, _: u32) -> Result<Cost> {
-        Err(Error::runtime("NoCost::EdgeCost does not support transit edges"))
+    fn edge_cost_transit(
+        &self,
+        _: &DirectedEdge,
+        _: Option<&TransitDeparture>,
+        _: u32,
+    ) -> Result<Cost> {
+        Err(Error::runtime(
+            "NoCost::EdgeCost does not support transit edges",
+        ))
     }
     #[inline]
-    fn edge_cost_at(&self, edge: &DirectedEdge, _: GraphId, _: &GraphTile, _: &TimeInfo, _: &mut u8) -> Cost {
+    fn edge_cost_at(
+        &self,
+        edge: &DirectedEdge,
+        _: GraphId,
+        _: &GraphTile,
+        _: &TimeInfo,
+        _: &mut u8,
+    ) -> Cost {
         Cost::new(edge.length() as f32, edge.length() as f32)
     }
     fn transition_cost(
@@ -111,13 +133,24 @@ impl DynamicCost for NoCost {
     fn a_star_cost_factor(&self) -> f32 {
         1.0
     }
-    fn allowed_edge(&self, edge: &DirectedEdge, _tile: &GraphTile, _edgeid: GraphId, _disallow_mask: u16) -> bool {
+    fn allowed_edge(
+        &self,
+        edge: &DirectedEdge,
+        _tile: &GraphTile,
+        _edgeid: GraphId,
+        _disallow_mask: u16,
+    ) -> bool {
         !(edge.is_shortcut() || edge.is_transit_line())
     }
 }
 
 /// `ParseNoCostOptions`: nothing to parse beyond the type and name.
-pub fn parse_no_cost_options(_doc: &Value, _costing_options_key: &str, c: &mut Costing, _warnings: &mut Warnings) {
+pub fn parse_no_cost_options(
+    _doc: &Value,
+    _costing_options_key: &str,
+    c: &mut Costing,
+    _warnings: &mut Warnings,
+) {
     c.set_costing_type(Type::None);
     c.set_name(costing_enum_name(Type::None).to_owned());
 }
