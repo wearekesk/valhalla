@@ -297,7 +297,7 @@ impl NodeInfo {
     /// The transit connection point, or an invalid point when none is stored.
     #[must_use]
     pub fn connecting_point(&self) -> PointLL {
-        if self.headings >> 63 != 0 { pointll_from_u64(self.headings) } else { PointLL::invalid() }
+        if self.headings >> 63 != 0 { pointll_from_u64(self.headings) } else { PointLL::default() }
     }
 
     pub fn set_connecting_point(&mut self, p: PointLL) -> Result<()> {

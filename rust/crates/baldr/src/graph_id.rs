@@ -219,7 +219,7 @@ impl GraphId {
         let level = *digits.last().ok_or_else(invalid)?;
         let tile_level = u8::try_from(level).ok().and_then(|l| TileHierarchy::get_tiling(l).ok()).ok_or_else(invalid)?;
         digits.pop();
-        let max_id = tile_level.max_tile_id();
+        let max_id = midgard::Tiles::max_tile_id(&tile_level.tile_bounds(), tile_level.tile_size());
         let parts = suffix_digit_groups(max_id);
         if digits.len() != parts {
             return Err(invalid());

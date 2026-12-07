@@ -5,8 +5,8 @@ use baldr::edge_info::{
 };
 use baldr::{ConditionalSpeedLimit, TaggedValue};
 use midgard::PointLL;
-use midgard::constants::ENCODE_PRECISION;
-use midgard::encoding::{encode7, encode7int};
+use midgard::encoded::ENCODE_PRECISION;
+use midgard::encoded::{encode7, encode7int};
 
 /// Test-side port of the parts of `mjolnir::EdgeInfoBuilder` the test uses.
 #[derive(Default)]
@@ -122,7 +122,7 @@ fn edge_info_builder_test_write_read() {
         assert_eq!(name_info_list[usize::from(i)].name_offset(), ei.get_name_info(i).unwrap().name_offset());
     }
     for (a, b) in shape.iter().zip(&decoded) {
-        assert!((a.lng() - b.lng()).abs() < 2e-5 && (a.lat() - b.lat()).abs() < 2e-5, "{a} vs {b}");
+        assert!((a.lng() - b.lng()).abs() < 2e-5 && (a.lat() - b.lat()).abs() < 2e-5, "{a:?} vs {b:?}");
     }
     assert!(ei.get_name_info(3).is_err());
 }

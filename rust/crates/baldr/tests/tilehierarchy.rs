@@ -2,7 +2,8 @@
 
 use baldr::RoadClass;
 use baldr::GraphId;
-use baldr::tile_hierarchy::{BBox, TileHierarchy};
+use baldr::tile_hierarchy::TileHierarchy;
+use midgard::AABB2;
 use midgard::PointLL;
 
 #[test]
@@ -55,7 +56,7 @@ fn tile_hierarchy_parse() {
 #[test]
 fn tile_hierarchy_tiles() {
     // there are 1440 cols and 720 rows, this spot lands on col 414 and row 522
-    let bbox = BBox::new(-76.49, 40.51, -76.48, 40.52);
+    let bbox = AABB2::new(-76.49, 40.51, -76.48, 40.52);
     let ids = TileHierarchy::get_graph_ids_at(&bbox, 2);
     assert_eq!(ids.len(), 1, "Should have only found one result.");
     let id = ids[0];
@@ -63,7 +64,7 @@ fn tile_hierarchy_tiles() {
     assert_eq!(id.tileid(), (522 * 1440) + 414);
     assert_eq!(id.id(), 0);
 
-    let bbox = BBox::new(-76.51, 40.49, -76.49, 40.51);
+    let bbox = AABB2::new(-76.51, 40.49, -76.49, 40.51);
     let ids = TileHierarchy::get_graph_ids_at(&bbox, 2);
     assert_eq!(ids.len(), 4, "Should have found 4 results.");
 }

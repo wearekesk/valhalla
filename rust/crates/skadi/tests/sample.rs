@@ -183,7 +183,7 @@ fn lazy_load() {
 #[test]
 fn hgt_file_name() {
     // a mix of coordinates in each hemisphere and indices above and below 32767
-    let long_island_index = Sample::get_tile_index(&(-73.512_143, 40.646_556));
+    let long_island_index = Sample::get_tile_index(&midgard::PointLL::new(-73.512_143, 40.646_556));
     assert_eq!(get_hgt_file_name(long_island_index), "/N40/N40W074.hgt");
 
     let equador_index = Sample::get_tile_index(&(-78.504_476, -0.212_297));
@@ -192,7 +192,7 @@ fn hgt_file_name() {
     let brisbane_index = Sample::get_tile_index(&(152.967_888, -27.533_658));
     assert_eq!(get_hgt_file_name(brisbane_index), "/S28/S28E152.hgt");
 
-    let tokyo_index = Sample::get_tile_index(&(139.737_345, 35.628_096));
+    let tokyo_index = Sample::get_tile_index(&midgard::Point2d::new(139.737_345, 35.628_096));
     assert_eq!(get_hgt_file_name(tokyo_index), "/N35/N35E139.hgt");
 
     let amsterdam_index = Sample::get_tile_index(&(4.898_484, 52.380_697));

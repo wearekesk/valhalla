@@ -87,7 +87,7 @@ fn level_tile_counts() -> &'static [usize; 4] {
         std::array::from_fn(|l| {
             let level = u8::try_from(l).expect("four levels");
             let tiles = baldr::TileHierarchy::get_tiling(level).expect("levels 0-3 exist");
-            tiles.max_tile_id() as usize + 1
+            tiles.tile_count() as usize
         })
     })
 }

@@ -10,7 +10,8 @@ use crate::conditional_speed_limit::ConditionalSpeedLimit;
 use crate::error::{Error, Result};
 use crate::graphconstants::{K_LEVEL_RANGE_SEPARATOR, PronunciationAlphabet, TaggedValue};
 use midgard::PointLL;
-use midgard::encoding::{DecodeError, Shape7Decoder};
+use midgard::MidgardError;
+use midgard::encoded::{DECODE_PRECISION, Shape7Decoder};
 
 pub const K_MAX_NAMES_PER_EDGE: usize = 15;
 pub const K_MAX_ENCODED_SHAPE_SIZE: usize = 65535;
@@ -546,12 +547,12 @@ impl<'a> EdgeInfo<'a> {
     }
 
     /// The decoded shape.
-    pub fn shape(&self) -> std::result::Result<Vec<PointLL>, DecodeError> {
-        midgard::encoding::decode7(self.encoded_shape, midgard::constants::DECODE_PRECISION)
+    pub fn shape(&self) -> std::result::Result<Vec<PointLL>, MidgardError> {
+        midgard::encoded::decode7(self.encoded_shape, DECODE_PRECISION)
     }
 
     #[must_use]
-    pub fn lazy_shape(&self) -> Shape7Decoder<'a> {
+    pub fn lazy_shape(&self) -> Shape7Decoder<'a, PointLL> {
         Shape7Decoder::new(self.encoded_shape)
     }
 
@@ -630,7 +631,7 @@ impl<'a> EdgeInfo<'a> {
         };
         let mut p: &[u8] = v;
         parse_varint(&mut p);
-        midgard::encoding::decode7int::<u64>(p)
+        midgard::encoded::decode7int::<u64>(p)
             .map_err(|_| Error::runtime("failed to decode osm node ids"))
     }
 }
@@ -641,22 +642,22 @@ mod tests {
 
     #[test]
     fn varint_zigzag() {
-        let enc = midgard::encoding::encode7int(&[5i32]);
+        let enc = midgard::encoded::encode7int(&[5i32]);
         assert_eq!(parse_varint(&mut enc.as_slice()), 5);
-        let enc = midgard::encoding::encode7int(&[-300i32]);
+        let enc = midgard::encoded::encode7int(&[-300i32]);
         assert_eq!(parse_varint(&mut enc.as_slice()), -300);
     }
 
     #[test]
     fn levels_precision_quirk() {
         let body: Vec<u8> = [
-            midgard::encoding::encode7int(&[2i32]),
-            midgard::encoding::encode7int(&[15i32]),
-            midgard::encoding::encode7int(&[1_048_575i32]),
-            midgard::encoding::encode7int(&[30i32]),
+            midgard::encoded::encode7int(&[2i32]),
+            midgard::encoded::encode7int(&[15i32]),
+            midgard::encoded::encode7int(&[1_048_575i32]),
+            midgard::encoded::encode7int(&[30i32]),
         ]
         .concat();
-        let mut enc = midgard::encoding::encode7int(&[body.len() as i32]);
+        let mut enc = midgard::encoded::encode7int(&[body.len() as i32]);
         enc.extend(body);
         let (levels, precision) = decode_levels(&enc);
         assert_eq!(precision, 10);

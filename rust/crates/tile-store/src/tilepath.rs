@@ -103,7 +103,7 @@ mod tests {
         }
         // round trip on every level boundary
         for level in 0..=TileHierarchy::get_max_level() {
-            let count = TileHierarchy::get_tiling(level).unwrap().max_tile_id() + 1;
+            let count = TileHierarchy::get_tiling(level).unwrap().tile_count();
             for tile in [0, 1, count / 2, count - 1] {
                 let id = GraphId::new(tile, u32::from(level), 0);
                 assert_eq!(

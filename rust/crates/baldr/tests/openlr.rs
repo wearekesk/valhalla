@@ -396,8 +396,8 @@ fn open_lr_create_linear_reference() {
     for (i, p) in points.iter().enumerate() {
         if i + 1 != points.len() {
             let next = &points[i + 1];
-            bearing = p.heading_to(next) as u16;
-            let distance = p.distance_to(next);
+            bearing = p.heading(next) as u16;
+            let distance = p.distance(next);
             let lrp = LocationReferencePoint::new(
                 p.lng(),
                 p.lat(),

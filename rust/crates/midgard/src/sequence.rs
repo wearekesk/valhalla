@@ -1,447 +1,687 @@
-// Sequence and memory mapping. Migrated from valhalla/midgard/sequence.h.
-//
-/// A slab-like contiguous memory container that can be backed by
-/// a memory-mapped file for efficient large-data access.
-use std::fmt;
-use std::fs::File;
-use std::io::{self, Read, Write};
+//! Port of `mem_map` and `sequence` from `valhalla/midgard/sequence.h`.
+//! (The `tar` reader from that header lives in the tile-store crate.)
+
+use std::fs::{File, OpenOptions};
+use std::io::{Seek, SeekFrom, Write};
+use std::marker::PhantomData;
+use std::ops::{Add, AddAssign, Sub, SubAssign};
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicUsize, Ordering as AtomicOrdering};
 
-/// Memory-mapped file handler (cross-platform).
-///
-/// Ported from `mem_map<T>`. Supports read-only and read-write mapping
-/// of files into memory for zero-copy access.
-///
-/// Currently uses `mmap` via the `memmap2` crate when available.
+use bytemuck::Pod;
+use memmap2::{Advice, Mmap, MmapMut, MmapOptions};
+
+use crate::error::MidgardError;
+
+/// `posix_madvise` hints.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum MemAdvice {
+    #[default]
+    Normal,
+    Random,
+    Sequential,
+    WillNeed,
+}
+
+impl MemAdvice {
+    fn to_memmap(self) -> Advice {
+        match self {
+            MemAdvice::Normal => Advice::Normal,
+            MemAdvice::Random => Advice::Random,
+            MemAdvice::Sequential => Advice::Sequential,
+            MemAdvice::WillNeed => Advice::WillNeed,
+        }
+    }
+}
+
+fn os_error(name: &str, what: &str, e: &std::io::Error) -> MidgardError {
+    MidgardError::Runtime(format!("{name}({what}): {e}"))
+}
+
 #[derive(Debug)]
-pub struct MemMap<T> {
-    ptr: *mut T,
+enum Mapping {
+    ReadOnly(Mmap),
+    ReadWrite(MmapMut),
+}
+
+/// A file memory mapped as `count` values of `T`.
+#[derive(Debug)]
+pub struct MemMap<T: Pod> {
+    map: Option<Mapping>,
     count: usize,
-    file_name: PathBuf,
-    file: Option<File>,
+    file_name: String,
+    _t: PhantomData<T>,
 }
 
-impl<T> MemMap<T> {
-    /// Create an empty (unmapped) MemMap.
-    pub fn new() -> Self {
+impl<T: Pod> Default for MemMap<T> {
+    fn default() -> Self {
         Self {
-            ptr: std::ptr::null_mut(),
+            map: None,
             count: 0,
-            file_name: PathBuf::new(),
-            file: None,
-        }
-    }
-
-    /// Create and map a new file of the given size.
-    pub fn create<P: AsRef<Path>>(path: P, count: usize) -> io::Result<Self> {
-        let path = path.as_ref();
-        let file = File::create(path)?;
-        file.set_len((count * std::mem::size_of::<T>()) as u64)?;
-        drop(file);
-
-        Self::map_readonly(path)
-    }
-
-    /// Map an existing file for reading.
-    pub fn map_readonly<P: AsRef<Path>>(path: P) -> io::Result<Self> {
-        let path = path.as_ref();
-        let file = File::open(path)?;
-        let metadata = file.metadata()?;
-        let count = (metadata.len() as usize) / std::mem::size_of::<T>();
-
-        let ptr = unsafe {
-            memmap2::Mmap::map(&file)
-                .map(|mmap| mmap.as_ptr() as *mut T)
-                .map_err(|e| io::Error::new(e.kind(), format!("mmap failed: {}", e)))?
-        };
-
-        Ok(Self {
-            ptr,
-            count,
-            file_name: path.to_path_buf(),
-            file: Some(file),
-        })
-    }
-
-    /// Get a raw pointer to the data.
-    pub fn as_ptr(&self) -> *const T {
-        self.ptr
-    }
-
-    /// Get the number of elements.
-    pub fn count(&self) -> usize {
-        self.count
-    }
-
-    /// Get the file name.
-    pub fn name(&self) -> &Path {
-        &self.file_name
-    }
-
-    /// Access element by index (unsafe — caller must ensure bounds).
-    #[inline]
-    pub unsafe fn get_unchecked(&self, index: usize) -> &T {
-        &*self.ptr.add(index)
-    }
-
-    /// Mutate element by index (unsafe — caller must ensure bounds).
-    #[inline]
-    pub unsafe fn get_unchecked_mut(&mut self, index: usize) -> &mut T {
-        &mut *self.ptr.add(index)
-    }
-}
-
-impl<T> Drop for MemMap<T> {
-    fn drop(&mut self) {
-        // memmap2 handles unmapping; nothing to do here.
-    }
-}
-
-impl<T: Copy> MemMap<T> {
-    /// Access element by index with bounds checking.
-    #[inline]
-    pub fn get(&self, index: usize) -> Option<&T> {
-        if index < self.count {
-            unsafe { Some(&*self.ptr.add(index)) }
-        } else {
-            None
+            file_name: String::new(),
+            _t: PhantomData,
         }
     }
 }
 
-/// A slab-like contiguous memory sequence with iterator support.
-///
-/// Ported from `sequence<T>`. Can be backed by either an in-memory
-/// Vec or a memory-mapped file. Supports sorted iteration, transforms,
-/// and enumeration.
-pub struct Sequence<T: Copy + Send + Sync + PartialOrd + Ord + fmt::Debug> {
-    data: Vec<T>,
-    file_name: Option<PathBuf>,
-}
-
-impl<T: Copy + Send + Sync + PartialOrd + Ord + fmt::Debug> Sequence<T> {
-    /// Create an empty sequence.
+impl<T: Pod> MemMap<T> {
     pub fn new() -> Self {
-        Self {
-            data: Vec::new(),
-            file_name: None,
-        }
+        Self::default()
     }
 
-    /// Create from a Vec.
-    pub fn from_vec(data: Vec<T>) -> Self {
-        Self {
-            data,
-            file_name: None,
-        }
+    /// Map an existing file.
+    pub fn open(
+        file_name: &str,
+        size: usize,
+        advice: MemAdvice,
+        readonly: bool,
+    ) -> Result<Self, MidgardError> {
+        let mut m = Self::default();
+        m.map(file_name, size, advice, readonly)?;
+        Ok(m)
     }
 
-    /// Load from a file (reads all elements).
-    pub fn from_file<P: AsRef<Path>>(path: P) -> io::Result<Self> {
-        let path = path.as_ref();
-        let file = File::open(path)?;
-        let metadata = file.metadata()?;
-        let count = (metadata.len() as usize) / std::mem::size_of::<T>();
-
-        let mut data = vec![std::mem::MaybeUninit::<T>::uninit(); count];
-        let ptr = data.as_mut_ptr() as *mut u8;
-        let mut file = File::open(path)?;
-        unsafe {
-            file.read_exact(std::slice::from_raw_parts_mut(
-                ptr,
-                count * std::mem::size_of::<T>(),
-            ))?;
+    /// Create (or resize) the file to hold `new_count` values and map it.
+    pub fn create(
+        &mut self,
+        new_file_name: &str,
+        new_count: usize,
+        advice: MemAdvice,
+    ) -> Result<(), MidgardError> {
+        let target_size = (new_count * size_of::<T>()) as u64;
+        let matches = std::fs::metadata(new_file_name).is_ok_and(|m| m.len() == target_size);
+        if !matches {
+            let f = File::create(new_file_name).map_err(|e| os_error(new_file_name, "open", &e))?;
+            f.set_len(target_size)
+                .map_err(|e| os_error(new_file_name, "open", &e))?;
         }
-        let data: Vec<T> =
-            unsafe { std::slice::from_raw_parts(data.as_ptr() as *const T, count).to_vec() };
-
-        Ok(Self {
-            data,
-            file_name: Some(path.to_path_buf()),
-        })
+        self.map(new_file_name, new_count, advice, false)
     }
 
-    /// Save to a file.
-    pub fn save<P: AsRef<Path>>(&self, path: P) -> io::Result<()> {
-        let path = path.as_ref();
-        let mut file = File::create(path)?;
-        file.write_all(unsafe {
-            std::slice::from_raw_parts(
-                self.data.as_ptr() as *const u8,
-                self.data.len() * std::mem::size_of::<T>(),
-            )
-        })?;
+    /// Map another file or size; a count of zero maps nothing.
+    pub fn map(
+        &mut self,
+        new_file_name: &str,
+        new_count: usize,
+        advice: MemAdvice,
+        readonly: bool,
+    ) -> Result<(), MidgardError> {
+        self.unmap();
+        if new_count == 0 {
+            return Ok(());
+        }
+        let file = OpenOptions::new()
+            .read(true)
+            .write(!readonly)
+            .open(new_file_name)
+            .map_err(|e| os_error(new_file_name, "open", &e))?;
+        let len = new_count * size_of::<T>();
+        let mapping = if readonly {
+            // SAFETY: the file is opened by this process; concurrent external truncation is
+            // undefined behaviour exactly as for the C++ mmap
+            let m = unsafe { MmapOptions::new().len(len).map(&file) }
+                .map_err(|e| os_error(new_file_name, "mmap", &e))?;
+            let _ = m.advise(advice.to_memmap());
+            Mapping::ReadOnly(m)
+        } else {
+            // SAFETY: as above
+            let m = unsafe { MmapOptions::new().len(len).map_mut(&file) }
+                .map_err(|e| os_error(new_file_name, "mmap", &e))?;
+            let _ = m.advise(advice.to_memmap());
+            Mapping::ReadWrite(m)
+        };
+        self.map = Some(mapping);
+        self.count = new_count;
+        self.file_name = new_file_name.to_string();
         Ok(())
     }
 
-    /// Push a value to the end.
-    pub fn push(&mut self, value: T) {
-        self.data.push(value);
+    pub fn map_readonly(
+        &mut self,
+        new_file_name: &str,
+        new_count: usize,
+        advice: MemAdvice,
+    ) -> Result<(), MidgardError> {
+        self.map(new_file_name, new_count, advice, true)
     }
 
-    /// Find the first occurrence of a value.
-    pub fn find(&self, value: &T) -> Option<usize> {
-        self.data.iter().position(|x| x == value)
-    }
-
-    /// Sort the sequence using a merge-sort variant.
-    ///
-    /// For very large datasets, this uses external sorting via temp files.
-    pub fn sort(&mut self) {
-        self.data.sort();
-    }
-
-    /// Apply a transformation to each element.
-    pub fn transform<F>(&mut self, f: F)
-    where
-        F: Fn(&T) -> T,
-    {
-        for item in &mut self.data {
-            *item = f(item);
+    pub fn unmap(&mut self) {
+        if self.map.take().is_some() {
+            self.count = 0;
+            self.file_name.clear();
         }
     }
 
-    /// Enumerate with indices (returns an iterator).
-    pub fn enumerate(&self) -> impl Iterator<Item = (usize, &T)> {
-        self.data.iter().enumerate()
+    pub fn is_mapped(&self) -> bool {
+        self.map.is_some()
     }
 
-    /// Get the number of elements.
-    pub fn len(&self) -> usize {
-        self.data.len()
+    pub fn size(&self) -> usize {
+        self.count
     }
 
-    /// Check if empty.
-    pub fn is_empty(&self) -> bool {
-        self.data.is_empty()
+    pub fn name(&self) -> &str {
+        &self.file_name
     }
 
-    /// Get front element.
-    pub fn front(&self) -> Option<&T> {
-        self.data.first()
-    }
-
-    /// Get back element.
-    pub fn back(&self) -> Option<&T> {
-        self.data.last()
-    }
-
-    /// Get element by index.
-    pub fn get(&self, index: usize) -> Option<&T> {
-        self.data.get(index)
-    }
-
-    /// Mutable access to element by index.
-    pub fn get_mut(&mut self, index: usize) -> Option<&mut T> {
-        self.data.get_mut(index)
-    }
-
-    /// Get a slice of all elements.
     pub fn as_slice(&self) -> &[T] {
-        &self.data
+        match &self.map {
+            None => &[],
+            Some(Mapping::ReadOnly(m)) => bytemuck::cast_slice(&m[..]),
+            Some(Mapping::ReadWrite(m)) => bytemuck::cast_slice(&m[..]),
+        }
     }
 
-    /// Mutable slice access.
+    /// # Panics
+    /// When the mapping is read only.
     pub fn as_mut_slice(&mut self) -> &mut [T] {
-        &mut self.data
-    }
-
-    /// Get iterator over elements.
-    pub fn iter(&self) -> impl Iterator<Item = &T> {
-        self.data.iter()
-    }
-
-    /// Get mutable iterator over elements.
-    pub fn iter_mut(&mut self) -> impl Iterator<Item = &mut T> {
-        self.data.iter_mut()
-    }
-
-    /// Reload from file (if saved to disk).
-    pub fn reload<P: AsRef<Path>>(path: P) -> io::Result<Self> {
-        Self::from_file(path)
+        match &mut self.map {
+            None => &mut [],
+            Some(Mapping::ReadOnly(_)) => panic!("{}: mapping is read only", self.file_name),
+            Some(Mapping::ReadWrite(m)) => bytemuck::cast_slice_mut(&mut m[..]),
+        }
     }
 }
 
-impl<T: Copy + Send + Sync + PartialOrd + Ord + fmt::Debug> Default for Sequence<T> {
-    fn default() -> Self {
-        Self::new()
+/// Position within a [`Sequence`] (the C++ `sequence::iterator`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct SequenceIterator {
+    index: usize,
+}
+
+impl SequenceIterator {
+    pub fn position(&self) -> usize {
+        self.index
+    }
+    pub fn inc(&mut self) -> &mut Self {
+        self.index = self.index.wrapping_add(1);
+        self
+    }
+    pub fn dec(&mut self) -> &mut Self {
+        self.index = self.index.wrapping_sub(1);
+        self
     }
 }
 
-impl<T: Copy + Send + Sync + PartialOrd + Ord + fmt::Debug> IntoIterator for Sequence<T> {
-    type Item = T;
-    type IntoIter = std::vec::IntoIter<T>;
-
-    fn into_iter(self) -> Self::IntoIter {
-        self.data.into_iter()
+impl Add<usize> for SequenceIterator {
+    type Output = Self;
+    fn add(self, offset: usize) -> Self {
+        Self {
+            index: self.index.wrapping_add(offset),
+        }
     }
 }
 
-impl<'a, T: Copy + Send + Sync + PartialOrd + Ord + fmt::Debug> IntoIterator for &'a Sequence<T> {
-    type Item = &'a T;
-    type IntoIter = std::slice::Iter<'a, T>;
-
-    fn into_iter(self) -> Self::IntoIter {
-        self.data.iter()
+impl Sub<usize> for SequenceIterator {
+    type Output = Self;
+    fn sub(self, offset: usize) -> Self {
+        Self {
+            index: self.index.wrapping_sub(offset),
+        }
     }
 }
 
-// TAR file header parsing for tar extract support.
-// Valhalla tiles are often stored in tar format.
+impl AddAssign<usize> for SequenceIterator {
+    fn add_assign(&mut self, offset: usize) {
+        self.index = self.index.wrapping_add(offset);
+    }
+}
 
-/// TAR archive support for reading compressed tile extracts.
-pub mod tar {
-    use std::fs::File;
-    use std::io::{self, Read};
-    use std::path::Path;
+impl SubAssign<usize> for SequenceIterator {
+    fn sub_assign(&mut self, offset: usize) {
+        self.index = self.index.wrapping_sub(offset);
+    }
+}
 
-    const BLOCK_SIZE: usize = 512;
+/// A file backed vector of plain old data: appends go through a write buffer and
+/// reads/writes through a memory map of the file.
+pub struct Sequence<T: Pod> {
+    file: Option<File>,
+    file_name: String,
+    write_buffer: Vec<T>,
+    write_buffer_capacity: usize,
+    memmap: MemMap<T>,
+}
 
-    /// TAR file header (minimal parsing for tile extracts).
-    #[derive(Debug)]
-    pub struct Header {
-        pub name: String,
-        pub size: u64,
-        pub r#type: u8,
+fn to_ordering<T>(pred: &impl Fn(&T, &T) -> bool, a: &T, b: &T) -> std::cmp::Ordering {
+    if pred(a, b) {
+        std::cmp::Ordering::Less
+    } else if pred(b, a) {
+        std::cmp::Ordering::Greater
+    } else {
+        std::cmp::Ordering::Equal
+    }
+}
+
+impl<T: Pod + Send + Sync> Sequence<T> {
+    pub const NPOS: usize = usize::MAX;
+
+    /// `1024 * 1024 * 32 / sizeof(T)`, the C++ default write buffer size.
+    pub fn default_write_buffer_size() -> usize {
+        1024 * 1024 * 32 / size_of::<T>()
     }
 
-    impl Header {
-        /// Parse a TAR header from raw bytes.
-        pub fn parse(data: &[u8]) -> io::Result<Self> {
-            if data.len() < BLOCK_SIZE {
-                return Err(io::Error::new(
-                    io::ErrorKind::UnexpectedEof,
-                    "TAR header too short",
-                ));
-            }
-
-            // File name: bytes 0-99
-            let name_bytes = &data[0..100];
-            let name = String::from_utf8_lossy(name_bytes)
-                .trim_end_matches('\0')
-                .to_string();
-
-            // File size: bytes 124-135, octal
-            let size_str = &data[124..136];
-            let size = Self::octal_to_int(size_str)?;
-
-            // File type flag: byte 156
-            let r#type = data[156];
-
-            Ok(Self { name, size, r#type })
-        }
-
-        /// Check if this is a ustar archive.
-        pub fn is_ustar(&self) -> bool {
-            // ustar format has "ustar" at offset 257
-            true // Simplified — actual check would read the magic field
-        }
-
-        /// Check if this is a blank/empty header.
-        pub fn is_blank(&self) -> bool {
-            self.name.is_empty() && self.size == 0
-        }
-
-        /// Parse octal number from header bytes.
-        fn octal_to_int(data: &[u8]) -> io::Result<u64> {
-            let lossy = String::from_utf8_lossy(data);
-            let s = lossy.trim_end_matches('\0').trim();
-            // Octal numbers in TAR may use null padding or space
-            let s = s.trim_end_matches(|c: char| c == ' ' || c == '\0');
-            if s.is_empty() {
-                return Ok(0);
-            }
-            u64::from_str_radix(s, 8).map_err(|e| {
-                io::Error::new(io::ErrorKind::InvalidData, format!("Invalid octal: {}", e))
-            })
-        }
-
-        /// Verify the header checksum.
-        pub fn verify(&self, raw: &[u8]) -> bool {
-            if raw.len() < BLOCK_SIZE {
-                return false;
-            }
-            // Read stored checksum (bytes 148-153, octal)
-            let stored_sum = match Self::octal_to_int(&raw[148..156]) {
-                Ok(s) => s,
-                Err(_) => return false,
-            };
-
-            // Compute checksum (treating checksum field as spaces)
-            let mut sum: u64 = 0;
-            for i in 0..BLOCK_SIZE {
-                if i >= 148 && i < 156 {
-                    sum += 0x20; // Space in checksum field
-                } else {
-                    sum += raw[i] as u64;
-                }
-            }
-            sum == stored_sum
-        }
+    /// `1024 * 1024 * 512 / sizeof(T)`, the C++ default sort buffer size.
+    pub fn default_sort_buffer_size() -> usize {
+        1024 * 1024 * 512 / size_of::<T>()
     }
 
-    /// Open a TAR archive and iterate over its contents.
-    pub struct TarArchive {
-        file: File,
-        pub tar_path: String,
+    /// Open (or with `create`, truncate) the file. `write_buffer_size` is in elements.
+    pub fn new(
+        file_name: &str,
+        create: bool,
+        write_buffer_size: usize,
+    ) -> Result<Self, MidgardError> {
+        let seq_err =
+            |e: std::io::Error| MidgardError::Runtime(format!("sequence: {file_name}: {e}"));
+        let file = if create {
+            OpenOptions::new()
+                .read(true)
+                .write(true)
+                .create(true)
+                .truncate(true)
+                .open(file_name)
+        } else {
+            OpenOptions::new().read(true).write(true).open(file_name)
+        }
+        .map_err(seq_err)?;
+        let end = file.metadata().map_err(seq_err)?.len() as usize;
+        let element_count = end / size_of::<T>();
+        if end != element_count * size_of::<T>() {
+            return Err(MidgardError::Runtime(format!(
+                "sequence: {file_name} has an incorrect size for type"
+            )));
+        }
+        let cap = write_buffer_size.max(1);
+        let mut memmap = MemMap::new();
+        memmap.map(file_name, element_count, MemAdvice::Normal, false)?;
+        Ok(Self {
+            file: Some(file),
+            file_name: file_name.to_string(),
+            write_buffer: Vec::with_capacity(cap),
+            write_buffer_capacity: cap,
+            memmap,
+        })
     }
 
-    impl TarArchive {
-        /// Open a TAR file.
-        pub fn open<P: AsRef<Path>>(path: P) -> io::Result<Self> {
-            let path = path.as_ref();
-            let file = File::open(path)?;
-            Ok(Self {
-                file,
-                tar_path: path.to_string_lossy().to_string(),
-            })
+    /// Open with the default write buffer size.
+    pub fn open(file_name: &str, create: bool) -> Result<Self, MidgardError> {
+        Self::new(file_name, create, Self::default_write_buffer_size())
+    }
+
+    pub fn file_name(&self) -> &str {
+        &self.file_name
+    }
+
+    pub fn push_back(&mut self, obj: T) -> Result<(), MidgardError> {
+        self.write_buffer.push(obj);
+        if self.write_buffer.len() == self.write_buffer_capacity {
+            self.flush()?;
+        }
+        Ok(())
+    }
+
+    /// Linear scan for the first element where `predicate(target, candidate)` holds.
+    pub fn find_first_of(
+        &mut self,
+        target: &T,
+        predicate: impl Fn(&T, &T) -> bool,
+        start_index: usize,
+    ) -> Result<usize, MidgardError> {
+        self.flush()?;
+        let data = self.memmap.as_slice();
+        Ok(data
+            .iter()
+            .enumerate()
+            .skip(start_index)
+            .find(|(_, c)| predicate(target, c))
+            .map_or(Self::NPOS, |(i, _)| i))
+    }
+
+    /// Sort with the `less` predicate; large files are sorted in `buffer_size` element
+    /// chunks on up to `concurrency` (max 8) threads then merged ("Parallel Sorting by
+    /// Regular Sampling", Shi & Schaeffer 1992). C++ default buffer size is
+    /// `1024 * 1024 * 512 / sizeof(T)`.
+    pub fn sort<P>(
+        &mut self,
+        predicate: P,
+        concurrency: usize,
+        buffer_size: usize,
+    ) -> Result<(), MidgardError>
+    where
+        P: Fn(&T, &T) -> bool + Sync,
+    {
+        self.flush()?;
+        let n = self.memmap.size();
+        if n == 0 {
+            return Ok(());
+        }
+        let buffer_size = buffer_size.max(1);
+
+        if buffer_size >= n + self.write_buffer.len() {
+            self.memmap
+                .as_mut_slice()
+                .sort_unstable_by(|a, b| to_ordering(&predicate, a, b));
+            return Ok(());
         }
 
-        /// Process each file in the TAR archive with a callback.
-        pub fn for_each<F>(&mut self, mut callback: F) -> io::Result<usize>
-        where
-            F: FnMut(&Header, &[u8]) -> io::Result<()>,
+        // no more threads than chunks so every worker handles at least ~buffer_size elements
+        let chunk_count = 1 + (n - 1) / buffer_size;
+        // more than 8 gives little while hitting old disks hard
+        let concurrency = concurrency.clamp(1, 8).min(chunk_count);
+
         {
-            let mut block = [0u8; BLOCK_SIZE];
-            let mut file_count = 0usize;
-            let mut corrupt_blocks = 0usize;
-
-            loop {
-                self.file.read_exact(&mut block)?;
-
-                // Two consecutive empty blocks = end of archive
-                if block.iter().all(|&b| b == 0) {
-                    break;
+            let chunks: Vec<Mutex<&mut [T]>> = self
+                .memmap
+                .as_mut_slice()
+                .chunks_mut(buffer_size)
+                .map(Mutex::new)
+                .collect();
+            let next_chunk = AtomicUsize::new(0);
+            std::thread::scope(|scope| {
+                for _ in 0..concurrency {
+                    scope.spawn(|| {
+                        loop {
+                            let chunk = next_chunk.fetch_add(1, AtomicOrdering::Relaxed);
+                            if chunk >= chunk_count {
+                                break;
+                            }
+                            let mut guard = chunks[chunk]
+                                .lock()
+                                .unwrap_or_else(std::sync::PoisonError::into_inner);
+                            guard.sort_unstable_by(|a, b| to_ordering(&predicate, a, b));
+                        }
+                    });
                 }
+            });
+        }
 
-                let header = match Header::parse(&block) {
-                    Ok(h) => h,
-                    Err(_) => {
-                        corrupt_blocks += 1;
-                        continue;
-                    }
-                };
+        let tmp_path = tmp_path_for(&self.file_name);
+        {
+            let data = self.memmap.as_slice();
+            let partition_count = concurrency;
 
-                if !header.verify(&block) {
-                    corrupt_blocks += 1;
-                    continue;
+            // splitters are quantiles of pooled per-chunk samples
+            let mut samples = Vec::with_capacity(chunk_count * (partition_count - 1));
+            for chunk in 0..chunk_count {
+                let begin = chunk * buffer_size;
+                let len = n.min(begin + buffer_size) - begin;
+                for k in 1..partition_count {
+                    samples.push(data[begin + k * len / partition_count]);
                 }
+            }
+            samples.sort_unstable_by(|a, b| to_ordering(&predicate, a, b));
 
-                if header.is_blank() {
-                    continue;
+            let mut boundaries: Vec<Vec<usize>> = Vec::with_capacity(chunk_count);
+            for chunk in 0..chunk_count {
+                let end = n.min(chunk * buffer_size + buffer_size);
+                let mut bounds = Vec::with_capacity(partition_count + 1);
+                bounds.push(chunk * buffer_size);
+                for k in 1..partition_count {
+                    let splitter = &samples[k * samples.len() / partition_count];
+                    let from = *bounds.last().expect("non-empty");
+                    // searching from the previous boundary keeps bounds monotonic
+                    let idx = from + data[from..end].partition_point(|x| predicate(x, splitter));
+                    bounds.push(idx);
                 }
-
-                // Read file data
-                let data_len = (header.size as usize + BLOCK_SIZE - 1) / BLOCK_SIZE * BLOCK_SIZE;
-                let mut data = vec![0u8; data_len];
-                self.file.read_exact(&mut data)?;
-                let data = &data[..header.size as usize];
-
-                callback(&header, data)?;
-                file_count += 1;
+                bounds.push(end);
+                boundaries.push(bounds);
             }
 
-            Ok(file_count)
+            let mut output_offsets = vec![0usize; partition_count];
+            for k in 1..partition_count {
+                output_offsets[k] = output_offsets[k - 1];
+                for b in &boundaries {
+                    output_offsets[k] += b[k] - b[k - 1];
+                }
+            }
+
+            let tmp_str = tmp_path.to_string_lossy().to_string();
+            let _ = std::fs::remove_file(&tmp_path);
+            let mut output = MemMap::<T>::new();
+            output.create(&tmp_str, n, MemAdvice::Normal)?;
+
+            // partitions are disjoint by value so each merges into its own output range
+            let mut outs: Vec<&mut [T]> = Vec::with_capacity(partition_count);
+            let mut rest = output.as_mut_slice();
+            for k in 0..partition_count {
+                let len = if k + 1 < partition_count {
+                    output_offsets[k + 1] - output_offsets[k]
+                } else {
+                    n - output_offsets[k]
+                };
+                let (head, tail) = rest.split_at_mut(len);
+                outs.push(head);
+                rest = tail;
+            }
+
+            std::thread::scope(|scope| {
+                for (k, out) in outs.into_iter().enumerate() {
+                    let boundaries = &boundaries;
+                    let predicate = &predicate;
+                    scope.spawn(move || merge_partition(data, boundaries, k, out, predicate));
+                }
+            });
+        }
+
+        self.file = None;
+        self.memmap.unmap();
+        let _ = std::fs::remove_file(&self.file_name);
+        std::fs::rename(&tmp_path, &self.file_name)
+            .map_err(|e| MidgardError::Runtime(format!("sequence: {}: {e}", self.file_name)))?;
+
+        let mut reloaded = Sequence::<T>::new(&self.file_name, false, self.write_buffer_capacity)?;
+        self.file = reloaded.file.take();
+        self.memmap = std::mem::take(&mut reloaded.memmap);
+        Ok(())
+    }
+
+    /// Apply `predicate` to every element in place.
+    pub fn transform(&mut self, mut predicate: impl FnMut(&mut T)) -> Result<(), MidgardError> {
+        self.flush()?;
+        for item in self.memmap.as_mut_slice() {
+            let mut v = *item;
+            predicate(&mut v);
+            *item = v;
+        }
+        Ok(())
+    }
+
+    /// Visit every element.
+    pub fn enumerate(&mut self, mut predicate: impl FnMut(&T)) -> Result<(), MidgardError> {
+        self.flush()?;
+        for item in self.memmap.as_slice() {
+            predicate(item);
+        }
+        Ok(())
+    }
+
+    /// Write the buffered elements to the file and remap it.
+    pub fn flush(&mut self) -> Result<(), MidgardError> {
+        if self.write_buffer.is_empty() {
+            return Ok(());
+        }
+        let err =
+            |e: std::io::Error| MidgardError::Runtime(format!("sequence: {}: {e}", self.file_name));
+        let file = self
+            .file
+            .as_mut()
+            .ok_or_else(|| MidgardError::Runtime("sequence: file closed".into()))?;
+        file.seek(SeekFrom::End(0)).map_err(err)?;
+        file.write_all(bytemuck::cast_slice(&self.write_buffer))
+            .map_err(err)?;
+        file.flush().map_err(err)?;
+        let new_count = self.memmap.size() + self.write_buffer.len();
+        let name = self.file_name.clone();
+        self.memmap
+            .map(&name, new_count, MemAdvice::Normal, false)?;
+        self.write_buffer.clear();
+        Ok(())
+    }
+
+    /// Elements written so far (mapped plus buffered).
+    pub fn size(&self) -> usize {
+        self.memmap.size() + self.write_buffer.len()
+    }
+
+    /// Binary search of a file written in sorted order; `end()` when not found.
+    pub fn find(
+        &mut self,
+        target: &T,
+        predicate: impl Fn(&T, &T) -> bool,
+    ) -> Result<SequenceIterator, MidgardError> {
+        self.flush()?;
+        let data = self.memmap.as_slice();
+        if data.is_empty() {
+            return Ok(self.end());
+        }
+        let found = data.partition_point(|x| predicate(x, target));
+        if found == data.len() {
+            return Ok(self.end());
+        }
+        if !(predicate(target, &data[found]) || predicate(&data[found], target)) {
+            return Ok(self.at(found));
+        }
+        Ok(self.end())
+    }
+
+    pub fn at(&self, index: usize) -> SequenceIterator {
+        SequenceIterator { index }
+    }
+
+    /// Read an element (from the map, or the write buffer past its end).
+    ///
+    /// # Panics
+    /// When the index is out of range (C++ `std::vector::at` throws).
+    pub fn get(&self, index: usize) -> T {
+        let mapped = self.memmap.size();
+        if index >= mapped {
+            self.write_buffer[index - mapped]
+        } else {
+            self.memmap.as_slice()[index]
+        }
+    }
+
+    pub fn get_at(&self, it: SequenceIterator) -> T {
+        self.get(it.index)
+    }
+
+    /// Overwrite an element (in the map, or the write buffer past its end).
+    pub fn set(&mut self, index: usize, value: T) {
+        let mapped = self.memmap.size();
+        if index >= mapped {
+            self.write_buffer[index - mapped] = value;
+        } else {
+            self.memmap.as_mut_slice()[index] = value;
+        }
+    }
+
+    pub fn set_at(&mut self, it: SequenceIterator, value: T) {
+        self.set(it.index, value);
+    }
+
+    pub fn front(&self) -> T {
+        self.get(0)
+    }
+
+    pub fn back(&mut self) -> Result<T, MidgardError> {
+        self.flush()?;
+        Ok(self.get(self.memmap.size().wrapping_sub(1)))
+    }
+
+    pub fn begin(&self) -> SequenceIterator {
+        self.at(0)
+    }
+
+    pub fn end(&self) -> SequenceIterator {
+        SequenceIterator {
+            index: self.memmap.size() + self.write_buffer.len(),
+        }
+    }
+
+    /// Iterate over every element by value.
+    pub fn iter(&self) -> impl Iterator<Item = T> + '_ {
+        (0..self.size()).map(move |i| self.get(i))
+    }
+}
+
+impl<T: Pod> Drop for Sequence<T> {
+    fn drop(&mut self) {
+        if self.write_buffer.is_empty() {
+            return;
+        }
+        if let Some(file) = self.file.as_mut() {
+            let _ = file.seek(SeekFrom::End(0));
+            let _ = file.write_all(bytemuck::cast_slice(&self.write_buffer));
+            let _ = file.flush();
+        }
+        self.write_buffer.clear();
+    }
+}
+
+fn tmp_path_for(file_name: &str) -> PathBuf {
+    let p = Path::new(file_name);
+    let name = p
+        .file_name()
+        .map_or_else(String::new, |n| n.to_string_lossy().to_string());
+    p.with_file_name(format!("{name}.tmp"))
+}
+
+fn merge_partition<T: Pod, P: Fn(&T, &T) -> bool>(
+    data: &[T],
+    boundaries: &[Vec<usize>],
+    k: usize,
+    out: &mut [T],
+    predicate: &P,
+) {
+    let chunk_count = boundaries.len();
+    let mut cursors = vec![0usize; chunk_count];
+    // min-heap of chunk indexes ordered by each chunk's current front element
+    let mut heap: Vec<usize> = Vec::with_capacity(chunk_count);
+    for chunk in 0..chunk_count {
+        cursors[chunk] = boundaries[chunk][k];
+        if cursors[chunk] < boundaries[chunk][k + 1] {
+            heap.push(chunk);
+        }
+    }
+    let less =
+        |a: usize, b: usize, cursors: &[usize]| predicate(&data[cursors[a]], &data[cursors[b]]);
+    let sift_down = |heap: &mut Vec<usize>, cursors: &[usize], mut i: usize| {
+        let n = heap.len();
+        loop {
+            let l = 2 * i + 1;
+            if l >= n {
+                break;
+            }
+            let r = l + 1;
+            let mut m = l;
+            if r < n && less(heap[r], heap[l], cursors) {
+                m = r;
+            }
+            if less(heap[m], heap[i], cursors) {
+                heap.swap(m, i);
+                i = m;
+            } else {
+                break;
+            }
+        }
+    };
+    for i in (0..heap.len() / 2).rev() {
+        sift_down(&mut heap, &cursors, i);
+    }
+    let mut out_idx = 0;
+    while let Some(&chunk) = heap.first() {
+        out[out_idx] = data[cursors[chunk]];
+        out_idx += 1;
+        cursors[chunk] += 1;
+        if cursors[chunk] >= boundaries[chunk][k + 1] {
+            let last = heap.len() - 1;
+            heap.swap(0, last);
+            heap.pop();
+        }
+        if !heap.is_empty() {
+            sift_down(&mut heap, &cursors, 0);
         }
     }
 }

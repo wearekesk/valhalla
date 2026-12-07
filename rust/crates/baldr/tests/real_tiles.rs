@@ -71,13 +71,13 @@ fn check_tile(tileid: u32) {
             let shape = ei.shape().expect("shape decodes");
             assert!(shape.len() >= 2, "edge {edge_idx}");
             for p in &shape {
-                assert!(p.lng() > min_x - 0.25 && p.lng() < max_x + 0.25, "edge {edge_idx} {p}");
-                assert!(p.lat() > min_y - 0.25 && p.lat() < max_y + 0.25, "edge {edge_idx} {p}");
+                assert!(p.lng() > min_x - 0.25 && p.lng() < max_x + 0.25, "edge {edge_idx} {p:?}");
+                assert!(p.lat() > min_y - 0.25 && p.lat() < max_y + 0.25, "edge {edge_idx} {p:?}");
             }
             let start = if e.forward() { shape[0] } else { shape[shape.len() - 1] };
             assert!(
                 (start.lng() - node_ll.lng()).abs() < 2e-6 && (start.lat() - node_ll.lat()).abs() < 2e-6,
-                "edge {edge_idx} starts at {start} but node is at {node_ll}"
+                "edge {edge_idx} starts at {start:?} but node is at {node_ll:?}"
             );
             ei.get_names().expect("names decode");
             assert!(ei.wayid() > 0);

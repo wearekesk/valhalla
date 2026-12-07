@@ -85,7 +85,7 @@ pub use node_info::NodeInfo;
 pub use node_transition::NodeTransition;
 pub use sign::Sign;
 pub use sign_info::SignInfo;
-pub use tile_hierarchy::{BBox, LevelTiles, TileHierarchy, TileLevel};
+pub use tile_hierarchy::{InvalidLevel, TileHierarchy, TileLevel};
 pub use time_domain::{ConditionalEvaluator, ConditionalTime, TimeDomain, TzConditionalEvaluator};
 pub use time_info::TimeInfo;
 pub use traffic_tile::{TrafficSpeed, TrafficTile, TrafficTileHeader};

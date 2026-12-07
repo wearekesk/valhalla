@@ -133,6 +133,17 @@ impl Coord for (f32, f32) {
     }
 }
 
+macro_rules! midgard_coord {
+    ($($t:ty),*) => {$(
+        impl Coord for $t {
+            fn sample_params(&self) -> (i32, f64, f64) {
+                (self.first, self.second).sample_params()
+            }
+        }
+    )*};
+}
+midgard_coord!(midgard::GeoPoint<f64>, midgard::GeoPoint<f32>, midgard::PointXY<f64>, midgard::PointXY<f32>);
+
 impl<T: Coord + ?Sized> Coord for &T {
     fn sample_params(&self) -> (i32, f64, f64) {
         (**self).sample_params()

@@ -298,7 +298,7 @@ impl GraphTile {
                 "Could not compute FileSuffix for GraphId with invalid level: {graphid}"
             )));
         };
-        let max_id = level.max_tile_id();
+        let max_id = midgard::Tiles::max_tile_id(&level.tile_bounds(), level.tile_size());
         if graphid.tileid() > max_id {
             return Err(Error::runtime(format!(
                 "Could not compute FileSuffix for GraphId with invalid tile id:{graphid}"

@@ -27,7 +27,7 @@ fn graphtile_file_suffix() {
         level: 7,
         importance: RoadClass::Secondary,
         name: "half_degree_is_a_multiple_of_3",
-        tiles: LevelTiles::new(BBox::new(-180.0, -90.0, 180.0, 90.0), 0.5, 1, true),
+        tiles: midgard::Tiles::new(&midgard::AABB2::new(-180.0, -90.0, 180.0, 90.0), 0.5, 1, true),
     };
     assert_eq!(GraphTile::file_suffix(GraphId::new(1234, 7, 0), ".qux", Some(&level)).unwrap(), "7/001/234.qux");
     assert_eq!(GraphTile::file_suffix(GraphId::new(123_456, 7, 0), ".qux", Some(&level)).unwrap(), "7/123/456.qux");
