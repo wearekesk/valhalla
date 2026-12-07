@@ -413,6 +413,31 @@ pub fn resample_spherical_polyline(polyline: &[PointLL], resolution: f64, preser
     resampled
 }
 
+/// `midgard::encode(points, precision)`: Google polyline encoding, `precision` being `1e5` or
+/// `1e6`.
+pub fn encode_polyline(points: &[PointLL], precision: i32) -> String {
+    let mut output = String::with_capacity(points.len() * 8);
+    let mut write_varint = |mut number: u32| {
+        while number >= 0x20 {
+            let next = (0x20 | (number & 0x1f)) + 63;
+            output.push(char::from(next as u8));
+            number >>= 5;
+        }
+        output.push(char::from((number + 63) as u8));
+    };
+    let zigzag = |n: i32| ((n << 1) ^ (n >> 31)) as u32;
+    let (mut last_lon, mut last_lat) = (0i32, 0i32);
+    for p in points {
+        let lon = (p.lng() * f64::from(precision)).round() as i32;
+        let lat = (p.lat() * f64::from(precision)).round() as i32;
+        write_varint(zigzag(lat.wrapping_sub(last_lat)));
+        write_varint(zigzag(lon.wrapping_sub(last_lon)));
+        last_lon = lon;
+        last_lat = lat;
+    }
+    output
+}
+
 /// `AABB2<PointLL>` (`midgard::AABB2<PointLL>`).
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct BBox {

@@ -20,8 +20,11 @@
 
 pub mod geo;
 pub mod graph;
+pub mod linear_cost_factors;
 pub mod node_search;
 pub mod pbf;
+pub mod polygon_search;
 pub mod reach;
 pub mod search;
 pub mod street_name;
+pub mod worker;
