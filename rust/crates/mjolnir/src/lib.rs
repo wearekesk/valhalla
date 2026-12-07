@@ -1,8 +1,60 @@
-pub mod builder;
-pub mod enhancer;
-pub mod filter;
-pub mod parser;
+//! Valhalla mjolnir: OSM parsing and tile building.
+//!
+//! This crate holds the parsing half of the C++ `src/mjolnir`: the Lua-free tag transform
+//! ([`tags`]), the OSM intermediate structs with the exact `.bin` layouts, the three-pass
+//! [`pbfgraphparser`], build stages and statistics, and the admin / timezone database readers.
+
+// Integer/float conversions deliberately mirror the C++ implicit conversions and bitfield
+// truncation, so the pedantic cast lints are off for the whole crate.
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    clippy::cast_possible_wrap,
+    clippy::cast_precision_loss,
+    clippy::cast_lossless,
+    clippy::doc_markdown,
+    clippy::must_use_candidate,
+    clippy::missing_errors_doc,
+    clippy::missing_panics_doc,
+    clippy::return_self_not_must_use,
+    clippy::similar_names,
+    clippy::unreadable_literal,
+    clippy::too_many_lines,
+    clippy::module_name_repetitions,
+    // the parser mirrors the C++ state machine: many flags, short loop names, exact float compares
+    clippy::struct_excessive_bools,
+    clippy::many_single_char_names,
+    clippy::float_cmp,
+    clippy::type_complexity,
+    clippy::manual_midpoint
+)]
+
+pub mod error;
+pub mod seq;
+
+pub mod tags;
+
+pub mod countryaccess;
+pub mod idtable;
+pub mod osmaccess;
+pub mod timeparsing;
 pub mod util;
 
-mod hierarchy;
-mod shortcut;
+pub mod osmaccessrestriction;
+pub mod osmdata;
+pub mod osmlinguistic;
+pub mod osmnode;
+pub mod osmnodelinguistic;
+pub mod osmrestriction;
+pub mod osmway;
+pub mod refs;
+pub mod uniquenames;
+
+pub mod admin;
+pub mod fgb;
+pub mod spatialite;
+pub mod sqlite;
+
+pub mod pbfgraphparser;
+
+pub use error::{MjolnirError, Result};
