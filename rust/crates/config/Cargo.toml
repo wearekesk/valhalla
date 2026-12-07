@@ -1,0 +1,13 @@
+[package]
+name = "config"
+version = "0.1.0"
+edition.workspace = true
+publish.workspace = true
+description = "boost::property_tree-like dotted-path access over a JSON configuration"
+
+[lints]
+workspace = true
+
+[dependencies]
+serde_json = { workspace = true, features = ["preserve_order"] }
+json = { path = "../json" }
