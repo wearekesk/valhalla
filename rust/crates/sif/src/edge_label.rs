@@ -4,8 +4,8 @@
 //! (e.g. the 8-bit simple-restriction mask is kept in 7 bits and the shortcut mask in 1).
 
 use baldr::bitfield;
-use baldr::{DirectedEdge, GraphId, K_INVALID_LABEL, RoadClass, Use};
 use baldr::graph_id::K_INVALID_GRAPH_ID;
+use baldr::{DirectedEdge, GraphId, K_INVALID_LABEL, RoadClass, Use};
 
 use crate::cost_constants::{Cost, InternalTurn, TravelMode};
 
@@ -67,7 +67,15 @@ bitfield! { EdgeLabel {
 
 impl Default for EdgeLabel {
     fn default() -> Self {
-        let mut l = Self { predecessor: K_INVALID_LABEL, w0: 0, w1: 0, w2: 0, w3: 0, cost: Cost::default(), sortcost: 0.0 };
+        let mut l = Self {
+            predecessor: K_INVALID_LABEL,
+            w0: 0,
+            w1: 0,
+            w2: 0,
+            w3: 0,
+            cost: Cost::default(),
+            sortcost: 0.0,
+        };
         l.set_edgeid_bits(K_INVALID_GRAPH_ID);
         l.set_endnode_bits(K_INVALID_GRAPH_ID);
         l
@@ -102,7 +110,15 @@ impl EdgeLabel {
         destonly_access_restr_mask: u8,
     ) -> Self {
         debug_assert!(path_id <= baldr::K_MAX_MULTI_PATH_ID);
-        let mut l = Self { predecessor, w0: 0, w1: 0, w2: 0, w3: 0, cost, sortcost };
+        let mut l = Self {
+            predecessor,
+            w0: 0,
+            w1: 0,
+            w2: 0,
+            w3: 0,
+            cost,
+            sortcost,
+        };
         l.set_path_distance_bits(path_distance);
         l.set_restrictions(edge.restrictions());
         l.set_edgeid_bits(edgeid.value);
@@ -118,7 +134,9 @@ impl EdgeLabel {
         l.set_not_thru(edge.not_thru());
         l.set_deadend(edge.deadend());
         l.set_on_complex_rest(
-            edge.part_of_complex_restriction() || edge.start_restriction() != 0 || edge.end_restriction() != 0,
+            edge.part_of_complex_restriction()
+                || edge.start_restriction() != 0
+                || edge.end_restriction() != 0,
         );
         l.set_closure_pruning(closure_pruning);
         l.set_path_id(path_id);
@@ -134,7 +152,14 @@ impl EdgeLabel {
     }
 
     /// Update with a better path to this edge.
-    pub fn update(&mut self, predecessor: u32, cost: Cost, sortcost: f32, path_distance: u32, restriction_idx: u8) {
+    pub fn update(
+        &mut self,
+        predecessor: u32,
+        cost: Cost,
+        sortcost: f32,
+        path_distance: u32,
+        restriction_idx: u8,
+    ) {
         self.predecessor = predecessor;
         self.cost = cost;
         self.sortcost = sortcost;
@@ -223,8 +248,21 @@ impl PathEdgeLabel {
     ) -> Self {
         Self {
             base: EdgeLabel::new(
-                predecessor, edgeid, edge, cost, sortcost, mode, path_distance, restriction_idx,
-                closure_pruning, has_measured_speed, internal_turn, path_id, destonly, hgv_access, 0,
+                predecessor,
+                edgeid,
+                edge,
+                cost,
+                sortcost,
+                mode,
+                path_distance,
+                restriction_idx,
+                closure_pruning,
+                has_measured_speed,
+                internal_turn,
+                path_id,
+                destonly,
+                hgv_access,
+                0,
             ),
             transition_cost,
         }
@@ -278,8 +316,21 @@ impl BDEdgeLabel {
     ) -> Self {
         let mut l = Self {
             base: EdgeLabel::new(
-                predecessor, edgeid, edge, cost, sortcost, mode, 0, restriction_idx, closure_pruning,
-                has_measured_speed, internal_turn, path_id, destonly, hgv_access, destonly_access_restr_mask,
+                predecessor,
+                edgeid,
+                edge,
+                cost,
+                sortcost,
+                mode,
+                0,
+                restriction_idx,
+                closure_pruning,
+                has_measured_speed,
+                internal_turn,
+                path_id,
+                destonly,
+                hgv_access,
+                destonly_access_restr_mask,
             ),
             transition_cost,
             w: 0,
@@ -314,8 +365,20 @@ impl BDEdgeLabel {
     ) -> Self {
         let mut l = Self {
             base: EdgeLabel::new(
-                predecessor, edgeid, edge, cost, cost.cost, mode, path_distance, restriction_idx,
-                closure_pruning, has_measured_speed, internal_turn, path_id, destonly, hgv_access,
+                predecessor,
+                edgeid,
+                edge,
+                cost,
+                cost.cost,
+                mode,
+                path_distance,
+                restriction_idx,
+                closure_pruning,
+                has_measured_speed,
+                internal_turn,
+                path_id,
+                destonly,
+                hgv_access,
                 destonly_access_restr_mask,
             ),
             transition_cost,
@@ -350,8 +413,21 @@ impl BDEdgeLabel {
     ) -> Self {
         let mut l = Self {
             base: EdgeLabel::new(
-                predecessor, edgeid, edge, cost, sortcost, mode, 0, restriction_idx, closure_pruning,
-                has_measured_speed, internal_turn, path_id, destonly, hgv_access, destonly_access_restr_mask,
+                predecessor,
+                edgeid,
+                edge,
+                cost,
+                sortcost,
+                mode,
+                0,
+                restriction_idx,
+                closure_pruning,
+                has_measured_speed,
+                internal_turn,
+                path_id,
+                destonly,
+                hgv_access,
+                destonly_access_restr_mask,
             ),
             transition_cost: Cost::default(),
             w: 0,
@@ -361,7 +437,14 @@ impl BDEdgeLabel {
         l
     }
 
-    pub fn update(&mut self, predecessor: u32, cost: Cost, sortcost: f32, tc: Cost, restriction_idx: u8) {
+    pub fn update(
+        &mut self,
+        predecessor: u32,
+        cost: Cost,
+        sortcost: f32,
+        tc: Cost,
+        restriction_idx: u8,
+    ) {
         self.base.predecessor = predecessor;
         self.base.cost = cost;
         self.base.sortcost = sortcost;
@@ -448,8 +531,21 @@ impl MMEdgeLabel {
     ) -> Self {
         let mut l = Self {
             base: EdgeLabel::new(
-                predecessor, edgeid, edge, cost, sortcost, mode, path_distance, restriction_idx, true,
-                false, InternalTurn::NoTurn, path_id, destonly, false, 0,
+                predecessor,
+                edgeid,
+                edge,
+                cost,
+                sortcost,
+                mode,
+                path_distance,
+                restriction_idx,
+                true,
+                false,
+                InternalTurn::NoTurn,
+                path_id,
+                destonly,
+                false,
+                0,
             ),
             transition_cost,
             prior_stopid,

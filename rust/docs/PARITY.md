@@ -145,31 +145,33 @@ Initial status is `missing`; Gemini-era Rust files are re-triaged by each crate 
 
 | C++ file | Lines | Rust file | Status | Tests | Notes |
 |---|---|---|---|---|---|
-| `src/sif/autocost.cc` | 1366 | | missing | | |
-| `src/sif/bicyclecost.cc` | 1116 | | missing | | |
-| `src/sif/dynamiccost.cc` | 743 | `sif/src/dynamic_cost.rs` | partial | sif/tests/dynamic_cost.rs | constructor, get_base_costs, SetCostFactorEdges, set_use_*; option parsing is Wave 2 |
-| `src/sif/motorcyclecost.cc` | 857 | | missing | | |
-| `src/sif/motorscootercost.cc` | 846 | | missing | | |
-| `src/sif/nocost.cc` | 232 | | missing | | |
-| `src/sif/pedestriancost.cc` | 1245 | | missing | | |
-| `src/sif/recost.cc` | 154 | | missing | | |
-| `src/sif/transitcost.cc` | 800 | | missing | | |
-| `src/sif/truckcost.cc` | 966 | | missing | | |
-| `valhalla/sif/autocost.h` | 72 | | missing | | |
-| `valhalla/sif/bicyclecost.h` | 32 | | missing | | |
-| `valhalla/sif/costconstants.h` | 189 | `sif/src/cost_constants.rs` | ported | sif/tests/dynamic_cost.rs |  |
-| `valhalla/sif/costfactory.h` | 141 | | missing | | |
-| `valhalla/sif/dynamiccost.h` | 1804 | `sif/src/dynamic_cost.rs` | partial | sif/tests/dynamic_cost.rs | interface, base state and logic; SpeedPenalty (needs GetSpeed), ParseBaseCostOptions/ParseCosting/JSON_PBF macros are Wave 2 |
-| `valhalla/sif/edgelabel.h` | 1061 | `sif/src/edge_label.rs` | verified | sif/tests/edge_label.rs | C++ bitfield packing and truncation kept |
-| `valhalla/sif/hierarchylimits.h` | 79 | `sif/src/hierarchy_limits.rs` | ported | sif/tests/dynamic_cost.rs |  |
-| `valhalla/sif/motorcyclecost.h` | 34 | | missing | | |
-| `valhalla/sif/motorscootercost.h` | 34 | | missing | | |
-| `valhalla/sif/nocost.h` | 33 | | missing | | |
-| `valhalla/sif/osrm_car_duration.h` | 80 | | missing | | |
-| `valhalla/sif/pedestriancost.h` | 34 | | missing | | |
-| `valhalla/sif/recost.h` | 42 | | missing | | |
-| `valhalla/sif/transitcost.h` | 32 | | missing | | |
-| `valhalla/sif/truckcost.h` | 32 | | missing | | |
+| `src/sif/autocost.cc` | 1366 | `sif/src/autocost.rs` | verified | autocost::tests (INLINE_TEST), tests/parse_request.rs | auto, bus, taxi; bus/taxi simple-restriction check uses `ignore_restrictions` as in C++ |
+| `src/sif/bicyclecost.cc` | 1116 | `sif/src/bicyclecost.rs` | verified | bicyclecost::tests (INLINE_TEST), tests/parse_request.rs | incl. kCycleStreet; out-of-range surface index (C++ UB) clamped |
+| `src/sif/dynamiccost.cc` | 743 | `sif/src/dynamic_cost.rs`, `sif/src/parse.rs` | ported | tests/dynamic_cost.rs, tests/parse_request.rs | ParseBaseCostOptions/ParseCosting/BaseCostingOptionsConfig in parse.rs; rapidjson::get semantics in json.rs |
+| `src/sif/motorcyclecost.cc` | 857 | `sif/src/motorcyclecost.rs` | verified | motorcyclecost::tests (INLINE_TEST x2), tests/parse_request.rs | incl. use_curvature |
+| `src/sif/motorscootercost.cc` | 846 | `sif/src/motorscootercost.rs` | verified | motorscootercost::tests (INLINE_TEST), tests/parse_request.rs |  |
+| `src/sif/nocost.cc` | 232 | `sif/src/nocost.rs` | ported | nocost::tests | no C++ tests |
+| `src/sif/pedestriancost.cc` | 1245 | `sif/src/pedestriancost.rs` | verified | pedestriancost::tests (INLINE_TEST), tests/parse_request.rs | foot/wheelchair/blind, ladder, elevator levels; CreateBikeShareCost is declared but never defined in C++ |
+| `src/sif/recost.cc` | 154 | `sif/src/recost.rs` | ported | recost::tests | TimeInfo::forward injected (tz db not in baldr yet); covered by gurka test_recost later |
+| `src/sif/transitcost.cc` | 800 | `sif/src/transitcost.rs` | verified | transitcost::tests (INLINE_TEST), tests/parse_request.rs | onestop-id association ported privately; time-based EdgeCost logs and returns kImpossibleCost where C++ throws |
+| `src/sif/truckcost.cc` | 966 | `sif/src/truckcost.rs` | verified | truckcost::tests (INLINE_TEST), tests/parse_request.rs |  |
+| `valhalla/sif/autocost.h` | 72 | `sif/src/autocost.rs` | ported |  |  |
+| `valhalla/sif/bicyclecost.h` | 32 | `sif/src/bicyclecost.rs` | ported |  |  |
+| `valhalla/sif/costconstants.h` | 189 | `sif/src/cost_constants.rs` | ported | tests/dynamic_cost.rs |  |
+| `valhalla/sif/costfactory.h` | 141 | `sif/src/costing.rs` | verified | tests/factory.rs, tests/parse_request.rs (TestDisableHierarchy) | `Costing` enum dispatch + `CostFactory` (takes the ConditionalEvaluator) |
+| `valhalla/sif/dynamiccost.h` | 1804 | `sif/src/dynamic_cost.rs`, `sif/src/parse.rs`, `sif/src/speed.rs` | ported | tests/dynamic_cost.rs, tests/parse_request.rs | SpeedPenalty + private GetSpeed port (speed.rs); JSON_PBF_* macros as parse.rs helpers; edge_cost_transit returns Result |
+| `valhalla/sif/edgelabel.h` | 1061 | `sif/src/edge_label.rs` | verified | tests/edge_label.rs | C++ bitfield packing and truncation kept |
+| `valhalla/sif/hierarchylimits.h` | 79 | `sif/src/hierarchy_limits.rs` | ported | tests/hierarchylimits.rs (from_request) | StandAlone clamp/warning cases need worker.cc check_hierarchy_limits + gurka |
+| `valhalla/sif/motorcyclecost.h` | 34 | `sif/src/motorcyclecost.rs` | ported |  |  |
+| `valhalla/sif/motorscootercost.h` | 34 | `sif/src/motorscootercost.rs` | ported |  |  |
+| `valhalla/sif/nocost.h` | 33 | `sif/src/nocost.rs` | ported |  |  |
+| `valhalla/sif/osrm_car_duration.h` | 80 | `sif/src/osrm_car_duration.rs` | ported |  |  |
+| `valhalla/sif/pedestriancost.h` | 34 | `sif/src/pedestriancost.rs` | ported |  |  |
+| `valhalla/sif/recost.h` | 42 | `sif/src/recost.rs` | ported |  |  |
+| `valhalla/sif/transitcost.h` | 32 | `sif/src/transitcost.rs` | ported |  |  |
+| `valhalla/sif/truckcost.h` | 32 | `sif/src/truckcost.rs` | ported |  |  |
+
+Test ports: `test/factory.cc` (1/1), `test/parse_request.cc` (67/78 — the 11 worker-only cases polygons, denoise, generalize, show_locations, shape_match, best_paths, gps_accuracy, search_radius, turn_penalty_factor, filter_action, filter_attributes belong with the `ParseApi` port), `test/hierarchylimits.cc` (from_request 5/5; StandAlone Clamp*/Warnings need worker/gurka), all sif INLINE_TESTs (8/8).
 
 ## skadi (4 files, 892 lines)
 
