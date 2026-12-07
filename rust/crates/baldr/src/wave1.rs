@@ -31,3 +31,5 @@ pub mod predictedspeeds;
 pub mod compression_utils;
 pub mod openlr;
 pub mod tilehierarchy;
+mod attribute_keys;
+pub mod attributes_controller;
