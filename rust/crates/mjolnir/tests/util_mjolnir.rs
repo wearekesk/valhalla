@@ -15,12 +15,70 @@ fn source_dir() -> PathBuf {
 }
 
 #[test]
-#[ignore = "needs Wave 3 graph build"]
 fn build_tile_set() {
-    // C++: build_tile_set(config{mjolnir.tile_dir=test/data/util_mjolnir_test_tiles,
-    // mjolnir.concurrency=1}, {test/data/harrisburg.osm.pbf}, kInitialize, kCleanup) returns
-    // true, then the tile dir is removed. build_tile_set is ported with the graph build stages.
-    panic!("build_tile_set is not part of the parse stage");
+    let dir = tempfile::tempdir().unwrap();
+    let tile_dir = dir.path().join("util_mjolnir_test_tiles");
+    let config = config::Config::from_value(serde_json::json!({
+        "mjolnir": {"tile_dir": tile_dir.to_str().unwrap(), "concurrency": 1}
+    }))
+    .unwrap();
+    let pbf = source_dir().join("test/data/harrisburg.osm.pbf");
+    assert!(
+        mjolnir::build_tile_set::build_tile_set(
+            &config,
+            &[pbf.to_str().unwrap().to_string()],
+            BuildStage::Initialize,
+            BuildStage::Cleanup
+        )
+        .unwrap()
+    );
+}
+
+/// Every `.gph` below `dir` with its bytes, keyed by relative path.
+fn tileset_bytes(dir: &std::path::Path) -> BTreeMap<PathBuf, Vec<u8>> {
+    let mut out = BTreeMap::new();
+    mjolnir::util::for_each_tile(dir, &mut |p| {
+        out.insert(p.strip_prefix(dir).unwrap().to_path_buf(), std::fs::read(p).unwrap());
+        Ok(())
+    })
+    .unwrap();
+    out
+}
+
+/// The whole pipeline writes the same bytes with 1 and N threads (PLAN §2.4b).
+#[test]
+fn build_tile_set_independent_of_thread_count() {
+    let build = |threads: u32| {
+        let dir = tempfile::tempdir().unwrap();
+        let config = config::Config::from_value(serde_json::json!({
+            "mjolnir": {
+                "tile_dir": dir.path().join("tiles").to_str().unwrap(),
+                "concurrency": threads,
+                "admin": source_dir().join("test/data/netherlands_admin.sqlite").to_str().unwrap(),
+                "data_processing": {"grid_divisions_within_tile": 32},
+            }
+        }))
+        .unwrap();
+        let pbf = source_dir().join("test/data/utrecht_netherlands.osm.pbf");
+        let input = [pbf.to_str().unwrap().to_string()];
+        rayon::ThreadPoolBuilder::new()
+            .num_threads(threads as usize)
+            .build()
+            .unwrap()
+            .install(|| {
+                mjolnir::build_tile_set::build_tile_set(&config, &input, BuildStage::Initialize, BuildStage::Cleanup)
+            })
+            .unwrap();
+        let tiles = tileset_bytes(&dir.path().join("tiles"));
+        assert!(!tiles.is_empty());
+        tiles
+    };
+    let one = build(1);
+    let many = build(8);
+    assert_eq!(one.keys().collect::<Vec<_>>(), many.keys().collect::<Vec<_>>());
+    for (path, bytes) in &one {
+        assert!(bytes == &many[path], "{} differs between 1 and 8 threads", path.display());
+    }
 }
 
 #[test]

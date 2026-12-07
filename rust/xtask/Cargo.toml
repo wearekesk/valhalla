@@ -1,0 +1,13 @@
+[package]
+name = "xtask"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+description = "Repository tasks: fixture tilesets built with the Rust tools"
+
+[lints]
+workspace = true
+
+[dependencies]
+serde_json.workspace = true

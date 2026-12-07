@@ -396,15 +396,81 @@ fn test_import_bss_node_parse() {
 }
 
 #[test]
-#[ignore = "needs Wave 3 graph build (GraphBuilder::BuildEdges/Build, BssBuilder::Build)"]
 fn test_import_bss_node() {
-    // C++: after parsing rome.osm.pbf with import_bike_share_stations, BuildEdges + Build +
-    // BssBuilder::Build, the last node of local tile 759649 is a kBikeShare node with 4 bss
-    // connection edges (pedestrian/pedestrian, pedestrian/pedestrian, pedestrian/bicycle,
-    // bicycle/pedestrian), each kPavedRough, CycleLane::kNone, kResidential, Use::kRoad, with a
-    // kBssInfo tagged value {ref "2", network "Atac Bikesharing", capacity 13, operator "ATAC"},
-    // and the two end nodes' last two edges are the matching bss connections.
-    panic!("GraphBuilder / BssBuilder are ported in Wave 3 (C4)");
+    use baldr::graphconstants::{CycleLane, RoadClass, Surface, TaggedValue, Use};
+    let f = Files::new();
+    let tile_dir = tempfile::tempdir().unwrap();
+    let mut c = Config::from_value(serde_json::json!({
+        "mjolnir": { "id_table_size": 1000, "tile_dir": tile_dir.path().to_str().unwrap() }
+    }))
+    .unwrap();
+    c.put("mjolnir.import_bike_share_stations", &true).unwrap();
+    let osmdata = parse(&c, "rome.osm.pbf", &f);
+    let p = |s: &String| PathBuf::from(s);
+    let extra = |n: &str| tile_dir.path().join(n);
+    let tiles = mjolnir::graphbuilder::build_edges(&c, &p(&f.ways), &p(&f.way_nodes), &extra("nodes.bin"), &extra("edges.bin")).unwrap();
+    mjolnir::graphbuilder::build(
+        &c,
+        &osmdata,
+        &p(&f.ways),
+        &p(&f.way_nodes),
+        &extra("nodes.bin"),
+        &extra("edges.bin"),
+        &extra("edge_shapes.bin"),
+        &extra("edge_node_ids.bin"),
+        &p(&f.from_restriction),
+        &p(&f.to_restriction),
+        &p(&f.linguistic_node),
+        &tiles,
+    )
+    .unwrap();
+    mjolnir::bssbuilder::build(&c, &osmdata, &p(&f.bss_nodes)).unwrap();
+
+    let level = u32::from(baldr::TileHierarchy::levels().last().unwrap().level);
+    let tile = mjolnir::graphtilebuilder::read_tile(tile_dir.path(), baldr::GraphId::new(759649, level, 0))
+        .unwrap()
+        .unwrap();
+    let count = tile.header().nodecount() as usize;
+    let node = tile.node(count - 1).unwrap();
+    assert_eq!(node.node_type(), NodeType::BikeShare, "The added node is not bike share");
+    assert_eq!(node.edge_count(), 4, "The bike share node must have 4 outbound edges");
+
+    let ped = u32::from(K_PEDESTRIAN_ACCESS);
+    let bike = u32::from(K_BICYCLE_ACCESS);
+    let check = |idx: usize, fwd: u32, rev: u32| {
+        let e = tile.directededge(idx).unwrap();
+        assert!(e.bss_connection(), "The bike share node's edges is not a bss connection");
+        assert!(e.forwardaccess() & fwd != 0, "The edge's forwardaccess is incorrect");
+        assert!(e.reverseaccess() & rev != 0, "The edge's reverseaccess is incorrect");
+        assert_eq!(e.surface(), Surface::PavedRough);
+        assert_eq!(e.cyclelane(), CycleLane::None);
+        assert_eq!(e.classification(), RoadClass::Residential);
+        assert_eq!(e.use_type(), Use::Road);
+        let tags = tile.edgeinfo(e).unwrap().get_tags().unwrap();
+        let info = tags
+            .iter()
+            .find(|(t, _)| *t == TaggedValue::BssInfo)
+            .expect("BSS Tag TaggedValue::kBssInfo not found in EdgeInfo");
+        let info = proto::BikeShareStationInfo::decode(info.1.as_slice()).unwrap();
+        assert_eq!(info.r#ref, "2");
+        assert_eq!(info.network, "Atac Bikesharing");
+        assert_eq!(info.capacity, 13);
+        assert_eq!(info.operator, "ATAC");
+    };
+    let bss = node.edge_index() as usize;
+    check(bss, ped, ped);
+    check(bss + 1, ped, ped);
+    check(bss + 2, ped, bike);
+    check(bss + 3, bike, ped);
+
+    let end1 = tile.node_by_id(tile.directededge(bss).unwrap().endnode()).unwrap();
+    let (c1, i1) = (end1.edge_count() as usize, end1.edge_index() as usize);
+    check(i1 + c1 - 1, ped, ped);
+    check(i1 + c1 - 2, bike, ped);
+    let end2 = tile.node_by_id(tile.directededge(bss + 1).unwrap().endnode()).unwrap();
+    let (c2, i2) = (end2.edge_count() as usize, end2.edge_index() as usize);
+    check(i2 + c2 - 1, ped, ped);
+    check(i2 + c2 - 2, ped, bike);
 }
 
 /// Output bytes do not depend on the rayon thread count (PLAN §2.4b).

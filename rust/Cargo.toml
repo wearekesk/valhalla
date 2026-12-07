@@ -19,6 +19,8 @@ members = [
     "crates/skadi",
     "crates/valhalla",
     "crates/proto",
+    "xtask",
+    "crates/cli",
 ]
 
 [workspace.package]

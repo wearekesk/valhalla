@@ -827,12 +827,21 @@ pub fn get_country_access(db: &dyn AdminSource) -> Result<HashMap<String, Vec<i3
     Ok(out)
 }
 
-/// Open an admin / timezone database by extension: `.fgb` → FlatGeobuf, otherwise SQLite.
+/// Open an admin / timezone database: FlatGeobuf when the file starts with the `fgb` magic (or,
+/// if unreadable, ends in `.fgb`), otherwise SQLite.
 /// Returns `None` when it cannot be opened (the C++ `AdminDB::open` returning `nullopt`).
 pub fn open_admin_source(path: &std::path::Path) -> Option<Box<dyn AdminSource + Send + Sync>> {
-    let is_fgb = path
-        .extension()
-        .is_some_and(|e| e.eq_ignore_ascii_case("fgb"));
+    // the Rust valhalla_build_admins / _timezones write FlatGeobuf to whatever path the config
+    // names (often `*.sqlite`), so the file's magic decides; the extension is the fallback
+    let mut magic = [0u8; 3];
+    let sniffed = std::fs::File::open(path)
+        .and_then(|mut f| std::io::Read::read_exact(&mut f, &mut magic))
+        .is_ok()
+        .then_some(&magic == b"fgb");
+    let is_fgb = sniffed.unwrap_or_else(|| {
+        path.extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("fgb"))
+    });
     if is_fgb {
         crate::fgb::FgbAdminDb::open(path)
             .ok()

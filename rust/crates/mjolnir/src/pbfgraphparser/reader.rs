@@ -12,71 +12,71 @@ const BATCH_BLOBS: usize = 64;
 
 /// The OSM entity kinds a pass reads (`osmium::osm_entity_bits`).
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Entity {
+pub(crate) enum Entity {
     Node,
     Way,
     Relation,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum MemberType {
+pub(crate) enum MemberType {
     Node,
     Way,
     Relation,
 }
 
 /// A node with its location in libosmium's fixed-point 1e-7 degrees.
-pub(super) struct OwnedNode {
-    pub(super) id: u64,
-    pub(super) lat7: i32,
-    pub(super) lon7: i32,
-    pub(super) changeset: u64,
-    pub(super) tags: Tags,
+pub(crate) struct OwnedNode {
+    pub(crate) id: u64,
+    pub(crate) lat7: i32,
+    pub(crate) lon7: i32,
+    pub(crate) changeset: u64,
+    pub(crate) tags: Tags,
 }
 
 impl OwnedNode {
     /// `osmium::Location::lon()`.
-    pub(super) fn lon(&self) -> f64 {
+    pub(crate) fn lon(&self) -> f64 {
         f64::from(self.lon7) / 1e7
     }
 
     /// `osmium::Location::lat()`.
-    pub(super) fn lat(&self) -> f64 {
+    pub(crate) fn lat(&self) -> f64 {
         f64::from(self.lat7) / 1e7
     }
 }
 
-pub(super) struct OwnedWay {
-    pub(super) id: u64,
-    pub(super) nodes: Vec<u64>,
-    pub(super) changeset: u64,
+pub(crate) struct OwnedWay {
+    pub(crate) id: u64,
+    pub(crate) nodes: Vec<u64>,
+    pub(crate) changeset: u64,
     /// The raw tag keys in file order (the closed-area check looks at the raw tags).
-    pub(super) raw_keys: Vec<String>,
-    pub(super) tags: Tags,
+    pub(crate) raw_keys: Vec<String>,
+    pub(crate) tags: Tags,
 }
 
 impl OwnedWay {
-    pub(super) fn raw_keys_any(&self, keys: &[&str]) -> bool {
+    pub(crate) fn raw_keys_any(&self, keys: &[&str]) -> bool {
         self.raw_keys.iter().any(|k| keys.contains(&k.as_str()))
     }
 }
 
-pub(super) struct OwnedMember {
-    pub(super) member_type: MemberType,
-    pub(super) id: u64,
-    pub(super) role: String,
+pub(crate) struct OwnedMember {
+    pub(crate) member_type: MemberType,
+    pub(crate) id: u64,
+    pub(crate) role: String,
 }
 
-pub(super) struct OwnedRelation {
-    pub(super) id: u64,
-    pub(super) changeset: u64,
-    pub(super) tags: Tags,
-    pub(super) members: Vec<OwnedMember>,
+pub(crate) struct OwnedRelation {
+    pub(crate) id: u64,
+    pub(crate) changeset: u64,
+    pub(crate) tags: Tags,
+    pub(crate) members: Vec<OwnedMember>,
     /// The relation tags already run through the transform on the rayon pool.
-    pub(super) transformed: Option<Tags>,
+    pub(crate) transformed: Option<Tags>,
 }
 
-pub(super) enum Owned {
+pub(crate) enum Owned {
     Node(OwnedNode),
     Way(OwnedWay),
     Relation(OwnedRelation),
@@ -167,7 +167,7 @@ fn pbf_err(e: osmpbf::Error) -> MjolnirError {
 
 /// Reads `file`, decoding batches of blobs in parallel (with `map` applied to each decoded batch
 /// on the pool), and calls `f` with every resulting item in file order.
-pub(super) fn for_each_batch<T, M, F>(
+pub(crate) fn for_each_batch<T, M, F>(
     file: &str,
     entity: Entity,
     relation_transform: Option<&dyn TagTransform>,

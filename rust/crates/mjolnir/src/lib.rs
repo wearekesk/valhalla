@@ -30,15 +30,45 @@
 )]
 
 pub mod error;
+pub mod cxx;
+pub mod complexrestrictionbuilder;
+pub mod directededgebuilder;
+pub mod edgeinfobuilder;
+pub mod graphtilebuilder;
+pub mod speed_assigner;
+pub mod graphenhancer;
+pub mod assign_speeds;
+pub mod add_predicted_speeds;
+pub mod bssbuilder;
+pub mod connectivity;
+pub mod landmarks;
+pub mod statistics;
+pub mod way_edges_processor;
+pub mod graphfilter;
+pub mod hierarchybuilder;
+pub mod shortcutbuilder;
+pub mod tileutil;
+pub mod restrictionbuilder;
+pub mod elevationbuilder;
+pub mod graphvalidator;
+pub mod areabuilder;
+pub mod dataquality;
+pub mod ferry_connections;
+pub mod graphbuilder;
+pub mod linkclassification;
+pub mod node_expander;
 pub mod seq;
 
 pub mod tags;
 
 pub mod countryaccess;
+pub mod hilbert;
 pub mod idtable;
+pub mod ingest_transit;
 pub mod osmaccess;
 pub mod timeparsing;
 pub mod util;
+pub mod build_tile_set;
 
 pub mod osmaccessrestriction;
 pub mod osmdata;
@@ -48,13 +78,23 @@ pub mod osmnodelinguistic;
 pub mod osmrestriction;
 pub mod osmway;
 pub mod refs;
+pub mod servicedays;
 pub mod uniquenames;
 
 pub mod admin;
+pub mod adminbuilder;
+pub mod adminconstants;
+pub mod pbfadminparser;
 pub mod fgb;
 pub mod spatialite;
+pub mod timezonebuilder;
 pub mod sqlite;
 
 pub mod pbfgraphparser;
+
+pub mod convert_transit;
+pub mod transitbuilder;
+pub mod validatetransit;
+pub mod query_transit;
 
 pub use error::{MjolnirError, Result};

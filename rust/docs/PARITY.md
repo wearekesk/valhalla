@@ -189,113 +189,114 @@ Test ports: `test/factory.cc` (1/1), `test/parse_request.cc` (67/78 — the 11 w
 | `lua/graph.lua` | 2509 | `mjolnir/src/tags/graph.rs` + `mjolnir/data/tags.toml` | ported | tests/lua.rs, tests/lua_tables_drift.rs | native port; tables in TOML (overridable via `mjolnir.tag_transform_tables`); drift test parses the Lua tables |
 | `lua/admin.lua` | 248 | `mjolnir/src/tags/admin.rs` | ported | tests/lua.rs | |
 | `src/mjolnir/graphbuilder.cc` (`GetRef` only) | — | `mjolnir/src/refs.rs` | verified | tests/refs.rs | rest of graphbuilder is Wave 3 |
-| `src/mjolnir/add_predicted_speeds.cc` | 425 | | missing | | |
-| `src/mjolnir/admin.cc` | 494 | `mjolnir/src/admin.rs` (+ `sqlite.rs`, `spatialite.rs`, `fgb.rs`) | partial | tests/admin.rs | reading/query side only; own read-only SQLite reader; building admins is Wave 3 |
-| `src/mjolnir/adminbuilder.cc` | 811 | | missing | | |
-| `src/mjolnir/areabuilder.cc` | 794 | | missing | | |
-| `src/mjolnir/bssbuilder.cc` | 709 | | missing | | |
-| `src/mjolnir/complexrestrictionbuilder.cc` | 64 | | missing | | |
-| `src/mjolnir/convert_transit.cc` | 1303 | | missing | | |
-| `src/mjolnir/countryaccess.cc` | 221 | `mjolnir/src/countryaccess.rs` | ported | tests/countryaccess.rs (Basic ignored: Wave 3 build) |  |
-| `src/mjolnir/dataquality.cc` | 119 | | missing | | |
-| `src/mjolnir/directededgebuilder.cc` | 186 | | missing | | |
-| `src/mjolnir/edgeinfobuilder.cc` | 175 | | missing | | |
-| `src/mjolnir/elevationbuilder.cc` | 542 | | missing | | |
-| `src/mjolnir/ferry_connections.cc` | 452 | | missing | | |
-| `src/mjolnir/graphbuilder.cc` | 2405 | | missing | | |
-| `src/mjolnir/graphenhancer.cc` | 1474 | | missing | | |
-| `src/mjolnir/graphfilter.cc` | 1215 | | missing | | |
-| `src/mjolnir/graphtilebuilder.cc` | 1550 | | missing | | |
-| `src/mjolnir/graphvalidator.cc` | 681 | | missing | | |
-| `src/mjolnir/hierarchybuilder.cc` | 676 | | missing | | |
+| `src/mjolnir/add_predicted_speeds.cc` | 425 | `mjolnir/src/add_predicted_speeds.rs` | ported | tests/add_predicted_speeds.rs | thread-count independent |
+| `src/mjolnir/admin.cc` | 494 | `mjolnir/src/admin.rs (+ sqlite.rs, spatialite.rs, fgb.rs)` | verified | tests/admin.rs, tests/build_admin.rs |  |
+| `src/mjolnir/adminbuilder.cc` | 811 | `mjolnir/src/adminbuilder.rs` | ported | tests/build_admin.rs (test_build_admin part I + polygon checks of part II), unit tests | writes FlatGeobuf (user decision); GEOS buffer(0)+normalize reproduced (valid polygons keep coords; invalid via i_overlay positive-depth); WKT `%.7g` rounding kept; parent ties = highest rowid; geodesic area via geo for ordering |
+| `src/mjolnir/areabuilder.cc` | 794 | `mjolnir/src/areabuilder.rs` | ported | tests/areabuilder_geom.rs | GEOS replaced by pure Rust geometry; not byte-identical (off by default) |
+| `src/mjolnir/bssbuilder.cc` | 709 | `mjolnir/src/bssbuilder.rs` | verified | tests/graphparser.rs (TestImportBssNode) |  |
+| `src/mjolnir/complexrestrictionbuilder.cc` | 64 | `mjolnir/src/complexrestrictionbuilder.rs` | ported |  |  |
+| `src/mjolnir/convert_transit.cc` | 1303 | `mjolnir/src/convert_transit.rs` | ported | tests/ingest_transit.rs (MakeTile transit half) | creation date is today (as C++) |
+| `src/mjolnir/countryaccess.cc` | 221 | `mjolnir/src/countryaccess.rs` | ported | tests/countryaccess.rs (Basic runs the build + enhancer) |  |
+| `src/mjolnir/dataquality.cc` | 119 | `mjolnir/src/dataquality.rs` | ported |  |  |
+| `src/mjolnir/directededgebuilder.cc` | 186 | `mjolnir/src/directededgebuilder.rs` | ported | tests/graphbuilder.rs |  |
+| `src/mjolnir/edgeinfobuilder.cc` | 175 | `mjolnir/src/edgeinfobuilder.rs` | verified | tests/graphtilebuilder.rs |  |
+| `src/mjolnir/elevationbuilder.cc` | 542 | `mjolnir/src/elevationbuilder.rs` | ported | tests/elevation_builder.rs (ignored upstream #3740) | portal interpolation, rounding |
+| `src/mjolnir/ferry_connections.cc` | 452 | `mjolnir/src/ferry_connections.rs` | ported |  | libstdc++ heap order |
+| `src/mjolnir/graphbuilder.cc` | 2405 | `mjolnir/src/graphbuilder.rs` | verified | tests/graphbuilder.rs (6/6), tests/signinfo.rs |  |
+| `src/mjolnir/graphenhancer.cc` | 1474 | `mjolnir/src/graphenhancer.rs` | ported | tests/graphenhancer.rs, tests/countryaccess.rs | neighbours read pre-enhancement (C++ random shuffle) |
+| `src/mjolnir/graphfilter.cc` | 1215 | `mjolnir/src/graphfilter.rs` | ported | tests/hierarchy_shortcuts_filter.rs |  |
+| `src/mjolnir/graphtilebuilder.cc` | 1550 | `mjolnir/src/graphtilebuilder.rs` | verified | tests/graphtilebuilder.rs (6/6 + byte round trip) | MD5 checksum |
+| `src/mjolnir/graphvalidator.cc` | 681 | `mjolnir/src/graphvalidator.rs` | ported |  |  |
+| `src/mjolnir/hierarchybuilder.cc` | 676 | `mjolnir/src/hierarchybuilder.rs` | ported | tests/hierarchy_shortcuts_filter.rs |  |
 | `src/mjolnir/idtable.h` | 109 | `mjolnir/src/idtable.rs` | verified | tests/idtable.rs (3/3) |  |
-| `src/mjolnir/ingest_transit.cc` | 1038 | | missing | | |
-| `src/mjolnir/landmarks.cc` | 570 | | missing | | |
-| `src/mjolnir/linkclassification.cc` | 937 | | missing | | |
+| `src/mjolnir/ingest_transit.cc` | 1038 | `mjolnir/src/ingest_transit.rs` | ported | tests/ingest_transit.rs | deterministic order (C++ unordered) |
+| `src/mjolnir/landmarks.cc` | 570 | `mjolnir/src/landmarks.rs` | ported | tests/landmarks.rs | landmark DB is FlatGeobuf |
+| `src/mjolnir/linkclassification.cc` | 937 | `mjolnir/src/linkclassification.rs` | ported |  |  |
 | `src/mjolnir/luatagtransform.cc` | 139 | `mjolnir/src/tags/mod.rs` | ported | tests/lua.rs | no Lua: `TagTransform` trait; `graph_lua_name` is a clear error |
-| `src/mjolnir/node_expander.cc` | 74 | | missing | | |
+| `src/mjolnir/node_expander.cc` | 74 | `mjolnir/src/node_expander.rs` | ported |  |  |
 | `src/mjolnir/osmaccessrestriction.cc` | 55 | `mjolnir/src/osmaccessrestriction.rs` | ported | tests/osm_structs.rs |  |
 | `src/mjolnir/osmdata.cc` | 799 | `mjolnir/src/osmdata.rs` | ported | tests/osm_structs.rs | same temp file names/records; written in key order |
 | `src/mjolnir/osmrestriction.cc` | 117 | `mjolnir/src/osmrestriction.rs` | ported | tests/osm_structs.rs |  |
 | `src/mjolnir/osmway.cc` | 1209 | `mjolnir/src/osmway.rs` | verified | tests/names.rs |  |
-| `src/mjolnir/pbfadminparser.cc` | 195 | | missing | | |
-| `src/mjolnir/pbfgraphparser.cc` | 5567 | `mjolnir/src/pbfgraphparser.rs` (+ `pbfgraphparser/`) | verified | tests/graphparser.rs (7/8, BSS tile half ignored: Wave 3) | rayon batch blob decode, sequential C++ state machine; handler iteration is BTreeMap (alphabetical) order, C++ is Lua `next` order |
-| `src/mjolnir/restrictionbuilder.cc` | 804 | | missing | | |
-| `src/mjolnir/scoped_timer.h` | 45 | | missing | | |
-| `src/mjolnir/servicedays.cc` | 145 | | missing | | |
-| `src/mjolnir/shortcutbuilder.cc` | 805 | | missing | | |
-| `src/mjolnir/speed_assigner.h` | 365 | | missing | | |
-| `src/mjolnir/sqlite3.cc` | 94 | | missing | | |
-| `src/mjolnir/statistics.cc` | 518 | | missing | | |
-| `src/mjolnir/statistics.h` | 356 | | missing | | |
-| `src/mjolnir/statistics_database.cc` | 821 | | missing | | |
+| `src/mjolnir/pbfadminparser.cc` | 195 | `mjolnir/src/pbfadminparser.rs` | ported | tests/build_admin.rs | id tables are HashSets |
+| `src/mjolnir/pbfgraphparser.cc` | 5567 | `mjolnir/src/pbfgraphparser.rs` (+ `pbfgraphparser/`) | verified | tests/graphparser.rs (8/8), tests/utrecht.rs (2/2) | rayon batch blob decode, sequential C++ state machine; handler iteration is BTreeMap (alphabetical) order, C++ is Lua `next` order |
+| `src/mjolnir/restrictionbuilder.cc` | 804 | `mjolnir/src/restrictionbuilder.rs` | ported |  |  |
+| `src/mjolnir/scoped_timer.h` | 45 | `mjolnir/src/util.rs (`ScopedTimer`)` | ported |  |  |
+| `src/mjolnir/servicedays.cc` | 145 | `mjolnir/src/servicedays.rs` | verified | tests/servicedays.rs (3/3) |  |
+| `src/mjolnir/shortcutbuilder.cc` | 805 | `mjolnir/src/shortcutbuilder.rs` | ported | tests/hierarchy_shortcuts_filter.rs |  |
+| `src/mjolnir/speed_assigner.h` | 365 | `mjolnir/src/speed_assigner.rs` | ported | tests/graphenhancer.rs |  |
+| `src/mjolnir/sqlite3.cc` | 94 | `—` | ported |  | not needed: own read-only SQLite reader, FlatGeobuf output |
+| `src/mjolnir/statistics.cc` | 518 | `mjolnir/src/statistics.rs` | ported |  | output is JSON, not SQLite |
+| `src/mjolnir/statistics.h` | 356 | `mjolnir/src/statistics.rs` | ported |  | output is JSON, not SQLite |
+| `src/mjolnir/statistics_database.cc` | 821 | `mjolnir/src/statistics.rs` | ported |  | output is JSON, not SQLite |
 | `src/mjolnir/timeparsing.cc` | 677 | `mjolnir/src/timeparsing.rs` | verified | tests/timeparsing.rs (33/33) | TimeDomain bits packed locally (baldr setters private) |
-| `src/mjolnir/transitbuilder.cc` | 637 | | missing | | |
-| `src/mjolnir/util.cc` | 1013 | `mjolnir/src/util.rs` | partial | tests/util_mjolnir.rs (5/6, BuildTileSet ignored) | BuildStage, build_stats, temp file names, GetTagTokens, TileManifest; build_tile_set & build id are Wave 3 |
-| `src/mjolnir/valhalla_add_elevation.cc` | 135 | | missing | | |
-| `src/mjolnir/valhalla_add_landmarks.cc` | 47 | | missing | | |
-| `src/mjolnir/valhalla_add_predicted_traffic.cc` | 61 | | missing | | |
-| `src/mjolnir/valhalla_assign_speeds.cc` | 153 | | missing | | |
+| `src/mjolnir/transitbuilder.cc` | 637 | `mjolnir/src/transitbuilder.rs` | ported | tests/ingest_transit.rs |  |
+| `src/mjolnir/util.cc` | 1013 | `mjolnir/src/util.rs, build_tile_set.rs` | verified | tests/util_mjolnir.rs (6/6 + 1 vs 8 thread determinism) |  |
+| `src/mjolnir/valhalla_add_elevation.cc` | 135 | `cli/src/bin/valhalla_add_elevation.rs` | ported |  | clap, same flags |
+| `src/mjolnir/valhalla_add_landmarks.cc` | 47 | `cli/src/bin/valhalla_add_landmarks.rs` | ported |  | clap, same flags |
+| `src/mjolnir/valhalla_add_predicted_traffic.cc` | 61 | `cli/src/bin/valhalla_add_predicted_traffic.rs` | ported |  | clap, same flags |
+| `src/mjolnir/valhalla_assign_speeds.cc` | 153 | `cli/src/bin/valhalla_assign_speeds.rs` | ported |  | clap, same flags |
 | `src/mjolnir/valhalla_benchmark_admins.cc` | 209 | | missing | | |
-| `src/mjolnir/valhalla_build_admins.cc` | 56 | | missing | | |
-| `src/mjolnir/valhalla_build_connectivity.cc` | 145 | | missing | | |
-| `src/mjolnir/valhalla_build_landmarks.cc` | 55 | | missing | | |
-| `src/mjolnir/valhalla_build_statistics.cc` | 602 | | missing | | |
-| `src/mjolnir/valhalla_build_tiles.cc` | 103 | | missing | | |
-| `src/mjolnir/valhalla_convert_transit.cc` | 64 | | missing | | |
-| `src/mjolnir/valhalla_ingest_transit.cc` | 53 | | missing | | |
-| `src/mjolnir/valhalla_query_transit.cc` | 459 | | missing | | |
-| `src/mjolnir/valhalla_validate_transit.cc` | 74 | | missing | | |
-| `src/mjolnir/valhalla_ways_to_edges.cc` | 64 | | missing | | |
-| `src/mjolnir/validatetransit.cc` | 566 | | missing | | |
-| `src/mjolnir/way_edges_processor.cc` | 70 | | missing | | |
-| `valhalla/mjolnir/add_predicted_speeds.h` | 29 | | missing | | |
-| `valhalla/mjolnir/admin.h` | 167 | `mjolnir/src/admin.rs` | partial | tests/admin.rs | reading side |
-| `valhalla/mjolnir/adminbuilder.h` | 14 | | missing | | |
-| `valhalla/mjolnir/adminconstants.h` | 277 | | missing | | |
-| `valhalla/mjolnir/areabuilder.h` | 37 | | missing | | |
-| `valhalla/mjolnir/bssbuilder.h` | 29 | | missing | | |
-| `valhalla/mjolnir/complexrestrictionbuilder.h` | 213 | | missing | | |
-| `valhalla/mjolnir/convert_transit.h` | 22 | | missing | | |
+| `src/mjolnir/valhalla_build_admins.cc` | 56 | `cli/src/bin/valhalla_build_admins.rs` | ported | | same flags (-h -v -c -i, positional PBFs) |
+| `scripts/valhalla_build_timezones` | 58 | `mjolnir/src/timezonebuilder.rs` + `cli/src/bin/valhalla_build_timezones.rs` | ported | tests/build_timezones.rs (1 + 1 ignored real-zip) | shapefile+zip crates, FlatGeobuf `tz_world` out; `--zip`/`--output` added; spatialite ring grouping |
+| `src/mjolnir/valhalla_build_connectivity.cc` | 145 | `cli/src/bin/valhalla_build_connectivity.rs` | ported |  | clap, same flags |
+| `src/mjolnir/valhalla_build_landmarks.cc` | 55 | `cli/src/bin/valhalla_build_landmarks.rs` | ported |  | clap, same flags |
+| `src/mjolnir/valhalla_build_statistics.cc` | 602 | `cli/src/bin/valhalla_build_statistics.rs` | ported |  | clap, same flags |
+| `src/mjolnir/valhalla_build_tiles.cc` | 103 | `cli/src/bin/valhalla_build_tiles.rs` | ported |  | clap, same flags |
+| `src/mjolnir/valhalla_convert_transit.cc` | 64 | `cli/src/bin/valhalla_convert_transit.rs` | ported |  | clap, same flags |
+| `src/mjolnir/valhalla_ingest_transit.cc` | 53 | `cli/src/bin/valhalla_ingest_transit.rs` | ported |  | clap, same flags |
+| `src/mjolnir/valhalla_query_transit.cc` | 459 | `cli/src/bin/valhalla_query_transit.rs` | ported |  | clap, same flags |
+| `src/mjolnir/valhalla_validate_transit.cc` | 74 | `cli/src/bin/valhalla_validate_transit.rs` | ported |  | clap, same flags |
+| `src/mjolnir/valhalla_ways_to_edges.cc` | 64 | `cli/src/bin/valhalla_ways_to_edges.rs` | ported |  | clap, same flags |
+| `src/mjolnir/validatetransit.cc` | 566 | `mjolnir/src/validatetransit.rs` | ported | tests/ingest_transit.rs |  |
+| `src/mjolnir/way_edges_processor.cc` | 70 | `mjolnir/src/way_edges_processor.rs` | ported |  |  |
+| `valhalla/mjolnir/add_predicted_speeds.h` | 29 | `mjolnir/src/add_predicted_speeds.rs` | ported | tests/add_predicted_speeds.rs | thread-count independent |
+| `valhalla/mjolnir/admin.h` | 167 | `mjolnir/src/admin.rs (+ sqlite.rs, spatialite.rs, fgb.rs)` | verified | tests/admin.rs, tests/build_admin.rs |  |
+| `valhalla/mjolnir/adminbuilder.h` | 14 | `mjolnir/src/adminbuilder.rs` | ported | | |
+| `valhalla/mjolnir/adminconstants.h` | 277 | `mjolnir/src/adminconstants.rs` | ported | | declaration order instead of unordered_map order; duplicate Wales key dropped like unordered_map |
+| `valhalla/mjolnir/areabuilder.h` | 37 | `mjolnir/src/areabuilder.rs` | ported | tests/areabuilder_geom.rs | GEOS replaced by pure Rust geometry; not byte-identical (off by default) |
+| `valhalla/mjolnir/bssbuilder.h` | 29 | `mjolnir/src/bssbuilder.rs` | verified | tests/graphparser.rs (TestImportBssNode) |  |
+| `valhalla/mjolnir/complexrestrictionbuilder.h` | 213 | `mjolnir/src/complexrestrictionbuilder.rs` | ported |  |  |
+| `valhalla/mjolnir/convert_transit.h` | 22 | `mjolnir/src/convert_transit.rs` | ported | tests/ingest_transit.rs (MakeTile transit half) | creation date is today (as C++) |
 | `valhalla/mjolnir/countryaccess.h` | 50 | `mjolnir/src/countryaccess.rs` | ported | tests/countryaccess.rs |  |
-| `valhalla/mjolnir/dataquality.h` | 99 | | missing | | |
-| `valhalla/mjolnir/directededgebuilder.h` | 60 | | missing | | |
-| `valhalla/mjolnir/edgeinfobuilder.h` | 147 | | missing | | |
-| `valhalla/mjolnir/elevationbuilder.h` | 31 | | missing | | |
-| `valhalla/mjolnir/ferry_connections.h` | 68 | | missing | | |
-| `valhalla/mjolnir/graphbuilder.h` | 145 | | missing | | |
-| `valhalla/mjolnir/graphenhancer.h` | 30 | | missing | | |
-| `valhalla/mjolnir/graphfilter.h` | 24 | | missing | | |
-| `valhalla/mjolnir/graphtilebuilder.h` | 706 | | missing | | |
-| `valhalla/mjolnir/graphvalidator.h` | 25 | | missing | | |
-| `valhalla/mjolnir/hierarchybuilder.h` | 29 | | missing | | |
-| `valhalla/mjolnir/hilbert.h` | 59 | | missing | | |
-| `valhalla/mjolnir/ingest_transit.h` | 54 | | missing | | |
-| `valhalla/mjolnir/landmarks.h` | 100 | | missing | | |
-| `valhalla/mjolnir/linkclassification.h` | 23 | | missing | | |
+| `valhalla/mjolnir/dataquality.h` | 99 | `mjolnir/src/dataquality.rs` | ported |  |  |
+| `valhalla/mjolnir/directededgebuilder.h` | 60 | `mjolnir/src/directededgebuilder.rs` | ported | tests/graphbuilder.rs |  |
+| `valhalla/mjolnir/edgeinfobuilder.h` | 147 | `mjolnir/src/edgeinfobuilder.rs` | verified | tests/graphtilebuilder.rs |  |
+| `valhalla/mjolnir/elevationbuilder.h` | 31 | `mjolnir/src/elevationbuilder.rs` | ported | tests/elevation_builder.rs (ignored upstream #3740) | portal interpolation, rounding |
+| `valhalla/mjolnir/ferry_connections.h` | 68 | `mjolnir/src/ferry_connections.rs` | ported |  | libstdc++ heap order |
+| `valhalla/mjolnir/graphbuilder.h` | 145 | `mjolnir/src/graphbuilder.rs` | verified | tests/graphbuilder.rs (6/6), tests/signinfo.rs |  |
+| `valhalla/mjolnir/graphenhancer.h` | 30 | `mjolnir/src/graphenhancer.rs` | ported | tests/graphenhancer.rs, tests/countryaccess.rs | neighbours read pre-enhancement (C++ random shuffle) |
+| `valhalla/mjolnir/graphfilter.h` | 24 | `mjolnir/src/graphfilter.rs` | ported | tests/hierarchy_shortcuts_filter.rs |  |
+| `valhalla/mjolnir/graphtilebuilder.h` | 706 | `mjolnir/src/graphtilebuilder.rs` | verified | tests/graphtilebuilder.rs (6/6 + byte round trip) | MD5 checksum |
+| `valhalla/mjolnir/graphvalidator.h` | 25 | `mjolnir/src/graphvalidator.rs` | ported |  |  |
+| `valhalla/mjolnir/hierarchybuilder.h` | 29 | `mjolnir/src/hierarchybuilder.rs` | ported | tests/hierarchy_shortcuts_filter.rs |  |
+| `valhalla/mjolnir/hilbert.h` | 59 | `mjolnir/src/hilbert.rs` | verified | tests/hilbert.rs (5/5) | |
+| `valhalla/mjolnir/ingest_transit.h` | 54 | `mjolnir/src/ingest_transit.rs` | ported | tests/ingest_transit.rs | deterministic order (C++ unordered) |
+| `valhalla/mjolnir/landmarks.h` | 100 | `mjolnir/src/landmarks.rs` | ported | tests/landmarks.rs | landmark DB is FlatGeobuf |
+| `valhalla/mjolnir/linkclassification.h` | 23 | `mjolnir/src/linkclassification.rs` | ported |  |  |
 | `valhalla/mjolnir/luatagtransform.h` | 44 | `mjolnir/src/tags/mod.rs` | ported | tests/lua.rs |  |
-| `valhalla/mjolnir/node_expander.h` | 255 | | missing | | |
+| `valhalla/mjolnir/node_expander.h` | 255 | `mjolnir/src/node_expander.rs` | ported |  |  |
 | `valhalla/mjolnir/osmaccess.h` | 234 | `mjolnir/src/osmaccess.rs` | ported | tests/countryaccess.rs | 16 B |
 | `valhalla/mjolnir/osmaccessrestriction.h` | 101 | `mjolnir/src/osmaccessrestriction.rs` | ported | tests/osm_structs.rs | 16 B |
-| `valhalla/mjolnir/osmadmindata.h` | 66 | | missing | | |
+| `valhalla/mjolnir/osmadmindata.h` | 66 | `mjolnir/src/pbfadminparser.rs` | ported | | |
 | `valhalla/mjolnir/osmdata.h` | 182 | `mjolnir/src/osmdata.rs` | ported | tests/osm_structs.rs | multimaps are `MultiMap<T>` (insertion order per key) |
 | `valhalla/mjolnir/osmlinguistic.h` | 94 | `mjolnir/src/osmlinguistic.rs` | ported | tests/osm_structs.rs | 8 B |
 | `valhalla/mjolnir/osmnode.h` | 512 | `mjolnir/src/osmnode.rs` | ported | tests/osm_structs.rs, graphparser.rs | 32 B |
 | `valhalla/mjolnir/osmnodelinguistic.h` | 346 | `mjolnir/src/osmnodelinguistic.rs` | ported | tests/osm_structs.rs | 72 B |
 | `valhalla/mjolnir/osmrestriction.h` | 181 | `mjolnir/src/osmrestriction.rs` | ported | tests/osm_structs.rs | 288 B |
 | `valhalla/mjolnir/osmway.h` | 2757 | `mjolnir/src/osmway.rs` | verified | tests/names.rs, osm_structs.rs, graphparser.rs | 320 B |
-| `valhalla/mjolnir/pbfadminparser.h` | 29 | | missing | | |
+| `valhalla/mjolnir/pbfadminparser.h` | 29 | `mjolnir/src/pbfadminparser.rs` | ported | | |
 | `valhalla/mjolnir/pbfgraphparser.h` | 89 | `mjolnir/src/pbfgraphparser.rs` | verified | tests/graphparser.rs | `PBFGraphParser::parse_*` + `*_with(&dyn TagTransform)` |
-| `valhalla/mjolnir/restrictionbuilder.h` | 28 | | missing | | |
-| `valhalla/mjolnir/servicedays.h` | 71 | | missing | | |
-| `valhalla/mjolnir/shortcutbuilder.h` | 23 | | missing | | |
-| `valhalla/mjolnir/sqlite3.h` | 44 | | missing | | |
+| `valhalla/mjolnir/restrictionbuilder.h` | 28 | `mjolnir/src/restrictionbuilder.rs` | ported |  |  |
+| `valhalla/mjolnir/servicedays.h` | 71 | `mjolnir/src/servicedays.rs` | verified | tests/servicedays.rs (3/3) |  |
+| `valhalla/mjolnir/shortcutbuilder.h` | 23 | `mjolnir/src/shortcutbuilder.rs` | ported | tests/hierarchy_shortcuts_filter.rs |  |
+| `valhalla/mjolnir/sqlite3.h` | 44 | `—` | ported |  | not needed: own read-only SQLite reader, FlatGeobuf output |
 | `valhalla/mjolnir/timeparsing.h` | 13 | `mjolnir/src/timeparsing.rs` | verified | tests/timeparsing.rs |  |
-| `valhalla/mjolnir/transitbuilder.h` | 36 | | missing | | |
+| `valhalla/mjolnir/transitbuilder.h` | 36 | `mjolnir/src/transitbuilder.rs` | ported | tests/ingest_transit.rs |  |
 | `valhalla/mjolnir/uniquenames.h` | 86 | `mjolnir/src/uniquenames.rs` | verified | tests/uniquenames.rs | stores raw bytes (BSS protobuf) |
-| `valhalla/mjolnir/util.h` | 425 | `mjolnir/src/util.rs` | partial | tests/util_mjolnir.rs |  |
-| `valhalla/mjolnir/validatetransit.h` | 60 | | missing | | |
-| `valhalla/mjolnir/way_edges_processor.h` | 30 | | missing | | |
+| `valhalla/mjolnir/util.h` | 425 | `mjolnir/src/util.rs, build_tile_set.rs` | verified | tests/util_mjolnir.rs (6/6 + 1 vs 8 thread determinism) |  |
+| `valhalla/mjolnir/validatetransit.h` | 60 | `mjolnir/src/validatetransit.rs` | ported | tests/ingest_transit.rs |  |
+| `valhalla/mjolnir/way_edges_processor.h` | 30 | `mjolnir/src/way_edges_processor.rs` | ported |  |  |
 
 ## loki (24 files, 7582 lines)
 
@@ -468,7 +469,7 @@ Test ports: `test/factory.cc` (1/1), `test/parse_request.cc` (67/78 — the 11 w
 
 | C++ file | Lines | Rust file | Status | Tests | Notes |
 |---|---|---|---|---|---|
-| `src/argparse_utils.h` | 77 | | missing | | |
+| `src/argparse_utils.h` | 77 | `cli/src/lib.rs` | ported | cli/tests/args.rs (3) | logs to stderr via tracing |
 | `src/config.cc` | 52 | `config/src/lib.rs` | verified | config/tests/configuration*.rs |  |
 | `src/exceptions.cc` | 194 | `errors/src/lib.rs, errors/src/tables.rs` | ported | errors unit tests | add_warning maps to errors::warning |
 | `src/filesystem_utils.cc` | 68 | | missing | | |
