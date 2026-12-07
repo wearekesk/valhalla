@@ -34,3 +34,4 @@ osmpbf = { version = "0.3", default-features = false, features = ["rust-zlib"] }
 loki = { path = "../../crates/loki" }
 sif = { path = "../../crates/sif" }
 thor = { path = "../../crates/thor" }
+gtfs-structures = { version = "0.52", default-features = false }

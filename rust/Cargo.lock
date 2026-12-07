@@ -1280,6 +1280,7 @@ dependencies = [
  "config",
  "flate2",
  "graph-reader",
+ "gtfs-structures",
  "json",
  "loki",
  "midgard",
