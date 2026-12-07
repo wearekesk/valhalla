@@ -52,7 +52,7 @@ tempfile = "3"
 wiremock = "0.6"
 axum = "0.8"
 tower-http = { version = "0.6", features = ["fs"] }
-testcontainers = "0.28"
+testcontainers = { version = "0.28", features = ["blocking"] }
 tower = { version = "0.5", features = ["util"] }
 
 [workspace.lints.clippy]

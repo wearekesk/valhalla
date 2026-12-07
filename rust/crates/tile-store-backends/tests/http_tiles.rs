@@ -14,12 +14,21 @@ use tile_store_backends::provisional::{StoreError, TileKey, TileSource};
 
 const USER_PW: &str = "abcd:1234";
 
-fn connect(url: &str, tile_dir: Option<&Path>, gz: bool, user_pw: &str) -> Result<BlockingAdapter<HttpSource>, StoreError> {
+fn connect(
+    url: &str,
+    tile_dir: Option<&Path>,
+    gz: bool,
+    user_pw: &str,
+) -> Result<BlockingAdapter<HttpSource>, StoreError> {
     let rt = IoRuntime::shared();
     let opts = HttpSourceOptions {
         tile_url: url.to_string(),
         gzipped: gz,
-        http: HttpConfig { user_agent: "MapboxNavigationNative".into(), user_pw: user_pw.into(), ..HttpConfig::default() },
+        http: HttpConfig {
+            user_agent: "MapboxNavigationNative".into(),
+            user_pw: user_pw.into(),
+            ..HttpConfig::default()
+        },
         tile_dir: tile_dir.map(Path::to_path_buf),
         index_cache_dir: None,
         verify_build_id: true,
@@ -74,7 +83,11 @@ fn no_cache_gz() {
 
 fn cached_files(dir: &Path, suffix: &str) -> usize {
     tile_store_backends::tar::writer::list_dir_tiles(dir).map_or(0, |v| v.len())
-        + if suffix == ".gph.gz" { count_ext(dir, "gz") } else { 0 }
+        + if suffix == ".gph.gz" {
+            count_ext(dir, "gz")
+        } else {
+            0
+        }
 }
 
 fn count_ext(dir: &Path, ext: &str) -> usize {
@@ -148,7 +161,10 @@ fn tar_cache_outdated_is_446_and_not_cached() {
         let e = src.get(TileKey::Graph(id)).unwrap_err();
         assert!(matches!(e, StoreError::TilesetChanged));
         assert_eq!(e.valhalla_code(), Some(446));
-        assert!(e.to_string().contains("Remote tar file has changed, service is unavailable"));
+        assert!(
+            e.to_string()
+                .contains("Remote tar file has changed, service is unavailable")
+        );
     }
     assert_eq!(cached_files(&cache, ".gph"), 0);
     assert!(src.inner().failed_downloads().get(id).is_none());
@@ -162,11 +178,17 @@ fn id_txt_url_change_is_an_error() {
     std::fs::create_dir_all(&cache).unwrap();
     std::fs::write(cache.join("id.txt"), "http://elsewhere/{tilePath}\n").unwrap();
     let e = connect(&plain_url(&base), Some(&cache), false, "").unwrap_err();
-    assert!(e.to_string().contains("Tile URL changed, configure a different mjolnir.tile_dir"));
+    assert!(
+        e.to_string()
+            .contains("Tile URL changed, configure a different mjolnir.tile_dir")
+    );
     // a fresh dir gets id.txt with the URL only until the first tile arrives
     let fresh = f.path("fresh");
     let src = connect(&plain_url(&base), Some(&fresh), false, "").unwrap();
-    assert_eq!(std::fs::read_to_string(fresh.join("id.txt")).unwrap(), format!("{}\n", plain_url(&base)));
+    assert_eq!(
+        std::fs::read_to_string(fresh.join("id.txt")).unwrap(),
+        format!("{}\n", plain_url(&base))
+    );
     drop(src);
 }
 
@@ -184,7 +206,10 @@ fn tar_user_pw() {
     // plain mode: the tile request fails with 401, which is not retryable
     let plain = connect(&plain_url(&base), None, false, "obviously:wrong").unwrap();
     let id = *f.tiles.keys().next().unwrap();
-    assert!(matches!(plain.get(TileKey::Graph(id)), Err(StoreError::Http { code: 401, .. })));
+    assert!(matches!(
+        plain.get(TileKey::Graph(id)),
+        Err(StoreError::Http { code: 401, .. })
+    ));
     plain.inner().clear_retryable_failures();
     assert_eq!(plain.inner().failed_downloads().get(id), Some(401));
 }
@@ -198,11 +223,17 @@ fn concurrent_downloads() {
         let rt = IoRuntime::shared();
         let opts = HttpSourceOptions {
             tile_url: plain_url(&base),
-            http: HttpConfig { max_concurrent: curlers, ..HttpConfig::default() },
+            http: HttpConfig {
+                max_concurrent: curlers,
+                ..HttpConfig::default()
+            },
             verify_build_id: true,
             ..HttpSourceOptions::default()
         };
-        let src = Arc::new(BlockingAdapter::new(Arc::new(rt.run(HttpSource::connect(opts)).unwrap()), rt));
+        let src = Arc::new(BlockingAdapter::new(
+            Arc::new(rt.run(HttpSource::connect(opts)).unwrap()),
+            rt,
+        ));
         let mut ids: Vec<_> = f.tiles.keys().copied().collect();
         ids.push(missing_id());
         std::thread::scope(|s| {
@@ -239,14 +270,20 @@ fn interrupt_aborts_transfer() {
     let src = connect(&plain_url(&base), None, false, "").unwrap();
     let stop = Arc::new(AtomicBool::new(true));
     let s2 = stop.clone();
-    src.inner().set_interrupt(Some(Arc::new(move || s2.load(Ordering::Relaxed))));
+    src.inner()
+        .set_interrupt(Some(Arc::new(move || s2.load(Ordering::Relaxed))));
     let id = *f.tiles.keys().next().unwrap();
     match src.get(TileKey::Graph(id)) {
-        Err(StoreError::Io { source, .. }) => assert_eq!(source.kind(), std::io::ErrorKind::Interrupted),
+        Err(StoreError::Io { source, .. }) => {
+            assert_eq!(source.kind(), std::io::ErrorKind::Interrupted);
+        }
         other => panic!("expected an interrupt, got {other:?}"),
     }
     stop.store(false, Ordering::Relaxed);
-    assert_eq!(&src.get(TileKey::Graph(id)).unwrap().unwrap()[..], &f.tiles[&id][..]);
+    assert_eq!(
+        &src.get(TileKey::Graph(id)).unwrap().unwrap()[..],
+        &f.tiles[&id][..]
+    );
 }
 
 #[test]
@@ -256,8 +293,21 @@ fn elevation_over_http() {
     std::fs::create_dir_all(&hgt).unwrap();
     std::fs::write(hgt.join("N40W074.hgt"), vec![1u8; 64]).unwrap();
     let base = serve(tmp.path(), &tmp.path().join("none.tar"), None);
-    let src = connect(&format!("{base}/route-tile/v1/{{tilePath}}"), None, false, "").unwrap();
-    let got = src.get(TileKey::Elevation { lat: 40, lon: -74 }).unwrap().unwrap();
+    let src = connect(
+        &format!("{base}/route-tile/v1/{{tilePath}}"),
+        None,
+        false,
+        "",
+    )
+    .unwrap();
+    let got = src
+        .get(TileKey::Elevation { lat: 40, lon: -74 })
+        .unwrap()
+        .unwrap();
     assert_eq!(got.len(), 64);
-    assert!(src.get(TileKey::Elevation { lat: 41, lon: -74 }).unwrap().is_none());
+    assert!(
+        src.get(TileKey::Elevation { lat: 41, lon: -74 })
+            .unwrap()
+            .is_none()
+    );
 }

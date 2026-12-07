@@ -9,7 +9,9 @@ use common::{BUILD_ID, fixture, make_tile, missing_id};
 use tile_store_backends::header;
 use tile_store_backends::provisional::{DirSource, GraphId, StoreError, TileKey, TileSource};
 use tile_store_backends::tar::reader::{BLOCK, INDEX_FILE};
-use tile_store_backends::tar::{Member, TarArchive, TarSource, TrafficTarSource, build_traffic_extract, write_indexed_tar};
+use tile_store_backends::tar::{
+    Member, TarArchive, TarSource, TrafficTarSource, build_traffic_extract, write_indexed_tar,
+};
 
 fn raw_tar(entries: &[(&str, &[u8])]) -> Vec<u8> {
     let mut b = tar::Builder::new(Vec::new());
@@ -47,7 +49,10 @@ fn tar_tiles_match_dir_tiles() {
     for id in ids {
         let a = dir.get(TileKey::Graph(id)).unwrap().unwrap();
         let b = tar.get(TileKey::Graph(id)).unwrap().unwrap();
-        assert_eq!(&a[..header::GRAPH_TILE_HEADER_SIZE], &b[..header::GRAPH_TILE_HEADER_SIZE]);
+        assert_eq!(
+            &a[..header::GRAPH_TILE_HEADER_SIZE],
+            &b[..header::GRAPH_TILE_HEADER_SIZE]
+        );
         assert_eq!(a, b);
         assert_eq!(b.as_ptr().align_offset(8), 0);
     }
@@ -61,7 +66,11 @@ fn absent_and_truncated_tiles() {
     let f = fixture();
     let dir = DirSource::new(&f.tile_dir);
     let tar = TarSource::open(&f.tar, None, false).unwrap().unwrap();
-    assert!(dir.get(TileKey::Graph(GraphId::default())).unwrap().is_none());
+    assert!(
+        dir.get(TileKey::Graph(GraphId::default()))
+            .unwrap()
+            .is_none()
+    );
     let absent = GraphId::new(999_999, 2, 0);
     assert!(dir.get(TileKey::Graph(absent)).unwrap().is_none());
     assert!(tar.get(TileKey::Graph(absent)).unwrap().is_none());
@@ -78,7 +87,10 @@ fn absent_and_truncated_tiles() {
     // an id inside a tile resolves to its tile
     let first = *f.tiles.keys().next().unwrap();
     let edge = GraphId::new(first.tileid(), first.level(), 17);
-    assert_eq!(tar.get(TileKey::Graph(edge)).unwrap().unwrap()[..], f.tiles[&first][..]);
+    assert_eq!(
+        tar.get(TileKey::Graph(edge)).unwrap().unwrap()[..],
+        f.tiles[&first][..]
+    );
 }
 
 // TarIndexer.CheckScanTar
@@ -86,10 +98,18 @@ fn absent_and_truncated_tiles() {
 fn scan_tar_checksum() {
     let f = fixture();
     let tar = TarSource::open(&f.tar, None, true).unwrap().unwrap();
-    let expected = f.tiles.values().fold(0u64, |s, t| s.wrapping_add_signed(i64::from(t[0].cast_signed())));
+    let expected = f.tiles.values().fold(0u64, |s, t| {
+        s.wrapping_add_signed(i64::from(t[0].cast_signed()))
+    });
     assert_eq!(tar.checksum(), Some(expected));
     assert_ne!(tar.checksum(), Some(0));
-    assert_eq!(TarSource::open(&f.tar, None, false).unwrap().unwrap().checksum(), None);
+    assert_eq!(
+        TarSource::open(&f.tar, None, false)
+            .unwrap()
+            .unwrap()
+            .checksum(),
+        None
+    );
 }
 
 #[test]
@@ -113,7 +133,7 @@ fn index_layout_matches_build_extract() {
     let idx = tile_store_backends::tar::parse_index(&a.bytes()[BLOCK..BLOCK + names[0].2]);
     for ((id, off, size), (name, doff, dsize)) in idx.iter().zip(&names[1..]) {
         assert_eq!(*id, GraphId::from_tile_path(name).unwrap());
-        assert_eq!(*off as usize, *doff);
+        assert_eq!(usize::try_from(*off).unwrap(), *doff);
         assert_eq!(*size as usize, *dsize);
     }
     // an independent reader (the tar crate) agrees on names, offsets and sizes
@@ -123,7 +143,11 @@ fn index_layout_matches_build_extract() {
         .unwrap()
         .map(|e| {
             let e = e.unwrap();
-            (e.path().unwrap().to_string_lossy().into_owned(), usize::try_from(e.raw_file_position()).unwrap(), usize::try_from(e.size()).unwrap())
+            (
+                e.path().unwrap().to_string_lossy().into_owned(),
+                usize::try_from(e.raw_file_position()).unwrap(),
+                usize::try_from(e.size()).unwrap(),
+            )
         })
         .collect();
     assert_eq!(other, names);
@@ -138,14 +162,34 @@ fn tile(id: GraphId, body: usize) -> Vec<u8> {
 #[test]
 fn first_last_boundary_and_empty_entries() {
     let tmp = tempfile::tempdir().unwrap();
-    let ids = [GraphId::new(1, 2, 0), GraphId::new(2, 2, 0), GraphId::new(3, 2, 0)];
+    let ids = [
+        GraphId::new(1, 2, 0),
+        GraphId::new(2, 2, 0),
+        GraphId::new(3, 2, 0),
+    ];
     // exactly one block, one byte past a block, and a large one
-    let tiles = [tile(ids[0], 512 - 272), tile(ids[1], 513 - 272), tile(ids[2], 5000)];
+    let tiles = [
+        tile(ids[0], 512 - 272),
+        tile(ids[1], 513 - 272),
+        tile(ids[2], 5000),
+    ];
     let members = vec![
-        Member { name: "2/000/000/001.gph".into(), data: tiles[0].as_slice().into() },
-        Member { name: "empty.txt".into(), data: (&[][..]).into() },
-        Member { name: "2/000/000/002.gph".into(), data: tiles[1].as_slice().into() },
-        Member { name: "2/000/000/003.gph".into(), data: tiles[2].as_slice().into() },
+        Member {
+            name: "2/000/000/001.gph".into(),
+            data: tiles[0].as_slice().into(),
+        },
+        Member {
+            name: "empty.txt".into(),
+            data: (&[][..]).into(),
+        },
+        Member {
+            name: "2/000/000/002.gph".into(),
+            data: tiles[1].as_slice().into(),
+        },
+        Member {
+            name: "2/000/000/003.gph".into(),
+            data: tiles[2].as_slice().into(),
+        },
     ];
     let out = tmp.path().join("t.tar");
     let summary = write_indexed_tar(&members, &out, 0).unwrap();
@@ -179,7 +223,11 @@ fn index_not_first_replaces_scanned_entries() {
     let tb = tile(b, 100);
     // data of entry 1 starts at 512, entry 2 at 512 + 512 + 512
     let fake_idx = index_bytes(&[(512, b, u32::try_from(ta.len()).unwrap())]);
-    let bytes = raw_tar(&[("2/000/000/001.gph", &ta), ("2/000/000/002.gph", &tb), (INDEX_FILE, &fake_idx)]);
+    let bytes = raw_tar(&[
+        ("2/000/000/001.gph", &ta),
+        ("2/000/000/002.gph", &tb),
+        (INDEX_FILE, &fake_idx),
+    ]);
     let arch = TarArchive::from_bytes(bytes.into()).unwrap();
     let loaded = arch.load_tiles();
     // C++ clears what was scanned and trusts the index: b now points at a's bytes
@@ -194,7 +242,10 @@ fn corrupt_index_and_entries_past_eof() {
     let a = GraphId::new(1, 2, 0);
     let ta = tile(a, 100);
     // index lists a valid entry, one past EOF, and a trailing partial record
-    let mut idx = index_bytes(&[(1536, a, u32::try_from(ta.len()).unwrap()), (1 << 40, GraphId::new(9, 2, 0), 10)]);
+    let mut idx = index_bytes(&[
+        (1536, a, u32::try_from(ta.len()).unwrap()),
+        (1 << 40, GraphId::new(9, 2, 0), 10),
+    ]);
     idx.extend_from_slice(&[1, 2, 3]);
     let bytes = raw_tar(&[(INDEX_FILE, &idx), ("2/000/000/001.gph", &ta)]);
     let p = tmp.path().join("c.tar");
@@ -231,12 +282,16 @@ fn unaligned_index_offset_is_copied() {
     let idx = index_bytes(&[(blob_data + 3, a, u32::try_from(ta.len()).unwrap())]);
     assert_eq!(idx.len(), idx_len);
     let bytes = raw_tar(&[(INDEX_FILE, &idx), ("blob.bin", &blob)]);
-    let src = TarSource::open(&{
-        let tmp = tempfile::tempdir().unwrap().keep();
-        let p = tmp.join("u.tar");
-        std::fs::write(&p, &bytes).unwrap();
-        p
-    }, None, false)
+    let src = TarSource::open(
+        &{
+            let tmp = tempfile::tempdir().unwrap().keep();
+            let p = tmp.join("u.tar");
+            std::fs::write(&p, &bytes).unwrap();
+            p
+        },
+        None,
+        false,
+    )
     .unwrap()
     .unwrap();
     let got = src.get(TileKey::Graph(a)).unwrap().unwrap();
@@ -249,7 +304,10 @@ fn invalid_archives() {
     let tmp = tempfile::tempdir().unwrap();
     let empty = tmp.path().join("empty.tar");
     std::fs::write(&empty, b"").unwrap();
-    assert!(matches!(TarArchive::open(&empty), Err(StoreError::Integrity(_))));
+    assert!(matches!(
+        TarArchive::open(&empty),
+        Err(StoreError::Integrity(_))
+    ));
     let odd = tmp.path().join("odd.tar");
     std::fs::write(&odd, vec![0u8; 700]).unwrap();
     assert!(TarArchive::open(&odd).is_err());
@@ -265,7 +323,10 @@ fn invalid_archives() {
     let p = tmp.path().join("bad.tar");
     std::fs::write(&p, raw_tar(&[("2/000/000/001.gph", &bad)])).unwrap();
     let src = TarSource::open(&p, None, false).unwrap().unwrap();
-    assert!(matches!(src.get(TileKey::Graph(a)), Err(StoreError::Integrity(_))));
+    assert!(matches!(
+        src.get(TileKey::Graph(a)),
+        Err(StoreError::Integrity(_))
+    ));
 }
 
 #[test]
@@ -274,20 +335,28 @@ fn traffic_extract_skeleton() {
     let traffic = f.path("traffic.tar");
     let s = build_traffic_extract(&f.tar, &traffic).unwrap();
     assert_eq!(s.index.len(), f.tiles.len());
-    let src = TarSource::open(&f.tar, Some(&traffic), false).unwrap().unwrap();
+    let src = TarSource::open(&f.tar, Some(&traffic), false)
+        .unwrap()
+        .unwrap();
     let only = TrafficTarSource::open(&traffic).unwrap().unwrap();
     for (id, t) in &f.tiles {
         let edges = header::directededgecount(t).unwrap() as usize;
         let tt = src.get(TileKey::Traffic(*id)).unwrap().unwrap();
         assert_eq!(tt.len(), 32 + 8 * edges);
         assert_eq!(u64::from_le_bytes(tt[0..8].try_into().unwrap()), id.value);
-        assert_eq!(u32::from_le_bytes(tt[16..20].try_into().unwrap()) as usize, edges);
+        assert_eq!(
+            u32::from_le_bytes(tt[16..20].try_into().unwrap()) as usize,
+            edges
+        );
         assert_eq!(u32::from_le_bytes(tt[20..24].try_into().unwrap()), 3);
         assert!(tt[24..].iter().all(|&b| b == 0));
         assert_eq!(only.get(TileKey::Traffic(*id)).unwrap().unwrap(), tt);
     }
     assert!(src.get(TileKey::Traffic(missing_id())).unwrap().is_none());
-    assert!(matches!(only.get(TileKey::Graph(missing_id())), Err(StoreError::Unsupported(_))));
+    assert!(matches!(
+        only.get(TileKey::Graph(missing_id())),
+        Err(StoreError::Unsupported(_))
+    ));
 }
 
 #[test]

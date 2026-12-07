@@ -42,7 +42,12 @@ fn body_len(i: usize) -> usize {
 }
 
 pub fn make_tile(id: GraphId, build_id: u16, body: usize) -> Vec<u8> {
-    synth_tile(id.value, 10 + u32::try_from(body % 50).unwrap(), build_id, body)
+    synth_tile(
+        id.value,
+        10 + u32::try_from(body % 50).unwrap(),
+        build_id,
+        body,
+    )
 }
 
 pub struct Fixture {
@@ -69,12 +74,20 @@ pub fn write_tiles(dir: &Path, tiles: &BTreeMap<GraphId, Vec<u8>>) {
 pub fn fixture_with(build_id: u16) -> Fixture {
     let tmp = tempfile::tempdir().unwrap();
     let tile_dir = tmp.path().join("tiles");
-    let tiles: BTreeMap<GraphId, Vec<u8>> =
-        tile_ids().into_iter().enumerate().map(|(i, id)| (id, make_tile(id, build_id, body_len(i)))).collect();
+    let tiles: BTreeMap<GraphId, Vec<u8>> = tile_ids()
+        .into_iter()
+        .enumerate()
+        .map(|(i, id)| (id, make_tile(id, build_id, body_len(i))))
+        .collect();
     write_tiles(&tile_dir, &tiles);
     let tar = tmp.path().join("tiles.tar");
     build_extract(&tile_dir, &tar, None).unwrap();
-    Fixture { tmp, tile_dir, tar, tiles }
+    Fixture {
+        tmp,
+        tile_dir,
+        tar,
+        tiles,
+    }
 }
 
 pub fn fixture() -> Fixture {
@@ -97,10 +110,19 @@ struct ServerState {
 fn auth_ok(state: &ServerState, headers: &HeaderMap) -> bool {
     use base64::Engine;
     // like tile_server.cc: only a present Authorization header is checked
-    let Some(h) = headers.get(header::AUTHORIZATION) else { return true };
-    let Some(b64) = h.to_str().ok().and_then(|s| s.strip_prefix("Basic ")) else { return false };
-    let decoded = base64::engine::general_purpose::STANDARD.decode(b64).unwrap_or_default();
-    state.user_pw.as_deref().is_some_and(|pw| pw.as_bytes() == decoded.as_slice())
+    let Some(h) = headers.get(header::AUTHORIZATION) else {
+        return true;
+    };
+    let Some(b64) = h.to_str().ok().and_then(|s| s.strip_prefix("Basic ")) else {
+        return false;
+    };
+    let decoded = base64::engine::general_purpose::STANDARD
+        .decode(b64)
+        .unwrap_or_default();
+    state
+        .user_pw
+        .as_deref()
+        .is_some_and(|pw| pw.as_bytes() == decoded.as_slice())
 }
 
 async fn tile_handler(State(state): State<ServerState>, req: Request) -> Response {
@@ -108,8 +130,17 @@ async fn tile_handler(State(state): State<ServerState>, req: Request) -> Respons
         return (StatusCode::UNAUTHORIZED, "Unauthorized").into_response();
     }
     // /route-tile/v1/<FileSuffix>
-    let rel = req.uri().path().splitn(4, '/').nth(3).unwrap_or_default().to_string();
-    let gz = req.headers().get(header::ACCEPT_ENCODING).is_some_and(|v| v == "gzip");
+    let rel = req
+        .uri()
+        .path()
+        .splitn(4, '/')
+        .nth(3)
+        .unwrap_or_default()
+        .to_string();
+    let gz = req
+        .headers()
+        .get(header::ACCEPT_ENCODING)
+        .is_some_and(|v| v == "gzip");
     match std::fs::read(state.tile_dir.join(&rel)) {
         Ok(data) if gz => ([(header::CONTENT_ENCODING, "gzip")], gzip(&data)).into_response(),
         Ok(data) => data.into_response(),
@@ -131,10 +162,18 @@ async fn tar_handler(State(state): State<ServerState>, req: Request) -> Response
 /// Serves `/route-tile/v1/{tilePath}` from `tile_dir` and `/route-tar/v1` (with Range support)
 /// from `tar` on a background thread. Returns `http://addr`.
 pub fn serve(tile_dir: &Path, tar: &Path, user_pw: Option<&str>) -> String {
-    let state = ServerState { tile_dir: tile_dir.to_path_buf(), tar: tar.to_path_buf(), user_pw: user_pw.map(str::to_string) };
+    let state = ServerState {
+        tile_dir: tile_dir.to_path_buf(),
+        tar: tar.to_path_buf(),
+        user_pw: user_pw.map(str::to_string),
+    };
     let (tx, rx) = std::sync::mpsc::channel::<SocketAddr>();
     std::thread::spawn(move || {
-        let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap();
+        let rt = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .enable_all()
+            .build()
+            .unwrap();
         rt.block_on(async move {
             let app = axum::Router::new()
                 .route("/route-tile/{*rest}", axum::routing::get(tile_handler))
