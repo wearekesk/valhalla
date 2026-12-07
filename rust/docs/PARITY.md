@@ -175,10 +175,10 @@ Initial status is `missing`; Gemini-era Rust files are re-triaged by each crate 
 
 | C++ file | Lines | Rust file | Status | Tests | Notes |
 |---|---|---|---|---|---|
-| `src/skadi/sample.cc` | 652 | | missing | | |
-| `src/skadi/util.cc` | 79 | | missing | | |
-| `valhalla/skadi/sample.h` | 120 | | missing | | |
-| `valhalla/skadi/util.h` | 41 | | missing | | |
+| `src/skadi/sample.cc` | 652 | `crates/skadi/src/sample.rs`, `crates/skadi/src/source.rs` | verified | `test/sample.cc` 8/8 (`tests/sample.rs`), `test/skadi_service.cc` heights (`tests/skadi_service.rs`), 6 Rust-only unit tests | Tile loading behind `HgtSource` (`DirHgtSource` = scan + lazy raw load + `store`). Unpacks deduplicated via `OnceLock`, pool of 50 buffers recycled by `Arc` count. `elevation_url` HTTP fetch omitted (pure-Rust TLS needs `ring`/`aws-lc`, both C); Wave 2 via tile-store. Only 3601x3601 (1″) tiles, as C++. I/O errors are logged as no data where C++ throws |
+| `src/skadi/util.cc` | 79 | `crates/skadi/src/util.rs` | verified | `test/util_skadi.cc` 1/1 (`tests/util_skadi.rs`) | `std::function` default arg split into `weighted_grade` / `weighted_grade_with` |
+| `valhalla/skadi/sample.h` | 120 | `crates/skadi/src/sample.rs` | verified | see `sample.cc` | Templates over coord types → `Coord` trait for `(f64,f64)` / `(f32,f32)` (float math kept); `PointLL`/`Point2` impls left for Wave 2 to avoid a midgard dependency during Wave 1 |
+| `valhalla/skadi/util.h` | 41 | `crates/skadi/src/util.rs` | verified | see `util.cc` | |
 
 ## mjolnir (107 files, 42445 lines)
 
