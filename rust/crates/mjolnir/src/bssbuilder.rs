@@ -7,6 +7,8 @@
 //! matches C++ exactly when C++ runs single-threaded over a single tile and is deterministic
 //! otherwise.
 
+#![allow(clippy::explicit_counter_loop, clippy::single_match_else)]
+
 use std::collections::BTreeMap;
 use std::path::Path;
 

@@ -39,6 +39,7 @@ pub mod add_predicted_speeds;
 pub mod bssbuilder;
 pub mod connectivity;
 pub mod landmarks;
+pub mod statistics;
 pub mod way_edges_processor;
 pub mod seq;
 

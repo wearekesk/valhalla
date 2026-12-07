@@ -4,6 +4,7 @@
 //! in ascending way id order (the edges of each way keep the tile walk order).
 
 use std::collections::BTreeMap;
+use std::fmt::Write as _;
 use std::io::Write;
 use std::path::Path;
 
@@ -25,7 +26,7 @@ fn write_way_edges(ways_edges: &BTreeMap<u64, Vec<EdgeAndDirection>>, fname: &Pa
     for (way, edges) in ways_edges {
         out.push_str(&way.to_string());
         for e in edges {
-            out.push_str(&format!(",{},{}", u32::from(e.forward), e.edgeid.value));
+            let _ = write!(out, ",{},{}", u32::from(e.forward), e.edgeid.value);
         }
         out.push('\n');
     }

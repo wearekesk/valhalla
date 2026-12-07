@@ -5,6 +5,9 @@
 //! parallel; each tile's files are read in sorted path order so duplicate rows resolve the same
 //! way on every run.
 
+// the CSV parser mirrors the C++ switch over columns
+#![allow(clippy::single_match_else, clippy::map_entry, clippy::implicit_hasher)]
+
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 
@@ -166,7 +169,7 @@ pub fn update_tile(
         return Ok(());
     }
     let mut tb = GraphTileBuilder::new(tile_dir, tile_id, false, true)?;
-    let count = tb.header().map_or(0, |h| h.directededgecount());
+    let count = tb.header().map_or(0, baldr::GraphTileHeader::directededgecount);
     let pred_count = (0..count)
         .filter(|j| speeds.get(j).is_some_and(|s| s.coefficients.is_some()))
         .count();
@@ -212,7 +215,7 @@ pub fn prepare_traffic_tiles(traffic_tile_dir: &Path) -> Vec<(GraphId, Vec<PathB
     let mut per_tile: BTreeMap<GraphId, Vec<PathBuf>> = BTreeMap::new();
     for f in files {
         let s = f.display().to_string();
-        let pos = s.rfind(std::path::MAIN_SEPARATOR).map_or(0, |p| p);
+        let pos = s.rfind(std::path::MAIN_SEPARATOR).unwrap_or(0);
         let stem = match s[pos..].find('.') {
             Some(dot) => &s[..pos + dot],
             None => &s[..],

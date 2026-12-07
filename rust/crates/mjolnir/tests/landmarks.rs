@@ -1,3 +1,4 @@
+#![allow(clippy::unreadable_literal, clippy::doc_markdown, clippy::cast_possible_wrap)]
 //! The database parts of `test/gurka/test_landmarks.cc` (TestBuildDatabase, the query half of
 //! TestParseLandmarks) and the landmark tagged value round trip. The tile tests need the gurka
 //! framework.
@@ -54,7 +55,7 @@ fn landmark_test_parse_landmarks_from_pbf() {
     assert!(build_landmark_from_pbf(&pt, &[pbf.to_str().unwrap().to_string()]).unwrap());
     let db = LandmarkDatabase::new(&db_path, true).unwrap();
     let all = db.get_landmarks_by_bbox(-180., -90., 180., 90.);
-    assert!(!all.is_empty());
+    assert_ne!(all.len(), 0);
     for (i, l) in all.iter().enumerate() {
         assert_eq!(l.id, i as i64 + 1);
         assert!(l.lng > 4.0 && l.lng < 6.0 && l.lat > 51.5 && l.lat < 53.0);
