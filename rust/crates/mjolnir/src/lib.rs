@@ -68,6 +68,7 @@ pub mod ingest_transit;
 pub mod osmaccess;
 pub mod timeparsing;
 pub mod util;
+pub mod build_tile_set;
 
 pub mod osmaccessrestriction;
 pub mod osmdata;
