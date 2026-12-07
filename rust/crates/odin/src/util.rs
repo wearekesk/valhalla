@@ -292,7 +292,79 @@ impl Locale {
     pub fn name(&self) -> &str {
         &self.name
     }
+
+    fn lc_numeric(&self) -> LcNumeric {
+        let lang_territory = self.name.split('.').next().unwrap_or("");
+        NUMERIC_LOCALES
+            .iter()
+            .find(|l| l.0 == lang_territory)
+            .map_or(C_NUMERIC, |l| l.1)
+    }
+
+    /// `std::numpunct<char>::decimal_point()`
+    #[must_use]
+    pub fn decimal_point(&self) -> char {
+        self.lc_numeric().0
+    }
+
+    /// `std::numpunct<char>::thousands_sep()`; `None` when the locale does not group digits.
+    #[must_use]
+    pub fn thousands_sep(&self) -> Option<char> {
+        self.lc_numeric().1
+    }
+
+    /// `std::numpunct<char>::grouping()` as group sizes, the last one repeating.
+    #[must_use]
+    pub fn grouping(&self) -> &'static [u8] {
+        self.lc_numeric().2
+    }
 }
+
+/// (`decimal_point`, `thousands_sep`, `grouping`) as libstdc++ narrows glibc's `LC_NUMERIC`: a
+/// multibyte separator (U+202F / U+00A0) becomes a plain space.
+type LcNumeric = (char, Option<char>, &'static [u8]);
+
+const C_NUMERIC: LcNumeric = ('.', None, &[]);
+const DOT_COMMA: LcNumeric = ('.', Some(','), &[3, 3]);
+const COMMA_DOT: LcNumeric = (',', Some('.'), &[3, 3]);
+const COMMA_SPACE: LcNumeric = (',', Some(' '), &[3, 3]);
+const NUMERIC_LOCALES: &[(&str, LcNumeric)] = &[
+    ("ar_SA", DOT_COMMA),
+    ("bg_BG", COMMA_SPACE),
+    ("ca_ES", COMMA_DOT),
+    ("cs_CZ", COMMA_SPACE),
+    ("da_DK", COMMA_DOT),
+    ("de_DE", COMMA_DOT),
+    ("el_GR", COMMA_DOT),
+    ("en_AU", DOT_COMMA),
+    ("en_GB", DOT_COMMA),
+    ("en_US", DOT_COMMA),
+    ("es_ES", COMMA_DOT),
+    ("et_EE", COMMA_SPACE),
+    ("fi_FI", COMMA_SPACE),
+    ("fr_FR", COMMA_SPACE),
+    ("he_IL", DOT_COMMA),
+    ("hi_IN", ('.', Some(','), &[3, 2])),
+    ("hu_HU", COMMA_SPACE),
+    ("it_IT", COMMA_DOT),
+    ("ja_JP", DOT_COMMA),
+    ("ko_KR", DOT_COMMA),
+    ("mn_MN", COMMA_DOT),
+    ("nb_NO", COMMA_SPACE),
+    ("nl_NL", COMMA_DOT),
+    ("pl_PL", COMMA_SPACE),
+    ("pt_BR", COMMA_DOT),
+    ("pt_PT", COMMA_SPACE),
+    ("ro_RO", COMMA_DOT),
+    ("ru_RU", COMMA_SPACE),
+    ("sk_SK", COMMA_SPACE),
+    ("sl_SI", COMMA_DOT),
+    ("sv_SE", COMMA_SPACE),
+    ("tr_TR", COMMA_DOT),
+    ("uk_UA", COMMA_SPACE),
+    ("vi_VN", COMMA_DOT),
+    ("zh_CN", DOT_COMMA),
+];
 
 impl Default for Locale {
     fn default() -> Self {
