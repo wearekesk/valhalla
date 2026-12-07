@@ -21,8 +21,29 @@ pub fn repo_root() -> PathBuf {
 
 /// `test::make_config(path_prefix, overrides)`
 pub fn make_config(path_prefix: &str, overrides: &[(&str, &str)]) -> config::Config {
+    make_config_removing(path_prefix, overrides, &[])
+}
+
+/// `test::make_config(path_prefix, overrides, removes)`
+pub fn make_config_removing(
+    path_prefix: &str,
+    overrides: &[(&str, &str)],
+    removes: &[&str],
+) -> config::Config {
     let defaults = include_str!("../data/make_config.json").replace("%%", path_prefix);
-    let mut config: config::Config = defaults.parse().expect("make_config json");
+    let mut value: serde_json::Value = serde_json::from_str(&defaults).expect("make_config json");
+    for path in removes {
+        let (parent, key) = path.rsplit_once('.').unwrap_or(("", path));
+        let parent = if parent.is_empty() {
+            Some(&mut value)
+        } else {
+            value.pointer_mut(&format!("/{}", parent.replace('.', "/")))
+        };
+        if let Some(obj) = parent.and_then(serde_json::Value::as_object_mut) {
+            obj.remove(key);
+        }
+    }
+    let mut config = config::Config::from_value(value).expect("make_config");
     for (k, v) in overrides {
         config.put(k, *v).expect("override");
     }
@@ -93,8 +114,8 @@ impl Backend for ProtoBackend {
             api.options.as_ref().map_or(0, |o| o.locations.len())
         )
     }
-    fn serialize_height(&self, _api: &Api, heights: &[f64], _ranges: &[f64]) -> String {
-        format!("{heights:?}")
+    fn serialize_height(&self, _api: &Api, heights: &[f64], ranges: &[f64]) -> String {
+        serde_json::json!({"height": heights, "range": ranges}).to_string()
     }
     fn serialize_transit_available(&self, api: &Api) -> String {
         let flags: Vec<bool> = api
@@ -104,12 +125,21 @@ impl Backend for ProtoBackend {
             .unwrap_or_default();
         format!("{flags:?}")
     }
+    /// The osrm error for the osrm format, otherwise the error fields as json (not necessarily
+    /// in tyr's member order).
     fn serialize_error(&self, error: &ValhallaError, api: &mut Api) -> Vec<u8> {
         worker::service::record_error(error, api);
-        format!(
-            r#"{{"error_code":{},"error":"{}","status_code":{}}}"#,
-            error.code, error.message, error.http_code
-        )
+        let format = api.options.as_ref().map_or(0, |o| o.format);
+        if format == proto::options::Format::Osrm as i32 {
+            return error.osrm_error.clone().into_bytes();
+        }
+        serde_json::json!({
+            "error_code": error.code,
+            "error": error.message,
+            "status_code": error.http_code,
+            "status": error.http_message,
+        })
+        .to_string()
         .into_bytes()
     }
 }

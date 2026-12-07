@@ -35,6 +35,7 @@ tracing.workspace = true
 [dev-dependencies]
 baldr = { path = "../baldr" }
 midgard = { path = "../midgard" }
+skadi = { path = "../skadi" }
 prost.workspace = true
 tower.workspace = true
 http-body-util = "0.1"
