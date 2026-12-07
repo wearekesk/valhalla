@@ -156,6 +156,15 @@ impl BidirectionalAStar {
         }
     }
 
+    /// The capacities of the forward and reverse edge label vectors.
+    #[must_use]
+    pub fn edgelabels_capacity(&self) -> (usize, usize) {
+        (
+            self.edgelabels_forward.capacity(),
+            self.edgelabels_reverse.capacity(),
+        )
+    }
+
     /// The travel type of the costing of the last search.
     #[must_use]
     pub fn travel_type(&self) -> u8 {
