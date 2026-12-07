@@ -180,10 +180,7 @@ fn instructions_same_name_left_forward_same_name_no_left() {
     let result = route(left_forward_map(), &["A", "D"]);
 
     // turn_degree=329
-    expect_maneuvers(
-        &result,
-        &[ManeuverType::KStart, ManeuverType::KDestination],
-    );
+    expect_maneuvers(&result, &[ManeuverType::KStart, ManeuverType::KDestination]);
 }
 
 fn turn_left_toward_map() -> &'static Map {

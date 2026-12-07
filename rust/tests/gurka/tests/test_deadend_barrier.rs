@@ -168,10 +168,7 @@ fn bollard_barrier_bike_restricted() {
         let nodes = gurka::nodes! {
             "1" => {"barrier" => barrier, "bicycle" => "no"},
         };
-        let map = build(
-            &nodes,
-            "test/data/deadend_bollarrd_bike_restricted_barrier",
-        );
+        let map = build(&nodes, "test/data/deadend_bollarrd_bike_restricted_barrier");
 
         // auto
         expect_no_path(&map, "auto");

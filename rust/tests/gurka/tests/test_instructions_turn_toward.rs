@@ -1,5 +1,7 @@
 //! Port of `test/gurka/test_instructions_turn_toward.cc`.
 
+#![allow(clippy::too_many_arguments)]
+
 use std::sync::OnceLock;
 
 use gurka::assert::raw::{expect_instructions_at_maneuver_index, expect_maneuvers};

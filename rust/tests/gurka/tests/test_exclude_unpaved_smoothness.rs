@@ -312,6 +312,7 @@ fn standalone_smoothness_no_surface() {
             "test/data/gurka_smoothness_no_surface",
         );
 
+        #[allow(clippy::match_same_arms)]
         let expected = match smoothness_tag.1.as_str() {
             "excellent" | "good" => Surface::PavedSmooth,
             "intermediate" => Surface::PavedRough,
