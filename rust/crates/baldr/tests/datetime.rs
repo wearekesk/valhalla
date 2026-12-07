@@ -1,5 +1,21 @@
 //! Port of `test/datetime.cc`.
 
+// literals and conversions are transcribed from the C++ test
+#![allow(
+    clippy::unreadable_literal,
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_precision_loss,
+    clippy::cast_sign_loss,
+    clippy::too_many_lines,
+    clippy::assert_is_empty,
+    clippy::doc_markdown,
+    clippy::format_collect,
+    clippy::if_not_else,
+    clippy::map_unwrap_or,
+    clippy::trivially_copy_pass_by_ref
+)]
+
 use std::collections::HashSet;
 
 use baldr::wave1::datetime::{self as dt, TimeZone, TzSysInfoCache};
@@ -74,24 +90,38 @@ fn try_get_days_from_pivot_date(date_time: &str, expected_days: u32) {
 }
 
 fn try_get_dow(date_time: &str, expected_dow: u32) {
-    assert_eq!(dt::day_of_week_mask(date_time), expected_dow, "Incorrect dow {date_time}");
+    assert_eq!(
+        dt::day_of_week_mask(date_time),
+        expected_dow,
+        "Incorrect dow {date_time}"
+    );
 }
 
 fn try_get_duration(date_time: &str, seconds: u32, expected_date_time: &str) {
     let tz = tz("America/New_York");
-    assert_eq!(dt::get_duration(date_time, seconds, tz), expected_date_time, "Incorrect duration");
+    assert_eq!(
+        dt::get_duration(date_time, seconds, tz),
+        expected_date_time,
+        "Incorrect duration"
+    );
 }
 
 fn try_get_seconds_from_midnight(date_time: &str, expected_seconds: u32) {
     let secs = dt::seconds_from_midnight(date_time).unwrap();
-    assert_eq!(secs, expected_seconds, "Incorrect number of seconds from {date_time}");
+    assert_eq!(
+        secs, expected_seconds,
+        "Incorrect number of seconds from {date_time}"
+    );
 }
 
 fn try_iso_date_time() {
     for name in ["America/New_York", "America/Chicago", "Africa/Lagos"] {
         let tz = tz(name);
         let current_date_time = dt::iso_date_time(Some(tz));
-        let time = current_date_time.find('T').map(|i| &current_date_time[i + 1..]).unwrap_or("");
+        let time = current_date_time
+            .find('T')
+            .map(|i| &current_date_time[i + 1..])
+            .unwrap_or("");
         assert_eq!(
             test_iso_date_time(dt::day_of_week_mask(&current_date_time), time, Some(tz)),
             current_date_time,
@@ -101,13 +131,24 @@ fn try_iso_date_time() {
 }
 
 fn try_test_is_valid(date: &str, return_value: bool) {
-    assert_eq!(dt::is_iso_valid(date), return_value, "Test is_iso_valid failed: {date}");
+    assert_eq!(
+        dt::is_iso_valid(date),
+        return_value,
+        "Test is_iso_valid failed: {date}"
+    );
 }
 
 fn try_test_dst(origin_seconds: u64, dest_seconds: u64, o_value: &str, d_value: &str) {
     let tz = tz("America/New_York");
     let (mut iso_origin, mut iso_dest) = (String::new(), String::new());
-    dt::seconds_to_date_pair(origin_seconds, dest_seconds, Some(tz), Some(tz), &mut iso_origin, &mut iso_dest);
+    dt::seconds_to_date_pair(
+        origin_seconds,
+        dest_seconds,
+        Some(tz),
+        Some(tz),
+        &mut iso_origin,
+        &mut iso_dest,
+    );
     assert_eq!(iso_origin, o_value, "Test origin DST failed.");
     assert_eq!(iso_dest, d_value, "Test destination DST failed.");
 }
@@ -136,13 +177,27 @@ fn try_is_restricted(td: &TimeDomain, date: &str, expected_value: bool) {
     );
 }
 
-fn try_test_timezone_diff(date_time: u64, expected1: &str, expected2: &str, time_zone1: &str, time_zone2: &str) {
+fn try_test_timezone_diff(
+    date_time: u64,
+    expected1: &str,
+    expected2: &str,
+    time_zone1: &str,
+    time_zone2: &str,
+) {
     let tz1 = tz(time_zone1);
     let tz2 = tz(time_zone2);
     let diff = dt::timezone_diff(date_time, Some(tz1), Some(tz2), None);
     let dt_ = date_time.wrapping_add_signed(i64::from(diff));
-    assert_eq!(dt::seconds_to_date(dt_, Some(tz1), true), expected1, "Timezone Diff test #1: {date_time}");
-    assert_eq!(dt::seconds_to_date(dt_, Some(tz2), true), expected2, "Timezone Diff test #2: {date_time}");
+    assert_eq!(
+        dt::seconds_to_date(dt_, Some(tz1), true),
+        expected1,
+        "Timezone Diff test #1: {date_time}"
+    );
+    assert_eq!(
+        dt::seconds_to_date(dt_, Some(tz2), true),
+        expected2,
+        "Timezone Diff test #2: {date_time}"
+    );
 }
 
 #[test]
@@ -152,16 +207,32 @@ fn date_time_test_iso_date_time() {
 
 #[test]
 fn date_time_test_day_of_week() {
-    assert_eq!(dt::day_of_week("2018-07-22T10:00"), 0, "DateTime::day_of_week failed: 0 expected");
-    assert_eq!(dt::day_of_week("2018-07-26T10:00"), 4, "DateTime::day_of_week failed: 4 expected");
-    assert_eq!(dt::day_of_week("2019-11-06T17:15"), 3, "DateTime::day_of_week failed: 3 expected");
+    assert_eq!(
+        dt::day_of_week("2018-07-22T10:00"),
+        0,
+        "DateTime::day_of_week failed: 0 expected"
+    );
+    assert_eq!(
+        dt::day_of_week("2018-07-26T10:00"),
+        4,
+        "DateTime::day_of_week failed: 4 expected"
+    );
+    assert_eq!(
+        dt::day_of_week("2019-11-06T17:15"),
+        3,
+        "DateTime::day_of_week failed: 3 expected"
+    );
 }
 
 #[test]
 fn date_time_timezone_aliases() {
     let db = dt::get_tz_db();
     // old deprecated timezone name (pre-2023) or renamed timezones (after 2023)
-    let pairs = [("America/Godthab", "America/Nuuk"), ("Pacific/Enderbury", "Pacific/Kanton"), ("Europe/Kiev", "Europe/Kyiv")];
+    let pairs = [
+        ("America/Godthab", "America/Nuuk"),
+        ("Pacific/Enderbury", "Pacific/Kanton"),
+        ("Europe/Kiev", "Europe/Kyiv"),
+    ];
     for (alias, target) in pairs {
         let alias_tz = db.from_index(db.to_index(alias).unwrap());
         assert_eq!(alias_tz, db.from_index(db.to_index(target).unwrap()));
@@ -214,27 +285,78 @@ fn date_time_diff_caching() {
 
     // with cache NY to LA
     let mut cache = TzSysInfoCache::new();
-    let diff = dt::timezone_diff(1_586_660_072, db.from_index(110), db.from_index(94), Some(&mut cache));
+    let diff = dt::timezone_diff(
+        1_586_660_072,
+        db.from_index(110),
+        db.from_index(94),
+        Some(&mut cache),
+    );
     assert_eq!(diff, -3 * 60 * 60);
 
     // number of calls, origin tz index, destination tz index
     let test_cases: [(u64, usize, usize); 62] = [
-        (6452, 335, 162), (3645, 335, 168), (5069, 335, 172), (10504, 335, 178),
-        (1018, 335, 183), (2135, 335, 185), (12963, 335, 19), (11185, 335, 192),
-        (3111, 335, 206), (1376, 335, 215), (879, 335, 224), (15, 335, 225),
-        (6, 335, 282), (2, 335, 283), (42752, 335, 292), (721, 335, 293),
-        (316, 335, 294), (24172, 335, 295), (40214, 335, 296), (222_265, 335, 297),
-        (34260, 335, 298), (31236, 335, 299), (41881, 335, 3), (22906, 335, 300),
-        (3801, 335, 301), (12679, 335, 302), (10275, 335, 303), (124, 335, 304),
-        (15081, 335, 305), (70057, 335, 306), (2644, 335, 307), (25880, 335, 308),
-        (63690, 335, 310), (236_131, 335, 311), (5204, 335, 312), (198_463, 335, 313),
-        (1734, 335, 314), (24245, 335, 315), (327, 335, 316), (52221, 335, 317),
-        (47325, 335, 318), (294_048, 335, 319), (31134, 335, 320), (6659, 335, 321),
-        (162_188, 335, 322), (1293, 335, 324), (1810, 335, 325), (7024, 335, 326),
-        (22842, 335, 327), (3140, 335, 328), (3130, 335, 329), (16, 335, 330),
-        (832, 335, 331), (45630, 335, 332), (14803, 335, 333), (1678, 335, 334),
-        (952, 335, 336), (26620, 335, 337), (12772, 335, 5), (20213, 335, 6),
-        (123, 335, 7), (2, 335, 8),
+        (6452, 335, 162),
+        (3645, 335, 168),
+        (5069, 335, 172),
+        (10504, 335, 178),
+        (1018, 335, 183),
+        (2135, 335, 185),
+        (12963, 335, 19),
+        (11185, 335, 192),
+        (3111, 335, 206),
+        (1376, 335, 215),
+        (879, 335, 224),
+        (15, 335, 225),
+        (6, 335, 282),
+        (2, 335, 283),
+        (42752, 335, 292),
+        (721, 335, 293),
+        (316, 335, 294),
+        (24172, 335, 295),
+        (40214, 335, 296),
+        (222_265, 335, 297),
+        (34260, 335, 298),
+        (31236, 335, 299),
+        (41881, 335, 3),
+        (22906, 335, 300),
+        (3801, 335, 301),
+        (12679, 335, 302),
+        (10275, 335, 303),
+        (124, 335, 304),
+        (15081, 335, 305),
+        (70057, 335, 306),
+        (2644, 335, 307),
+        (25880, 335, 308),
+        (63690, 335, 310),
+        (236_131, 335, 311),
+        (5204, 335, 312),
+        (198_463, 335, 313),
+        (1734, 335, 314),
+        (24245, 335, 315),
+        (327, 335, 316),
+        (52221, 335, 317),
+        (47325, 335, 318),
+        (294_048, 335, 319),
+        (31134, 335, 320),
+        (6659, 335, 321),
+        (162_188, 335, 322),
+        (1293, 335, 324),
+        (1810, 335, 325),
+        (7024, 335, 326),
+        (22842, 335, 327),
+        (3140, 335, 328),
+        (3130, 335, 329),
+        (16, 335, 330),
+        (832, 335, 331),
+        (45630, 335, 332),
+        (14803, 335, 333),
+        (1678, 335, 334),
+        (952, 335, 336),
+        (26620, 335, 337),
+        (12772, 335, 5),
+        (20213, 335, 6),
+        (123, 335, 7),
+        (2, 335, 8),
     ];
 
     // some of the above tz indices point to the same tz bcs of deprecations
@@ -269,7 +391,10 @@ fn tz_map_covers_every_zone() {
     assert_eq!(dt::check_tz_map(), "");
     // every zone of the release must load from the bundled tzdb
     for zone in dt::tzdata_zone_names() {
-        assert!(jiff_tzdb::get(zone).is_some(), "{zone} missing from jiff-tzdb");
+        assert!(
+            jiff_tzdb::get(zone).is_some(),
+            "{zone} missing from jiff-tzdb"
+        );
     }
 }
 
@@ -358,56 +483,291 @@ fn date_time_test_is_valid() {
 fn date_time_test_dst() {
     // bunch of tests for the start and end of dst using startat and arriveby
 
-    try_test_dst(1457845200, 1457858104, "2016-03-13T00:00-05:00", "2016-03-13T04:35-04:00");
-    try_test_dst(1457848800, 1457860508, "2016-03-13T01:00-05:00", "2016-03-13T05:15-04:00");
-    try_test_dst(1457852100, 1457853188, "2016-03-13T01:55-05:00", "2016-03-13T03:13-04:00");
-    try_test_dst(1457852400, 1457853488, "2016-03-13T03:00-04:00", "2016-03-13T03:18-04:00");
-    try_test_dst(1457854200, 1457859493, "2016-03-13T03:30-04:00", "2016-03-13T04:58-04:00");
-    try_test_dst(1457855700, 1457856788, "2016-03-13T03:55-04:00", "2016-03-13T04:13-04:00");
-    try_test_dst(1457852400, 1457853488, "2016-03-13T03:00-04:00", "2016-03-13T03:18-04:00");
-    try_test_dst(1457853300, 1457854388, "2016-03-13T03:15-04:00", "2016-03-13T03:33-04:00");
+    try_test_dst(
+        1457845200,
+        1457858104,
+        "2016-03-13T00:00-05:00",
+        "2016-03-13T04:35-04:00",
+    );
+    try_test_dst(
+        1457848800,
+        1457860508,
+        "2016-03-13T01:00-05:00",
+        "2016-03-13T05:15-04:00",
+    );
+    try_test_dst(
+        1457852100,
+        1457853188,
+        "2016-03-13T01:55-05:00",
+        "2016-03-13T03:13-04:00",
+    );
+    try_test_dst(
+        1457852400,
+        1457853488,
+        "2016-03-13T03:00-04:00",
+        "2016-03-13T03:18-04:00",
+    );
+    try_test_dst(
+        1457854200,
+        1457859493,
+        "2016-03-13T03:30-04:00",
+        "2016-03-13T04:58-04:00",
+    );
+    try_test_dst(
+        1457855700,
+        1457856788,
+        "2016-03-13T03:55-04:00",
+        "2016-03-13T04:13-04:00",
+    );
+    try_test_dst(
+        1457852400,
+        1457853488,
+        "2016-03-13T03:00-04:00",
+        "2016-03-13T03:18-04:00",
+    );
+    try_test_dst(
+        1457853300,
+        1457854388,
+        "2016-03-13T03:15-04:00",
+        "2016-03-13T03:33-04:00",
+    );
 
-    try_test_dst(1478406600, 1478407484, "2016-11-06T00:30-04:00", "2016-11-06T00:44-04:00");
-    try_test_dst(1478408340, 1478409215, "2016-11-06T00:59-04:00", "2016-11-06T01:13-04:00");
-    try_test_dst(1478408340, 1478413633, "2016-11-06T00:59-04:00", "2016-11-06T01:27-05:00");
-    try_test_dst(1478413800, 1478414684, "2016-11-06T01:30-05:00", "2016-11-06T01:44-05:00");
-    try_test_dst(1478413800, 1478418104, "2016-11-06T01:30-05:00", "2016-11-06T02:41-05:00");
-    try_test_dst(1478415600, 1478420893, "2016-11-06T02:00-05:00", "2016-11-06T03:28-05:00");
-    try_test_dst(1478412000, 1478417293, "2016-11-06T01:00-05:00", "2016-11-06T02:28-05:00");
-    try_test_dst(1478419200, 1478424493, "2016-11-06T03:00-05:00", "2016-11-06T04:28-05:00");
-    try_test_dst(1478408340, 1478420602, "2016-11-06T00:59-04:00", "2016-11-06T03:23-05:00");
-    try_test_dst(1479016740, 1479029002, "2016-11-13T00:59-05:00", "2016-11-13T04:23-05:00");
+    try_test_dst(
+        1478406600,
+        1478407484,
+        "2016-11-06T00:30-04:00",
+        "2016-11-06T00:44-04:00",
+    );
+    try_test_dst(
+        1478408340,
+        1478409215,
+        "2016-11-06T00:59-04:00",
+        "2016-11-06T01:13-04:00",
+    );
+    try_test_dst(
+        1478408340,
+        1478413633,
+        "2016-11-06T00:59-04:00",
+        "2016-11-06T01:27-05:00",
+    );
+    try_test_dst(
+        1478413800,
+        1478414684,
+        "2016-11-06T01:30-05:00",
+        "2016-11-06T01:44-05:00",
+    );
+    try_test_dst(
+        1478413800,
+        1478418104,
+        "2016-11-06T01:30-05:00",
+        "2016-11-06T02:41-05:00",
+    );
+    try_test_dst(
+        1478415600,
+        1478420893,
+        "2016-11-06T02:00-05:00",
+        "2016-11-06T03:28-05:00",
+    );
+    try_test_dst(
+        1478412000,
+        1478417293,
+        "2016-11-06T01:00-05:00",
+        "2016-11-06T02:28-05:00",
+    );
+    try_test_dst(
+        1478419200,
+        1478424493,
+        "2016-11-06T03:00-05:00",
+        "2016-11-06T04:28-05:00",
+    );
+    try_test_dst(
+        1478408340,
+        1478420602,
+        "2016-11-06T00:59-04:00",
+        "2016-11-06T03:23-05:00",
+    );
+    try_test_dst(
+        1479016740,
+        1479029002,
+        "2016-11-13T00:59-05:00",
+        "2016-11-13T04:23-05:00",
+    );
 
-    try_test_dst(1457847695, 1457848800, "2016-03-13T00:41-05:00", "2016-03-13T01:00-05:00");
-    try_test_dst(1457851295, 1457852400, "2016-03-13T01:41-05:00", "2016-03-13T03:00-04:00");
-    try_test_dst(1457853095, 1457854200, "2016-03-13T03:11-04:00", "2016-03-13T03:30-04:00");
-    try_test_dst(1457851595, 1457852700, "2016-03-13T01:46-05:00", "2016-03-13T03:05-04:00");
-    try_test_dst(1457851595, 1457852700, "2016-03-13T01:46-05:00", "2016-03-13T03:05-04:00");
-    try_test_dst(1457846553, 1457852400, "2016-03-13T00:22-05:00", "2016-03-13T03:00-04:00");
-    try_test_dst(1457847453, 1457852700, "2016-03-13T00:37-05:00", "2016-03-13T03:05-04:00");
-    try_test_dst(1457933853, 1457939100, "2016-03-14T01:37-04:00", "2016-03-14T03:05-04:00");
-    try_test_dst(1457848559, 1457856300, "2016-03-13T00:55-05:00", "2016-03-13T04:05-04:00");
-    try_test_dst(1457847978, 1457856000, "2016-03-13T00:46-05:00", "2016-03-13T04:00-04:00");
-    try_test_dst(1457934378, 1457942400, "2016-03-14T01:46-04:00", "2016-03-14T04:00-04:00");
+    try_test_dst(
+        1457847695,
+        1457848800,
+        "2016-03-13T00:41-05:00",
+        "2016-03-13T01:00-05:00",
+    );
+    try_test_dst(
+        1457851295,
+        1457852400,
+        "2016-03-13T01:41-05:00",
+        "2016-03-13T03:00-04:00",
+    );
+    try_test_dst(
+        1457853095,
+        1457854200,
+        "2016-03-13T03:11-04:00",
+        "2016-03-13T03:30-04:00",
+    );
+    try_test_dst(
+        1457851595,
+        1457852700,
+        "2016-03-13T01:46-05:00",
+        "2016-03-13T03:05-04:00",
+    );
+    try_test_dst(
+        1457851595,
+        1457852700,
+        "2016-03-13T01:46-05:00",
+        "2016-03-13T03:05-04:00",
+    );
+    try_test_dst(
+        1457846553,
+        1457852400,
+        "2016-03-13T00:22-05:00",
+        "2016-03-13T03:00-04:00",
+    );
+    try_test_dst(
+        1457847453,
+        1457852700,
+        "2016-03-13T00:37-05:00",
+        "2016-03-13T03:05-04:00",
+    );
+    try_test_dst(
+        1457933853,
+        1457939100,
+        "2016-03-14T01:37-04:00",
+        "2016-03-14T03:05-04:00",
+    );
+    try_test_dst(
+        1457848559,
+        1457856300,
+        "2016-03-13T00:55-05:00",
+        "2016-03-13T04:05-04:00",
+    );
+    try_test_dst(
+        1457847978,
+        1457856000,
+        "2016-03-13T00:46-05:00",
+        "2016-03-13T04:00-04:00",
+    );
+    try_test_dst(
+        1457934378,
+        1457942400,
+        "2016-03-14T01:46-04:00",
+        "2016-03-14T04:00-04:00",
+    );
 
-    try_test_dst(1478406871, 1478415600, "2016-11-06T00:34-04:00", "2016-11-06T02:00-05:00");
-    try_test_dst(1478493271, 1478502000, "2016-11-06T23:34-05:00", "2016-11-07T02:00-05:00");
-    try_test_dst(1478410471, 1478419200, "2016-11-06T01:34-04:00", "2016-11-06T03:00-05:00");
-    try_test_dst(1478496871, 1478505600, "2016-11-07T00:34-05:00", "2016-11-07T03:00-05:00");
-    try_test_dst(1478414071, 1478422800, "2016-11-06T01:34-05:00", "2016-11-06T04:00-05:00");
-    try_test_dst(1478500471, 1478509200, "2016-11-07T01:34-05:00", "2016-11-07T04:00-05:00");
-    try_test_dst(1478410406, 1478422800, "2016-11-06T01:33-04:00", "2016-11-06T04:00-05:00");
-    try_test_dst(1478496806, 1478509200, "2016-11-07T00:33-05:00", "2016-11-07T04:00-05:00");
-    try_test_dst(1478406806, 1478419200, "2016-11-06T00:33-04:00", "2016-11-06T03:00-05:00");
-    try_test_dst(1478493206, 1478505600, "2016-11-06T23:33-05:00", "2016-11-07T03:00-05:00");
-    try_test_dst(1478403206, 1478415600, "2016-11-05T23:33-04:00", "2016-11-06T02:00-05:00");
-    try_test_dst(1478489606, 1478502000, "2016-11-06T22:33-05:00", "2016-11-07T02:00-05:00");
-    try_test_dst(1478399606, 1478412000, "2016-11-05T22:33-04:00", "2016-11-06T01:00-05:00");
-    try_test_dst(1478486006, 1478498400, "2016-11-06T21:33-05:00", "2016-11-07T01:00-05:00");
-    try_test_dst(1478409968, 1478412000, "2016-11-06T01:26-04:00", "2016-11-06T01:00-05:00");
-    try_test_dst(1478410268, 1478412300, "2016-11-06T01:31-04:00", "2016-11-06T01:05-05:00");
-    try_test_dst(1478413868, 1478415900, "2016-11-06T01:31-05:00", "2016-11-06T02:05-05:00");
-    try_test_dst(1478417468, 1478419500, "2016-11-06T02:31-05:00", "2016-11-06T03:05-05:00");
+    try_test_dst(
+        1478406871,
+        1478415600,
+        "2016-11-06T00:34-04:00",
+        "2016-11-06T02:00-05:00",
+    );
+    try_test_dst(
+        1478493271,
+        1478502000,
+        "2016-11-06T23:34-05:00",
+        "2016-11-07T02:00-05:00",
+    );
+    try_test_dst(
+        1478410471,
+        1478419200,
+        "2016-11-06T01:34-04:00",
+        "2016-11-06T03:00-05:00",
+    );
+    try_test_dst(
+        1478496871,
+        1478505600,
+        "2016-11-07T00:34-05:00",
+        "2016-11-07T03:00-05:00",
+    );
+    try_test_dst(
+        1478414071,
+        1478422800,
+        "2016-11-06T01:34-05:00",
+        "2016-11-06T04:00-05:00",
+    );
+    try_test_dst(
+        1478500471,
+        1478509200,
+        "2016-11-07T01:34-05:00",
+        "2016-11-07T04:00-05:00",
+    );
+    try_test_dst(
+        1478410406,
+        1478422800,
+        "2016-11-06T01:33-04:00",
+        "2016-11-06T04:00-05:00",
+    );
+    try_test_dst(
+        1478496806,
+        1478509200,
+        "2016-11-07T00:33-05:00",
+        "2016-11-07T04:00-05:00",
+    );
+    try_test_dst(
+        1478406806,
+        1478419200,
+        "2016-11-06T00:33-04:00",
+        "2016-11-06T03:00-05:00",
+    );
+    try_test_dst(
+        1478493206,
+        1478505600,
+        "2016-11-06T23:33-05:00",
+        "2016-11-07T03:00-05:00",
+    );
+    try_test_dst(
+        1478403206,
+        1478415600,
+        "2016-11-05T23:33-04:00",
+        "2016-11-06T02:00-05:00",
+    );
+    try_test_dst(
+        1478489606,
+        1478502000,
+        "2016-11-06T22:33-05:00",
+        "2016-11-07T02:00-05:00",
+    );
+    try_test_dst(
+        1478399606,
+        1478412000,
+        "2016-11-05T22:33-04:00",
+        "2016-11-06T01:00-05:00",
+    );
+    try_test_dst(
+        1478486006,
+        1478498400,
+        "2016-11-06T21:33-05:00",
+        "2016-11-07T01:00-05:00",
+    );
+    try_test_dst(
+        1478409968,
+        1478412000,
+        "2016-11-06T01:26-04:00",
+        "2016-11-06T01:00-05:00",
+    );
+    try_test_dst(
+        1478410268,
+        1478412300,
+        "2016-11-06T01:31-04:00",
+        "2016-11-06T01:05-05:00",
+    );
+    try_test_dst(
+        1478413868,
+        1478415900,
+        "2016-11-06T01:31-05:00",
+        "2016-11-06T02:05-05:00",
+    );
+    try_test_dst(
+        1478417468,
+        1478419500,
+        "2016-11-06T02:31-05:00",
+        "2016-11-06T03:05-05:00",
+    );
 }
 
 #[test]
@@ -543,7 +903,7 @@ fn date_time_test_is_restricted() {
     try_is_restricted(&td, "2020-03-02T21:21", false);
 
     td = TimeDomain::new(74766824767740); // Jan 04-Jan 01 Mo-Sa
-    // Jan 03
+                                          // Jan 03
     try_is_restricted(&td, "2020-01-03T22:21", false);
     try_is_restricted(&td, "2021-01-03T21:21", false);
     // sundays
@@ -557,7 +917,7 @@ fn date_time_test_is_restricted() {
     try_is_restricted(&td, "2020-03-02T16:00", true);
 
     td = TimeDomain::new(74766824773120); // Jan 04-Jan 01 22:00-24:00
-    // Jan 03
+                                          // Jan 03
     try_is_restricted(&td, "2020-01-03T22:21", false);
     try_is_restricted(&td, "2021-01-03T21:21", false);
 
@@ -571,7 +931,7 @@ fn date_time_test_is_restricted() {
     try_is_restricted(&td, "2020-03-01T21:21", false);
 
     td = TimeDomain::new(74766824767488); // Jan 04-Jan 01
-    // Jan 03
+                                          // Jan 03
     try_is_restricted(&td, "2020-01-03T22:21", false);
     try_is_restricted(&td, "2020-01-03T21:21", false);
 
@@ -625,46 +985,159 @@ fn date_time_test_is_restricted() {
 #[test]
 fn date_time_test_timezone_diff() {
     // dst tests
-    try_test_timezone_diff(1478493271, "2016-11-06T23:34-05:00", "2016-11-06T23:34-05:00", "America/New_York", "America/New_York");
-    try_test_timezone_diff(1478410471, "2016-11-06T01:34-04:00", "2016-11-06T01:34-04:00", "America/New_York", "America/New_York");
-    try_test_timezone_diff(1478419200, "2016-11-06T03:00-05:00", "2016-11-06T03:00-05:00", "America/New_York", "America/New_York");
-    try_test_timezone_diff(1457847695, "2016-03-13T00:41-05:00", "2016-03-13T00:41-05:00", "America/New_York", "America/New_York");
-    try_test_timezone_diff(1457848800, "2016-03-13T01:00-05:00", "2016-03-13T01:00-05:00", "America/New_York", "America/New_York");
-    try_test_timezone_diff(1457851295, "2016-03-13T01:41-05:00", "2016-03-13T01:41-05:00", "America/New_York", "America/New_York");
-    try_test_timezone_diff(1457852400, "2016-03-13T03:00-04:00", "2016-03-13T03:00-04:00", "America/New_York", "America/New_York");
+    try_test_timezone_diff(
+        1478493271,
+        "2016-11-06T23:34-05:00",
+        "2016-11-06T23:34-05:00",
+        "America/New_York",
+        "America/New_York",
+    );
+    try_test_timezone_diff(
+        1478410471,
+        "2016-11-06T01:34-04:00",
+        "2016-11-06T01:34-04:00",
+        "America/New_York",
+        "America/New_York",
+    );
+    try_test_timezone_diff(
+        1478419200,
+        "2016-11-06T03:00-05:00",
+        "2016-11-06T03:00-05:00",
+        "America/New_York",
+        "America/New_York",
+    );
+    try_test_timezone_diff(
+        1457847695,
+        "2016-03-13T00:41-05:00",
+        "2016-03-13T00:41-05:00",
+        "America/New_York",
+        "America/New_York",
+    );
+    try_test_timezone_diff(
+        1457848800,
+        "2016-03-13T01:00-05:00",
+        "2016-03-13T01:00-05:00",
+        "America/New_York",
+        "America/New_York",
+    );
+    try_test_timezone_diff(
+        1457851295,
+        "2016-03-13T01:41-05:00",
+        "2016-03-13T01:41-05:00",
+        "America/New_York",
+        "America/New_York",
+    );
+    try_test_timezone_diff(
+        1457852400,
+        "2016-03-13T03:00-04:00",
+        "2016-03-13T03:00-04:00",
+        "America/New_York",
+        "America/New_York",
+    );
 
     // crossing tz
     // 2018-04-25T21:09-06:00 = 1524712192
     // if you are in mtn tz and go to la tz, subtract one hour
-    try_test_timezone_diff(1524712192, "2018-04-25T20:09-06:00", "2018-04-25T19:09-07:00", "America/Denver", "America/Los_Angeles");
+    try_test_timezone_diff(
+        1524712192,
+        "2018-04-25T20:09-06:00",
+        "2018-04-25T19:09-07:00",
+        "America/Denver",
+        "America/Los_Angeles",
+    );
     // 2018-04-25T20:09-07:00 = 1524712192
     // if you are in la tz and go to mtn tz, add one hour
-    try_test_timezone_diff(1524712192, "2018-04-25T21:09-07:00", "2018-04-25T22:09-06:00", "America/Los_Angeles", "America/Denver");
+    try_test_timezone_diff(
+        1524712192,
+        "2018-04-25T21:09-07:00",
+        "2018-04-25T22:09-06:00",
+        "America/Los_Angeles",
+        "America/Denver",
+    );
 
     // 2018-04-25T21:09-06:00 = 1524712192
-    try_test_timezone_diff(1524712192, "2018-04-25T20:09-06:00", "2018-04-25T19:09-07:00", "America/Denver", "America/Los_Angeles");
+    try_test_timezone_diff(
+        1524712192,
+        "2018-04-25T20:09-06:00",
+        "2018-04-25T19:09-07:00",
+        "America/Denver",
+        "America/Los_Angeles",
+    );
     // 2018-04-25T20:09-07:00 = 1524712192
     // if you are in la tz and go to mtn tz, add one hour
-    try_test_timezone_diff(1524712192, "2018-04-25T21:09-07:00", "2018-04-25T22:09-06:00", "America/Los_Angeles", "America/Denver");
+    try_test_timezone_diff(
+        1524712192,
+        "2018-04-25T21:09-07:00",
+        "2018-04-25T22:09-06:00",
+        "America/Los_Angeles",
+        "America/Denver",
+    );
 
     // 2018-04-25T23:09-04:00 = 1524712192
-    try_test_timezone_diff(1524712192, "2018-04-25T20:09-04:00", "2018-04-25T17:09-07:00", "America/New_York", "America/Los_Angeles");
+    try_test_timezone_diff(
+        1524712192,
+        "2018-04-25T20:09-04:00",
+        "2018-04-25T17:09-07:00",
+        "America/New_York",
+        "America/Los_Angeles",
+    );
     // 2018-04-25T20:09-07:00 = 1524712192
-    try_test_timezone_diff(1524712192, "2018-04-25T23:09-07:00", "2018-04-26T02:09-04:00", "America/Los_Angeles", "America/New_York");
+    try_test_timezone_diff(
+        1524712192,
+        "2018-04-25T23:09-07:00",
+        "2018-04-26T02:09-04:00",
+        "America/Los_Angeles",
+        "America/New_York",
+    );
 
     // 2018-04-25T23:09-04:00 = 1524712192
-    try_test_timezone_diff(1524712192, "2018-04-25T20:09-04:00", "2018-04-25T17:09-07:00", "America/New_York", "America/Los_Angeles");
+    try_test_timezone_diff(
+        1524712192,
+        "2018-04-25T20:09-04:00",
+        "2018-04-25T17:09-07:00",
+        "America/New_York",
+        "America/Los_Angeles",
+    );
     // 2018-04-25T20:09-07:00 = 1524712192
-    try_test_timezone_diff(1524712192, "2018-04-25T23:09-07:00", "2018-04-26T02:09-04:00", "America/Los_Angeles", "America/New_York");
+    try_test_timezone_diff(
+        1524712192,
+        "2018-04-25T23:09-07:00",
+        "2018-04-26T02:09-04:00",
+        "America/Los_Angeles",
+        "America/New_York",
+    );
 
     // 2018-04-25T23:09-04:00 = 1524712192
-    try_test_timezone_diff(1524712192, "2018-04-26T05:09-04:00", "2018-04-26T11:09+02:00", "America/New_York", "Europe/Berlin");
+    try_test_timezone_diff(
+        1524712192,
+        "2018-04-26T05:09-04:00",
+        "2018-04-26T11:09+02:00",
+        "America/New_York",
+        "Europe/Berlin",
+    );
     // 2018-04-26T05:09+02:00 = 1524712192
-    try_test_timezone_diff(1524712192, "2018-04-25T23:09+02:00", "2018-04-25T17:09-04:00", "Europe/Berlin", "America/New_York");
+    try_test_timezone_diff(
+        1524712192,
+        "2018-04-25T23:09+02:00",
+        "2018-04-25T17:09-04:00",
+        "Europe/Berlin",
+        "America/New_York",
+    );
 
     // 2018-04-25T23:09-04:00 = 1524712192
-    try_test_timezone_diff(1524712192, "2018-04-26T05:09-04:00", "2018-04-26T11:09+02:00", "America/New_York", "Europe/Berlin");
+    try_test_timezone_diff(
+        1524712192,
+        "2018-04-26T05:09-04:00",
+        "2018-04-26T11:09+02:00",
+        "America/New_York",
+        "Europe/Berlin",
+    );
     // 2018-04-26T05:09+02:00 = 1524712192
-    try_test_timezone_diff(1524712192, "2018-04-25T23:09+02:00", "2018-04-25T17:09-04:00", "Europe/Berlin", "America/New_York");
+    try_test_timezone_diff(
+        1524712192,
+        "2018-04-25T23:09+02:00",
+        "2018-04-25T17:09-04:00",
+        "Europe/Berlin",
+        "America/New_York",
+    );
 }
-

@@ -15,31 +15,63 @@ fn try_equals(text: &str, is_route_number: bool) {
 }
 
 fn try_starts_with(street_name: &StreetName, prefix: &str) {
-    assert!(street_name.starts_with(prefix), "{}: Incorrect StartsWith", street_name.value());
+    assert!(
+        street_name.starts_with(prefix),
+        "{}: Incorrect StartsWith",
+        street_name.value()
+    );
 }
 
 fn try_ends_with(street_name: &StreetName, suffix: &str) {
-    assert!(street_name.ends_with(suffix), "{}: Incorrect EndsWith", street_name.value());
+    assert!(
+        street_name.ends_with(suffix),
+        "{}: Incorrect EndsWith",
+        street_name.value()
+    );
 }
 
 fn try_get_pre_dir(street_name: &StreetName, pre_dir: &str) {
-    assert_eq!(pre_dir, street_name.get_pre_dir(), "{}: Incorrect GetPreDir", street_name.value());
+    assert_eq!(
+        pre_dir,
+        street_name.get_pre_dir(),
+        "{}: Incorrect GetPreDir",
+        street_name.value()
+    );
 }
 
 fn try_get_post_dir(street_name: &StreetName, post_dir: &str) {
-    assert_eq!(post_dir, street_name.get_post_dir(), "{}: Incorrect GetPostDir", street_name.value());
+    assert_eq!(
+        post_dir,
+        street_name.get_post_dir(),
+        "{}: Incorrect GetPostDir",
+        street_name.value()
+    );
 }
 
 fn try_get_post_cardinal_dir(street_name: &StreetName, post_dir: &str) {
-    assert_eq!(post_dir, street_name.get_post_cardinal_dir(), "{}: Incorrect GetPostCardinalDir", street_name.value());
+    assert_eq!(
+        post_dir,
+        street_name.get_post_cardinal_dir(),
+        "{}: Incorrect GetPostCardinalDir",
+        street_name.value()
+    );
 }
 
 fn try_get_base_name(street_name: &StreetName, base_name: &str) {
-    assert_eq!(base_name, street_name.get_base_name(), "{}: Incorrect GetBaseName", street_name.value());
+    assert_eq!(
+        base_name,
+        street_name.get_base_name(),
+        "{}: Incorrect GetBaseName",
+        street_name.value()
+    );
 }
 
 fn try_has_same_base_name(street_name: &StreetName, rhs: &StreetName) {
-    assert!(street_name.has_same_base_name(rhs), "{}: Incorrect HasSameBaseName", street_name.value());
+    assert!(
+        street_name.has_same_base_name(rhs),
+        "{}: Incorrect HasSameBaseName",
+        street_name.value()
+    );
 }
 
 #[test]
@@ -95,7 +127,10 @@ fn streetname_test_get_post_cardinal_dir() {
 
 #[test]
 fn streetname_test_get_base_name() {
-    try_get_base_name(&StreetName::new("North Main Street", false, None), "North Main Street");
+    try_get_base_name(
+        &StreetName::new("North Main Street", false, None),
+        "North Main Street",
+    );
     try_get_base_name(&StreetName::new("Main Street", false, None), "Main Street");
     try_get_base_name(&StreetName::new("Broadway", false, None), "Broadway");
     try_get_base_name(&StreetName::new("", false, None), "");
@@ -103,13 +138,36 @@ fn streetname_test_get_base_name() {
 
 #[test]
 fn streetname_test_has_same_base_name() {
-    try_has_same_base_name(&StreetName::new("North Main Street", false, None), &StreetName::new("North Main Street", false, None));
-    try_has_same_base_name(&StreetName::new("I 81 South", true, None), &StreetName::new("I 81 South", true, None));
-    try_has_same_base_name(&StreetName::new("PA 283 West", true, None), &StreetName::new("PA 283 West", true, None));
-    try_has_same_base_name(&StreetName::new("Constitution Avenue Northeast", false, None), &StreetName::new("Constitution Avenue Northeast", false, None));
-    try_has_same_base_name(&StreetName::new("Main Street", false, None), &StreetName::new("Main Street", false, None));
-    try_has_same_base_name(&StreetName::new("Broadway", false, None), &StreetName::new("Broadway", false, None));
-    try_has_same_base_name(&StreetName::new("Mittelstraße", false, None), &StreetName::new("Mittelstraße", false, None));
-    try_has_same_base_name(&StreetName::new("", false, None), &StreetName::new("", false, None));
+    try_has_same_base_name(
+        &StreetName::new("North Main Street", false, None),
+        &StreetName::new("North Main Street", false, None),
+    );
+    try_has_same_base_name(
+        &StreetName::new("I 81 South", true, None),
+        &StreetName::new("I 81 South", true, None),
+    );
+    try_has_same_base_name(
+        &StreetName::new("PA 283 West", true, None),
+        &StreetName::new("PA 283 West", true, None),
+    );
+    try_has_same_base_name(
+        &StreetName::new("Constitution Avenue Northeast", false, None),
+        &StreetName::new("Constitution Avenue Northeast", false, None),
+    );
+    try_has_same_base_name(
+        &StreetName::new("Main Street", false, None),
+        &StreetName::new("Main Street", false, None),
+    );
+    try_has_same_base_name(
+        &StreetName::new("Broadway", false, None),
+        &StreetName::new("Broadway", false, None),
+    );
+    try_has_same_base_name(
+        &StreetName::new("Mittelstraße", false, None),
+        &StreetName::new("Mittelstraße", false, None),
+    );
+    try_has_same_base_name(
+        &StreetName::new("", false, None),
+        &StreetName::new("", false, None),
+    );
 }
-

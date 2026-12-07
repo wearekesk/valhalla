@@ -62,4 +62,3 @@ fn veral_text_formatter_test_format() {
     try_format("A406", "A406");
     try_format("A844", "A844");
 }
-

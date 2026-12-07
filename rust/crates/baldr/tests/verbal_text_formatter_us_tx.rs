@@ -84,4 +84,3 @@ fn verbal_text_formatter_us_tx_test_format() {
     try_format("R-M-1018", "Ranch to Market Road 10 18");
     try_format("T609", "T6 o9");
 }
-

@@ -1,4 +1,4 @@
-//! Port of `valhalla/baldr/openlr.h` (OpenLR White Paper v1.5 rev 2, binary format version 3).
+//! Port of `valhalla/baldr/openlr.h` (`OpenLR` White Paper v1.5 rev 2, binary format version 3).
 
 use midgard::PointLL;
 
@@ -104,7 +104,13 @@ pub struct LocationReferencePoint {
 impl LocationReferencePoint {
     /// First or intermediate point decoded from its attribute bytes.
     #[must_use]
-    pub fn from_attributes(longitude: f64, latitude: f64, attribute1: u8, attribute2: u8, attribute3: u8) -> Self {
+    pub fn from_attributes(
+        longitude: f64,
+        latitude: f64,
+        attribute1: u8,
+        attribute2: u8,
+        attribute3: u8,
+    ) -> Self {
         Self {
             longitude,
             latitude,
@@ -118,7 +124,12 @@ impl LocationReferencePoint {
 
     /// Last point decoded from its attribute bytes.
     #[must_use]
-    pub fn from_last_attributes(longitude: f64, latitude: f64, attribute1: u8, attribute4: u8) -> Self {
+    pub fn from_last_attributes(
+        longitude: f64,
+        latitude: f64,
+        attribute1: u8,
+        attribute4: u8,
+    ) -> Self {
         Self {
             longitude,
             latitude,
@@ -145,7 +156,10 @@ impl LocationReferencePoint {
         lfrcnp: u8,
     ) -> Self {
         let (longitude, latitude) = match prev {
-            None => (integer2decimal(decimal2integer(longitude)), integer2decimal(decimal2integer(latitude))),
+            None => (
+                integer2decimal(decimal2integer(longitude)),
+                integer2decimal(decimal2integer(latitude)),
+            ),
             Some(p) => (
                 p.longitude + ((longitude - p.longitude) * GEOM_SCALE).round() / GEOM_SCALE,
                 p.latitude + ((latitude - p.latitude) * GEOM_SCALE).round() / GEOM_SCALE,
@@ -209,7 +223,7 @@ impl Orientation {
 
 pub const OPENLR_VERSION: u8 = 3;
 
-/// Status byte (p.55), LSB first: version:3, has_attributes:1, ArF0:1, is_point:1, ArF1:1, rfu:1.
+/// Status byte (p.55), LSB first: `version:3, has_attributes:1, ArF0:1, is_point:1, ArF1:1, rfu:1`.
 const STATUS_LINE: u8 = OPENLR_VERSION | (1 << 3);
 const STATUS_POINT_ALONG_LINE: u8 = OPENLR_VERSION | (1 << 3) | (1 << 5);
 
@@ -268,7 +282,9 @@ impl OpenLr {
     fn from_binary_with_ref(raw: &[u8], reference: &str) -> Result<Self, OpenLrError> {
         let size = raw.len();
         let mut index = 0usize;
-        let status = *raw.first().ok_or_else(|| OpenLrError("invalid_version 0: Can only parse openlr version 3".into()))?;
+        let status = *raw.first().ok_or_else(|| {
+            OpenLrError("invalid_version 0: Can only parse openlr version 3".into())
+        })?;
         index += 1;
         let version = status & 0x07;
         let has_attributes = (status >> 3) & 1;
@@ -276,12 +292,17 @@ impl OpenLr {
         let is_point = (status >> 5) & 1;
         let arf1 = (status >> 6) & 1;
         if version != 3 {
-            return Err(OpenLrError(format!("invalid_version {version}: Can only parse openlr version 3")));
+            return Err(OpenLrError(format!(
+                "invalid_version {version}: Can only parse openlr version 3"
+            )));
         }
         let is_point_along_line = if arf1 == 0 && arf0 == 0 && has_attributes != 0 {
             is_point != 0
         } else {
-            return Err(OpenLrError(format!("OpenLR reference invalid status {}", String::from_utf8_lossy(raw))));
+            return Err(OpenLrError(format!(
+                "OpenLR reference invalid status {}",
+                String::from_utf8_lossy(raw)
+            )));
         };
 
         if is_point_along_line {
@@ -291,7 +312,9 @@ impl OpenLr {
                 )));
             }
         } else if size < 16 {
-            return Err(OpenLrError(format!("OpenLR Line reference is too small reference={reference}size={size}")));
+            return Err(OpenLrError(format!(
+                "OpenLR Line reference is too small reference={reference}size={size}"
+            )));
         }
 
         let mut lrps = Vec::new();
@@ -301,10 +324,15 @@ impl OpenLr {
         let mut attribute2 = raw[index + 1];
         let mut attribute3 = raw[index + 2];
         index += 3;
-        lrps.push(LocationReferencePoint::from_attributes(longitude, latitude, attribute1, attribute2, attribute3));
+        lrps.push(LocationReferencePoint::from_attributes(
+            longitude, latitude, attribute1, attribute2, attribute3,
+        ));
 
-        let orientation =
-            if is_point_along_line { Orientation::from_bits(attribute1 >> 6) } else { Orientation::NoOrientation };
+        let orientation = if is_point_along_line {
+            Orientation::from_bits(attribute1 >> 6)
+        } else {
+            Orientation::NoOrientation
+        };
 
         // intermediate location reference points
         while index + 7 + 6 <= size {
@@ -314,7 +342,9 @@ impl OpenLr {
             attribute2 = raw[index + 1];
             attribute3 = raw[index + 2];
             index += 3;
-            lrps.push(LocationReferencePoint::from_attributes(longitude, latitude, attribute1, attribute2, attribute3));
+            lrps.push(LocationReferencePoint::from_attributes(
+                longitude, latitude, attribute1, attribute2, attribute3,
+            ));
         }
 
         // last location reference point
@@ -329,7 +359,9 @@ impl OpenLr {
         } else {
             SideOfTheRoad::DirectlyOnRoadOrNotApplicable
         };
-        lrps.push(LocationReferencePoint::from_last_attributes(longitude, latitude, attribute1, attribute4));
+        lrps.push(LocationReferencePoint::from_last_attributes(
+            longitude, latitude, attribute1, attribute4,
+        ));
 
         // offsets
         let mut poff = 0;
@@ -342,7 +374,14 @@ impl OpenLr {
             noff = raw[index];
         }
 
-        Ok(Self { lrps, poff, noff, is_point_along_line, orientation, side_of_the_road })
+        Ok(Self {
+            lrps,
+            poff,
+            noff,
+            is_point_along_line,
+            orientation,
+            side_of_the_road,
+        })
     }
 
     /// Build a reference from points.
@@ -362,7 +401,9 @@ impl OpenLr {
                 "Only descriptors with at least 2 LRPs are supported by this implementation".into(),
             ));
         }
-        if lrps.len() == 2 && 255 - i32::from(positive_offset_bucket) < i32::from(negative_offset_bucket) {
+        if lrps.len() == 2
+            && 255 - i32::from(positive_offset_bucket) < i32::from(negative_offset_bucket)
+        {
             return Err(OpenLrError(
                 "Positive offset cannot be greater than the negative offset when there are only two LRPs, as they would overlap".into(),
             ));
@@ -381,8 +422,19 @@ impl OpenLr {
     ///
     /// # Errors
     /// See [`OpenLr::new`].
-    pub fn line(lrps: Vec<LocationReferencePoint>, poff: u8, noff: u8) -> Result<Self, OpenLrError> {
-        Self::new(lrps, poff, noff, false, Orientation::NoOrientation, SideOfTheRoad::DirectlyOnRoadOrNotApplicable)
+    pub fn line(
+        lrps: Vec<LocationReferencePoint>,
+        poff: u8,
+        noff: u8,
+    ) -> Result<Self, OpenLrError> {
+        Self::new(
+            lrps,
+            poff,
+            noff,
+            false,
+            Orientation::NoOrientation,
+            SideOfTheRoad::DirectlyOnRoadOrNotApplicable,
+        )
     }
 
     #[must_use]
@@ -399,7 +451,9 @@ impl OpenLr {
     /// Sum of the distances of all points but the last.
     #[must_use]
     pub fn get_length(&self) -> f64 {
-        self.lrps[1..self.lrps.len() - 1].iter().fold(self.lrps[0].distance, |d, lrp| d + lrp.distance)
+        self.lrps[1..self.lrps.len() - 1]
+            .iter()
+            .fold(self.lrps[0].distance, |d, lrp| d + lrp.distance)
     }
 
     #[must_use]
@@ -415,7 +469,11 @@ impl OpenLr {
             r.push(v as u8);
         };
 
-        result.push(if self.is_point_along_line { STATUS_POINT_ALONG_LINE } else { STATUS_LINE });
+        result.push(if self.is_point_along_line {
+            STATUS_POINT_ALONG_LINE
+        } else {
+            STATUS_LINE
+        });
 
         let first = &self.lrps[0];
         let mut longitude = first.longitude;
@@ -431,8 +489,14 @@ impl OpenLr {
         result.push(distance2integer(first.distance) as u8);
 
         for lrp in &self.lrps[1..self.lrps.len() - 1] {
-            append2(&mut result, (GEOM_SCALE * (lrp.longitude - longitude)).round() as i32);
-            append2(&mut result, (GEOM_SCALE * (lrp.latitude - latitude)).round() as i32);
+            append2(
+                &mut result,
+                (GEOM_SCALE * (lrp.longitude - longitude)).round() as i32,
+            );
+            append2(
+                &mut result,
+                (GEOM_SCALE * (lrp.latitude - latitude)).round() as i32,
+            );
             result.push(((lrp.frc & 0x7) << 3) | (lrp.fow as u8 & 0x7));
             result.push(((lrp.lfrcnp & 0x7) << 5) | (bearing2integer(lrp.bearing) & 0x1f) as u8);
             result.push(distance2integer(lrp.distance) as u8);
@@ -443,10 +507,22 @@ impl OpenLr {
         let pofff = self.poff != 0;
         let nofff = self.noff != 0;
         let last = &self.lrps[self.lrps.len() - 1];
-        append2(&mut result, (GEOM_SCALE * (last.longitude - longitude)).round() as i32);
-        append2(&mut result, (GEOM_SCALE * (last.latitude - latitude)).round() as i32);
-        result.push(((self.side_of_the_road as u8) << 6) | ((last.frc & 0x7) << 3) | (last.fow as u8 & 0x7));
-        result.push((u8::from(pofff) << 6) | (u8::from(nofff) << 5) | (bearing2integer(last.bearing) & 0x1f) as u8);
+        append2(
+            &mut result,
+            (GEOM_SCALE * (last.longitude - longitude)).round() as i32,
+        );
+        append2(
+            &mut result,
+            (GEOM_SCALE * (last.latitude - latitude)).round() as i32,
+        );
+        result.push(
+            ((self.side_of_the_road as u8) << 6) | ((last.frc & 0x7) << 3) | (last.fow as u8 & 0x7),
+        );
+        result.push(
+            (u8::from(pofff) << 6)
+                | (u8::from(nofff) << 5)
+                | (bearing2integer(last.bearing) & 0x1f) as u8,
+        );
 
         if pofff {
             result.push(self.poff);

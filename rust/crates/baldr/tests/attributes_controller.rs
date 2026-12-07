@@ -6,8 +6,16 @@ fn options(action: FilterAction, attrs: &[&str], strict: bool) -> AttributesCont
     AttributesController::from_options(action, attrs, 0.0, strict)
 }
 
-fn try_category_attribute_enabled(controller: &AttributesController, category: &str, expected_response: bool) {
-    assert_eq!(controller.category_attribute_enabled(category), expected_response, "Failed on {category}");
+fn try_category_attribute_enabled(
+    controller: &AttributesController,
+    category: &str,
+    expected_response: bool,
+) {
+    assert_eq!(
+        controller.category_attribute_enabled(category),
+        expected_response,
+        "Failed on {category}"
+    );
 }
 
 #[test]
@@ -22,8 +30,10 @@ fn attr_controller_test_ctor_default_attributes() {
 fn attr_controller_test_arg_ctor() {
     let controller = AttributesController::default();
     let expected_size = AttributesController::default_attributes().len();
-    let actual_size =
-        AttributesController::default_attributes().keys().filter(|k| controller.get(k).is_some()).count();
+    let actual_size = AttributesController::default_attributes()
+        .keys()
+        .filter(|k| controller.get(k).is_some())
+        .count();
     assert_eq!(actual_size, expected_size);
 }
 
@@ -60,7 +70,11 @@ fn attr_controller_test_include_filter() {
 
 #[test]
 fn attr_controller_test_include_filter_strict() {
-    let controller = options(FilterAction::Include, &[K_NODE_TYPE, K_NODE_ELAPSED_TIME], true);
+    let controller = options(
+        FilterAction::Include,
+        &[K_NODE_TYPE, K_NODE_ELAPSED_TIME],
+        true,
+    );
     assert_eq!(controller.get(K_NODE_TYPE), Some(true));
     assert_eq!(controller.get(K_NODE_ELAPSED_TIME), Some(true));
     assert_eq!(controller.get(K_EDGE_NAMES), Some(false));
@@ -118,12 +132,24 @@ fn attr_controller_test_all_node_attributes_disabled() {
 fn attr_controller_test_some_node_attributes_enabled() {
     let controller = options(
         FilterAction::Include,
-        &[K_NODE_TYPE, K_NODE_INTERSECTING_EDGE_BEGIN_HEADING, K_NODE_TRANSIT_PLATFORM_INFO_TYPE, K_NODE_ELAPSED_TIME, K_NODE_FORK],
+        &[
+            K_NODE_TYPE,
+            K_NODE_INTERSECTING_EDGE_BEGIN_HEADING,
+            K_NODE_TRANSIT_PLATFORM_INFO_TYPE,
+            K_NODE_ELAPSED_TIME,
+            K_NODE_FORK,
+        ],
         true,
     );
     assert_eq!(controller.get(K_NODE_TYPE), Some(true));
-    assert_eq!(controller.get(K_NODE_INTERSECTING_EDGE_BEGIN_HEADING), Some(true));
-    assert_eq!(controller.get(K_NODE_TRANSIT_PLATFORM_INFO_TYPE), Some(true));
+    assert_eq!(
+        controller.get(K_NODE_INTERSECTING_EDGE_BEGIN_HEADING),
+        Some(true)
+    );
+    assert_eq!(
+        controller.get(K_NODE_TRANSIT_PLATFORM_INFO_TYPE),
+        Some(true)
+    );
     assert_eq!(controller.get(K_NODE_ELAPSED_TIME), Some(true));
     assert_eq!(controller.get(K_NODE_FORK), Some(true));
     assert_eq!(controller.get(K_NODE_ADMIN_INDEX), Some(false));
@@ -133,8 +159,15 @@ fn attr_controller_test_some_node_attributes_enabled() {
 
 #[test]
 fn attr_controller_test_admin_category_with_mixed_attributes() {
-    let controller =
-        options(FilterAction::Include, &[K_ADMIN_COUNTRY_CODE, K_ADMIN_COUNTRY_TEXT, K_ADMIN_STATE_TEXT], true);
+    let controller = options(
+        FilterAction::Include,
+        &[
+            K_ADMIN_COUNTRY_CODE,
+            K_ADMIN_COUNTRY_TEXT,
+            K_ADMIN_STATE_TEXT,
+        ],
+        true,
+    );
     assert_eq!(controller.get(K_ADMIN_COUNTRY_CODE), Some(true));
     assert_eq!(controller.get(K_ADMIN_COUNTRY_TEXT), Some(true));
     assert_eq!(controller.get(K_ADMIN_STATE_TEXT), Some(true));

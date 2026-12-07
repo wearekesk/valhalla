@@ -23,7 +23,9 @@ const BITS_PER_VALUE: u64 = 64;
 impl Bitset {
     #[must_use]
     pub fn new(size: usize) -> Self {
-        Self { bits: vec![0; size.div_ceil(BITS_PER_VALUE as usize)] }
+        Self {
+            bits: vec![0; size.div_ceil(BITS_PER_VALUE as usize)],
+        }
     }
 
     fn end_id(&self) -> u64 {
@@ -68,11 +70,16 @@ impl EdgeTracker {
             edges_in_tiles.entry(tile_id).or_insert(edge_count);
             edge_count += u64::from(count);
         }
-        Self { edges_in_tiles, edge_set: Bitset::new(edge_count as usize) }
+        Self {
+            edges_in_tiles,
+            edge_set: Bitset::new(edge_count as usize),
+        }
     }
 
-    fn index(&self, edge_id: &GraphId) -> Option<u64> {
-        self.edges_in_tiles.get(&edge_id.tile_base()).map(|base| u64::from(edge_id.id()) + base)
+    fn index(&self, edge_id: GraphId) -> Option<u64> {
+        self.edges_in_tiles
+            .get(&edge_id.tile_base())
+            .map(|base| u64::from(edge_id.id()) + base)
     }
 
     /// Whether the edge was marked; `None` if its tile is not tracked (an assert upstream).
@@ -80,7 +87,9 @@ impl EdgeTracker {
     /// # Errors
     /// Edge index past the tracked edges.
     pub fn get(&self, edge_id: &GraphId) -> Result<Option<bool>, OutOfBounds> {
-        self.index(edge_id).map(|i| self.edge_set.get(i)).transpose()
+        self.index(*edge_id)
+            .map(|i| self.edge_set.get(i))
+            .transpose()
     }
 
     /// Mark the edge; returns false if its tile is not tracked (an assert upstream).
@@ -88,7 +97,7 @@ impl EdgeTracker {
     /// # Errors
     /// Edge index past the tracked edges.
     pub fn set(&mut self, edge_id: &GraphId) -> Result<bool, OutOfBounds> {
-        match self.index(edge_id) {
+        match self.index(*edge_id) {
             Some(i) => self.edge_set.set(i).map(|()| true),
             None => Ok(false),
         }

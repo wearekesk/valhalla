@@ -1,8 +1,25 @@
 //! Port of `test/predictedspeeds.cc`.
 
+// literals and conversions are transcribed from the C++ test
+#![allow(
+    clippy::unreadable_literal,
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_precision_loss,
+    clippy::cast_sign_loss,
+    clippy::too_many_lines,
+    clippy::assert_is_empty,
+    clippy::doc_markdown,
+    clippy::format_collect,
+    clippy::if_not_else,
+    clippy::map_unwrap_or,
+    clippy::trivially_copy_pass_by_ref
+)]
+
 use baldr::wave1::predictedspeeds::{
-    compress_speed_buckets, decode64, decode_compressed_speeds, decompress_speed_bucket, encode_compressed_speeds,
-    PredictedSpeeds, K_BUCKETS_PER_WEEK, K_COEFFICIENT_COUNT, K_DECODED_SPEED_SIZE,
+    compress_speed_buckets, decode64, decode_compressed_speeds, decompress_speed_bucket,
+    encode_compressed_speeds, PredictedSpeeds, K_BUCKETS_PER_WEEK, K_COEFFICIENT_COUNT,
+    K_DECODED_SPEED_SIZE,
 };
 
 mod fixtures {
@@ -71,7 +88,10 @@ fn predicted_speeds_test_decoding() {
     for i in 0..2016u32 {
         let secs = i * 5 * 60;
         let s = (pred_speeds.speed(0, secs) + 0.5f32) as u32;
-        assert!(within_threshold(s, u32::from(fixtures::SPEEDS[i as usize])), "Speed outside of range");
+        assert!(
+            within_threshold(s, u32::from(fixtures::SPEEDS[i as usize])),
+            "Speed outside of range"
+        );
     }
 }
 
@@ -93,16 +113,24 @@ fn predicted_speeds_test_compress_decompress_accuracy() {
         *s = (30.0f32 + 15.0f32 * (i as f32 / 20.0f32).sin()).round();
     }
     let compressed_speeds = compress_speed_buckets(&speeds);
-    let decompressed: Vec<f32> =
-        (0..K_BUCKETS_PER_WEEK).map(|i| decompress_speed_bucket(&compressed_speeds, i)).collect();
-    let diff_speeds: Vec<f32> = speeds.iter().zip(&decompressed).map(|(a, b)| (a - b).abs()).collect();
+    let decompressed: Vec<f32> = (0..K_BUCKETS_PER_WEEK)
+        .map(|i| decompress_speed_bucket(&compressed_speeds, i))
+        .collect();
+    let diff_speeds: Vec<f32> = speeds
+        .iter()
+        .zip(&decompressed)
+        .map(|(a, b)| (a - b).abs())
+        .collect();
 
     // average error of decompressing no more than threshold
     let l1_err = normalized_l1_norm(&diff_speeds);
     assert!(l1_err <= 1.0, "Low decompression accuracy");
 
     // all decompressed speed values differ from original by no more than threshold
-    let max_diff = diff_speeds.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+    let max_diff = diff_speeds
+        .iter()
+        .copied()
+        .fold(f32::NEG_INFINITY, f32::max);
     assert!(max_diff <= 2.0, "Low decompression accuracy");
 }
 
@@ -110,7 +138,11 @@ fn encoder_decoder_fixture() -> ([i16; K_COEFFICIENT_COUNT as usize], &'static s
     let mut coefficients = [0i16; K_COEFFICIENT_COUNT as usize];
     for (i, c) in coefficients.iter_mut().enumerate() {
         let i = i as i32;
-        *c = if i % 2 == 0 { (10 * i) as i16 } else { (-10 * i) as i16 };
+        *c = if i % 2 == 0 {
+            (10 * i) as i16
+        } else {
+            (-10 * i) as i16
+        };
     }
     (coefficients, fixtures::ENCODED_COEFFICIENTS)
 }
@@ -118,12 +150,19 @@ fn encoder_decoder_fixture() -> ([i16; K_COEFFICIENT_COUNT as usize], &'static s
 #[test]
 fn encoder_decoder_test_test_speeds_encoder() {
     let (coefficients, encoded) = encoder_decoder_fixture();
-    assert_eq!(encoded, encode_compressed_speeds(&coefficients), "Incorrect encoded string");
+    assert_eq!(
+        encoded,
+        encode_compressed_speeds(&coefficients),
+        "Incorrect encoded string"
+    );
 }
 
 #[test]
 fn encoder_decoder_test_test_speeds_decoder() {
     let (coefficients, encoded) = encoder_decoder_fixture();
     let my_coefficients = decode_compressed_speeds(encoded).unwrap();
-    assert_eq!(coefficients, my_coefficients, "Incorrect decoded coefficients");
+    assert_eq!(
+        coefficients, my_coefficients,
+        "Incorrect decoded coefficients"
+    );
 }

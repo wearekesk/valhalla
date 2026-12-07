@@ -14,22 +14,22 @@
     clippy::similar_names
 )]
 
-pub mod datetime;
-pub mod time_info;
-pub mod timedomain;
-mod tzdata;
-pub mod streetname;
-pub mod verbal_text_formatter;
 pub mod admininfo;
+mod attribute_keys;
+pub mod attributes_controller;
+pub mod compression_utils;
+pub mod datetime;
 pub mod double_bucket_queue;
 pub mod edgetracker;
 pub mod landmark;
 pub mod merge;
-pub mod signinfo;
-pub mod turn;
-pub mod predictedspeeds;
-pub mod compression_utils;
 pub mod openlr;
+pub mod predictedspeeds;
+pub mod signinfo;
+pub mod streetname;
 pub mod tilehierarchy;
-mod attribute_keys;
-pub mod attributes_controller;
+pub mod time_info;
+pub mod timedomain;
+pub mod turn;
+mod tzdata;
+pub mod verbal_text_formatter;

@@ -324,4 +324,3 @@ fn verbal_text_formatter_test_format() {
     try_format("905 203rd Street", "9 o5 203rd Street");
     try_format("T609", "T6 o9");
 }
-

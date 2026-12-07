@@ -9,15 +9,25 @@ use midgard::PointLL;
 fn tile_hierarchy_parse() {
     let levels = TileHierarchy::levels();
     assert_eq!(levels.len(), 3, "Incorrect number of hierarchy levels");
-    assert_eq!(levels[1].name, "arterial", "Middle hierarchy should be named arterial");
+    assert_eq!(
+        levels[1].name, "arterial",
+        "Middle hierarchy should be named arterial"
+    );
     assert_eq!(levels[0].level, 0, "Top hierarchy should have level 0");
-    assert_eq!(levels.last().unwrap().tiles.tile_size(), 0.25f32, "Bottom hierarchy should have tile size of .25f");
+    assert_eq!(
+        levels.last().unwrap().tiles.tile_size(),
+        0.25f32,
+        "Bottom hierarchy should have tile size of .25f"
+    );
     assert_eq!(levels[0].level, 0);
     assert_eq!(levels[1].level, 1);
     assert_eq!(levels[2].level, 2);
 
     let id = TileHierarchy::get_graph_id(&PointLL::new(0.0, 0.0), 34);
-    assert!(!id.is_valid(), "GraphId should be invalid as the level doesn't exist");
+    assert!(
+        !id.is_valid(),
+        "GraphId should be invalid as the level doesn't exist"
+    );
 
     // there are 1440 cols and 720 rows, this spot lands on col 414 and row 522
     let id = TileHierarchy::get_graph_id(&PointLL::new(-76.5, 40.5), 2);
@@ -25,9 +35,21 @@ fn tile_hierarchy_parse() {
     assert_eq!(id.tileid(), (522 * 1440) + 414);
     assert_eq!(id.id(), 0);
 
-    assert_eq!(levels[0].importance, RoadClass::Primary, "Importance should be set to primary");
-    assert_eq!(levels[1].importance, RoadClass::Tertiary, "Importance should be set to tertiary");
-    assert_eq!(levels.last().unwrap().importance, RoadClass::ServiceOther, "Importance should be set to service/other");
+    assert_eq!(
+        levels[0].importance,
+        RoadClass::Primary,
+        "Importance should be set to primary"
+    );
+    assert_eq!(
+        levels[1].importance,
+        RoadClass::Tertiary,
+        "Importance should be set to tertiary"
+    );
+    assert_eq!(
+        levels.last().unwrap().importance,
+        RoadClass::ServiceOther,
+        "Importance should be set to service/other"
+    );
 }
 
 #[test]

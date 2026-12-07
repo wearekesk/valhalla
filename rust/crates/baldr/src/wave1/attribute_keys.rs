@@ -44,7 +44,8 @@ pub const K_EDGE_TRANSIT_ROUTE_INFO_HEADSIGN: &str = "edge.transit_route_info.he
 pub const K_EDGE_TRANSIT_ROUTE_INFO_COLOR: &str = "edge.transit_route_info.color";
 pub const K_EDGE_TRANSIT_ROUTE_INFO_TEXT_COLOR: &str = "edge.transit_route_info.text_color";
 pub const K_EDGE_TRANSIT_ROUTE_INFO_DESCRIPTION: &str = "edge.transit_route_info.description";
-pub const K_EDGE_TRANSIT_ROUTE_INFO_OPERATOR_ONESTOP_ID: &str = "edge.transit_route_info.operator_onestop_id";
+pub const K_EDGE_TRANSIT_ROUTE_INFO_OPERATOR_ONESTOP_ID: &str =
+    "edge.transit_route_info.operator_onestop_id";
 pub const K_EDGE_TRANSIT_ROUTE_INFO_OPERATOR_NAME: &str = "edge.transit_route_info.operator_name";
 pub const K_EDGE_TRANSIT_ROUTE_INFO_OPERATOR_URL: &str = "edge.transit_route_info.operator_url";
 pub const K_EDGE_ID: &str = "edge.id";
@@ -116,8 +117,10 @@ pub const K_EDGE_LIVE_SPEED_BWD: &str = "edge.live_speed_backward";
 pub const K_EDGE_FREEFLOW_SPEED_BWD: &str = "edge.freeflow_speed_backward";
 pub const K_EDGE_CONSTRAINED_SPEED_BWD: &str = "edge.freeflow_speed_backward";
 pub const K_NODE_INTERSECTING_EDGE_BEGIN_HEADING: &str = "node.intersecting_edge.begin_heading";
-pub const K_NODE_INTERSECTING_EDGE_FROM_EDGE_NAME_CONSISTENCY: &str = "node.intersecting_edge.from_edge_name_consistency";
-pub const K_NODE_INTERSECTING_EDGE_TO_EDGE_NAME_CONSISTENCY: &str = "node.intersecting_edge.to_edge_name_consistency";
+pub const K_NODE_INTERSECTING_EDGE_FROM_EDGE_NAME_CONSISTENCY: &str =
+    "node.intersecting_edge.from_edge_name_consistency";
+pub const K_NODE_INTERSECTING_EDGE_TO_EDGE_NAME_CONSISTENCY: &str =
+    "node.intersecting_edge.to_edge_name_consistency";
 pub const K_NODE_INTERSECTING_EDGE_DRIVEABILITY: &str = "node.intersecting_edge.driveability";
 pub const K_NODE_INTERSECTING_EDGE_CYCLABILITY: &str = "node.intersecting_edge.cyclability";
 pub const K_NODE_INTERSECTING_EDGE_WALKABILITY: &str = "node.intersecting_edge.walkability";
@@ -133,12 +136,18 @@ pub const K_NODE_FORK: &str = "node.fork";
 pub const K_NODE_TRANSIT_PLATFORM_INFO_TYPE: &str = "node.transit_platform_info.type";
 pub const K_NODE_TRANSIT_PLATFORM_INFO_ONESTOP_ID: &str = "node.transit_platform_info.onestop_id";
 pub const K_NODE_TRANSIT_PLATFORM_INFO_NAME: &str = "node.transit_platform_info.name";
-pub const K_NODE_TRANSIT_PLATFORM_INFO_STATION_ONESTOP_ID: &str = "node.transit_platform_info.station_onestop_id";
-pub const K_NODE_TRANSIT_PLATFORM_INFO_STATION_NAME: &str = "node.transit_platform_info.station_name";
-pub const K_NODE_TRANSIT_PLATFORM_INFO_ARRIVAL_DATE_TIME: &str = "node.transit_platform_info.arrival_date_time";
-pub const K_NODE_TRANSIT_PLATFORM_INFO_DEPARTURE_DATE_TIME: &str = "node.transit_platform_info.departure_date_time";
-pub const K_NODE_TRANSIT_PLATFORM_INFO_IS_PARENT_STOP: &str = "node.transit_platform_info.is_parent_stop";
-pub const K_NODE_TRANSIT_PLATFORM_INFO_ASSUMED_SCHEDULE: &str = "node.transit_platform_info.assumed_schedule";
+pub const K_NODE_TRANSIT_PLATFORM_INFO_STATION_ONESTOP_ID: &str =
+    "node.transit_platform_info.station_onestop_id";
+pub const K_NODE_TRANSIT_PLATFORM_INFO_STATION_NAME: &str =
+    "node.transit_platform_info.station_name";
+pub const K_NODE_TRANSIT_PLATFORM_INFO_ARRIVAL_DATE_TIME: &str =
+    "node.transit_platform_info.arrival_date_time";
+pub const K_NODE_TRANSIT_PLATFORM_INFO_DEPARTURE_DATE_TIME: &str =
+    "node.transit_platform_info.departure_date_time";
+pub const K_NODE_TRANSIT_PLATFORM_INFO_IS_PARENT_STOP: &str =
+    "node.transit_platform_info.is_parent_stop";
+pub const K_NODE_TRANSIT_PLATFORM_INFO_ASSUMED_SCHEDULE: &str =
+    "node.transit_platform_info.assumed_schedule";
 pub const K_NODE_TRANSIT_PLATFORM_INFO_LAT_LON: &str = "node.transit_platform_info.lat_lon";
 pub const K_NODE_TRANSIT_STATION_INFO_ONESTOP_ID: &str = "node.transit_station_info.onestop_id";
 pub const K_NODE_TRANSIT_STATION_INFO_NAME: &str = "node.transit_station_info.name";

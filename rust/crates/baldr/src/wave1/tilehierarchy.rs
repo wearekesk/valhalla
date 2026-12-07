@@ -26,7 +26,12 @@ pub struct BBox {
 impl BBox {
     #[must_use]
     pub fn new(minx: f64, miny: f64, maxx: f64, maxy: f64) -> Self {
-        Self { minx, miny, maxx, maxy }
+        Self {
+            minx,
+            miny,
+            maxx,
+            maxy,
+        }
     }
 
     #[must_use]
@@ -52,7 +57,12 @@ impl BBox {
         if !self.intersects(b) {
             return BBox::default();
         }
-        BBox::new(self.minx.max(b.minx), self.miny.max(b.miny), self.maxx.min(b.maxx), self.maxy.min(b.maxy))
+        BBox::new(
+            self.minx.max(b.minx),
+            self.miny.max(b.miny),
+            self.maxx.min(b.maxx),
+            self.maxy.min(b.maxy),
+        )
     }
 }
 
@@ -160,7 +170,10 @@ impl LevelTiles {
     #[must_use]
     pub fn tile_id(&self, ll: &PointLL) -> i32 {
         let (y, x) = (ll.lat(), ll.lng());
-        if y < self.tilebounds.miny || x < self.tilebounds.minx || y > self.tilebounds.maxy || x > self.tilebounds.maxx
+        if y < self.tilebounds.miny
+            || x < self.tilebounds.minx
+            || y > self.tilebounds.maxy
+            || x > self.tilebounds.maxx
         {
             return -1;
         }
@@ -198,10 +211,20 @@ impl LevelTiles {
         if self.wrapx {
             if bbox.minx < tb.minx && bbox.maxx > tb.minx {
                 bboxes.push(BBox::new(tb.minx, bbox.miny, bbox.maxx, bbox.maxy));
-                bboxes.push(BBox::new(bbox.minx + tb.width(), bbox.miny, tb.maxx, bbox.maxy));
+                bboxes.push(BBox::new(
+                    bbox.minx + tb.width(),
+                    bbox.miny,
+                    tb.maxx,
+                    bbox.maxy,
+                ));
             } else if bbox.minx < tb.maxx && bbox.maxx > tb.maxx {
                 bboxes.push(BBox::new(bbox.minx, bbox.miny, tb.maxx, bbox.maxy));
-                bboxes.push(BBox::new(tb.minx, bbox.miny, bbox.maxx - tb.width(), bbox.maxy));
+                bboxes.push(BBox::new(
+                    tb.minx,
+                    bbox.miny,
+                    bbox.maxx - tb.width(),
+                    bbox.maxy,
+                ));
             } else {
                 bboxes.push(bbox.intersection(&tb));
             }
@@ -216,11 +239,8 @@ impl LevelTiles {
             let mincol = self.col(bb.minx).max(0);
             let maxcol = self.col(bb.maxx).max(0);
             for row in minrow..=maxrow {
-                let mut tileid = self.tile_id_col_row(mincol, row);
-                for _ in mincol..=maxcol {
-                    tilelist.push(tileid);
-                    tileid += 1;
-                }
+                let first = self.tile_id_col_row(mincol, row);
+                tilelist.extend((0..=maxcol - mincol).map(|i| first + i));
             }
         }
         tilelist
@@ -311,7 +331,9 @@ impl TileHierarchy {
     /// Bounding box of the tile an id belongs to (routing levels only).
     #[must_use]
     pub fn get_graph_id_bounding_box(id: &GraphId) -> Option<BBox> {
-        Self::levels().get(id.level() as usize).map(|l| l.tiles.tile_bounds_of(id.tileid() as i32))
+        Self::levels()
+            .get(id.level() as usize)
+            .map(|l| l.tiles.tile_bounds_of(id.tileid() as i32))
     }
 
     /// Tiles at a level intersecting the box.
@@ -332,7 +354,10 @@ impl TileHierarchy {
     /// Tiles at every routing level intersecting the box.
     #[must_use]
     pub fn get_graph_ids(bbox: &BBox) -> Vec<GraphId> {
-        Self::levels().iter().flat_map(|l| Self::get_graph_ids_at(bbox, l.level)).collect()
+        Self::levels()
+            .iter()
+            .flat_map(|l| Self::get_graph_ids_at(bbox, l.level))
+            .collect()
     }
 
     /// Hierarchy level of a road class.
@@ -386,6 +411,10 @@ impl TileHierarchy {
         let half = f64::from(parent_tiling.tile_size() / 2.0);
         let corner = PointLL::new(base.lng() + half, base.lat() + half);
         let parent_tile_index = parent_tiling.tile_id(&corner);
-        Ok(graph_id(parent_tile_index as u32, u32::from(parent_level), 0))
+        Ok(graph_id(
+            parent_tile_index as u32,
+            u32::from(parent_level),
+            0,
+        ))
     }
 }

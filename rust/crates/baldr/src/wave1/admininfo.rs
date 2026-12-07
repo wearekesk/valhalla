@@ -44,7 +44,10 @@ impl std::hash::Hash for AdminInfo {
     /// `AdminInfoHasher`: hash of `country_iso + country_text + state_iso + state_text`.
     fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
         let mut s = String::with_capacity(
-            self.country_iso.len() + self.country_text.len() + self.state_iso.len() + self.state_text.len(),
+            self.country_iso.len()
+                + self.country_text.len()
+                + self.state_iso.len()
+                + self.state_text.len(),
         );
         s.push_str(&self.country_iso);
         s.push_str(&self.country_text);

@@ -68,14 +68,26 @@ impl TimeInfo {
         if date_time.is_empty() {
             return Self::invalid();
         }
-        let tz = candidate_timezones.into_iter().find(|&tz| tz != 0).unwrap_or(0);
+        let tz = candidate_timezones
+            .into_iter()
+            .find(|&tz| tz != 0)
+            .unwrap_or(0);
         Self::make(date_time, tz, default_timezone_index)
     }
 
     /// `TimeInfo::make(date_time, timezone_index, tz_cache, default_timezone_index)`.
     /// `date_time == "current"` is replaced by the current local time (minute resolution).
-    pub fn make(date_time: &mut String, timezone_index: i32, default_timezone_index: Option<i32>) -> Self {
-        Self::make_at(date_time, timezone_index, default_timezone_index, jiff::Timestamp::now().as_second())
+    pub fn make(
+        date_time: &mut String,
+        timezone_index: i32,
+        default_timezone_index: Option<i32>,
+    ) -> Self {
+        Self::make_at(
+            date_time,
+            timezone_index,
+            default_timezone_index,
+            jiff::Timestamp::now().as_second(),
+        )
     }
 
     /// [`TimeInfo::make`] with an explicit "now" (unix seconds).
@@ -93,13 +105,20 @@ impl TimeInfo {
         let mut timezone_index = timezone_index;
         if timezone_index == 0 {
             let mut default_index = default_timezone_index.unwrap_or_else(etc_utc_index);
-            if usize::try_from(default_index).ok().and_then(|i| db.from_index(i)).is_none() {
+            if usize::try_from(default_index)
+                .ok()
+                .and_then(|i| db.from_index(i))
+                .is_none()
+            {
                 default_index = etc_utc_index();
             }
             tracing::warn!("No timezone for location using default");
             timezone_index = default_index;
         }
-        let Some(tz) = usize::try_from(timezone_index).ok().and_then(|i| db.from_index(i)) else {
+        let Some(tz) = usize::try_from(timezone_index)
+            .ok()
+            .and_then(|i| db.from_index(i))
+        else {
             // upstream dereferences a null zone here
             return Self::invalid();
         };
@@ -111,12 +130,12 @@ impl TimeInfo {
             *date_time = dt::format_date(now_local);
         }
 
-        let parsed = match dt::try_get_formatted_date(date_time) {
-            Ok(p) => p,
-            Err(_) => {
-                tracing::error!("{}", format!("Could not parse provided date_time: {date_time}"));
-                return Self::invalid();
-            }
+        let Ok(parsed) = dt::try_get_formatted_date(date_time) else {
+            tracing::error!(
+                "{}",
+                format!("Could not parse provided date_time: {date_time}")
+            );
+            return Self::invalid();
         };
         let then_sys = tz.to_sys_latest(parsed);
         let then_local = tz.to_local(then_sys);
@@ -157,7 +176,12 @@ impl TimeInfo {
 
     /// Offset the time info forward by `seconds_offset` into the timezone `next_tz_index`.
     #[must_use]
-    pub fn forward(&self, seconds_offset: f32, next_tz_index: i32, cache: Option<&mut TzSysInfoCache>) -> Self {
+    pub fn forward(
+        &self,
+        seconds_offset: f32,
+        next_tz_index: i32,
+        cache: Option<&mut TzSysInfoCache>,
+    ) -> Self {
         if !self.valid {
             return *self;
         }
@@ -169,12 +193,24 @@ impl TimeInfo {
         let sw = Self::wrap_week(sw);
         let sign = i64::from(self.negative_seconds_from_now) * -2 + 1;
         let sfn = (self.seconds_from_now as i64) * sign + seconds_offset as i64;
-        Self::new(self.valid, next_tz_index as u64, lt, u64::from(sw as u32), sfn.unsigned_abs(), sfn < 0)
+        Self::new(
+            self.valid,
+            next_tz_index as u64,
+            lt,
+            u64::from(sw as u32),
+            sfn.unsigned_abs(),
+            sfn < 0,
+        )
     }
 
     /// Offset the time info backward by `seconds_offset` into the timezone `next_tz_index`.
     #[must_use]
-    pub fn reverse(&self, seconds_offset: f32, next_tz_index: i32, cache: Option<&mut TzSysInfoCache>) -> Self {
+    pub fn reverse(
+        &self,
+        seconds_offset: f32,
+        next_tz_index: i32,
+        cache: Option<&mut TzSysInfoCache>,
+    ) -> Self {
         if !self.valid {
             return *self;
         }
@@ -186,7 +222,14 @@ impl TimeInfo {
         let sw = Self::wrap_week(sw);
         let sign = i64::from(self.negative_seconds_from_now) * -2 + 1;
         let sfn = (self.seconds_from_now as i64) * sign - seconds_offset as i64;
-        Self::new(self.valid, next_tz_index as u64, lt, u64::from(sw as u32), sfn.unsigned_abs(), sfn < 0)
+        Self::new(
+            self.valid,
+            next_tz_index as u64,
+            lt,
+            u64::from(sw as u32),
+            sfn.unsigned_abs(),
+            sfn < 0,
+        )
     }
 
     /// Local time as `%FT%R`.

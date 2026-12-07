@@ -22,7 +22,9 @@ pub struct AttributesController {
     enabled_categories: HashSet<&'static str>,
 }
 
-fn precompute_enabled_categories(attributes: &HashMap<&'static str, bool>) -> HashSet<&'static str> {
+fn precompute_enabled_categories(
+    attributes: &HashMap<&'static str, bool>,
+) -> HashSet<&'static str> {
     let mut enabled = HashSet::new();
     for (key, &on) in attributes {
         if !on {
@@ -48,7 +50,10 @@ impl Default for AttributesController {
     fn default() -> Self {
         let attributes = default_attributes();
         let enabled_categories = precompute_enabled_categories(&attributes);
-        Self { attributes, enabled_categories }
+        Self {
+            attributes,
+            enabled_categories,
+        }
     }
 }
 
@@ -67,7 +72,10 @@ impl AttributesController {
         elevation_interval: f32,
         is_strict_filter: bool,
     ) -> Self {
-        let mut c = Self { attributes: default_attributes(), enabled_categories: HashSet::new() };
+        let mut c = Self {
+            attributes: default_attributes(),
+            enabled_categories: HashSet::new(),
+        };
         let value = match filter_action {
             FilterAction::Include => Some(true),
             FilterAction::Exclude => Some(false),
@@ -79,13 +87,15 @@ impl AttributesController {
             }
             for filter_attribute in filter_attributes {
                 let key = filter_attribute.as_ref();
-                match c.attributes.get_mut(key) {
-                    Some(v) => *v = value,
-                    None => tracing::error!("{}", format!("Invalid filter attribute {key}")),
+                if let Some(v) = c.attributes.get_mut(key) {
+                    *v = value;
+                } else {
+                    tracing::error!("{}", format!("Invalid filter attribute {key}"));
                 }
             }
         }
-        c.attributes.insert(K_EDGE_ELEVATION, elevation_interval > 0.0);
+        c.attributes
+            .insert(K_EDGE_ELEVATION, elevation_interval > 0.0);
         c.enabled_categories = precompute_enabled_categories(&c.attributes);
         c
     }

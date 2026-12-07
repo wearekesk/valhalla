@@ -2,8 +2,8 @@
 //!
 //! A single 64 bit value describing a date/time range from an OSM conditional
 //! (`https://wiki.openstreetmap.org/wiki/Key:opening_hours`). Bit layout (LSB first):
-//! type:1, dow:7, begin_hrs:5, begin_mins:6, begin_month:4, begin_day_dow:5, begin_week:3,
-//! end_hrs:5, end_mins:6, end_month:4, end_day_dow:5, end_week:3, spare:10.
+//! `type:1, dow:7, begin_hrs:5, begin_mins:6, begin_month:4, begin_day_dow:5, begin_week:3,
+//! end_hrs:5, end_mins:6, end_month:4, end_day_dow:5, end_week:3, spare:10`.
 
 use std::fmt::Write as _;
 
@@ -213,7 +213,11 @@ impl TimeDomain {
     /// Whether the condition is active at a unix time in a zone
     /// (`DateTime::is_conditional_active` with this domain's fields).
     #[must_use]
-    pub fn is_active(&self, current_time: u64, time_zone: Option<&super::datetime::TimeZone>) -> bool {
+    pub fn is_active(
+        &self,
+        current_time: u64,
+        time_zone: Option<&super::datetime::TimeZone>,
+    ) -> bool {
         super::datetime::is_conditional_active(
             self.type_() != 0,
             self.begin_hrs(),
@@ -240,8 +244,9 @@ impl From<TimeDomain> for u64 {
 }
 
 fn month_name(month: u8) -> &'static str {
-    const MONTHS: [&str; 13] =
-        ["", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    const MONTHS: [&str; 13] = [
+        "", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ];
     MONTHS.get(usize::from(month)).copied().unwrap_or("")
 }
 
@@ -339,7 +344,12 @@ impl std::fmt::Display for TimeDomain {
             need_space = true;
         }
 
-        let (bh, bmi, eh, emi) = (self.begin_hrs(), self.begin_mins(), self.end_hrs(), self.end_mins());
+        let (bh, bmi, eh, emi) = (
+            self.begin_hrs(),
+            self.begin_mins(),
+            self.end_hrs(),
+            self.end_mins(),
+        );
         if bh != 0 || eh != 0 || bmi != 0 || emi != 0 {
             if need_space {
                 ss.push(' ');

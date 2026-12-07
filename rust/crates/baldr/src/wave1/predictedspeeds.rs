@@ -14,8 +14,12 @@ pub const K_COEFFICIENT_COUNT: u32 = 200;
 /// Size of the decoded predicted speed coefficients (two bytes per `i16`).
 pub const K_DECODED_SPEED_SIZE: u32 = 2 * K_COEFFICIENT_COUNT;
 
+// the literal values of predictedspeeds.cc
+#[allow(clippy::approx_constant, clippy::excessive_precision)]
 const K_1_OVER_SQRT2: f32 = 0.707_106_781_f32;
+#[allow(clippy::approx_constant, clippy::excessive_precision)]
 const K_PI_BUCKET_CONSTANT: f32 = 3.141_592_65_f32 / 2016.0_f32;
+#[allow(clippy::excessive_precision)]
 const K_SPEED_NORMALIZATION: f32 = 0.031_497_039_f32;
 
 /// Errors where upstream throws.
@@ -89,10 +93,15 @@ pub fn encode_compressed_speeds(coefficients: &[i16]) -> String {
 ///
 /// # Errors
 /// Invalid base64 or not exactly `kDecodedSpeedSize` bytes.
-pub fn decode_compressed_speeds(encoded: &str) -> Result<[i16; K_COEFFICIENT_COUNT as usize], SpeedsError> {
+pub fn decode_compressed_speeds(
+    encoded: &str,
+) -> Result<[i16; K_COEFFICIENT_COUNT as usize], SpeedsError> {
     let decoded = decode64(encoded)?;
     if decoded.len() != K_DECODED_SPEED_SIZE as usize {
-        return Err(SpeedsError::DecodedSize { expected: K_DECODED_SPEED_SIZE, actual: decoded.len() });
+        return Err(SpeedsError::DecodedSize {
+            expected: K_DECODED_SPEED_SIZE,
+            actual: decoded.len(),
+        });
     }
     let mut coefficients = [0i16; K_COEFFICIENT_COUNT as usize];
     for (i, c) in coefficients.iter_mut().enumerate() {
@@ -127,7 +136,10 @@ impl<'a> PredictedSpeeds<'a> {
     #[must_use]
     pub fn speed(&self, idx: u32, seconds_of_week: u32) -> f32 {
         let start = self.offset[idx as usize] as usize;
-        decompress_speed_bucket(&self.profiles[start..], seconds_of_week / K_SPEED_BUCKET_SIZE_SECONDS)
+        decompress_speed_bucket(
+            &self.profiles[start..],
+            seconds_of_week / K_SPEED_BUCKET_SIZE_SECONDS,
+        )
     }
 }
 
@@ -138,7 +150,11 @@ const B64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz012
 pub fn encode64(text: &[u8]) -> String {
     let mut out = String::with_capacity(text.len().div_ceil(3) * 4);
     for chunk in text.chunks(3) {
-        let b = [chunk[0], *chunk.get(1).unwrap_or(&0), *chunk.get(2).unwrap_or(&0)];
+        let b = [
+            chunk[0],
+            *chunk.get(1).unwrap_or(&0),
+            *chunk.get(2).unwrap_or(&0),
+        ];
         let n = (u32::from(b[0]) << 16) | (u32::from(b[1]) << 8) | u32::from(b[2]);
         let chars = chunk.len() + 1;
         for i in 0..chars {
@@ -159,6 +175,7 @@ pub fn decode64(encoded: &str) -> Result<Vec<u8>, SpeedsError> {
     let num_pad_chars = (4 - encoded.len() % 4) % 4;
     let mut padded: Vec<u8> = encoded.as_bytes().to_vec();
     padded.extend(std::iter::repeat_n(b'=', num_pad_chars));
+    #[allow(clippy::naive_bytecount)]
     let pad_chars = padded.iter().filter(|&&c| c == b'=').count();
     let mut acc: u32 = 0;
     let mut nbits = 0;

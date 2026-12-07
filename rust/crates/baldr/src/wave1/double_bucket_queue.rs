@@ -71,7 +71,12 @@ impl DoubleBucketQueue {
     ///
     /// # Errors
     /// `bucketsize < 1` or `range <= 0`.
-    pub fn reuse(&mut self, mincost: f32, range: f32, bucketsize: u32) -> Result<(), BucketQueueError> {
+    pub fn reuse(
+        &mut self,
+        mincost: f32,
+        range: f32,
+        bucketsize: u32,
+    ) -> Result<(), BucketQueueError> {
         if bucketsize < 1 {
             return Err(BucketQueueError("Bucketsize must be 1 or greater"));
         }
@@ -168,11 +173,15 @@ impl DoubleBucketQueue {
                 return K_INVALID_LABEL;
             }
         }
-        self.buckets[self.currentbucket].pop().unwrap_or(K_INVALID_LABEL)
+        self.buckets[self.currentbucket]
+            .pop()
+            .unwrap_or(K_INVALID_LABEL)
     }
 
     fn empty(&mut self) -> bool {
-        while self.currentbucket != self.buckets.len() && self.buckets[self.currentbucket].is_empty() {
+        while self.currentbucket != self.buckets.len()
+            && self.buckets[self.currentbucket].is_empty()
+        {
             self.currentbucket += 1;
             self.currentcost += self.bucketsize;
         }
@@ -185,15 +194,16 @@ impl DoubleBucketQueue {
         let mut min_it: Option<u32> = None;
         for &l in &self.overflowbucket {
             match min_it {
-                Some(m) if !(cost(l) < cost(m)) => {}
-                _ => min_it = Some(l),
+                Some(m) if cost(l) < cost(m) => min_it = Some(l),
+                Some(_) => {}
+                None => min_it = Some(l),
             }
         }
 
         if let Some(m) = min_it {
             let min = cost(m);
-            self.mincost +=
-                ((f64::from(min) - self.mincost) / f64::from(self.bucketrange)).floor() * f64::from(self.bucketrange);
+            self.mincost += ((f64::from(min) - self.mincost) / f64::from(self.bucketrange)).floor()
+                * f64::from(self.bucketrange);
             if self.mincost > f64::from(min) {
                 self.mincost -= f64::from(self.bucketrange);
             } else if self.mincost + f64::from(self.bucketrange) < f64::from(min) {

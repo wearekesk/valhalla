@@ -23,10 +23,26 @@ pub struct Pronunciation {
     pub value: String,
 }
 
-const PRE_DIRS: [&str; 8] =
-    ["North ", "East ", "South ", "West ", "Northeast ", "Southeast ", "Southwest ", "Northwest "];
-const POST_DIRS: [&str; 8] =
-    [" North", " East", " South", " West", " Northeast", " Southeast", " Southwest", " Northwest"];
+const PRE_DIRS: [&str; 8] = [
+    "North ",
+    "East ",
+    "South ",
+    "West ",
+    "Northeast ",
+    "Southeast ",
+    "Southwest ",
+    "Northwest ",
+];
+const POST_DIRS: [&str; 8] = [
+    " North",
+    " East",
+    " South",
+    " West",
+    " Northeast",
+    " Southeast",
+    " Southwest",
+    " Northwest",
+];
 const POST_CARDINAL_DIRS: [&str; 4] = [" North", " East", " South", " West"];
 
 #[derive(Debug, Clone)]
@@ -46,13 +62,21 @@ impl PartialEq for StreetName {
 impl StreetName {
     /// `StreetName(value, is_route_number, pronunciation)`
     #[must_use]
-    pub fn new(value: impl Into<String>, is_route_number: bool, pronunciation: Option<Pronunciation>) -> Self {
+    pub fn new(
+        value: impl Into<String>,
+        is_route_number: bool,
+        pronunciation: Option<Pronunciation>,
+    ) -> Self {
         Self::with_locale(value, is_route_number, pronunciation, NameLocale::Generic)
     }
 
     /// `StreetNameUs(value, is_route_number, pronunciation)`
     #[must_use]
-    pub fn new_us(value: impl Into<String>, is_route_number: bool, pronunciation: Option<Pronunciation>) -> Self {
+    pub fn new_us(
+        value: impl Into<String>,
+        is_route_number: bool,
+        pronunciation: Option<Pronunciation>,
+    ) -> Self {
         Self::with_locale(value, is_route_number, pronunciation, NameLocale::Us)
     }
 
@@ -63,7 +87,12 @@ impl StreetName {
         pronunciation: Option<Pronunciation>,
         locale: NameLocale,
     ) -> Self {
-        Self { value: value.into(), is_route_number, pronunciation, locale }
+        Self {
+            value: value.into(),
+            is_route_number,
+            pronunciation,
+            locale,
+        }
     }
 
     #[must_use]
@@ -101,7 +130,11 @@ impl StreetName {
     pub fn get_pre_dir(&self) -> &'static str {
         match self.locale {
             NameLocale::Generic => "",
-            NameLocale::Us => PRE_DIRS.iter().copied().find(|d| self.starts_with(d)).unwrap_or(""),
+            NameLocale::Us => PRE_DIRS
+                .iter()
+                .copied()
+                .find(|d| self.starts_with(d))
+                .unwrap_or(""),
         }
     }
 
@@ -109,7 +142,11 @@ impl StreetName {
     pub fn get_post_dir(&self) -> &'static str {
         match self.locale {
             NameLocale::Generic => "",
-            NameLocale::Us => POST_DIRS.iter().copied().find(|d| self.ends_with(d)).unwrap_or(""),
+            NameLocale::Us => POST_DIRS
+                .iter()
+                .copied()
+                .find(|d| self.ends_with(d))
+                .unwrap_or(""),
         }
     }
 
@@ -117,7 +154,11 @@ impl StreetName {
     pub fn get_post_cardinal_dir(&self) -> &'static str {
         match self.locale {
             NameLocale::Generic => "",
-            NameLocale::Us => POST_CARDINAL_DIRS.iter().copied().find(|d| self.ends_with(d)).unwrap_or(""),
+            NameLocale::Us => POST_CARDINAL_DIRS
+                .iter()
+                .copied()
+                .find(|d| self.ends_with(d))
+                .unwrap_or(""),
         }
     }
 
@@ -129,8 +170,15 @@ impl StreetName {
         // value_.substr(pre, size - pre - post); pre and post overlap only if the name is just a
         // directional, where substr's count saturates to the end
         let len = self.value.len().saturating_sub(pre + post);
-        let end = if pre + post > self.value.len() { self.value.len() } else { pre + len };
-        self.value.get(pre.min(self.value.len())..end).unwrap_or_default().to_string()
+        let end = if pre + post > self.value.len() {
+            self.value.len()
+        } else {
+            pre + len
+        };
+        self.value
+            .get(pre.min(self.value.len())..end)
+            .unwrap_or_default()
+            .to_string()
     }
 
     #[must_use]
@@ -154,7 +202,10 @@ impl StreetNames {
 
     #[must_use]
     pub fn new_us() -> Self {
-        Self { locale: NameLocale::Us, names: Vec::new() }
+        Self {
+            locale: NameLocale::Us,
+            names: Vec::new(),
+        }
     }
 
     /// `StreetNames(const std::vector<std::pair<std::string, bool>>&)`
@@ -173,7 +224,10 @@ impl StreetNames {
     ) -> Self {
         Self {
             locale,
-            names: names.into_iter().map(|(v, r)| StreetName::with_locale(v, r, None, locale)).collect(),
+            names: names
+                .into_iter()
+                .map(|(v, r)| StreetName::with_locale(v, r, None, locale))
+                .collect(),
         }
     }
 
@@ -184,7 +238,10 @@ impl StreetNames {
     ) -> Self {
         Self {
             locale,
-            names: names.into_iter().map(|(v, r, p)| StreetName::with_locale(v, r, p, locale)).collect(),
+            names: names
+                .into_iter()
+                .map(|(v, r, p)| StreetName::with_locale(v, r, p, locale))
+                .collect(),
         }
     }
 
@@ -244,7 +301,8 @@ impl StreetNames {
                 name_string.push_str(delim);
             }
             match verbal_formatter {
-                Some(f) => name_string.push_str(&f.format_street_name(street_name, None::<&dyn MarkupFormatter>)),
+                Some(f) => name_string
+                    .push_str(&f.format_street_name(street_name, None::<&dyn MarkupFormatter>)),
                 None => name_string.push_str(street_name.value()),
             }
             if let Some(p) = street_name.pronunciation() {
@@ -263,11 +321,19 @@ impl StreetNames {
     }
 
     fn copy_of(&self, name: &StreetName) -> StreetName {
-        StreetName::with_locale(name.value.clone(), name.is_route_number, name.pronunciation.clone(), self.locale)
+        StreetName::with_locale(
+            name.value.clone(),
+            name.is_route_number,
+            name.pronunciation.clone(),
+            self.locale,
+        )
     }
 
     fn empty_like(&self) -> Self {
-        Self { locale: self.locale, names: Vec::new() }
+        Self {
+            locale: self.locale,
+            names: Vec::new(),
+        }
     }
 
     /// `clone()`: a deep copy whose names take the container's locale.
@@ -295,7 +361,11 @@ impl StreetNames {
     pub fn find_common_base_names(&self, other_street_names: &StreetNames) -> Self {
         let mut common = self.empty_like();
         for street_name in &self.names {
-            if let Some(other) = other_street_names.names.iter().find(|o| street_name.has_same_base_name(o)) {
+            if let Some(other) = other_street_names
+                .names
+                .iter()
+                .find(|o| street_name.has_same_base_name(o))
+            {
                 if !street_name.get_post_cardinal_dir().is_empty() {
                     common.names.push(self.copy_of(street_name));
                 } else if !other.get_post_cardinal_dir().is_empty() {
@@ -340,17 +410,30 @@ pub struct StreetNamesFactory;
 
 impl StreetNamesFactory {
     /// `StreetNamesUs` for `"US"`, `StreetNames` otherwise.
-    pub fn create<S: Into<String>, I: IntoIterator<Item = (S, bool)>>(country_code: &str, names: I) -> StreetNames {
-        let locale = if country_code == "US" { NameLocale::Us } else { NameLocale::Generic };
+    pub fn create<S: Into<String>, I: IntoIterator<Item = (S, bool)>>(
+        country_code: &str,
+        names: I,
+    ) -> StreetNames {
+        let locale = if country_code == "US" {
+            NameLocale::Us
+        } else {
+            NameLocale::Generic
+        };
         StreetNames::from_pairs_with_locale(names, locale)
     }
 
     /// Factory over proto-like `(value, is_route_number, pronunciation)` triples.
-    pub fn create_with_pronunciations<I: IntoIterator<Item = (String, bool, Option<Pronunciation>)>>(
+    pub fn create_with_pronunciations<
+        I: IntoIterator<Item = (String, bool, Option<Pronunciation>)>,
+    >(
         country_code: &str,
         names: I,
     ) -> StreetNames {
-        let locale = if country_code == "US" { NameLocale::Us } else { NameLocale::Generic };
+        let locale = if country_code == "US" {
+            NameLocale::Us
+        } else {
+            NameLocale::Generic
+        };
         StreetNames::from_names_with_locale(names, locale)
     }
 }

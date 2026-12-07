@@ -39,7 +39,8 @@ pub struct VerbalTextFormatter {
 
 fn build(pattern: &str, icase: bool) -> Regex {
     let flags = if icase { "(?i-u)" } else { "(?-u)" };
-    Regex::new(&format!("{flags}{pattern}")).unwrap_or_else(|e| panic!("invalid regex {pattern}: {e}"))
+    Regex::new(&format!("{flags}{pattern}"))
+        .unwrap_or_else(|e| panic!("invalid regex {pattern}: {e}"))
 }
 
 /// `$n` (ECMAScript format) to the `${n}` syntax of the regex crate.
@@ -67,12 +68,18 @@ struct Rule {
 }
 
 fn rules(list: &[(&str, bool, &str)]) -> Vec<Rule> {
-    list.iter().map(|(p, icase, o)| Rule { re: build(p, *icase), out: fmt(o) }).collect()
+    list.iter()
+        .map(|(p, icase, o)| Rule {
+            re: build(p, *icase),
+            out: fmt(o),
+        })
+        .collect()
 }
 
 fn replace(re: &Regex, source: &str, out: &str) -> String {
     let r = re.replace_all(source.as_bytes(), out.as_bytes());
-    String::from_utf8(r.into_owned()).unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned())
+    String::from_utf8(r.into_owned())
+        .unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned())
 }
 
 struct Patterns {
@@ -94,7 +101,10 @@ struct Patterns {
 fn patterns() -> &'static Patterns {
     static P: OnceLock<Patterns> = OnceLock::new();
     P.get_or_init(|| {
-        let one = |p: &str, icase: bool, o: &str| Rule { re: build(p, icase), out: fmt(o) };
+        let one = |p: &str, icase: bool, o: &str| Rule {
+            re: build(p, icase),
+            out: fmt(o),
+        };
         Patterns {
             number_split: build(r"(\D*)(\d+)(\D*)", false),
             us_number_split: build(r"(\D*)(\d+)(st|nd|rd|th)?(\D*)", true),
@@ -169,29 +179,66 @@ fn patterns() -> &'static Patterns {
                 (r"(\bWY)([ -])(\d{1,3})", true, "Wyoming $3"),
             ]),
             counties: rules(&[
-                (r"(\bCR)(\d{1,4})([[:alpha:]]{1,2})?\b", true, "County Route $2$3"),
-                (r"(\bCR)([ -])([[:alpha:]]{1,2})?(\d{1,4})([[:alpha:]]{1,2})?\b", true, "County Route $3$4$5"),
+                (
+                    r"(\bCR)(\d{1,4})([[:alpha:]]{1,2})?\b",
+                    true,
+                    "County Route $2$3",
+                ),
+                (
+                    r"(\bCR)([ -])([[:alpha:]]{1,2})?(\d{1,4})([[:alpha:]]{1,2})?\b",
+                    true,
+                    "County Route $3$4$5",
+                ),
                 (r"(\bCR)([ -])([[:alpha:]]{1,2})\b", true, "County Route $3"),
-                (r"(\bC R)(\d{1,4})([[:alpha:]]{1,2})?\b", true, "County Route $2$3"),
-                (r"(\bC R)([ -])([[:alpha:]]{1,2})?(\d{1,4})([[:alpha:]]{1,2})?\b", true, "County Route $3$4$5"),
-                (r"(\bC R)([ -])([[:alpha:]]{1,2})\b", true, "County Route $3"),
-                (r"(\bCO)([ -])?(\d{1,4})([[:alpha:]]{1,2})?\b", true, "County Road $3$4"),
+                (
+                    r"(\bC R)(\d{1,4})([[:alpha:]]{1,2})?\b",
+                    true,
+                    "County Route $2$3",
+                ),
+                (
+                    r"(\bC R)([ -])([[:alpha:]]{1,2})?(\d{1,4})([[:alpha:]]{1,2})?\b",
+                    true,
+                    "County Route $3$4$5",
+                ),
+                (
+                    r"(\bC R)([ -])([[:alpha:]]{1,2})\b",
+                    true,
+                    "County Route $3",
+                ),
+                (
+                    r"(\bCO)([ -])?(\d{1,4})([[:alpha:]]{1,2})?\b",
+                    true,
+                    "County Road $3$4",
+                ),
             ]),
             colorado: one(r"(\bCO)([ -])(\d{1,3})", true, "Colorado $3"),
-            fm: one(r"(\bF[ -]?M)([ -])?(\d{1,4})", true, "Farm to Market Road $3"),
-            rm: one(r"(\bR[ -]?M)([ -])?(\d{1,4})", true, "Ranch to Market Road $3"),
+            fm: one(
+                r"(\bF[ -]?M)([ -])?(\d{1,4})",
+                true,
+                "Farm to Market Road $3",
+            ),
+            rm: one(
+                r"(\bR[ -]?M)([ -])?(\d{1,4})",
+                true,
+                "Ranch to Market Road $3",
+            ),
         }
     })
 }
 
 fn group(m: &Captures<'_>, i: usize) -> Option<String> {
-    m.get(i).map(|g| String::from_utf8_lossy(g.as_bytes()).into_owned())
+    m.get(i)
+        .map(|g| String::from_utf8_lossy(g.as_bytes()).into_owned())
 }
 
 fn split_digits(num: &str) -> String {
     let mut num: Vec<u8> = num.as_bytes().to_vec();
     let step = 2;
-    let mut i = if num.len() % 2 == 0 { step } else { step - 1 };
+    let mut i = if num.len().is_multiple_of(2) {
+        step
+    } else {
+        step - 1
+    };
     while i < num.len() {
         num.insert(i, b' ');
         i += step + 1;
@@ -202,7 +249,11 @@ fn split_digits(num: &str) -> String {
 impl VerbalTextFormatter {
     #[must_use]
     pub fn new(kind: FormatterKind, country_code: &str, state_code: &str) -> Self {
-        Self { kind, country_code: country_code.to_string(), state_code: state_code.to_string() }
+        Self {
+            kind,
+            country_code: country_code.to_string(),
+            state_code: state_code.to_string(),
+        }
     }
 
     #[must_use]
@@ -226,7 +277,11 @@ impl VerbalTextFormatter {
 
     /// `Format(street_name, markup_formatter)`
     #[must_use]
-    pub fn format_street_name(&self, street_name: &StreetName, markup_formatter: Option<&dyn MarkupFormatter>) -> String {
+    pub fn format_street_name(
+        &self,
+        street_name: &StreetName,
+        markup_formatter: Option<&dyn MarkupFormatter>,
+    ) -> String {
         if let Some(markup) = markup_formatter {
             if let Some(phoneme) = markup.format_phoneme_element(street_name) {
                 return phoneme;
@@ -299,7 +354,11 @@ impl VerbalTextFormatter {
     #[must_use]
     pub fn form_number_split_tts(&self, source: &str) -> String {
         let p = patterns();
-        let re = if self.is_us() { &p.us_number_split } else { &p.number_split };
+        let re = if self.is_us() {
+            &p.us_number_split
+        } else {
+            &p.number_split
+        };
         let mut tts = String::new();
         for m in re.captures_iter(source.as_bytes()) {
             tts.push_str(&self.process_number_split_match(&m));
@@ -357,12 +416,18 @@ impl VerbalTextFormatter {
 
     #[must_use]
     pub fn process_thousand_tts(&self, source: &str) -> String {
-        patterns().thousand.iter().fold(source.to_string(), |tts, r| replace(&r.re, &tts, &r.out))
+        patterns()
+            .thousand
+            .iter()
+            .fold(source.to_string(), |tts, r| replace(&r.re, &tts, &r.out))
     }
 
     #[must_use]
     pub fn process_hundred_tts(&self, source: &str) -> String {
-        patterns().hundred.iter().fold(source.to_string(), |tts, r| replace(&r.re, &tts, &r.out))
+        patterns()
+            .hundred
+            .iter()
+            .fold(source.to_string(), |tts, r| replace(&r.re, &tts, &r.out))
     }
 
     #[must_use]

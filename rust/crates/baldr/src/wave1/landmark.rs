@@ -51,7 +51,9 @@ const ALL: [LandmarkType; 18] = [
 impl LandmarkType {
     #[must_use]
     pub fn from_u8(v: u8) -> Option<Self> {
-        (LANDMARK_TYPE_FIRST_VALUE..=LANDMARK_TYPE_LAST_VALUE).contains(&v).then(|| ALL[usize::from(v - 1)])
+        (LANDMARK_TYPE_FIRST_VALUE..=LANDMARK_TYPE_LAST_VALUE)
+            .contains(&v)
+            .then(|| ALL[usize::from(v - 1)])
     }
 }
 
@@ -106,7 +108,13 @@ pub struct Landmark {
 impl Landmark {
     #[must_use]
     pub fn new(id: i64, name: &str, type_: LandmarkType, lng: f64, lat: f64) -> Self {
-        Self { id, name: name.to_string(), type_, lng, lat }
+        Self {
+            id,
+            name: name.to_string(),
+            type_,
+            lng,
+            lat,
+        }
     }
 
     /// Decode the tagged-value form: 8 bytes of packed lon/lat, 1 type byte, then the name.
@@ -125,13 +133,20 @@ impl Landmark {
         let ll = u64::from_le_bytes(raw);
         let lat = ((ll >> 32) & ((1u64 << 31) - 1)) as f64 / 1e7 - 90.0;
         let lng = (ll & ((1u64 << 32) - 1)) as f64 / 1e7 - 180.0;
-        Ok(Self { id: 0, name, type_, lng, lat })
+        Ok(Self {
+            id: 0,
+            name,
+            type_,
+            lng,
+            lat,
+        })
     }
 
     /// Encode to the tagged-value form (lon/lat packed into 63 bits at 7 digit precision).
     #[must_use]
     pub fn to_bytes(&self) -> Vec<u8> {
-        let ll = ((self.lng + 180.0) * 1e7 + 0.5) as u64 | (((self.lat + 90.0) * 1e7 + 0.5) as u64) << 32;
+        let ll = ((self.lng + 180.0) * 1e7 + 0.5) as u64
+            | (((self.lat + 90.0) * 1e7 + 0.5) as u64) << 32;
         let mut value = ll.to_le_bytes().to_vec();
         value.push(self.type_ as u8);
         value.extend_from_slice(self.name.as_bytes());

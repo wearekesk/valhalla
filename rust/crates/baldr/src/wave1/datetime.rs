@@ -1,7 +1,7 @@
 //! Port of `valhalla/baldr/datetime.h` and `src/baldr/datetime.cc`.
 //!
 //! Upstream uses Howard Hinnant's `date` library over the IANA tzdata in `third_party/tz`.
-//! Here the zone rules come from the TZif files bundled in `jiff-tzdb` (pinned to the same
+//! Here the zone rules come from the `TZif` files bundled in `jiff-tzdb` (pinned to the same
 //! tzdata release, see [`TZDATA_VERSION`]) and the zone/link tables of that release in
 //! `tzdata.rs`. All calendar arithmetic follows `date`'s algorithms so that out-of-range
 //! inputs (e.g. Feb 30, a 5th weekday that does not exist) behave like upstream.
@@ -118,14 +118,21 @@ impl TimeZone {
             .preceding(timestamp(sys_seconds.saturating_add(1)))
             .next()
             .map_or(i64::MIN, |t| t.timestamp().as_second());
-        let end = self.tz.following(ts).next().map_or(i64::MAX, |t| t.timestamp().as_second());
-        SysInfo { begin, end, offset: self.tz.to_offset(ts).seconds() }
+        let end = self
+            .tz
+            .following(ts)
+            .next()
+            .map_or(i64::MAX, |t| t.timestamp().as_second());
+        SysInfo {
+            begin,
+            end,
+            offset: self.tz.to_offset(ts).seconds(),
+        }
     }
 }
 
 fn timestamp(seconds: i64) -> Timestamp {
-    let clamped =
-        seconds.clamp(Timestamp::MIN.as_second(), Timestamp::MAX.as_second());
+    let clamped = seconds.clamp(Timestamp::MIN.as_second(), Timestamp::MAX.as_second());
     Timestamp::from_second(clamped).unwrap_or(Timestamp::UNIX_EPOCH)
 }
 
@@ -159,7 +166,10 @@ pub fn check_tz_map() -> String {
     if missing.is_empty() {
         String::new()
     } else {
-        format!("\nNew timezones to be manually resolved: \n{}", missing.join("\n"))
+        format!(
+            "\nNew timezones to be manually resolved: \n{}",
+            missing.join("\n")
+        )
     }
 }
 
@@ -187,8 +197,15 @@ impl TzDb {
                 let (canonical, data) = jiff_tzdb::get(target)
                     .ok_or_else(|| format!("{target} missing from the bundled tzdb"))?;
                 let tz = JiffTimeZone::tzif(canonical, data).map_err(|e| e.to_string())?;
-                let canonical = ZONES.iter().copied().find(|z| *z == target).unwrap_or(canonical);
-                store.push(TimeZone { name: canonical, tz });
+                let canonical = ZONES
+                    .iter()
+                    .copied()
+                    .find(|z| *z == target)
+                    .unwrap_or(canonical);
+                store.push(TimeZone {
+                    name: canonical,
+                    tz,
+                });
                 by_name.insert(canonical, store.len() - 1);
                 store.len() - 1
             };
@@ -242,7 +259,11 @@ pub(crate) fn days_from_civil(y: i32, m: u32, d: u32) -> i64 {
     let y = y - i32::from(m <= 2);
     let era = (if y >= 0 { y } else { y - 399 }) / 400;
     let yoe = (y - era * 400) as u32;
-    let mp = if m > 2 { m.wrapping_sub(3) } else { m.wrapping_add(9) };
+    let mp = if m > 2 {
+        m.wrapping_sub(3)
+    } else {
+        m.wrapping_add(9)
+    };
     let doy = (153u32.wrapping_mul(mp).wrapping_add(2) / 5).wrapping_add(d.wrapping_sub(1));
     let doe = (yoe * 365 + yoe / 4 - yoe / 100).wrapping_add(doy);
     i64::from(era) * 146_097 + i64::from(doe as i32) - 719_468
@@ -318,7 +339,12 @@ struct YearMonthWeekday {
 impl YearMonthWeekday {
     fn new(y: i32, m: u32, wd: u32, index: u32) -> Self {
         // weekday_indexed stores weekday and index in 4 bits each
-        Self { y, m: m & 0xff, wd: weekday_new(weekday_new(wd) & 0xf), index: index & 0xf }
+        Self {
+            y,
+            m: m & 0xff,
+            wd: weekday_new(weekday_new(wd) & 0xf),
+            index: index & 0xf,
+        }
     }
 
     fn ok(&self) -> bool {
@@ -330,8 +356,8 @@ impl YearMonthWeekday {
             return true;
         }
         let first = days_from_civil(self.y, self.m, 1);
-        let d2 = weekday_diff(self.wd, weekday_from_days(first))
-            + i64::from((self.index - 1) * 7 + 1);
+        let d2 =
+            weekday_diff(self.wd, weekday_from_days(first)) + i64::from((self.index - 1) * 7 + 1);
         (d2 as u32) <= last_day_of_month(self.y, self.m)
     }
 
@@ -391,8 +417,12 @@ impl Cursor<'_> {
     }
 }
 
+#[allow(clippy::many_single_char_names)]
 fn parse_local(date: &str, with_time: bool) -> Option<i64> {
-    let mut c = Cursor { s: date.as_bytes(), pos: 0 };
+    let mut c = Cursor {
+        s: date.as_bytes(),
+        pos: 0,
+    };
     let y = c.read_signed(1, 4)?;
     c.expect(b'-')?;
     let m = c.read_unsigned(1, 2)?;
@@ -412,8 +442,11 @@ fn parse_local(date: &str, with_time: bool) -> Option<i64> {
     if h >= 24 || mi >= 60 {
         return None;
     }
-    Some(days_from_civil(y, m, d) * SECONDS_PER_DAY + i64::from(h) * SECONDS_PER_HOUR
-        + i64::from(mi) * SECONDS_PER_MINUTE)
+    Some(
+        days_from_civil(y, m, d) * SECONDS_PER_DAY
+            + i64::from(h) * SECONDS_PER_HOUR
+            + i64::from(mi) * SECONDS_PER_MINUTE,
+    )
 }
 
 /// Local seconds of a date in the format `2015-05-06T08:00` or `2015-05-06`
@@ -465,8 +498,16 @@ pub(crate) fn format_date(local: i64) -> String {
     let days = floor_div(local, SECONDS_PER_DAY);
     let (y, m, d) = civil_from_days(days);
     let secs = local - days * SECONDS_PER_DAY;
-    let year = if y < 0 { format!("-{:04}", -y) } else { format!("{y:04}") };
-    format!("{year}-{m:02}-{d:02}T{:02}:{:02}", secs / SECONDS_PER_HOUR, (secs / 60) % 60)
+    let year = if y < 0 {
+        format!("-{:04}", -y)
+    } else {
+        format!("{y:04}")
+    };
+    format!(
+        "{year}-{m:02}-{d:02}T{:02}:{:02}",
+        secs / SECONDS_PER_HOUR,
+        (secs / 60) % 60
+    )
 }
 
 fn format_offset(offset: i32) -> String {
@@ -588,7 +629,12 @@ pub fn seconds_to_date_utc(seconds: u64) -> String {
     let days = floor_div(s, SECONDS_PER_DAY);
     let rem = s - days * SECONDS_PER_DAY;
     let (y, m, d) = civil_from_days(days);
-    format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z", rem / 3600, (rem / 60) % 60, rem % 60)
+    format!(
+        "{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z",
+        rem / 3600,
+        (rem / 60) % 60,
+        rem % 60
+    )
 }
 
 fn dow_mask(wd: u32) -> u8 {
@@ -611,7 +657,10 @@ pub fn day_of_week_mask(date_time: &str) -> u32 {
     if date < pivot_date() {
         return u32::from(K_DOW_NONE);
     }
-    u32::from(dow_mask(weekday_from_days(floor_div(date, SECONDS_PER_DAY))))
+    u32::from(dow_mask(weekday_from_days(floor_div(
+        date,
+        SECONDS_PER_DAY,
+    ))))
 }
 
 /// Add seconds to a local date time and format as `%FT%R%z %Z` (with `:` in the offset); empty
@@ -634,7 +683,11 @@ pub fn get_duration(date_time: &str, seconds: u32, time_zone: &TimeZone) -> Stri
 
 /// Whether a conditional restriction (decoded `TimeDomain` fields) is active at a unix time in the
 /// zone. See `DateTime::is_conditional_active`.
-#[allow(clippy::too_many_arguments, clippy::too_many_lines, clippy::fn_params_excessive_bools)]
+#[allow(
+    clippy::too_many_arguments,
+    clippy::too_many_lines,
+    clippy::fn_params_excessive_bools
+)]
 #[must_use]
 pub fn is_conditional_active(
     type_: bool,
@@ -797,8 +850,9 @@ pub fn is_conditional_active(
         e_td = i64::from(end_hrs) * 60 + i64::from(end_mins);
     }
 
-    let local_midnight =
-        |(y, m, d): (i32, u32, u32)| local_to_local_roundtrip(tz, days_from_civil(y, m, d) * SECONDS_PER_DAY);
+    let local_midnight = |(y, m, d): (i32, u32, u32)| {
+        local_to_local_roundtrip(tz, days_from_civil(y, m, d) * SECONDS_PER_DAY)
+    };
     let b_local = local_midnight(begin_date);
     let local_dt = local_midnight((dy, dm, dd));
     let e_local = local_midnight(end_date);
@@ -882,15 +936,28 @@ pub fn iso_to_tm(iso: &str) -> Tm {
     if !year.iter().all(u8::is_ascii_digit) {
         return Tm::default();
     }
-    let y = year.iter().fold(0i32, |acc, c| acc * 10 + i32::from(c - b'0'));
-    let fields = (two_digits(&b[5..7]), two_digits(&b[8..10]), two_digits(&b[11..13]), two_digits(&b[14..16]));
+    let y = year
+        .iter()
+        .fold(0i32, |acc, c| acc * 10 + i32::from(c - b'0'));
+    let fields = (
+        two_digits(&b[5..7]),
+        two_digits(&b[8..10]),
+        two_digits(&b[11..13]),
+        two_digits(&b[14..16]),
+    );
     let (Some(mon), Some(mday), Some(hour), Some(min)) = fields else {
         return Tm::default();
     };
     if !(1..=12).contains(&mon) || !(1..=31).contains(&mday) || hour > 23 || min > 59 {
         return Tm::default();
     }
-    Tm { tm_year: y - 1900, tm_mon: mon - 1, tm_mday: mday, tm_hour: hour, tm_min: min }
+    Tm {
+        tm_year: y - 1900,
+        tm_mon: mon - 1,
+        tm_mday: mday,
+        tm_hour: hour,
+        tm_min: min,
+    }
 }
 
 /// Whether a string is a valid `%Y-%m-%dT%H:%M`.
@@ -909,6 +976,7 @@ pub fn day_of_week(dt: &str) -> u32 {
 }
 
 /// `std::stoi`: leading whitespace, optional sign, digits; ignores trailing characters.
+#[allow(clippy::many_single_char_names)]
 fn stoi(s: &str) -> Result<i32, DateTimeError> {
     let t = s.trim_start_matches([' ', '\t', '\n', '\r', '\x0b', '\x0c']);
     let b = t.as_bytes();
@@ -945,7 +1013,9 @@ fn stoi(s: &str) -> Result<i32, DateTimeError> {
 /// # Errors
 /// A component is not a number (upstream: `std::stoi` throws).
 pub fn seconds_from_midnight(date_time: &str) -> Result<u32, DateTimeError> {
-    let s = date_time.find('T').map_or(date_time, |i| &date_time[i + 1..]);
+    let s = date_time
+        .find('T')
+        .map_or(date_time, |i| &date_time[i + 1..]);
     let mut secs: i32 = 0;
     let mut multiplier: i32 = SECONDS_PER_HOUR as i32;
     let mut items: Vec<&str> = s.split(':').collect();
@@ -955,7 +1025,11 @@ pub fn seconds_from_midnight(date_time: &str) -> Result<u32, DateTimeError> {
     }
     for item in items {
         secs = secs.wrapping_add(stoi(item)?.wrapping_mul(multiplier));
-        multiplier = if multiplier == SECONDS_PER_HOUR as i32 { SECONDS_PER_MINUTE as i32 } else { 1 };
+        multiplier = if multiplier == SECONDS_PER_HOUR as i32 {
+            SECONDS_PER_MINUTE as i32
+        } else {
+            1
+        };
     }
     Ok(secs as u32)
 }

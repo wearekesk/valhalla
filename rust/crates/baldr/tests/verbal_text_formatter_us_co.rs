@@ -116,4 +116,3 @@ fn verbal_text_formatter_us_co_test_format() {
     try_format("CR-4003", "County Route 40 o3");
     try_format("T609", "T6 o9");
 }
-

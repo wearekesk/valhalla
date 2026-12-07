@@ -1,6 +1,22 @@
 //! Port of `test/openlr.cc`. `road_class_to_fow`, `openlr_edges` and `openlr_edges_duplicate`
 //! exercise `tyr::route_references` over a TripLeg and are ported with the tyr serializers.
 
+// literals and conversions are transcribed from the C++ test
+#![allow(
+    clippy::unreadable_literal,
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_precision_loss,
+    clippy::cast_sign_loss,
+    clippy::too_many_lines,
+    clippy::assert_is_empty,
+    clippy::doc_markdown,
+    clippy::format_collect,
+    clippy::if_not_else,
+    clippy::map_unwrap_or,
+    clippy::trivially_copy_pass_by_ref
+)]
+
 use baldr::wave1::openlr::{FormOfWay, LocationReferencePoint, OpenLr, Orientation, SideOfTheRoad};
 use midgard::PointLL;
 
@@ -42,27 +58,209 @@ const fn fx(
     orientation: Orientation,
     side: SideOfTheRoad,
 ) -> Fixture {
-    Fixture { descriptor, first_lng, first_lat, first_bearing, last_lng, last_lat, last_bearing, distance, poff, noff, orientation, side }
+    Fixture {
+        descriptor,
+        first_lng,
+        first_lat,
+        first_bearing,
+        last_lng,
+        last_lat,
+        last_bearing,
+        distance,
+        poff,
+        noff,
+        orientation,
+        side,
+    }
 }
 
 use Orientation::{BothDirections, NoOrientation};
 use SideOfTheRoad::{BothSidesOfRoad, DirectlyOnRoadOrNotApplicable as OnRoad};
 
 const TESTFIXTURES: [Fixture; 13] = [
-    fx("CwOa9yUQACODBQEqAL4jEw==", 5.069987, 52.119130, 39.375, 5.072967, 52.121030, 219.375, 293.0, 0.0, 0.0, NoOrientation, OnRoad),
-    fx("CwOa9yUQACODqgEqAL4jEw==", 5.069987, 52.119130, 39.375, 5.072967, 52.121030, 219.375, 9962.0, 0.0, 0.0, NoOrientation, OnRoad),
-    fx("CwOiYCUMoBNWAv9P/+MSBg==", 5.110692, 52.100590, 253.125, 5.108922, 52.100300, 73.125, 117.2, 0.0, 0.0, NoOrientation, OnRoad),
-    fx("CxWj2OogyxJBDhDSAvwSUL4=", 30.431259, -30.757352, 16.875, 30.474319, -30.749712, 185.625, 820.4, 190.0, 0.0, NoOrientation, OnRoad),
-    fx("CxWj2OogyxJBDhDSAvwSMA0=", 30.431259, -30.757352, 16.875, 30.474319, -30.749712, 185.625, 820.4, 0.0, 13.0, NoOrientation, OnRoad),
-    fx("CxWj2OogyxJBDhDSAvwScL4N", 30.431259, -30.757352, 16.875, 30.474319, -30.749712, 185.625, 820.4, 190.0, 13.0, NoOrientation, OnRoad),
-    fx("C6i8rRtM3BjgAAAAAAUYAA==", -122.713562, 38.390942, 5.625, -122.713562, 38.390991, 5.625, 0.0, 0.0, 0.0, NoOrientation, OnRoad),
-    fx("CwRbWyNG9RpsCQCb/jsbtAT/6/+jK1lE", 6.1268198, 49.6085178, 140.625, 6.1281598, 49.6030578, 286.875, 527.4, 68.0, 0.0, NoOrientation, OnRoad),
-    fx("CwB67CGukRxiCACyAbwaMXU=", 0.6752192, 47.3651611, 28.125, 0.6769992, 47.3696011, 196.875, 468.8, 0.0, 117.0, NoOrientation, OnRoad),
-    fx("CwcX6CItqAs6AQAAAAALGg==", 9.9750602, 48.0632865, 298.125, 9.9750602, 48.0632865, 298.125, 58.6, 0.0, 0.0, NoOrientation, OnRoad),
-    fx("CwRbWyNG9BpgAACa/jsboAD/6/+kKwA=", 6.1268198, 49.6084964, 5.625, 6.1281498, 49.6030464, 5.625, 0.0, 0.0, 0.0, NoOrientation, OnRoad),
+    fx(
+        "CwOa9yUQACODBQEqAL4jEw==",
+        5.069987,
+        52.119130,
+        39.375,
+        5.072967,
+        52.121030,
+        219.375,
+        293.0,
+        0.0,
+        0.0,
+        NoOrientation,
+        OnRoad,
+    ),
+    fx(
+        "CwOa9yUQACODqgEqAL4jEw==",
+        5.069987,
+        52.119130,
+        39.375,
+        5.072967,
+        52.121030,
+        219.375,
+        9962.0,
+        0.0,
+        0.0,
+        NoOrientation,
+        OnRoad,
+    ),
+    fx(
+        "CwOiYCUMoBNWAv9P/+MSBg==",
+        5.110692,
+        52.100590,
+        253.125,
+        5.108922,
+        52.100300,
+        73.125,
+        117.2,
+        0.0,
+        0.0,
+        NoOrientation,
+        OnRoad,
+    ),
+    fx(
+        "CxWj2OogyxJBDhDSAvwSUL4=",
+        30.431259,
+        -30.757352,
+        16.875,
+        30.474319,
+        -30.749712,
+        185.625,
+        820.4,
+        190.0,
+        0.0,
+        NoOrientation,
+        OnRoad,
+    ),
+    fx(
+        "CxWj2OogyxJBDhDSAvwSMA0=",
+        30.431259,
+        -30.757352,
+        16.875,
+        30.474319,
+        -30.749712,
+        185.625,
+        820.4,
+        0.0,
+        13.0,
+        NoOrientation,
+        OnRoad,
+    ),
+    fx(
+        "CxWj2OogyxJBDhDSAvwScL4N",
+        30.431259,
+        -30.757352,
+        16.875,
+        30.474319,
+        -30.749712,
+        185.625,
+        820.4,
+        190.0,
+        13.0,
+        NoOrientation,
+        OnRoad,
+    ),
+    fx(
+        "C6i8rRtM3BjgAAAAAAUYAA==",
+        -122.713562,
+        38.390942,
+        5.625,
+        -122.713562,
+        38.390991,
+        5.625,
+        0.0,
+        0.0,
+        0.0,
+        NoOrientation,
+        OnRoad,
+    ),
+    fx(
+        "CwRbWyNG9RpsCQCb/jsbtAT/6/+jK1lE",
+        6.1268198,
+        49.6085178,
+        140.625,
+        6.1281598,
+        49.6030578,
+        286.875,
+        527.4,
+        68.0,
+        0.0,
+        NoOrientation,
+        OnRoad,
+    ),
+    fx(
+        "CwB67CGukRxiCACyAbwaMXU=",
+        0.6752192,
+        47.3651611,
+        28.125,
+        0.6769992,
+        47.3696011,
+        196.875,
+        468.8,
+        0.0,
+        117.0,
+        NoOrientation,
+        OnRoad,
+    ),
+    fx(
+        "CwcX6CItqAs6AQAAAAALGg==",
+        9.9750602,
+        48.0632865,
+        298.125,
+        9.9750602,
+        48.0632865,
+        298.125,
+        58.6,
+        0.0,
+        0.0,
+        NoOrientation,
+        OnRoad,
+    ),
+    fx(
+        "CwRbWyNG9BpgAACa/jsboAD/6/+kKwA=",
+        6.1268198,
+        49.6084964,
+        5.625,
+        6.1281498,
+        49.6030464,
+        5.625,
+        0.0,
+        0.0,
+        0.0,
+        NoOrientation,
+        OnRoad,
+    ),
     // PointAlongLine
-    fx("K6m3URtxwCOLAwDF/5MjW+g=", -121.33676, 38.59359, 129.375, -121.33478546, 38.592496, 309.375, 175.8, 232.0, 0.0, NoOrientation, OnRoad),
-    fx("KwRbWyNG9dpsCQCb/jvbVEQ=", 6.1268198, 49.6085178, 140.625, 6.1283698, 49.6039878, 230.625, 527.4, 68.0, 0.0, BothDirections, BothSidesOfRoad),
+    fx(
+        "K6m3URtxwCOLAwDF/5MjW+g=",
+        -121.33676,
+        38.59359,
+        129.375,
+        -121.33478546,
+        38.592496,
+        309.375,
+        175.8,
+        232.0,
+        0.0,
+        NoOrientation,
+        OnRoad,
+    ),
+    fx(
+        "KwRbWyNG9dpsCQCb/jvbVEQ=",
+        6.1268198,
+        49.6085178,
+        140.625,
+        6.1283698,
+        49.6039878,
+        230.625,
+        527.4,
+        68.0,
+        0.0,
+        BothDirections,
+        BothSidesOfRoad,
+    ),
 ];
 
 #[test]
@@ -70,12 +268,24 @@ fn open_lr_decode() {
     for fixture in &TESTFIXTURES {
         assert!(OpenLr::decode(fixture.descriptor, true).is_ok());
         let mut loc_ref = OpenLr::decode(fixture.descriptor, true).unwrap();
-        assert_near(loc_ref.get_first_coordinate().lng(), fixture.first_lng, 1e-5);
-        assert_near(loc_ref.get_first_coordinate().lat(), fixture.first_lat, 1e-5);
+        assert_near(
+            loc_ref.get_first_coordinate().lng(),
+            fixture.first_lng,
+            1e-5,
+        );
+        assert_near(
+            loc_ref.get_first_coordinate().lat(),
+            fixture.first_lat,
+            1e-5,
+        );
         assert_near(loc_ref.lrps[0].bearing, fixture.first_bearing, 1e-5);
         assert_near(loc_ref.get_last_coordinate().lng(), fixture.last_lng, 1e-5);
         assert_near(loc_ref.get_last_coordinate().lat(), fixture.last_lat, 1e-5);
-        assert_near(loc_ref.lrps.last().unwrap().bearing, fixture.last_bearing, 1e-5);
+        assert_near(
+            loc_ref.lrps.last().unwrap().bearing,
+            fixture.last_bearing,
+            1e-5,
+        );
         assert_near(loc_ref.lrps[0].distance, fixture.distance, 1e-3);
         assert_near(f64::from(loc_ref.poff), fixture.poff, 1e-3);
         assert_near(f64::from(loc_ref.noff), fixture.noff, 1e-3);
@@ -106,7 +316,11 @@ fn open_lr_internal_reference_points() {
     let location = "CwG1ASK3PhD82sz0CIAQ89r83hRxEAM=";
     let mut loc_ref = OpenLr::decode(location, true).unwrap();
     assert_eq!(loc_ref.to_base64(), location);
-    assert_eq!(loc_ref.lrps.len(), 3, "Incorrectly number of intermediate LRP");
+    assert_eq!(
+        loc_ref.lrps.len(),
+        3,
+        "Incorrectly number of intermediate LRP"
+    );
     assert_near(loc_ref.get_first_coordinate().lng(), 2.400523, 1e-5);
     assert_near(loc_ref.get_first_coordinate().lat(), 48.819069, 1e-5);
     assert_near(loc_ref.lrps[0].bearing, 320.625, 1e-5);
@@ -144,7 +358,11 @@ fn open_lr_internal_reference_points() {
     }
     assert_near(loc_ref.get_length(), 5.0 * 12774.8, 1e-3);
     let hex = " 0b 01 b5 01 22 b7 3e 10 fc da cc f4 08 80 10 f3 da 00 00 00 00 10 f3 da 00 00 00 00 10 f3 da 00 00 00 00 10 f3 da fc de 14 71 10 63 aa aa";
-    assert_eq!(to_hex(&loc_ref.to_binary()), hex, "Incorrectly encoded reference");
+    assert_eq!(
+        to_hex(&loc_ref.to_binary()),
+        hex,
+        "Incorrectly encoded reference"
+    );
 }
 
 #[test]
@@ -181,13 +399,29 @@ fn open_lr_create_linear_reference() {
             bearing = p.heading_to(next) as u16;
             let distance = p.distance_to(next);
             let lrp = LocationReferencePoint::new(
-                p.lng(), p.lat(), f64::from(bearing), frc, fow, lrps.last(), distance, lowest_frc_next_point,
+                p.lng(),
+                p.lat(),
+                f64::from(bearing),
+                frc,
+                fow,
+                lrps.last(),
+                distance,
+                lowest_frc_next_point,
             );
             lrps.push(lrp);
         } else {
             bearing += 180;
             bearing %= 360;
-            let lrp = LocationReferencePoint::new(p.lng(), p.lat(), f64::from(bearing), frc, fow, lrps.last(), 0.0, 0);
+            let lrp = LocationReferencePoint::new(
+                p.lng(),
+                p.lat(),
+                f64::from(bearing),
+                frc,
+                fow,
+                lrps.last(),
+                0.0,
+                0,
+            );
             lrps.push(lrp);
         }
         assert_near(lrps.last().unwrap().longitude, p.lng(), 0.00002);
@@ -211,7 +445,8 @@ fn open_lr_create_linear_reference() {
 
     // a short line location so that poff and noff must be 0
     lrps.clear();
-    let first = LocationReferencePoint::new(0.0, 0.0, 90.0, frc, fow, None, 5.0, lowest_frc_next_point);
+    let first =
+        LocationReferencePoint::new(0.0, 0.0, 90.0, frc, fow, None, 5.0, lowest_frc_next_point);
     let second = LocationReferencePoint::new(0.000005, 0.0, 270.0, frc, fow, Some(&first), 0.0, 0);
     lrps.push(first);
     lrps.push(second);
@@ -224,8 +459,26 @@ fn open_lr_create_linear_reference() {
 fn open_lr_encode_decode_distance_precision() {
     let mut dist = 0.0;
     while dist < 15000.0 {
-        let first = LocationReferencePoint::new(-76.550157, 40.482238, 0.0, 0, FormOfWay::Motorway, None, dist, 0);
-        let last = LocationReferencePoint::new(-76.550602, 40.482758, 0.0, 0, FormOfWay::Motorway, None, 0.0, 0);
+        let first = LocationReferencePoint::new(
+            -76.550157,
+            40.482238,
+            0.0,
+            0,
+            FormOfWay::Motorway,
+            None,
+            dist,
+            0,
+        );
+        let last = LocationReferencePoint::new(
+            -76.550602,
+            40.482758,
+            0.0,
+            0,
+            FormOfWay::Motorway,
+            None,
+            0.0,
+            0,
+        );
         let record = OpenLr::line(vec![first, last], 0, 0).unwrap();
         let decoded = OpenLr::from_binary(&record.to_binary()).unwrap();
         assert_near(decoded.lrps[0].distance, first.distance, 1e-3);
@@ -237,9 +490,31 @@ fn open_lr_encode_decode_distance_precision() {
 fn open_lr_encode_decode_bearing_precision() {
     let mut bearing = 0.0;
     while bearing < 360.0 {
-        let first = LocationReferencePoint::new(-76.550157, 40.482238, bearing, 0, FormOfWay::Motorway, None, 0.0, 0);
-        let last_bearing = if bearing < 180.0 { bearing + 180.0 } else { bearing - 180.0 };
-        let last = LocationReferencePoint::new(-76.550602, 40.482758, last_bearing, 0, FormOfWay::Motorway, None, 0.0, 0);
+        let first = LocationReferencePoint::new(
+            -76.550157,
+            40.482238,
+            bearing,
+            0,
+            FormOfWay::Motorway,
+            None,
+            0.0,
+            0,
+        );
+        let last_bearing = if bearing < 180.0 {
+            bearing + 180.0
+        } else {
+            bearing - 180.0
+        };
+        let last = LocationReferencePoint::new(
+            -76.550602,
+            40.482758,
+            last_bearing,
+            0,
+            FormOfWay::Motorway,
+            None,
+            0.0,
+            0,
+        );
         let record = OpenLr::line(vec![first, last], 0, 0).unwrap();
         let decoded = OpenLr::from_binary(&record.to_binary()).unwrap();
         assert_near(decoded.lrps[0].bearing, first.bearing, 1e-3);

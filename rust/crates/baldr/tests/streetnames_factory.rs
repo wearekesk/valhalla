@@ -13,9 +13,17 @@ fn try_create(country_code: &str, names: &[(&str, bool)], expected: NameLocale) 
 fn streetnames_factory_create() {
     // US - should be StreetNamesUs
     try_create("US", &[("Main Street", false)], NameLocale::Us);
-    try_create("US", &[("Hershey Road", false), ("PA 743 North", true)], NameLocale::Us);
+    try_create(
+        "US",
+        &[("Hershey Road", false), ("PA 743 North", true)],
+        NameLocale::Us,
+    );
 
     // DE - should be default StreetNames
     try_create("DE", &[("Mittelstraße", false)], NameLocale::Generic);
-    try_create("DE", &[("Unter den Linden", false), ("B 2", true), ("B 5", true)], NameLocale::Generic);
+    try_create(
+        "DE",
+        &[("Unter den Linden", false), ("B 2", true), ("B 5", true)],
+        NameLocale::Generic,
+    );
 }

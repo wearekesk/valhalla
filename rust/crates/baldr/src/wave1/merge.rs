@@ -50,25 +50,33 @@ impl Path {
     pub fn from_segment(s: Segment) -> Self {
         let mut edges = VecDeque::new();
         edges.push_back(s.edge);
-        Self { start: s.start, end: s.end, edges }
+        Self {
+            start: s.start,
+            end: s.end,
+            edges,
+        }
     }
 
     /// `path(node_id)`: an empty path at a node.
     #[must_use]
     pub fn from_node(node_id: GraphId) -> Self {
-        Self { start: node_id, end: node_id, edges: VecDeque::new() }
+        Self {
+            start: node_id,
+            end: node_id,
+            edges: VecDeque::new(),
+        }
     }
 
     /// Append a segment starting where the path ends.
     pub fn push_back(&mut self, s: Segment) {
-        debug_assert!(s.start == self.end);
+        debug_assert_eq!(s.start, self.end);
         self.end = s.end;
         self.edges.push_back(s.edge);
     }
 
     /// Prepend a segment ending where the path starts.
     pub fn push_front(&mut self, s: Segment) {
-        debug_assert!(s.end == self.start);
+        debug_assert_eq!(s.end, self.start);
         self.start = s.start;
         self.edges.push_front(s.edge);
     }

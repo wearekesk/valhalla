@@ -1,6 +1,8 @@
 // Generated from IANA tzdata 2026f (africa antarctica asia australasia backward etcetera
 // europe northamerica southamerica), the same file set upstream embeds in src/baldr/CMakeLists.txt.
 
+#![allow(clippy::decimal_bitwise_operands)]
+
 pub const TZDATA_VERSION: &str = "2026f";
 
 /// Every `Zone` entry, in file order.
@@ -390,7 +392,10 @@ pub(crate) const LINKS: &[(&str, &str)] = &[
     ("Africa/Timbuktu", "Africa/Abidjan"),
     ("America/Anguilla", "America/Puerto_Rico"),
     ("America/Antigua", "America/Puerto_Rico"),
-    ("America/Argentina/ComodRivadavia", "America/Argentina/Catamarca"),
+    (
+        "America/Argentina/ComodRivadavia",
+        "America/Argentina/Catamarca",
+    ),
     ("America/Aruba", "America/Puerto_Rico"),
     ("America/Atikokan", "America/Panama"),
     ("America/Atka", "America/Adak"),

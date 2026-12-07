@@ -2,6 +2,22 @@
 //! `reverse`). `make` there runs on a graph without a timezone database, so every candidate edge
 //! reports timezone 0; that is reproduced with `make_from_candidates`.
 
+// literals and conversions are transcribed from the C++ test
+#![allow(
+    clippy::unreadable_literal,
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_precision_loss,
+    clippy::cast_sign_loss,
+    clippy::too_many_lines,
+    clippy::assert_is_empty,
+    clippy::doc_markdown,
+    clippy::format_collect,
+    clippy::if_not_else,
+    clippy::map_unwrap_or,
+    clippy::trivially_copy_pass_by_ref
+)]
+
 use baldr::wave1::datetime::{self as dt, TzSysInfoCache};
 use baldr::wave1::time_info::{TimeInfo, K_INVALID_SECONDS_OF_WEEK};
 
@@ -66,7 +82,17 @@ fn time_tracking_make() {
     let t = TimeInfo::make_from_candidates(&mut date_time, candidates, None);
     let lt = dt::seconds_since_epoch(&now_str, Some(tz));
     let sec = dt::second_of_week(lt as u32, tz);
-    assert_eq!(t, ti(true, 291, lt, u64::from(sec), u64::from((offset * 60).unsigned_abs()), offset < 0));
+    assert_eq!(
+        t,
+        ti(
+            true,
+            291,
+            lt,
+            u64::from(sec),
+            u64::from((offset * 60).unsigned_abs()),
+            offset < 0
+        )
+    );
     assert_eq!(date_time, now_str);
 
     // messed up date time
@@ -98,11 +124,24 @@ fn time_tracking_forward() {
 
         // change in timezone should result in some offset (LA to NY)
         let t = ti(true, 94, 123_456_789, 0, 0, false).forward(10.0, 110, cache.as_mut());
-        assert_eq!(t, ti(true, 110, 123_456_789 + 10, 10 + 60 * 60 * 3, 10, false));
+        assert_eq!(
+            t,
+            ti(true, 110, 123_456_789 + 10, 10 + 60 * 60 * 3, 10, false)
+        );
 
         // change in timezone should result in some offset (NY to LA) wrap around backwards
         let t = ti(true, 110, 123_456_789, 0, 0, false).forward(10.0, 94, cache.as_mut());
-        assert_eq!(t, ti(true, 94, 123_456_789 + 10, K_SECONDS_PER_WEEK + 10 - 60 * 60 * 3, 10, false));
+        assert_eq!(
+            t,
+            ti(
+                true,
+                94,
+                123_456_789 + 10,
+                K_SECONDS_PER_WEEK + 10 - 60 * 60 * 3,
+                10,
+                false
+            )
+        );
 
         // wrap around second of week
         let t = ti(true, 1, 2, K_SECONDS_PER_WEEK - 5, 0, false).forward(10.0, 1, cache.as_mut());
@@ -127,11 +166,28 @@ fn time_tracking_reverse() {
 
         // change in timezone should result in some offset (NY to LA)
         let t = ti(true, 110, 123_456_789, 0, 0, false).reverse(10.0, 94, cache.as_mut());
-        assert_eq!(t, ti(true, 94, 123_456_789 - 10, K_SECONDS_PER_WEEK - 10 - 60 * 60 * 3, 10, true));
+        assert_eq!(
+            t,
+            ti(
+                true,
+                94,
+                123_456_789 - 10,
+                K_SECONDS_PER_WEEK - 10 - 60 * 60 * 3,
+                10,
+                true
+            )
+        );
 
         // change in timezone should result in some offset (LA to NY)
-        let t = ti(true, 94, 123_456_789, K_SECONDS_PER_WEEK - 1, 0, false).reverse(10.0, 110, cache.as_mut());
-        assert_eq!(t, ti(true, 110, 123_456_789 - 10, 60 * 60 * 3 - 1 - 10, 10, true));
+        let t = ti(true, 94, 123_456_789, K_SECONDS_PER_WEEK - 1, 0, false).reverse(
+            10.0,
+            110,
+            cache.as_mut(),
+        );
+        assert_eq!(
+            t,
+            ti(true, 110, 123_456_789 - 10, 60 * 60 * 3 - 1 - 10, 10, true)
+        );
 
         // wrap around second of week
         let t = ti(true, 1, 22, 5, 0, false).reverse(10.0, 1, cache.as_mut());
