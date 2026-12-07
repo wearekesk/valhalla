@@ -1,4 +1,26 @@
 //! Port of test/aabb2.cc
+#![allow(
+    clippy::unreadable_literal,
+    clippy::excessive_precision,
+    clippy::approx_constant,
+    clippy::float_cmp,
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_sign_loss,
+    clippy::cast_precision_loss,
+    clippy::needless_raw_string_hashes,
+    clippy::manual_assert,
+    clippy::manual_midpoint,
+    clippy::doc_markdown,
+    clippy::items_after_statements,
+    clippy::many_single_char_names,
+    clippy::too_many_lines,
+    clippy::explicit_counter_loop,
+    clippy::uninlined_format_args,
+    clippy::const_is_empty,
+    clippy::bool_assert_comparison,
+    clippy::assert_is_empty
+)]
 mod common;
 
 use common::expect_near;
@@ -18,7 +40,10 @@ fn bx(a: f32, b: f32, c: f32, d: f32) -> Box2 {
 #[test]
 fn aabb2_test_constructor() {
     let b = Box2::default();
-    assert!(b.minx() == 0.0 && b.miny() == 0.0 && b.maxx() == 0.0 && b.maxy() == 0.0, "Default constructor test failed");
+    assert!(
+        b.minx() == 0.0 && b.miny() == 0.0 && b.maxx() == 0.0 && b.maxy() == 0.0,
+        "Default constructor test failed"
+    );
 }
 
 #[test]
@@ -39,7 +64,11 @@ fn aabb2_test_contains_bb() {
 fn aabb2_test_intersects_ln() {
     let b = bx(40.0, -76.0, 41.0, -75.0);
     let t = |a: Point2, c: Point2, expected: bool| {
-        assert_eq!(b.intersects_line(&a, &c), expected, "Intersects line test failed {a:?} {c:?}");
+        assert_eq!(
+            b.intersects_line(&a, &c),
+            expected,
+            "Intersects line test failed {a:?} {c:?}"
+        );
     };
 
     // Test with one or both points in the box
@@ -123,20 +152,35 @@ fn aabb2_test_min_max_values() {
 #[test]
 fn aabb2_test_width() {
     let a = bx(39.8249, -76.8013, 40.2559, -75.8997);
-    expect_near(f64::from(a.width()), f64::from(0.431f32), f64::from(K_EPSILON));
+    expect_near(
+        f64::from(a.width()),
+        f64::from(0.431f32),
+        f64::from(K_EPSILON),
+    );
 }
 
 #[test]
 fn aabb2_test_height() {
     let a = bx(39.8249, -76.8013, 40.2559, -75.8997);
-    expect_near(f64::from(a.height()), f64::from(0.901604f32), f64::from(K_EPSILON));
+    expect_near(
+        f64::from(a.height()),
+        f64::from(0.901604f32),
+        f64::from(K_EPSILON),
+    );
 }
 
 #[test]
 fn aabb2_test_vector() {
     let a = bx(39.8249, -76.8013, 40.2559, -75.8997);
     let b = bx(40.0, -76.4, 40.1, -76.3);
-    let pts = vec![a.center(), a.maxpt(), a.minpt(), b.center(), b.maxpt(), b.minpt()];
+    let pts = vec![
+        a.center(),
+        a.maxpt(),
+        a.minpt(),
+        b.center(),
+        b.maxpt(),
+        b.minpt(),
+    ];
     let c = Box2::from_pts(&pts);
     assert_eq!(a, c, "Test Vector test failed");
 }
@@ -144,7 +188,16 @@ fn aabb2_test_vector() {
 #[test]
 fn aabb2_test_intersects_circle() {
     let check = |a: bool, b: bool| {
-        assert_eq!(a, b, "{}", if a { "Circle DOES intersect" } else { "Circle DOESNT intersect" });
+        assert_eq!(
+            a,
+            b,
+            "{}",
+            if a {
+                "Circle DOES intersect"
+            } else {
+                "Circle DOESNT intersect"
+            }
+        );
     };
 
     let b = bx(-1.0, -1.0, 1.0, 1.0);

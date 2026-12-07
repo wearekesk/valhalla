@@ -1,4 +1,26 @@
 //! Port of test/vector2.cc
+#![allow(
+    clippy::unreadable_literal,
+    clippy::excessive_precision,
+    clippy::approx_constant,
+    clippy::float_cmp,
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_sign_loss,
+    clippy::cast_precision_loss,
+    clippy::needless_raw_string_hashes,
+    clippy::manual_assert,
+    clippy::manual_midpoint,
+    clippy::doc_markdown,
+    clippy::items_after_statements,
+    clippy::many_single_char_names,
+    clippy::too_many_lines,
+    clippy::explicit_counter_loop,
+    clippy::uninlined_format_args,
+    clippy::const_is_empty,
+    clippy::bool_assert_comparison,
+    clippy::assert_is_empty
+)]
 mod common;
 
 use common::expect_float_eq;
@@ -33,8 +55,14 @@ fn vector2_test_ctor_float_float() {
 
 #[test]
 fn vector2_test_ctor_point2_point2() {
-    assert_eq!(Vector2::from_points(&p(4.0, 0.0), &p(3.0, 3.0)), v(-1.0, 3.0));
-    assert_eq!(Vector2::from_points(&p(4.0, 2.0), &p(4.0, -2.0)), v(0.0, -4.0));
+    assert_eq!(
+        Vector2::from_points(&p(4.0, 0.0), &p(3.0, 3.0)),
+        v(-1.0, 3.0)
+    );
+    assert_eq!(
+        Vector2::from_points(&p(4.0, 2.0), &p(4.0, -2.0)),
+        v(0.0, -4.0)
+    );
 }
 
 #[test]
@@ -48,6 +76,7 @@ fn vector2_test_ctor_vector2() {
 }
 
 #[test]
+#[allow(unused_assignments)]
 fn vector2_test_op_assignment() {
     let mut result = Vector2::default();
     result = v(3.0, 0.0);
@@ -170,7 +199,11 @@ fn vector2_test_op_multiplication_assignment() {
 
 #[test]
 fn vector2_test_op_equal_to() {
-    for (a, b) in [(v(1.0, 3.0), v(1.0, 3.0)), (v(4.0, -2.0), v(4.0, -2.0)), (v(-4.0, 2.0), v(-4.0, 2.0))] {
+    for (a, b) in [
+        (v(1.0, 3.0), v(1.0, 3.0)),
+        (v(4.0, -2.0), v(4.0, -2.0)),
+        (v(-4.0, 2.0), v(-4.0, 2.0)),
+    ] {
         assert_eq!(b, a);
         assert_eq!(a, b);
     }
@@ -225,13 +258,22 @@ fn vector2_test_component() {
 fn vector2_test_projection() {
     assert_eq!(v(3.0, 4.0), v(3.0, 4.0).projection(&v(6.0, 8.0)));
     assert_eq!(v(6.0, 8.0), v(6.0, 8.0).projection(&v(3.0, 4.0)));
-    assert_eq!(v(6.0 / 25.0, -8.0 / 25.0), v(2.0, 1.0).projection(&v(-3.0, 4.0)));
+    assert_eq!(
+        v(6.0 / 25.0, -8.0 / 25.0),
+        v(2.0, 1.0).projection(&v(-3.0, 4.0))
+    );
 }
 
 #[test]
 fn vector2_test_angle_between() {
-    expect_float_eq(45.0, v(3.0, 0.0).angle_between(&v(5.0, 5.0)) * K_DEG_PER_RAD);
-    expect_float_eq(90.0, v(3.0, 4.0).angle_between(&v(-8.0, 6.0)) * K_DEG_PER_RAD);
+    expect_float_eq(
+        45.0,
+        v(3.0, 0.0).angle_between(&v(5.0, 5.0)) * K_DEG_PER_RAD,
+    );
+    expect_float_eq(
+        90.0,
+        v(3.0, 4.0).angle_between(&v(-8.0, 6.0)) * K_DEG_PER_RAD,
+    );
 }
 
 #[test]

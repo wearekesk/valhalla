@@ -140,7 +140,9 @@ fn civil_from_days(z: i64) -> (i64, u32, u32) {
 
 /// `std::format("{0:%F} {0:%T}", system_clock::now())`: UTC with nanoseconds.
 fn append_timestamp(buffer: &mut String) {
-    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or(Duration::ZERO);
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or(Duration::ZERO);
     let secs = now.as_secs() as i64;
     let (y, mo, d) = civil_from_days(secs.div_euclid(86_400));
     let sod = secs.rem_euclid(86_400);
@@ -169,7 +171,14 @@ struct StdOutLogger {
 
 impl Logger for StdOutLogger {
     fn log(&self, message: &str, level: LogLevel) {
-        self.log_custom(message, if self.colored { colored(level) } else { uncolored(level) });
+        self.log_custom(
+            message,
+            if self.colored {
+                colored(level)
+            } else {
+                uncolored(level)
+            },
+        );
     }
     fn log_custom(&self, message: &str, custom_directive: &str) {
         // a single write per line so threads do not interleave within a line
@@ -186,7 +195,14 @@ struct StdErrLogger {
 
 impl Logger for StdErrLogger {
     fn log(&self, message: &str, level: LogLevel) {
-        self.log_custom(message, if self.colored { colored(level) } else { uncolored(level) });
+        self.log_custom(
+            message,
+            if self.colored {
+                colored(level)
+            } else {
+                uncolored(level)
+            },
+        );
     }
     fn log_custom(&self, message: &str, custom_directive: &str) {
         let output = format_line(message, custom_directive);
@@ -277,14 +293,17 @@ impl FileLogger {
         let mut max_file_size = 0i64;
         let mut max_archived_files = 0i32;
         if let Some(size) = config.get("max_file_size").filter(|s| !s.is_empty()) {
-            max_file_size = stol(size)
-                .filter(|v| *v >= 0)
-                .ok_or_else(|| MidgardError::Runtime(format!("{size} is not a valid max_file_size")))?;
+            max_file_size = stol(size).filter(|v| *v >= 0).ok_or_else(|| {
+                MidgardError::Runtime(format!("{size} is not a valid max_file_size"))
+            })?;
         }
         if let Some(archives) = config.get("max_archived_files").filter(|s| !s.is_empty()) {
-            max_archived_files = to_int::<i32>(archives).ok().filter(|v| *v >= 0).ok_or_else(|| {
-                MidgardError::Runtime(format!("{archives} is not a valid max_archived_files"))
-            })?;
+            max_archived_files = to_int::<i32>(archives)
+                .ok()
+                .filter(|v| *v >= 0)
+                .ok_or_else(|| {
+                    MidgardError::Runtime(format!("{archives} is not a valid max_archived_files"))
+                })?;
         }
 
         let logger = Self {
@@ -293,22 +312,26 @@ impl FileLogger {
             log_rolling_enabled: max_file_size > 0 && max_archived_files > 0,
             max_file_size,
             max_archived_files,
-            state: Mutex::new(FileState { file: None, last_reopen: UNIX_EPOCH }),
+            state: Mutex::new(FileState {
+                file: None,
+                last_reopen: UNIX_EPOCH,
+            }),
         };
         logger.reopen()?;
         Ok(logger)
     }
 
     fn ensure_directory_exists(&self) -> Result<(), MidgardError> {
-        if let Some(parent) = Path::new(&self.file_name).parent() {
-            if !parent.as_os_str().is_empty() && !parent.is_dir() {
-                std::fs::create_dir_all(parent).map_err(|_| {
-                    MidgardError::Runtime(format!(
-                        "Cannot create directory for log file: {}",
-                        parent.display()
-                    ))
-                })?;
-            }
+        if let Some(parent) = Path::new(&self.file_name).parent()
+            && !parent.as_os_str().is_empty()
+            && !parent.is_dir()
+        {
+            std::fs::create_dir_all(parent).map_err(|_| {
+                MidgardError::Runtime(format!(
+                    "Cannot create directory for log file: {}",
+                    parent.display()
+                ))
+            })?;
         }
         Ok(())
     }
@@ -319,13 +342,19 @@ impl FileLogger {
             .create(true)
             .append(true)
             .open(&self.file_name)
-            .map_err(|_| MidgardError::Runtime(format!("Cannot create log file: {}", self.file_name)))
+            .map_err(|_| {
+                MidgardError::Runtime(format!("Cannot create log file: {}", self.file_name))
+            })
     }
 
     fn reopen(&self) -> Result<(), MidgardError> {
         let now = SystemTime::now();
         let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
-        if now.duration_since(state.last_reopen).unwrap_or(Duration::ZERO) > self.reopen_interval {
+        if now
+            .duration_since(state.last_reopen)
+            .unwrap_or(Duration::ZERO)
+            > self.reopen_interval
+        {
             state.last_reopen = now;
             state.file = None;
             state.file = Some(self.open()?);
@@ -336,11 +365,15 @@ impl FileLogger {
 
     fn check_roll_log(&self) {
         let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
-        let size = state.file.as_ref().and_then(|f| f.metadata().ok()).map(|m| m.len());
-        if let Some(current_size) = size {
-            if current_size as i64 > self.max_file_size {
-                let _ = self.roll_log(&mut state);
-            }
+        let size = state
+            .file
+            .as_ref()
+            .and_then(|f| f.metadata().ok())
+            .map(|m| m.len());
+        if let Some(current_size) = size
+            && current_size as i64 > self.max_file_size
+        {
+            let _ = self.roll_log(&mut state);
         }
     }
 
@@ -402,10 +435,14 @@ fn factory() -> &'static Mutex<HashMap<String, LoggerCreator>> {
         let mut m: HashMap<String, LoggerCreator> = HashMap::new();
         m.insert(String::new(), |_| Ok(Box::new(NullLogger)));
         m.insert("std_out".into(), |c| {
-            Ok(Box::new(StdOutLogger { colored: c.get("color").is_some_and(|v| v == "true") }))
+            Ok(Box::new(StdOutLogger {
+                colored: c.get("color").is_some_and(|v| v == "true"),
+            }))
         });
         m.insert("std_err".into(), |c| {
-            Ok(Box::new(StdErrLogger { colored: c.get("color").is_some_and(|v| v == "true") }))
+            Ok(Box::new(StdErrLogger {
+                colored: c.get("color").is_some_and(|v| v == "true"),
+            }))
         });
         m.insert("file".into(), |c| Ok(Box::new(FileLogger::new(c)?)));
         m.insert("tracing".into(), |_| Ok(Box::new(TracingLogger)));
@@ -425,13 +462,19 @@ pub fn register_logger(name: &str, creator: LoggerCreator) -> bool {
 
 /// `LoggerFactory::Produce`
 pub fn produce(config: &LoggingConfig) -> Result<Box<dyn Logger>, MidgardError> {
-    let ty = config
-        .get("type")
-        .ok_or_else(|| MidgardError::Runtime("Logging factory configuration requires a type of logger".into()))?;
-    let creator = factory().lock().unwrap_or_else(PoisonError::into_inner).get(ty).copied();
+    let ty = config.get("type").ok_or_else(|| {
+        MidgardError::Runtime("Logging factory configuration requires a type of logger".into())
+    })?;
+    let creator = factory()
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get(ty)
+        .copied();
     match creator {
         Some(c) => c(config),
-        None => Err(MidgardError::Runtime(format!("Couldn't produce logger for type: {ty}"))),
+        None => Err(MidgardError::Runtime(format!(
+            "Couldn't produce logger for type: {ty}"
+        ))),
     }
 }
 
@@ -441,7 +484,10 @@ fn singleton() -> &'static Mutex<Option<Arc<dyn Logger>>> {
 }
 
 fn default_config() -> LoggingConfig {
-    HashMap::from([("type".to_string(), "std_out".to_string()), ("color".to_string(), "true".to_string())])
+    HashMap::from([
+        ("type".to_string(), "std_out".to_string()),
+        ("color".to_string(), "true".to_string()),
+    ])
 }
 
 /// The process wide logger. Like the C++ function-local static, the first successful
@@ -485,9 +531,9 @@ pub fn configure_from_json(config: &serde_json::Value) -> Result<(), MidgardErro
                     serde_json::Value::String(s) => s.clone(),
                     serde_json::Value::Number(n) => n.to_string(),
                     serde_json::Value::Bool(b) => b.to_string(),
-                    serde_json::Value::Null | serde_json::Value::Array(_) | serde_json::Value::Object(_) => {
-                        String::new()
-                    }
+                    serde_json::Value::Null
+                    | serde_json::Value::Array(_)
+                    | serde_json::Value::Object(_) => String::new(),
                 };
                 (k.clone(), data)
             })

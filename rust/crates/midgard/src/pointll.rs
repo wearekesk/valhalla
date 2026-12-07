@@ -27,14 +27,20 @@ pub type PointLL = GeoPoint<f64>;
 
 impl<T: Precision> Default for GeoPoint<T> {
     fn default() -> Self {
-        Self { first: T::from_f64(INVALID_LL), second: T::from_f64(INVALID_LL) }
+        Self {
+            first: T::from_f64(INVALID_LL),
+            second: T::from_f64(INVALID_LL),
+        }
     }
 }
 
 impl<T: Precision> GeoPoint<T> {
     #[inline]
     pub const fn new(lng: T, lat: T) -> Self {
-        Self { first: lng, second: lat }
+        Self {
+            first: lng,
+            second: lat,
+        }
     }
 
     /// Decode the 64-bit packed form produced by [`GeoPoint::to_u64`].
@@ -178,7 +184,11 @@ impl<T: Precision> GeoPoint<T> {
         let c = self.distance(ll2);
         let s = (a + b + c).to_f64() * 0.5;
         let k = (s * (s - a.to_f64()) * (s - b.to_f64()) * (s - c.to_f64())).sqrt();
-        if k.is_nan() || k == 0.0 { T::MAX } else { T::from_f64((a * b * c).to_f64() / (4.0 * k)) }
+        if k.is_nan() || k == 0.0 {
+            T::MAX
+        } else {
+            T::from_f64((a * b * c).to_f64() / (4.0 * k))
+        }
     }
 
     /// Initial bearing in degrees `[0,360)` to `ll2`.
@@ -192,7 +202,11 @@ impl<T: Precision> GeoPoint<T> {
         let y = dlng.sin() * lat2.cos();
         let x = lat1.cos() * lat2.sin() - lat1.sin() * lat2.cos() * dlng.cos();
         let bearing = y.atan2(x) * K_DEG_PER_RAD_D;
-        T::from_f64(if bearing < 0.0 { bearing + 360.0 } else { bearing })
+        T::from_f64(if bearing < 0.0 {
+            bearing + 360.0
+        } else {
+            bearing
+        })
     }
 
     /// `ClosestPoint(pts)` with the C++ default arguments.
@@ -220,10 +234,17 @@ impl<T: Precision> GeoPoint<T> {
         let lng_scale = approx.get_lng_scale();
 
         for reverse in [true, false] {
-            let mut dist_cutoff = if reverse { reverse_dist_cutoff } else { forward_dist_cutoff };
+            let mut dist_cutoff = if reverse {
+                reverse_dist_cutoff
+            } else {
+                forward_dist_cutoff
+            };
             let increment: i32 = if reverse { -1 } else { 1 };
-            let mut indices: i32 =
-                if reverse { pivot_index } else { (pts.len() as i32 - 1) - pivot_index };
+            let mut indices: i32 = if reverse {
+                pivot_index
+            } else {
+                (pts.len() as i32 - 1) - pivot_index
+            };
             let mut index = pivot_index - i32::from(reverse);
             while indices > 0 && dist_cutoff > T::ZERO {
                 let u = &pts[index as usize];
@@ -295,10 +316,12 @@ impl<T: Precision> GeoPoint<T> {
                     let pct = (dist_d - d) / seglength.to_f64();
                     let ll = Self::new(
                         T::from_f64(
-                            pts[pt0].lng().to_f64() + (pts[pt1].lng() - pts[pt0].lng()).to_f64() * pct,
+                            pts[pt0].lng().to_f64()
+                                + (pts[pt1].lng() - pts[pt0].lng()).to_f64() * pct,
                         ),
                         T::from_f64(
-                            pts[pt0].lat().to_f64() + (pts[pt1].lat() - pts[pt0].lat()).to_f64() * pct,
+                            pts[pt0].lat().to_f64()
+                                + (pts[pt1].lat() - pts[pt0].lat()).to_f64() * pct,
                         ),
                     );
                     return pts[idx0 as usize].heading(&ll);
@@ -334,10 +357,12 @@ impl<T: Precision> GeoPoint<T> {
                     let pct = (dist_d - d) / seglength.to_f64();
                     let ll = Self::new(
                         T::from_f64(
-                            pts[pt1].lng().to_f64() + (pts[pt0].lng() - pts[pt1].lng()).to_f64() * pct,
+                            pts[pt1].lng().to_f64()
+                                + (pts[pt0].lng() - pts[pt1].lng()).to_f64() * pct,
                         ),
                         T::from_f64(
-                            pts[pt1].lat().to_f64() + (pts[pt0].lat() - pts[pt1].lat()).to_f64() * pct,
+                            pts[pt1].lat().to_f64()
+                                + (pts[pt0].lat() - pts[pt1].lat()).to_f64() * pct,
                         ),
                     );
                     return ll.heading(&pts[idx1 as usize]);
@@ -355,12 +380,13 @@ impl<T: Precision> GeoPoint<T> {
 
     #[inline]
     pub fn is_left(&self, p1: &Self, p2: &Self) -> T {
-        (p2.lng() - p1.lng()) * (self.lat() - p1.lat()) - (self.lng() - p1.lng()) * (p2.lat() - p1.lat())
+        (p2.lng() - p1.lng()) * (self.lat() - p1.lat())
+            - (self.lng() - p1.lng()) * (p2.lat() - p1.lat())
     }
 
     /// Winding-number point in polygon test. Only the first and last vertex may repeat.
     pub fn within_polygon(&self, poly: &[Self]) -> bool {
-        within_polygon_impl(self, poly, |p, a, b| p.is_left(a, b))
+        within_polygon_impl(self, poly, Self::is_left)
     }
 
     pub fn is_spherical() -> bool {

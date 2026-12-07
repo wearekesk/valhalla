@@ -41,8 +41,9 @@ impl<T: Precision> DistanceApproximator<T> {
     /// Approximate squared distance in meters from the test point to `ll`.
     #[inline]
     pub fn distance_squared(&self, ll: &GeoPoint<T>) -> T {
-        Self::sqr(T::from_f64((ll.lat() - self.centerlat).to_f64() * K_METERS_PER_DEGREE_LAT))
-            + Self::sqr((ll.lng() - self.centerlng) * self.m_per_lng_degree)
+        Self::sqr(T::from_f64(
+            (ll.lat() - self.centerlat).to_f64() * K_METERS_PER_DEGREE_LAT,
+        )) + Self::sqr((ll.lng() - self.centerlng) * self.m_per_lng_degree)
     }
 
     /// Static `DistanceSquared(ll1, ll2)`: scale taken at the mean latitude.

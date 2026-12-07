@@ -1,4 +1,26 @@
 //! Port of test/linesegment2.cc
+#![allow(
+    clippy::unreadable_literal,
+    clippy::excessive_precision,
+    clippy::approx_constant,
+    clippy::float_cmp,
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_sign_loss,
+    clippy::cast_precision_loss,
+    clippy::needless_raw_string_hashes,
+    clippy::manual_assert,
+    clippy::manual_midpoint,
+    clippy::doc_markdown,
+    clippy::items_after_statements,
+    clippy::many_single_char_names,
+    clippy::too_many_lines,
+    clippy::explicit_counter_loop,
+    clippy::uninlined_format_args,
+    clippy::const_is_empty,
+    clippy::bool_assert_comparison,
+    clippy::assert_is_empty
+)]
 mod common;
 
 use common::expect_near;
@@ -59,7 +81,12 @@ fn try_intersect(s1: &LineSegment2<Point2>, s2: &LineSegment2<Point2>, res: bool
 }
 
 #[track_caller]
-fn try_intersect_ll(s1: &LineSegment2<PointLL>, s2: &LineSegment2<PointLL>, res: bool, exp: PointLL) {
+fn try_intersect_ll(
+    s1: &LineSegment2<PointLL>,
+    s2: &LineSegment2<PointLL>,
+    res: bool,
+    exp: PointLL,
+) {
     let i = s1.intersect(s2);
     assert_eq!(i.is_some(), res);
     if let Some(i) = i {
@@ -88,18 +115,57 @@ fn linesegment_test_intersect() {
     // Same cases with PointLL
     let lseg = |a: PointLL, b: PointLL| LineSegment2::new(a, b);
     let s1ll = lseg(ll(-2.0, -2.0), ll(4.0, 4.0));
-    try_intersect_ll(&s1ll, &lseg(ll(8.0, 10.0), ll(4.0, 2.0)), false, ll(0.0, 0.0));
-    try_intersect_ll(&s1ll, &lseg(ll(-10.0, 5.0), ll(-14.0, -5.0)), false, ll(0.0, 0.0));
-    try_intersect_ll(&s1ll, &lseg(ll(0.0, -5.0), ll(-1.0, -2.0)), false, ll(0.0, 0.0));
-    try_intersect_ll(&s1ll, &lseg(ll(0.0, 5.0), ll(1.0, 3.0)), false, ll(0.0, 0.0));
-    try_intersect_ll(&s1ll, &lseg(ll(-2.0, 2.0), ll(2.0, -2.0)), true, ll(0.0, 0.0));
-    try_intersect_ll(&s1ll, &lseg(ll(-3.0, -2.0), ll(3.0, 4.0)), false, ll(0.0, 0.0));
+    try_intersect_ll(
+        &s1ll,
+        &lseg(ll(8.0, 10.0), ll(4.0, 2.0)),
+        false,
+        ll(0.0, 0.0),
+    );
+    try_intersect_ll(
+        &s1ll,
+        &lseg(ll(-10.0, 5.0), ll(-14.0, -5.0)),
+        false,
+        ll(0.0, 0.0),
+    );
+    try_intersect_ll(
+        &s1ll,
+        &lseg(ll(0.0, -5.0), ll(-1.0, -2.0)),
+        false,
+        ll(0.0, 0.0),
+    );
+    try_intersect_ll(
+        &s1ll,
+        &lseg(ll(0.0, 5.0), ll(1.0, 3.0)),
+        false,
+        ll(0.0, 0.0),
+    );
+    try_intersect_ll(
+        &s1ll,
+        &lseg(ll(-2.0, 2.0), ll(2.0, -2.0)),
+        true,
+        ll(0.0, 0.0),
+    );
+    try_intersect_ll(
+        &s1ll,
+        &lseg(ll(-3.0, -2.0), ll(3.0, 4.0)),
+        false,
+        ll(0.0, 0.0),
+    );
 }
 
 #[track_caller]
-fn try_poly_clip(s1: &LineSegment2<Point2>, poly: &[Point2], res: bool, clip_res: &LineSegment2<Point2>) {
+fn try_poly_clip(
+    s1: &LineSegment2<Point2>,
+    poly: &[Point2],
+    res: bool,
+    clip_res: &LineSegment2<Point2>,
+) {
     let clip = s1.clip_to_polygon(poly);
-    assert_eq!(clip.is_some(), res, "LineSegment ClipToPolygon intersection test failed");
+    assert_eq!(
+        clip.is_some(),
+        res,
+        "LineSegment ClipToPolygon intersection test failed"
+    );
     let clip_segment = clip.unwrap_or_default();
     assert!(
         clip_res.approximately_equal(&clip_segment),
@@ -110,7 +176,13 @@ fn try_poly_clip(s1: &LineSegment2<Point2>, poly: &[Point2], res: bool, clip_res
 
 #[test]
 fn linesegment_test_poly_intersect() {
-    let poly = vec![p(2.0, 2.0), p(0.0, 4.0), p(-10.0, 0.0), p(0.0, -4.0), p(2.0, -2.0)];
+    let poly = vec![
+        p(2.0, 2.0),
+        p(0.0, 4.0),
+        p(-10.0, 0.0),
+        p(0.0, -4.0),
+        p(2.0, -2.0),
+    ];
 
     // First point inside
     let s1 = seg(p(0.0, 0.0), p(4.0, 12.0));

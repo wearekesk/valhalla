@@ -62,7 +62,14 @@ impl PointTileIndex {
         let max_divs = f64::from(i32::MAX).sqrt().floor() as i32;
         num_divs = max_divs.min(num_divs);
 
-        let tiles = Tiles::from_min_pt(&min_pt, tile_width_degrees as f32, num_divs, num_divs, 1, true);
+        let tiles = Tiles::from_min_pt(
+            &min_pt,
+            tile_width_degrees as f32,
+            num_divs,
+            num_divs,
+            1,
+            true,
+        );
         index.points.reserve(polyline.len());
         index.tiled_space.reserve(polyline.len());
         for (i, p) in polyline.iter().enumerate() {

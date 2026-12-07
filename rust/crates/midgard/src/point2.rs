@@ -24,7 +24,10 @@ pub type Point2d = PointXY<f64>;
 impl<T: Precision> PointXY<T> {
     #[inline]
     pub const fn new(x: T, y: T) -> Self {
-        Self { first: x, second: y }
+        Self {
+            first: x,
+            second: y,
+        }
     }
     #[inline]
     pub fn x(&self) -> T {
@@ -154,7 +157,7 @@ impl<T: Precision> PointXY<T> {
 
     /// Winding-number point in polygon test. Only the first and last vertex may repeat.
     pub fn within_polygon(&self, poly: &[Self]) -> bool {
-        within_polygon_impl(self, poly, |p, a, b| p.is_left(a, b))
+        within_polygon_impl(self, poly, Self::is_left)
     }
 
     pub fn is_spherical() -> bool {

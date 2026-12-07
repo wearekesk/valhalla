@@ -32,7 +32,16 @@ pub struct Ellipse<C: Coord> {
 impl<C: Coord> Default for Ellipse<C> {
     fn default() -> Self {
         let zero = C::Value::ZERO;
-        Self { center: C::new(zero, zero), a: 0.0, b: 0.0, k1: 0.0, k2: 0.0, k3: 0.0, s: 0.0, c: 0.0 }
+        Self {
+            center: C::new(zero, zero),
+            a: 0.0,
+            b: 0.0,
+            k1: 0.0,
+            k2: 0.0,
+            k3: 0.0,
+            s: 0.0,
+            c: 0.0,
+        }
     }
 }
 
@@ -53,7 +62,16 @@ impl<C: Coord> Ellipse<C> {
         let k1 = sqr(c / a) + sqr(s / b);
         let k2 = 2.0 * s * c * ((1.0 / sqr(a)) - (1.0 / sqr(b)));
         let k3 = sqr(s / a) + sqr(c / b);
-        Self { center, a, b, k1, k2, k3, s, c }
+        Self {
+            center,
+            a,
+            b,
+            k1,
+            k2,
+            k3,
+            s,
+            c,
+        }
     }
 
     /// Intersections of the segment with the ellipse (0, 1 or 2 points).
@@ -75,7 +93,12 @@ impl<C: Coord> Ellipse<C> {
         let q2 = (k1 * sqr(dx)) + (k2 * dx * dy) + (k3 * sqr(dy));
 
         let d = sqr(q1) - (4.0 * q0 * q2);
-        let pt = |t: f32| C::new(C::Value::from_f32(u1 + t * dx), C::Value::from_f32(v1 + t * dy));
+        let pt = |t: f32| {
+            C::new(
+                C::Value::from_f32(u1 + t * dx),
+                C::Value::from_f32(v1 + t * dy),
+            )
+        };
         let mut out = Vec::new();
         if d < 0.0 {
             return out;
@@ -119,7 +142,11 @@ impl<C: Coord> Ellipse<C> {
             }
         }
 
-        if r.contains(&self.center) { IntersectCase::Within } else { IntersectCase::Outside }
+        if r.contains(&self.center) {
+            IntersectCase::Within
+        } else {
+            IntersectCase::Outside
+        }
     }
 
     pub fn contains(&self, pt: &C) -> bool {

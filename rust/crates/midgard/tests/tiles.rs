@@ -1,4 +1,26 @@
 //! Port of test/tiles.cc
+#![allow(
+    clippy::unreadable_literal,
+    clippy::excessive_precision,
+    clippy::approx_constant,
+    clippy::float_cmp,
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_sign_loss,
+    clippy::cast_precision_loss,
+    clippy::needless_raw_string_hashes,
+    clippy::manual_assert,
+    clippy::manual_midpoint,
+    clippy::doc_markdown,
+    clippy::items_after_statements,
+    clippy::many_single_char_names,
+    clippy::too_many_lines,
+    clippy::explicit_counter_loop,
+    clippy::uninlined_format_args,
+    clippy::const_is_empty,
+    clippy::bool_assert_comparison,
+    clippy::assert_is_empty
+)]
 mod common;
 
 use common::expect_double_eq;
@@ -31,7 +53,12 @@ fn tiles_test_max_id() {
 
 #[test]
 fn tiles_test_base() {
-    let tiles = Tiles::new(&AABB2::from_points(&ll(-180.0, -90.0), &ll(180.0, 90.0)), 1.0, 1, true);
+    let tiles = Tiles::new(
+        &AABB2::from_points(&ll(-180.0, -90.0), &ll(180.0, 90.0)),
+        1.0,
+        1,
+        true,
+    );
     // left bottom
     let b = tiles.base(0);
     assert_eq!(b.lng(), -180.0);
@@ -110,28 +137,40 @@ fn tiles_test_neighbors() {
     // left neighbor
     let tileid2 = tiles.left_neighbor(tileid1);
     let rc2 = tiles.get_row_column(tileid2);
-    assert!(tiles.are_neighbors(tileid1 as u32, tileid2 as u32), "Left neighbor not identified as a neighbor");
+    assert!(
+        tiles.are_neighbors(tileid1 as u32, tileid2 as u32),
+        "Left neighbor not identified as a neighbor"
+    );
     assert_eq!(rc1.0, rc2.0, "Left neighbor row,col not correct");
     assert_eq!(rc1.1 - 1, rc2.1, "Left neighbor row,col not correct");
 
     // right neighbor
     let tileid2 = tiles.right_neighbor(tileid1);
     let rc2 = tiles.get_row_column(tileid2);
-    assert!(tiles.are_neighbors(tileid1 as u32, tileid2 as u32), "Right neighbor not identified as a neighbor");
+    assert!(
+        tiles.are_neighbors(tileid1 as u32, tileid2 as u32),
+        "Right neighbor not identified as a neighbor"
+    );
     assert_eq!(rc1.0, rc2.0, "Right neighbor row,col not correct");
     assert_eq!(rc1.1 + 1, rc2.1, "Right neighbor row,col not correct");
 
     // top neighbor
     let tileid2 = tiles.top_neighbor(tileid1);
     let rc2 = tiles.get_row_column(tileid2);
-    assert!(tiles.are_neighbors(tileid1 as u32, tileid2 as u32), "Top neighbor not identified as a neighbor");
+    assert!(
+        tiles.are_neighbors(tileid1 as u32, tileid2 as u32),
+        "Top neighbor not identified as a neighbor"
+    );
     assert_eq!(rc1.0 + 1, rc2.0, "Top neighbor row,col not correct");
     assert_eq!(rc1.1, rc2.1, "Top neighbor row,col not correct");
 
     // bottom neighbor
     let tileid2 = tiles.bottom_neighbor(tileid1);
     let rc2 = tiles.get_row_column(tileid2);
-    assert!(tiles.are_neighbors(tileid1 as u32, tileid2 as u32), "Bottom neighbor not identified as a neighbor");
+    assert!(
+        tiles.are_neighbors(tileid1 as u32, tileid2 as u32),
+        "Bottom neighbor not identified as a neighbor"
+    );
     assert_eq!(rc1.0 - 1, rc2.0, "Bottom neighbor row,col not correct");
     assert_eq!(rc1.1, rc2.1, "Bottom neighbor row,col not correct");
 }
@@ -142,33 +181,59 @@ fn tiles_tile_list() {
     let f = |v: f32| f64::from(v);
 
     let bbox = AABB2::from_points(&ll(f(-99.5), f(30.5)), &ll(f(-90.5), f(39.5)));
-    assert_eq!(tiles.tile_list(&bbox).len(), 100, "Wrong number of tiles in TileList");
+    assert_eq!(
+        tiles.tile_list(&bbox).len(),
+        100,
+        "Wrong number of tiles in TileList"
+    );
 
     // crossing -180
     let bbox2 = AABB2::from_points(&ll(f(-183.5), f(30.5)), &ll(f(-176.5), f(34.5)));
-    assert_eq!(tiles.tile_list(&bbox2).len(), 40, "Wrong number of tiles in TileList crossing -180");
+    assert_eq!(
+        tiles.tile_list(&bbox2).len(),
+        40,
+        "Wrong number of tiles in TileList crossing -180"
+    );
 
     // crossing 180
     let bbox3 = AABB2::from_points(&ll(f(176.5), f(30.5)), &ll(f(183.5), f(34.5)));
-    assert_eq!(tiles.tile_list(&bbox3).len(), 40, "Wrong number of tiles in TileList crossing 180");
+    assert_eq!(
+        tiles.tile_list(&bbox3).len(),
+        40,
+        "Wrong number of tiles in TileList crossing 180"
+    );
 
     let _tiles2 = Tiles::new(&world(), 0.25, 1, true);
-    let bbox4 = AABB2::from_points(&ll(f(-76.489998), f(40.509998)), &ll(f(-76.480003), f(40.520000)));
-    assert_eq!(tiles.tile_list(&bbox4).len(), 1, "Wrong number of tiles found in TileList");
+    let bbox4 = AABB2::from_points(
+        &ll(f(-76.489998), f(40.509998)),
+        &ll(f(-76.480003), f(40.520000)),
+    );
+    assert_eq!(
+        tiles.tile_list(&bbox4).len(),
+        1,
+        "Wrong number of tiles found in TileList"
+    );
 }
 
 type IntersectT = HashMap<i32, HashSet<u16>>;
 
 fn it(v: &[(i32, &[u16])]) -> IntersectT {
-    v.iter().map(|(k, s)| (*k, s.iter().copied().collect())).collect()
+    v.iter()
+        .map(|(k, s)| (*k, s.iter().copied().collect()))
+        .collect()
 }
 
 #[track_caller]
 fn assert_answer(g: &Tiles<Point2>, l: &[Point2], expected: &IntersectT) {
     let answer = g.intersect(l);
-    assert!(answer.len() <= expected.len(), "Incorrect number of inserted tiles");
+    assert!(
+        answer.len() <= expected.len(),
+        "Incorrect number of inserted tiles"
+    );
     for (tile, subs) in &answer {
-        let i = expected.get(tile).unwrap_or_else(|| panic!("Unexpected intersected tile {tile}"));
+        let i = expected
+            .get(tile)
+            .unwrap_or_else(|| panic!("Unexpected intersected tile {tile}"));
         assert!(
             subs.len() <= i.len(),
             "in tile {tile} expected no more than {} intersected subdivisions but got {}",
@@ -176,7 +241,10 @@ fn assert_answer(g: &Tiles<Point2>, l: &[Point2], expected: &IntersectT) {
             subs.len()
         );
         for s in subs {
-            assert!(i.contains(s), "In tile {tile} unexpected intersected subdivision {s}");
+            assert!(
+                i.contains(s),
+                "In tile {tile} unexpected intersected subdivision {s}"
+            );
         }
     }
 }
@@ -192,14 +260,23 @@ fn tiles_test_intersect_linestring() {
     // nothing
     assert_answer(&t, &[], &IntersectT::new());
     assert_answer(&t, &line(&[(-10.0, -10.0)]), &IntersectT::new());
-    assert_answer(&t, &line(&[(-10.0, -10.0), (-10.0, -10.0)]), &IntersectT::new());
+    assert_answer(
+        &t,
+        &line(&[(-10.0, -10.0), (-10.0, -10.0)]),
+        &IntersectT::new(),
+    );
 
     // single
     assert_answer(&t, &line(&[(-1.0, -1.0)]), &it(&[(5, &[18])]));
     assert_answer(&t, &line(&[(-1.0, -1.0), (-1.0, -1.0)]), &it(&[(5, &[18])]));
 
     // horizontal
-    let bottom = it(&[(0, &[0, 1, 2, 3, 4]), (1, &[0, 1, 2, 3, 4]), (2, &[0, 1, 2, 3, 4]), (3, &[0, 1, 2, 3, 4])]);
+    let bottom = it(&[
+        (0, &[0, 1, 2, 3, 4]),
+        (1, &[0, 1, 2, 3, 4]),
+        (2, &[0, 1, 2, 3, 4]),
+        (3, &[0, 1, 2, 3, 4]),
+    ]);
     assert_answer(&t, &line(&[(-4.9, -4.9), (4.9, -4.9)]), &bottom);
     assert_answer(&t, &line(&[(-5.9, -4.9), (5.9, -4.9)]), &bottom);
     let top = it(&[
@@ -212,10 +289,20 @@ fn tiles_test_intersect_linestring() {
     assert_answer(&t, &line(&[(-5.9, 4.9), (5.9, 4.9)]), &top);
 
     // vertical
-    let left = it(&[(0, &[0, 5, 10, 15, 20]), (4, &[0, 5, 10, 15, 20]), (8, &[0, 5, 10, 15, 20]), (12, &[0, 5, 10, 15, 20])]);
+    let left = it(&[
+        (0, &[0, 5, 10, 15, 20]),
+        (4, &[0, 5, 10, 15, 20]),
+        (8, &[0, 5, 10, 15, 20]),
+        (12, &[0, 5, 10, 15, 20]),
+    ]);
     assert_answer(&t, &line(&[(-4.9, 4.9), (-4.9, -4.9)]), &left);
     assert_answer(&t, &line(&[(-4.9, 5.9), (-4.9, -5.9)]), &left);
-    let right = it(&[(3, &[4, 9, 14, 19, 24]), (7, &[4, 9, 14, 19, 24]), (11, &[4, 9, 14, 19, 24]), (15, &[4, 9, 14, 19, 24])]);
+    let right = it(&[
+        (3, &[4, 9, 14, 19, 24]),
+        (7, &[4, 9, 14, 19, 24]),
+        (11, &[4, 9, 14, 19, 24]),
+        (15, &[4, 9, 14, 19, 24]),
+    ]);
     assert_answer(&t, &line(&[(4.9, 4.9), (4.9, -4.9)]), &right);
     assert_answer(&t, &line(&[(4.9, 5.9), (4.9, -5.9)]), &right);
 
@@ -253,14 +340,46 @@ fn tiles_test_intersect_linestring() {
 
     // random slopes
     let t = Tiles::new(&AABB2::new(0.0f32, 0.0, 6.0, 6.0), 6.0, 6, true);
-    assert_answer(&t, &line(&[(0.5, 0.5), (5.5, 4.5)]), &it(&[(0, &[0, 1, 7, 8, 14, 15, 21, 22, 28, 29])]));
-    assert_answer(&t, &line(&[(5.5, 4.5), (0.5, 0.5)]), &it(&[(0, &[0, 1, 7, 8, 14, 15, 21, 22, 28, 29])]));
-    assert_answer(&t, &line(&[(5.5, 0.5), (0.5, 2.5)]), &it(&[(0, &[4, 5, 7, 8, 9, 10, 12, 13])]));
-    assert_answer(&t, &line(&[(0.5, 2.5), (5.5, 0.5)]), &it(&[(0, &[4, 5, 7, 8, 9, 10, 12, 13])]));
-    assert_answer(&t, &line(&[(-1.0, -2.0), (4.0, 8.0)]), &it(&[(0, &[0, 6, 7, 12, 13, 19, 20, 25, 26, 32, 33])]));
-    assert_answer(&t, &line(&[(4.0, 8.0), (-1.0, -2.0)]), &it(&[(0, &[0, 6, 7, 12, 13, 19, 20, 25, 26, 32, 33])]));
-    assert_answer(&t, &line(&[(1.0, 2.0), (2.0, 4.0)]), &it(&[(0, &[6, 7, 12, 13, 19, 20, 25, 26])]));
-    assert_answer(&t, &line(&[(2.0, 4.0), (1.0, 2.0)]), &it(&[(0, &[6, 7, 12, 13, 19, 20, 25, 26])]));
+    assert_answer(
+        &t,
+        &line(&[(0.5, 0.5), (5.5, 4.5)]),
+        &it(&[(0, &[0, 1, 7, 8, 14, 15, 21, 22, 28, 29])]),
+    );
+    assert_answer(
+        &t,
+        &line(&[(5.5, 4.5), (0.5, 0.5)]),
+        &it(&[(0, &[0, 1, 7, 8, 14, 15, 21, 22, 28, 29])]),
+    );
+    assert_answer(
+        &t,
+        &line(&[(5.5, 0.5), (0.5, 2.5)]),
+        &it(&[(0, &[4, 5, 7, 8, 9, 10, 12, 13])]),
+    );
+    assert_answer(
+        &t,
+        &line(&[(0.5, 2.5), (5.5, 0.5)]),
+        &it(&[(0, &[4, 5, 7, 8, 9, 10, 12, 13])]),
+    );
+    assert_answer(
+        &t,
+        &line(&[(-1.0, -2.0), (4.0, 8.0)]),
+        &it(&[(0, &[0, 6, 7, 12, 13, 19, 20, 25, 26, 32, 33])]),
+    );
+    assert_answer(
+        &t,
+        &line(&[(4.0, 8.0), (-1.0, -2.0)]),
+        &it(&[(0, &[0, 6, 7, 12, 13, 19, 20, 25, 26, 32, 33])]),
+    );
+    assert_answer(
+        &t,
+        &line(&[(1.0, 2.0), (2.0, 4.0)]),
+        &it(&[(0, &[6, 7, 12, 13, 19, 20, 25, 26])]),
+    );
+    assert_answer(
+        &t,
+        &line(&[(2.0, 4.0), (1.0, 2.0)]),
+        &it(&[(0, &[6, 7, 12, 13, 19, 20, 25, 26])]),
+    );
 
     // some real locations on earth
     let lltiles = Tiles::new(&world(), 0.25, 5, true);
@@ -271,7 +390,10 @@ fn tiles_test_intersect_linestring() {
 
     let shape = vec![ll(130.399643, 33.6005592), ll(130.399994, 33.5999985)];
     let count: usize = lltiles.intersect(&shape).values().map(HashSet::len).sum();
-    assert!(count <= 2, "Unexpected number of intersections for this shape");
+    assert!(
+        count <= 2,
+        "Unexpected number of intersections for this shape"
+    );
 
     // short shapes on subdivision boundaries that once hit a single precision tie breaker
     let shapes = [
@@ -302,14 +424,21 @@ fn tiles_test_intersect_linestring() {
     for shape in shapes {
         let decoded: Vec<PointLL> = decode_default(shape).expect("decode");
         let intersected = lltiles.intersect(&decoded);
-        assert!(intersected.len() <= 3, "Too many level 2 tiles intersected by {shape}");
+        assert!(
+            intersected.len() <= 3,
+            "Too many level 2 tiles intersected by {shape}"
+        );
     }
 
     // horizontal over 3 bins in the plane so bresenham rasterization is used without resampling
     let planar = Tiles::new(&AABB2::new(-180.0f32, -90.0, 180.0, 90.0), 0.25, 5, true);
     let rasterized = planar.intersect(&line(&[(0.04, 0.0), (0.11, 0.0)]));
     assert_eq!(rasterized.len(), 1, "One tile should be intersected");
-    assert_eq!(rasterized.values().next().expect("one tile").len(), 3, "Three subtiles (bins) should be intersected");
+    assert_eq!(
+        rasterized.values().next().expect("one tile").len(),
+        3,
+        "Three subtiles (bins) should be intersected"
+    );
 }
 
 #[test]
@@ -358,19 +487,31 @@ fn test_point<C: Coord>(t: &Tiles<C>, p: &C) {
                 if d == 0.0 {
                     zeros += 1;
                 }
-                assert!(d >= last.2, "Distances should be smallest first {d} {}", last.2);
+                assert!(
+                    d >= last.2,
+                    "Distances should be smallest first {d} {}",
+                    last.2
+                );
                 last = r;
                 size += 1;
             }
             Err(e) => {
-                assert_eq!(e.message(), "Subdivisions were exhausted", "Should have thrown only for running out of subdivisions");
+                assert_eq!(
+                    e.message(),
+                    "Subdivisions were exhausted",
+                    "Should have thrown only for running out of subdivisions"
+                );
                 break;
             }
         }
     }
 
     let nsub = t.nsubdivisions() as usize;
-    assert_eq!(size, t.ncolumns() as usize * nsub * t.nrows() as usize * nsub, "Number of subdivisions didnt match");
+    assert_eq!(
+        size,
+        t.ncolumns() as usize * nsub * t.nrows() as usize * nsub,
+        "Number of subdivisions didnt match"
+    );
     assert!(
         zeros == 1 || zeros == 2 || zeros == 4,
         "Got: {zeros} but only 1, 2 and 4 subdivisions can be 0 distance from the input point"
@@ -382,13 +523,37 @@ fn tiles_test_closest_first() {
     // a simple 8x4 grid for polar and meridian wrapping
     let t = Tiles::new(&world(), 90.0, 2, true);
     let mut y = t.closest_first(&ll(179.99, -16.825));
-    assert_eq!(to_global_sub(y.next().expect("next"), &t), 15, "Should have been 15");
-    assert_eq!(to_global_sub(y.next().expect("next"), &t), 8, "Should have been wrapped to 8");
-    assert_eq!(to_global_sub(y.next().expect("next"), &t), 23, "Should have been above to 23");
+    assert_eq!(
+        to_global_sub(y.next().expect("next"), &t),
+        15,
+        "Should have been 15"
+    );
+    assert_eq!(
+        to_global_sub(y.next().expect("next"), &t),
+        8,
+        "Should have been wrapped to 8"
+    );
+    assert_eq!(
+        to_global_sub(y.next().expect("next"), &t),
+        23,
+        "Should have been above to 23"
+    );
     let mut y = t.closest_first(&ll(-179.99, -16.825));
-    assert_eq!(to_global_sub(y.next().expect("next"), &t), 8, "Should have been 8");
-    assert_eq!(to_global_sub(y.next().expect("next"), &t), 15, "Should have been wrapped to 15");
-    assert_eq!(to_global_sub(y.next().expect("next"), &t), 16, "Should have been above to 16");
+    assert_eq!(
+        to_global_sub(y.next().expect("next"), &t),
+        8,
+        "Should have been 8"
+    );
+    assert_eq!(
+        to_global_sub(y.next().expect("next"), &t),
+        15,
+        "Should have been wrapped to 15"
+    );
+    assert_eq!(
+        to_global_sub(y.next().expect("next"), &t),
+        16,
+        "Should have been above to 16"
+    );
 
     // realistic antimeridian wrapping
     let t = Tiles::new(&world(), 0.25, 5, true);
@@ -400,16 +565,35 @@ fn tiles_test_closest_first() {
     let mut c = t.closest_first(&p);
     let first = c.next().expect("next");
     let nsub_i = i32::from(t.nsubdivisions());
-    assert_eq!(to_global_sub(first, &t), py * t.ncolumns() * nsub_i + px, "Unexpected global subdivision");
+    assert_eq!(
+        to_global_sub(first, &t),
+        py * t.ncolumns() * nsub_i + px,
+        "Unexpected global subdivision"
+    );
     assert_eq!(first.2, 0.0, "Unexpected distance");
 
     let second = c.next().expect("next");
-    assert_eq!(to_global_sub(second, &t), py * t.ncolumns() * nsub_i, "Unexpected global subdivision");
-    assert_eq!(second.2, p.distance(&ll(-180.0, -16.825)), "Unexpected distance");
+    assert_eq!(
+        to_global_sub(second, &t),
+        py * t.ncolumns() * nsub_i,
+        "Unexpected global subdivision"
+    );
+    assert_eq!(
+        second.2,
+        p.distance(&ll(-180.0, -16.825)),
+        "Unexpected distance"
+    );
 
     // planar coordinate system
     let tp = Tiles::new(&AABB2::new(-10.0f32, -10.0, 10.0, 10.0), 1.0, 5, true);
-    for p in [p2(0.0, 0.0), p2(-1.99, -1.99), p2(-0.03, 1.21), p2(7.23, -3.332), p2(0.04, 8.76), p2(9.99, 9.99)] {
+    for p in [
+        p2(0.0, 0.0),
+        p2(-1.99, -1.99),
+        p2(-0.03, 1.21),
+        p2(7.23, -3.332),
+        p2(0.04, 8.76),
+        p2(9.99, 9.99),
+    ] {
         test_point(&tp, &p);
     }
 
@@ -442,7 +626,12 @@ fn tiles_test_intersect_bbox_world() {
     let world_box = world();
     let t = Tiles::new(&world_box, 90.0, 2, true);
     let intersection = t.intersect_box(&world_box);
-    assert_eq!(intersection.len(), t.tile_count() as usize, "Expected {} tiles returned from world-spanning intersection", t.tile_count());
+    assert_eq!(
+        intersection.len(),
+        t.tile_count() as usize,
+        "Expected {} tiles returned from world-spanning intersection",
+        t.tile_count()
+    );
 
     let nbins = usize::from(t.nsubdivisions()) * usize::from(t.nsubdivisions());
     for (tile, bins) in &intersection {
@@ -455,7 +644,11 @@ fn tiles_test_intersect_bbox_single() {
     let t = Tiles::new(&world(), 90.0, 2, true);
     let single_box = AABB2::new(1.0, 1.0, 2.0, 2.0);
     let intersection = t.intersect_box(&single_box);
-    assert_eq!(intersection.len(), 1, "Expected one tile returned from world-spanning intersection");
+    assert_eq!(
+        intersection.len(),
+        1,
+        "Expected one tile returned from world-spanning intersection"
+    );
 
     let (tile_id, bins) = intersection.iter().next().expect("one tile");
     // 3rd column, 2nd row: (ncols(=4) * row(=1)) + col(=2)
@@ -470,7 +663,11 @@ fn tiles_test_intersect_bbox_rounding() {
     let t = Tiles::new(&world(), 0.25, 5, true);
     let single_box = AABB2::new(0.5, 0.5, 0.501, 0.501);
     let intersection = t.intersect_box(&single_box);
-    assert_eq!(intersection.len(), 1, "Expected one tile returned from intersection");
+    assert_eq!(
+        intersection.len(),
+        1,
+        "Expected one tile returned from intersection"
+    );
 
     let bins = intersection.values().next().expect("one tile");
     // only the lower left bin, 0

@@ -17,7 +17,12 @@ pub struct AABB2<C: Coord> {
 impl<C: Coord> Default for AABB2<C> {
     fn default() -> Self {
         let z = C::Value::ZERO;
-        Self { minx: z, miny: z, maxx: z, maxy: z }
+        Self {
+            minx: z,
+            miny: z,
+            maxx: z,
+            maxy: z,
+        }
     }
 }
 
@@ -31,7 +36,12 @@ enum ClipEdge {
 
 impl<C: Coord> AABB2<C> {
     pub fn new(minx: C::Value, miny: C::Value, maxx: C::Value, maxy: C::Value) -> Self {
-        Self { minx, miny, maxx, maxy }
+        Self {
+            minx,
+            miny,
+            maxx,
+            maxy,
+        }
     }
 
     pub fn from_points(minpt: &C, maxpt: &C) -> Self {
@@ -97,7 +107,10 @@ impl<C: Coord> AABB2<C> {
 
     pub fn center(&self) -> C {
         let half = C::Value::from_f32(0.5);
-        C::new((self.minx + self.maxx) * half, (self.miny + self.maxy) * half)
+        C::new(
+            (self.minx + self.maxx) * half,
+            (self.miny + self.maxy) * half,
+        )
     }
 
     /// Half-open containment: the max edges are outside.

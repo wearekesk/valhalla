@@ -1,4 +1,26 @@
 //! Port of test/pointll.cc
+#![allow(
+    clippy::unreadable_literal,
+    clippy::excessive_precision,
+    clippy::approx_constant,
+    clippy::float_cmp,
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_sign_loss,
+    clippy::cast_precision_loss,
+    clippy::needless_raw_string_hashes,
+    clippy::manual_assert,
+    clippy::manual_midpoint,
+    clippy::doc_markdown,
+    clippy::items_after_statements,
+    clippy::many_single_char_names,
+    clippy::too_many_lines,
+    clippy::explicit_counter_loop,
+    clippy::uninlined_format_args,
+    clippy::const_is_empty,
+    clippy::bool_assert_comparison,
+    clippy::assert_is_empty
+)]
 mod common;
 
 use common::expect_near;
@@ -20,7 +42,10 @@ fn assert_pointll_equal(a: PointLL, b: PointLL) {
 #[test]
 fn pointll_test_invalid() {
     let mut p = PointLL::default();
-    assert!(!p.is_valid(), "PointLL default initialization should not be valid");
+    assert!(
+        !p.is_valid(),
+        "PointLL default initialization should not be valid"
+    );
     p.set(0.0, 0.0);
     assert!(p.is_valid(), "0,0 is a valid coordinate");
     p.invalidate();
@@ -56,12 +81,28 @@ fn pointll_test_heading_along_polyline() {
     expect_near(PointLL::heading_along_polyline(&empty, 30.0), 0.0, 1.0);
 
     let with_one_point = vec![ll(-70.0, 30.0)];
-    expect_near(PointLL::heading_along_polyline(&with_one_point, 30.0), 0.0, 1.0);
+    expect_near(
+        PointLL::heading_along_polyline(&with_one_point, 30.0),
+        0.0,
+        1.0,
+    );
 
-    test_along(&pts(&[(-73.986392, 40.755800), (-73.986438, 40.755819)]), 30.0, 299.0);
-    test_along(&pts(&[(-73.986438, 40.755819), (-73.986484, 40.755681)]), 30.0, 194.0);
     test_along(
-        &pts(&[(-73.985777, 40.755539), (-73.986440, 40.755820), (-73.986617, 40.755254)]),
+        &pts(&[(-73.986392, 40.755800), (-73.986438, 40.755819)]),
+        30.0,
+        299.0,
+    );
+    test_along(
+        &pts(&[(-73.986438, 40.755819), (-73.986484, 40.755681)]),
+        30.0,
+        194.0,
+    );
+    test_along(
+        &pts(&[
+            (-73.985777, 40.755539),
+            (-73.986440, 40.755820),
+            (-73.986617, 40.755254),
+        ]),
         30.0,
         299.0,
     );
@@ -83,25 +124,48 @@ fn pointll_test_heading_along_polyline() {
     );
 
     // north (0)
-    test_along(&pts(&[(-76.612682, 39.294540), (-76.612681, 39.294897), (-76.612708, 39.295208)]), 30.0, 0.0);
+    test_along(
+        &pts(&[
+            (-76.612682, 39.294540),
+            (-76.612681, 39.294897),
+            (-76.612708, 39.295208),
+        ]),
+        30.0,
+        0.0,
+    );
 
     // east (90)
     test_along(
-        &pts(&[(-76.612682, 39.294540), (-76.612508, 39.294535), (-76.612359, 39.294541), (-76.612151, 39.294545)]),
+        &pts(&[
+            (-76.612682, 39.294540),
+            (-76.612508, 39.294535),
+            (-76.612359, 39.294541),
+            (-76.612151, 39.294545),
+        ]),
         30.0,
         90.0,
     );
 
     // south (176)
     test_along(
-        &pts(&[(-76.612682, 39.294540), (-76.612670, 39.294447), (-76.612666, 39.294378), (-76.612659, 39.294280)]),
+        &pts(&[
+            (-76.612682, 39.294540),
+            (-76.612670, 39.294447),
+            (-76.612666, 39.294378),
+            (-76.612659, 39.294280),
+        ]),
         30.0,
         176.0,
     );
 
     // west (266)
     test_along(
-        &pts(&[(-76.612682, 39.294540), (-76.612789, 39.294527), (-76.612898, 39.294525), (-76.613033, 39.294523)]),
+        &pts(&[
+            (-76.612682, 39.294540),
+            (-76.612789, 39.294527),
+            (-76.612898, 39.294525),
+            (-76.613033, 39.294523),
+        ]),
         30.0,
         266.0,
     );
@@ -113,12 +177,28 @@ fn pointll_test_heading_at_end_of_polyline() {
     expect_near(PointLL::heading_at_end_of_polyline(&empty, 30.0), 0.0, 1.0);
 
     let with_one_point = vec![ll(-70.0, 30.0)];
-    expect_near(PointLL::heading_at_end_of_polyline(&with_one_point, 30.0), 0.0, 1.0);
+    expect_near(
+        PointLL::heading_at_end_of_polyline(&with_one_point, 30.0),
+        0.0,
+        1.0,
+    );
 
-    test_end(&pts(&[(-73.986392, 40.755800), (-73.986438, 40.755819)]), 30.0, 299.0);
-    test_end(&pts(&[(-73.986438, 40.755819), (-73.986484, 40.755681)]), 30.0, 194.0);
     test_end(
-        &pts(&[(-73.985777, 40.755539), (-73.986440, 40.755820), (-73.986617, 40.755254)]),
+        &pts(&[(-73.986392, 40.755800), (-73.986438, 40.755819)]),
+        30.0,
+        299.0,
+    );
+    test_end(
+        &pts(&[(-73.986438, 40.755819), (-73.986484, 40.755681)]),
+        30.0,
+        194.0,
+    );
+    test_end(
+        &pts(&[
+            (-73.985777, 40.755539),
+            (-73.986440, 40.755820),
+            (-73.986617, 40.755254),
+        ]),
         30.0,
         194.0,
     );
@@ -140,25 +220,48 @@ fn pointll_test_heading_at_end_of_polyline() {
     );
 
     // north (356)
-    test_end(&pts(&[(-76.612682, 39.294540), (-76.612681, 39.294897), (-76.612708, 39.295208)]), 30.0, 356.0);
+    test_end(
+        &pts(&[
+            (-76.612682, 39.294540),
+            (-76.612681, 39.294897),
+            (-76.612708, 39.295208),
+        ]),
+        30.0,
+        356.0,
+    );
 
     // east (88)
     test_end(
-        &pts(&[(-76.612682, 39.294540), (-76.612508, 39.294535), (-76.612359, 39.294541), (-76.612151, 39.294545)]),
+        &pts(&[
+            (-76.612682, 39.294540),
+            (-76.612508, 39.294535),
+            (-76.612359, 39.294541),
+            (-76.612151, 39.294545),
+        ]),
         30.0,
         88.0,
     );
 
     // south (176)
     test_end(
-        &pts(&[(-76.612682, 39.294540), (-76.612670, 39.294447), (-76.612666, 39.294378), (-76.612659, 39.294280)]),
+        &pts(&[
+            (-76.612682, 39.294540),
+            (-76.612670, 39.294447),
+            (-76.612666, 39.294378),
+            (-76.612659, 39.294280),
+        ]),
         30.0,
         176.0,
     );
 
     // west (266)
     test_end(
-        &pts(&[(-76.612682, 39.294540), (-76.612789, 39.294527), (-76.612898, 39.294525), (-76.613033, 39.294523)]),
+        &pts(&[
+            (-76.612682, 39.294540),
+            (-76.612789, 39.294527),
+            (-76.612898, 39.294525),
+            (-76.613033, 39.294523),
+        ]),
         30.0,
         266.0,
     );
@@ -209,7 +312,12 @@ fn try_closest_point(
 }
 
 #[track_caller]
-fn try_closest_point_no_distance(points: &[PointLL], pt: PointLL, expected_pt: PointLL, expected_idx: i32) {
+fn try_closest_point_no_distance(
+    points: &[PointLL],
+    pt: PointLL,
+    expected_pt: PointLL,
+    expected_idx: i32,
+) {
     let result = pt.closest_point(points);
     assert!(
         result.0.approximately_equal(&expected_pt),
@@ -225,11 +333,27 @@ fn try_closest_point_no_distance(points: &[PointLL], pt: PointLL, expected_pt: P
 #[test]
 fn pointll_test_closest_point() {
     // Test no points
-    try_closest_point(Vec::new(), ll(-76.299179, 40.042572), PointLL::default(), f64::MAX, -1, -1, 0);
+    try_closest_point(
+        Vec::new(),
+        ll(-76.299179, 40.042572),
+        PointLL::default(),
+        f64::MAX,
+        -1,
+        -1,
+        0,
+    );
 
     // Test one point
     let pts1 = vec![ll(-76.299171, 40.042519)];
-    try_closest_point(pts1, ll(-76.299179, 40.042572), ll(-76.299171, 40.042519), 5.933, 0, 0, 0);
+    try_closest_point(
+        pts1,
+        ll(-76.299179, 40.042572),
+        ll(-76.299171, 40.042519),
+        5.933,
+        0,
+        0,
+        0,
+    );
 
     let points = vec![
         ll(-76.299171, 40.042519),
@@ -240,31 +364,103 @@ fn pointll_test_closest_point() {
     ];
 
     // Closest to the 1st point
-    try_closest_point(points.clone(), ll(-76.299189, 40.042572), ll(-76.299171, 40.042519), 5.933, 0, 4, 0);
+    try_closest_point(
+        points.clone(),
+        ll(-76.299189, 40.042572),
+        ll(-76.299171, 40.042519),
+        5.933,
+        0,
+        4,
+        0,
+    );
 
     // Closest along the 2nd segment
-    try_closest_point(points.clone(), ll(-76.298477, 40.042645), ll(-76.298470, 40.042595), 5.592, 1, 2, 0);
+    try_closest_point(
+        points.clone(),
+        ll(-76.298477, 40.042645),
+        ll(-76.298470, 40.042595),
+        5.592,
+        1,
+        2,
+        0,
+    );
 
     // Closest to third shape point
-    try_closest_point(points.clone(), ll(-76.297806, 40.042671), ll(-76.297806, 40.042671), 0., 2, 2, 0);
+    try_closest_point(
+        points.clone(),
+        ll(-76.297806, 40.042671),
+        ll(-76.297806, 40.042671),
+        0.,
+        2,
+        2,
+        0,
+    );
 
     // Closest along the 3rd segment
-    try_closest_point(points.clone(), ll(-76.297752, 40.042183), ll(-76.297722, 40.042187), 2.592, 2, 1, 0);
+    try_closest_point(
+        points.clone(),
+        ll(-76.297752, 40.042183),
+        ll(-76.297722, 40.042187),
+        2.592,
+        2,
+        1,
+        0,
+    );
 
     // Closest along the 3rd segment with begin_index = 2
-    try_closest_point(points.clone(), ll(-76.297752, 40.042183), ll(-76.297722, 40.042187), 2.592, 2, 1, 2);
+    try_closest_point(
+        points.clone(),
+        ll(-76.297752, 40.042183),
+        ll(-76.297722, 40.042187),
+        2.592,
+        2,
+        1,
+        2,
+    );
 
     // Closest along the 4th segment
-    try_closest_point(points.clone(), ll(-76.297020, 40.042133), ll(-76.297012, 40.042084), 5.491, 3, 0, 0);
+    try_closest_point(
+        points.clone(),
+        ll(-76.297020, 40.042133),
+        ll(-76.297012, 40.042084),
+        5.491,
+        3,
+        0,
+        0,
+    );
 
     // Closest to the last point
-    try_closest_point(points.clone(), ll(-76.296700, 40.042114), ll(-76.296837, 40.042099), 11.78, 4, 0, 0);
+    try_closest_point(
+        points.clone(),
+        ll(-76.296700, 40.042114),
+        ll(-76.296837, 40.042099),
+        11.78,
+        4,
+        0,
+        0,
+    );
 
     // Closest to the last point with begin_index = 4 - therefore, special case of one point
-    try_closest_point(points.clone(), ll(-76.296700, 40.042114), ll(-76.296837, 40.042099), 11.78, 4, 0, 4);
+    try_closest_point(
+        points.clone(),
+        ll(-76.296700, 40.042114),
+        ll(-76.296837, 40.042099),
+        11.78,
+        4,
+        0,
+        4,
+    );
 
     // Invalid begin_index of 5
-    try_closest_point(points, ll(-76.299179, 40.042572), PointLL::default(), f64::MAX, -1, -1, 5);
+    try_closest_point(
+        points,
+        ll(-76.299179, 40.042572),
+        PointLL::default(),
+        f64::MAX,
+        -1,
+        -1,
+        5,
+    );
 
     // Try at high latitude where we need to properly project the closest point
     let shape = vec![ll(-97.2987, 50.4072), ll(-97.3208, 50.4265)];
@@ -273,7 +469,13 @@ fn pointll_test_closest_point() {
 
 #[test]
 fn pointll_test_within_convex_polygon() {
-    let poly = vec![ll(2.0, 2.0), ll(0.0, 4.0), ll(-10.0, 0.0), ll(0.0, -4.0), ll(2.0, -2.0)];
+    let poly = vec![
+        ll(2.0, 2.0),
+        ll(0.0, 4.0),
+        ll(-10.0, 0.0),
+        ll(0.0, -4.0),
+        ll(2.0, -2.0),
+    ];
 
     // Inside
     assert!(ll(0.0, 0.0).within_polygon(&poly));
@@ -333,7 +535,11 @@ fn pointll_test_mid_point() {
 #[test]
 fn pointll_test_distance() {
     let d = ll(-90.0, 0.0).distance(&ll(90.0, 0.0));
-    assert_eq!(d, K_PI_D * K_RAD_EARTH_METERS_D, "Distance 180 from each other should be PI * earth radius");
+    assert_eq!(
+        d,
+        K_PI_D * K_RAD_EARTH_METERS_D,
+        "Distance 180 from each other should be PI * earth radius"
+    );
 
     let d = ll(-90.0, 0.0).distance(&ll(-90.0, 0.0));
     assert_eq!(d, 0.0, "Distance between same points should be 0");

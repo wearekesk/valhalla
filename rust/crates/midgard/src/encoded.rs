@@ -66,7 +66,14 @@ impl<'a, P: Coord> Shape7Decoder<'a, P> {
     }
 
     pub fn with_precision(data: &'a [u8], precision: f64) -> Self {
-        Self { data, pos: 0, lat: 0, lon: 0, prec: precision, _p: std::marker::PhantomData }
+        Self {
+            data,
+            pos: 0,
+            lat: 0,
+            lon: 0,
+            prec: precision,
+            _p: std::marker::PhantomData,
+        }
     }
 
     pub fn pop(&mut self) -> Result<P, MidgardError> {
@@ -146,7 +153,11 @@ pub struct Int7Decoder<'a, T: VarInt> {
 
 impl<'a, T: VarInt> Int7Decoder<'a, T> {
     pub fn new(data: &'a [u8]) -> Self {
-        Self { data, pos: 0, value: T::default() }
+        Self {
+            data,
+            pos: 0,
+            value: T::default(),
+        }
     }
 
     pub fn pop(&mut self) -> Result<T, MidgardError> {
@@ -195,7 +206,14 @@ impl<'a, P: Coord> Shape5Decoder<'a, P> {
     }
 
     pub fn with_precision(data: &'a [u8], precision: f64) -> Self {
-        Self { data, pos: 0, lat: 0, lon: 0, prec: precision, _p: std::marker::PhantomData }
+        Self {
+            data,
+            pos: 0,
+            lat: 0,
+            lon: 0,
+            prec: precision,
+            _p: std::marker::PhantomData,
+        }
     }
 
     pub fn pop(&mut self) -> Result<P, MidgardError> {
@@ -320,8 +338,14 @@ pub fn encode7<P: Coord>(points: &[P], precision: i32) -> Vec<u8> {
     for p in points {
         let lon = fixed(p.x(), precision);
         let lat = fixed(p.y(), precision);
-        write_varint7(&mut output, u64::from(zigzag_encode(lat.wrapping_sub(last_lat))));
-        write_varint7(&mut output, u64::from(zigzag_encode(lon.wrapping_sub(last_lon))));
+        write_varint7(
+            &mut output,
+            u64::from(zigzag_encode(lat.wrapping_sub(last_lat))),
+        );
+        write_varint7(
+            &mut output,
+            u64::from(zigzag_encode(lon.wrapping_sub(last_lon))),
+        );
         last_lon = lon;
         last_lat = lat;
     }

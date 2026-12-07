@@ -1,4 +1,26 @@
 //! Port of test/pointtileindex.cc
+#![allow(
+    clippy::unreadable_literal,
+    clippy::excessive_precision,
+    clippy::approx_constant,
+    clippy::float_cmp,
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_sign_loss,
+    clippy::cast_precision_loss,
+    clippy::needless_raw_string_hashes,
+    clippy::manual_assert,
+    clippy::manual_midpoint,
+    clippy::doc_markdown,
+    clippy::items_after_statements,
+    clippy::many_single_char_names,
+    clippy::too_many_lines,
+    clippy::explicit_counter_loop,
+    clippy::uninlined_format_args,
+    clippy::const_is_empty,
+    clippy::bool_assert_comparison,
+    clippy::assert_is_empty
+)]
 use std::collections::HashSet;
 
 use midgard::{LineSegment2, PointLL, PointTileIndex};
@@ -114,7 +136,9 @@ fn point_tile_index_intermediate() {
         assert_eq!(near_pts.len(), exp_bottom.len());
         assert_eq!(near_pts, exp_bottom);
 
-        let exp_right: HashSet<usize> = (0..grid_dim).map(|i| grid_dim * (grid_dim - 1) + i).collect();
+        let exp_right: HashSet<usize> = (0..grid_dim)
+            .map(|i| grid_dim * (grid_dim - 1) + i)
+            .collect();
         let near_pts = index.get_points_near_segment(&LineSegment2::new(se, ne));
         assert_eq!(near_pts.len(), exp_right.len());
         assert_eq!(near_pts, exp_right);

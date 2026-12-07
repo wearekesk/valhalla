@@ -14,7 +14,10 @@ pub struct LineSegment2<C: Coord> {
 impl<C: Coord> Default for LineSegment2<C> {
     fn default() -> Self {
         let zero = C::Value::ZERO;
-        Self { a: C::new(zero, zero), b: C::new(zero, zero) }
+        Self {
+            a: C::new(zero, zero),
+            b: C::new(zero, zero),
+        }
     }
 }
 
@@ -42,7 +45,11 @@ impl<C: Coord> LineSegment2<C> {
             self.a
         } else {
             let d = v.dot(&v);
-            if d <= n { self.b } else { self.a.add_vector(&(v * (n / d))) }
+            if d <= n {
+                self.b
+            } else {
+                self.a.add_vector(&(v * (n / d)))
+            }
         };
         (closest.distance_squared(p), closest)
     }
@@ -90,7 +97,10 @@ impl<C: Coord> LineSegment2<C> {
     pub fn clip_to_polygon(&self, poly: &[C]) -> Option<LineSegment2<C>> {
         let (t_in, t_out) = self.cyrus_beck(poly)?;
         let c = self.b.sub_point(&self.a);
-        Some(LineSegment2::new(self.a.add_vector(&(c * t_in)), self.a.add_vector(&(c * t_out))))
+        Some(LineSegment2::new(
+            self.a.add_vector(&(c * t_in)),
+            self.a.add_vector(&(c * t_out)),
+        ))
     }
 
     fn cyrus_beck(&self, poly: &[C]) -> Option<(C::Value, C::Value)> {
@@ -134,7 +144,8 @@ impl<C: Coord> LineSegment2<C> {
 
     #[inline]
     pub fn is_left(&self, p: &C) -> C::Value {
-        (self.b.x() - self.a.x()) * (p.y() - self.a.y()) - (p.x() - self.a.x()) * (self.b.y() - self.a.y())
+        (self.b.x() - self.a.x()) * (p.y() - self.a.y())
+            - (p.x() - self.a.x()) * (self.b.y() - self.a.y())
     }
 
     pub fn approximately_equal(&self, other: &LineSegment2<C>) -> bool {

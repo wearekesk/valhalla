@@ -27,7 +27,13 @@
     clippy::nonminimal_bool,
     clippy::upper_case_acronyms,
     clippy::doc_markdown,
-    clippy::type_complexity
+    clippy::type_complexity,
+    clippy::if_not_else,
+    clippy::items_after_statements,
+    clippy::implicit_hasher,
+    // (a + b) / 2 rounds differently from f32::midpoint; the C++ arithmetic is kept
+    clippy::manual_midpoint,
+    clippy::naive_bytecount
 )]
 
 pub mod aabb2;

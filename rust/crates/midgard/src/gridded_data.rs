@@ -59,7 +59,11 @@ impl<const DIMENSIONS: usize> GriddedData<DIMENSIONS> {
     pub fn new(bounds: &AABB2<PointLL>, tilesize: f32, value: [f32; DIMENSIONS]) -> Self {
         let tiles = Tiles::new(bounds, tilesize, 1, true);
         let n = (tiles.nrows() * tiles.ncolumns()) as usize;
-        Self { tiles, max_value: value, data: vec![value; n] }
+        Self {
+            tiles,
+            max_value: value,
+            data: vec![value; n],
+        }
     }
 
     pub fn tiles(&self) -> &Tiles<PointLL> {
@@ -119,9 +123,21 @@ impl<const DIMENSIONS: usize> GriddedData<DIMENSIONS> {
         ];
         // keeps the segments oriented by the right-hand rule (RFC 7946 3.1.6)
         let swap_table: [[[bool; 3]; 3]; 3] = [
-            [[false, false, true], [false, true, true], [true, false, false]],
-            [[false, true, false], [true, false, false], [true, false, false]],
-            [[true, true, false], [false, false, false], [false, false, false]],
+            [
+                [false, false, true],
+                [false, true, true],
+                [true, false, false],
+            ],
+            [
+                [false, true, false],
+                [true, false, false],
+                [true, false, false],
+            ],
+            [
+                [true, true, false],
+                [false, false, false],
+                [false, false, false],
+            ],
         ];
 
         // consecutive ranges of intervals sharing a metric
@@ -165,7 +181,10 @@ impl<const DIMENSIONS: usize> GriddedData<DIMENSIONS> {
 
                     for i in 0..intervals.len() {
                         let contour_value = intervals[i].1;
-                        if intervals[i].0 != metric_index || contour_value < dmin || contour_value > dmax {
+                        if intervals[i].0 != metric_index
+                            || contour_value < dmin
+                            || contour_value > dmax
+                        {
                             continue;
                         }
 
@@ -188,8 +207,12 @@ impl<const DIMENSIONS: usize> GriddedData<DIMENSIONS> {
 
                         let intersect = |p1: usize, p2: usize| {
                             let ds = s[p2] - s[p1];
-                            let x = (s[p2] * tile_corners[p1].first - s[p1] * tile_corners[p2].first) / ds;
-                            let y = (s[p2] * tile_corners[p1].second - s[p1] * tile_corners[p2].second) / ds;
+                            let x = (s[p2] * tile_corners[p1].first
+                                - s[p1] * tile_corners[p2].first)
+                                / ds;
+                            let y = (s[p2] * tile_corners[p1].second
+                                - s[p1] * tile_corners[p2].second)
+                                / ds;
                             // snap so cells sharing an edge produce identical points on every platform
                             PointLL::new((x * 1e7).round() / 1e7, (y * 1e7).round() / 1e7)
                         };
@@ -198,7 +221,11 @@ impl<const DIMENSIONS: usize> GriddedData<DIMENSIONS> {
                             let m1 = m;
                             let m2 = 0usize;
                             let m3 = if m != 4 { m + 1 } else { 1 };
-                            let ci = [(sh[m1] + 1) as usize, (sh[m2] + 1) as usize, (sh[m3] + 1) as usize];
+                            let ci = [
+                                (sh[m1] + 1) as usize,
+                                (sh[m2] + 1) as usize,
+                                (sh[m3] + 1) as usize,
+                            ];
                             let case_index = case_table[ci[0]][ci[1]][ci[2]];
                             let swap_points = swap_table[ci[0]][ci[1]][ci[2]];
                             if case_index == 0 {
@@ -234,7 +261,8 @@ impl<const DIMENSIONS: usize> GriddedData<DIMENSIONS> {
                                     end_lookup.remove(&from_key);
                                     begin_lookup.remove(&to_key);
                                     if first_segment == second_segment {
-                                        let line = contour[first_segment].as_mut().expect("live line");
+                                        let line =
+                                            contour[first_segment].as_mut().expect("live line");
                                         let front = line[0];
                                         line.push_back(front);
                                         continue;
@@ -242,7 +270,10 @@ impl<const DIMENSIONS: usize> GriddedData<DIMENSIONS> {
                                     let second = contour[second_segment].take().expect("live line");
                                     let back = *second.back().expect("non-empty line");
                                     end_lookup.insert(PtKey::new(&back), first_segment);
-                                    contour[first_segment].as_mut().expect("live line").extend(second);
+                                    contour[first_segment]
+                                        .as_mut()
+                                        .expect("live line")
+                                        .extend(second);
                                 }
                                 (Some(seg), None) => {
                                     contour[seg].as_mut().expect("live line").push_back(to_pt);
@@ -250,7 +281,10 @@ impl<const DIMENSIONS: usize> GriddedData<DIMENSIONS> {
                                     end_lookup.remove(&from_key);
                                 }
                                 (None, Some(seg)) => {
-                                    contour[seg].as_mut().expect("live line").push_front(from_pt);
+                                    contour[seg]
+                                        .as_mut()
+                                        .expect("live line")
+                                        .push_front(from_pt);
                                     begin_lookup.entry(from_key).or_insert(seg);
                                     begin_lookup.remove(&to_key);
                                 }
@@ -277,8 +311,12 @@ impl<const DIMENSIONS: usize> GriddedData<DIMENSIONS> {
         let mut contours: Contours = Vec::with_capacity(intervals.len());
         for arena in lines {
             // new lines were pushed to the front of a std::list
-            let mut contour: Vec<Contour> =
-                arena.into_iter().rev().flatten().map(|l| l.into_iter().collect()).collect();
+            let mut contour: Vec<Contour> = arena
+                .into_iter()
+                .rev()
+                .flatten()
+                .map(|l| l.into_iter().collect())
+                .collect();
 
             if rings_only {
                 contour.retain(|line| line.first() == line.last());
@@ -298,7 +336,12 @@ impl<const DIMENSIONS: usize> GriddedData<DIMENSIONS> {
             let mut contour: Vec<Contour> = keyed.into_iter().map(|(_, c)| c).collect();
             for line in &mut contour {
                 if gen_factor > 0.0 {
-                    Polyline2::<PointLL>::generalize_points(line, f64::from(gen_factor), &HashSet::new(), true);
+                    Polyline2::<PointLL>::generalize_points(
+                        line,
+                        f64::from(gen_factor),
+                        &HashSet::new(),
+                        true,
+                    );
                 }
                 // the grid samples bottom left corners, shift back to the cell centres
                 for coord in line.iter_mut() {
@@ -326,8 +369,8 @@ impl<const DIMENSIONS: usize> GriddedData<DIMENSIONS> {
         for i in 0..nrows {
             for j in 0..ncolumns {
                 let cell = &self.data[self.tiles.tile_id_col_row(j, i) as usize];
-                let valid = cell[0] < self.max_value[0]
-                    || (DIMENSIONS > 1 && cell[1] < self.max_value[1]);
+                let valid =
+                    cell[0] < self.max_value[0] || (DIMENSIONS > 1 && cell[1] < self.max_value[1]);
                 if valid {
                     // pad by 1 row/column as a sanity check
                     bbox[0] = (j - 1).max(0).min(bbox[0]);

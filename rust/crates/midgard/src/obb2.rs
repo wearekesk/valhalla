@@ -83,9 +83,6 @@ impl<C: Coord> OBB2<C> {
         }
 
         ra = self.extent0 * r01.abs() + self.extent1 * r11.abs();
-        if (t.x() * r01 + t.y() * r11).abs() > (ra + b.extent1) {
-            return false;
-        }
-        true
+        !((t.x() * r01 + t.y() * r11).abs() > (ra + b.extent1))
     }
 }

@@ -146,7 +146,11 @@ impl<C: Coord> Polyline2<C> {
     }
 }
 
-fn douglas_peucker<C: Coord>(polyline: &mut Vec<C>, epsilon: C::Value, exclusions: &HashSet<usize>) {
+fn douglas_peucker<C: Coord>(
+    polyline: &mut Vec<C>,
+    epsilon: C::Value,
+    exclusions: &HashSet<usize>,
+) {
     if epsilon <= C::Value::ZERO || polyline.len() < 3 {
         return;
     }
@@ -222,7 +226,10 @@ fn douglas_peucker_avoid_self_intersection<C: Coord>(
     polyline.clear();
     for pt in &point_tile_index.points {
         if *pt != PointTileIndex::DELETED_POINT {
-            polyline.push(C::new(C::Value::from_f64(pt.first), C::Value::from_f64(pt.second)));
+            polyline.push(C::new(
+                C::Value::from_f64(pt.first),
+                C::Value::from_f64(pt.second),
+            ));
         }
     }
 }

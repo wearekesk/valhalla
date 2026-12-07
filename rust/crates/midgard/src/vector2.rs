@@ -106,7 +106,11 @@ impl<T: Precision> VectorXY<T> {
     /// Component of this vector along `w`.
     pub fn component(&self, w: &Self) -> T {
         let n = w.dot(w);
-        if n != T::ZERO { self.dot(w) / n } else { T::ZERO }
+        if n != T::ZERO {
+            self.dot(w) / n
+        } else {
+            T::ZERO
+        }
     }
 
     pub fn projection(&self, w: &Self) -> Self {

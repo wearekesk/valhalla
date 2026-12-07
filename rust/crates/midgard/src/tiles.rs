@@ -148,7 +148,11 @@ impl<C: Coord> Tiles<C> {
         if col >= C::Value::from_i32(self.ncolumns) {
             return self.ncolumns - 1;
         }
-        if col >= C::Value::ZERO { col.to_i32() } else { (col - C::Value::ONE).to_i32() }
+        if col >= C::Value::ZERO {
+            col.to_i32()
+        } else {
+            (col - C::Value::ONE).to_i32()
+        }
     }
 
     pub fn tile_id(&self, c: &C) -> i32 {
@@ -297,7 +301,11 @@ impl<C: Coord> Tiles<C> {
     }
 
     pub fn bottom_neighbor(&self, tileid: i32) -> i32 {
-        if tileid < self.ncolumns { tileid } else { tileid - self.ncolumns }
+        if tileid < self.ncolumns {
+            tileid
+        } else {
+            tileid - self.ncolumns
+        }
     }
 
     pub fn are_neighbors(&self, id1: u32, id2: u32) -> bool {
@@ -315,10 +323,20 @@ impl<C: Coord> Tiles<C> {
         if self.wrapx {
             if bbox.minx() < tb.minx() && bbox.maxx() > tb.minx() {
                 bboxes.push(AABB2::new(tb.minx(), bbox.miny(), bbox.maxx(), bbox.maxy()));
-                bboxes.push(AABB2::new(bbox.minx() + tb.width(), bbox.miny(), tb.maxx(), bbox.maxy()));
+                bboxes.push(AABB2::new(
+                    bbox.minx() + tb.width(),
+                    bbox.miny(),
+                    tb.maxx(),
+                    bbox.maxy(),
+                ));
             } else if bbox.minx() < tb.maxx() && bbox.maxx() > tb.maxx() {
                 bboxes.push(AABB2::new(bbox.minx(), bbox.miny(), tb.maxx(), bbox.maxy()));
-                bboxes.push(AABB2::new(tb.minx(), bbox.miny(), bbox.maxx() - tb.width(), bbox.maxy()));
+                bboxes.push(AABB2::new(
+                    tb.minx(),
+                    bbox.miny(),
+                    bbox.maxx() - tb.width(),
+                    bbox.maxy(),
+                ));
             } else {
                 bboxes.push(bbox.intersection(tb));
             }
@@ -333,11 +351,8 @@ impl<C: Coord> Tiles<C> {
             let mincol = self.col(bb.minx()).max(0);
             let maxcol = self.col(bb.maxx()).max(0);
             for row in minrow..=maxrow {
-                let mut tileid = self.tile_id_col_row(mincol, row);
-                for _col in mincol..=maxcol {
-                    tilelist.push(tileid);
-                    tileid += 1;
-                }
+                let first = self.tile_id_col_row(mincol, row);
+                tilelist.extend((0..=maxcol - mincol).map(|k| first + k));
             }
         }
         tilelist
@@ -404,11 +419,12 @@ impl<C: Coord> Tiles<C> {
                     self.bottom_neighbor(next),
                 ] {
                     let neighbor = neighbor as u32;
-                    if let Some(v) = connectivity_map.get_mut(&neighbor) {
-                        if *v == 0 && !are_feuding(next_tile, neighbor) {
-                            checklist.insert(neighbor);
-                            *v = color;
-                        }
+                    if let Some(v) = connectivity_map.get_mut(&neighbor)
+                        && *v == 0
+                        && !are_feuding(next_tile, neighbor)
+                    {
+                        checklist.insert(neighbor);
+                        *v = color;
                     }
                 }
             }
@@ -444,13 +460,18 @@ impl<C: Coord> Tiles<C> {
             1.,
             f64::from(self.subdivision_size)
                 * 0.25
-                * DistanceApproximator::<C::Value>::meters_per_lng_degree(linestring[0].y()).to_f64(),
+                * DistanceApproximator::<C::Value>::meters_per_lng_degree(linestring[0].y())
+                    .to_f64(),
         );
         if C::is_spherical() && Polyline2::<C>::length_of(linestring).to_f64() > max_meters {
             resampled = resample_spherical_polyline(linestring, max_meters, true);
         }
 
-        let line: &[C] = if resampled.is_empty() { linestring } else { &resampled };
+        let line: &[C] = if resampled.is_empty() {
+            linestring
+        } else {
+            &resampled
+        };
         let tb = self.tilebounds;
         let to_px = |v: C::Value, min: C::Value, extent: C::Value, n: i32| {
             (v - min) / extent * C::Value::from_i32(n) * C::Value::from_i32(nsub)
@@ -485,7 +506,13 @@ impl<C: Coord> Tiles<C> {
                 set_pixel(ix0, iy0);
                 set_pixel(ix1, iy1);
             } else {
-                bresenham_line(x0.to_f64(), y0.to_f64(), x1.to_f64(), y1.to_f64(), &mut set_pixel);
+                bresenham_line(
+                    x0.to_f64(),
+                    y0.to_f64(),
+                    x1.to_f64(),
+                    y1.to_f64(),
+                    &mut set_pixel,
+                );
             }
         }
         intersection
@@ -501,7 +528,9 @@ impl<C: Coord> Tiles<C> {
 
         // multiply before dividing to keep as much precision as possible
         let px = |v: C::Value, min: C::Value, n: i32, extent: C::Value| {
-            (((v - min) * C::Value::from_i32(n)) / extent).floor().to_i32()
+            (((v - min) * C::Value::from_i32(n)) / extent)
+                .floor()
+                .to_i32()
         };
         let mut x0 = px(bbox.minx(), tb.minx(), x_pixels, tb.width());
         let mut y0 = px(bbox.miny(), tb.miny(), y_pixels, tb.height());
@@ -554,7 +583,13 @@ impl<C: Coord> Tiles<C> {
 /// Rasterize the line, marking every pixel the real line passes through. `set_pixel`
 /// returns true when the pixel is outside the drawable region, which stops the walk
 /// once it leaves.
-fn bresenham_line(x0: f64, y0: f64, x1: f64, y1: f64, set_pixel: &mut impl FnMut(i32, i32) -> bool) {
+fn bresenham_line(
+    x0: f64,
+    y0: f64,
+    x1: f64,
+    y1: f64,
+    set_pixel: &mut impl FnMut(i32, i32) -> bool,
+) {
     let mut outside = set_pixel(x0.floor() as i32, y0.floor() as i32);
     let sx = if x0 < x1 { 1.0 } else { -1.0 };
     let dx = x1 - x0;

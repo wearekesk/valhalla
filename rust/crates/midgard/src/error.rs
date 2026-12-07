@@ -16,7 +16,9 @@ pub enum MidgardError {
 impl MidgardError {
     pub fn message(&self) -> &str {
         match self {
-            MidgardError::InvalidArgument(m) | MidgardError::Runtime(m) | MidgardError::Logic(m) => m,
+            MidgardError::InvalidArgument(m)
+            | MidgardError::Runtime(m)
+            | MidgardError::Logic(m) => m,
         }
     }
 }

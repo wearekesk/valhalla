@@ -4,7 +4,11 @@
 fn f32_ulps(a: f32, b: f32) -> u32 {
     let to_biased = |f: f32| {
         let bits = f.to_bits();
-        if bits & 0x8000_0000 != 0 { !bits + 1 } else { bits | 0x8000_0000 }
+        if bits & 0x8000_0000 != 0 {
+            !bits + 1
+        } else {
+            bits | 0x8000_0000
+        }
     };
     let (x, y) = (to_biased(a), to_biased(b));
     x.abs_diff(y)
@@ -13,7 +17,11 @@ fn f32_ulps(a: f32, b: f32) -> u32 {
 fn f64_ulps(a: f64, b: f64) -> u64 {
     let to_biased = |f: f64| {
         let bits = f.to_bits();
-        if bits & 0x8000_0000_0000_0000 != 0 { !bits + 1 } else { bits | 0x8000_0000_0000_0000 }
+        if bits & 0x8000_0000_0000_0000 != 0 {
+            !bits + 1
+        } else {
+            bits | 0x8000_0000_0000_0000
+        }
     };
     let (x, y) = (to_biased(a), to_biased(b));
     x.abs_diff(y)
@@ -40,7 +48,10 @@ pub fn expect_double_eq(expected: f64, actual: f64) {
 /// `EXPECT_NEAR`
 #[track_caller]
 pub fn expect_near(a: f64, b: f64, abs_error: f64) {
-    assert!((a - b).abs() <= abs_error, "EXPECT_NEAR failed: {a} vs {b} (tolerance {abs_error})");
+    assert!(
+        (a - b).abs() <= abs_error,
+        "EXPECT_NEAR failed: {a} vs {b} (tolerance {abs_error})"
+    );
 }
 
 /// A scratch directory unique to one test.

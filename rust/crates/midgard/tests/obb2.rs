@@ -1,8 +1,35 @@
 //! Port of test/obb2.cc
+#![allow(
+    clippy::unreadable_literal,
+    clippy::excessive_precision,
+    clippy::approx_constant,
+    clippy::float_cmp,
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_sign_loss,
+    clippy::cast_precision_loss,
+    clippy::needless_raw_string_hashes,
+    clippy::manual_assert,
+    clippy::manual_midpoint,
+    clippy::doc_markdown,
+    clippy::items_after_statements,
+    clippy::many_single_char_names,
+    clippy::too_many_lines,
+    clippy::explicit_counter_loop,
+    clippy::uninlined_format_args,
+    clippy::const_is_empty,
+    clippy::bool_assert_comparison,
+    clippy::assert_is_empty
+)]
 use midgard::{Coord, OBB2, Point2, PointLL};
 
 fn obb<C: Coord>(pts: [(f64, f64); 4]) -> OBB2<C> {
-    let c = |(x, y): (f64, f64)| C::new(midgard::Precision::from_f64(x), midgard::Precision::from_f64(y));
+    let c = |(x, y): (f64, f64)| {
+        C::new(
+            midgard::Precision::from_f64(x),
+            midgard::Precision::from_f64(y),
+        )
+    };
     OBB2::new(&c(pts[0]), &c(pts[1]), &c(pts[2]), &c(pts[3]))
 }
 

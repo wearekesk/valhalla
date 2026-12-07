@@ -1,26 +1,45 @@
 //! Port of `valhalla/midgard/util_core.h`.
 
-use crate::precision::Precision;
+use std::ops::{Neg, Sub};
 
-/// Default epsilon of `equal`: `static_cast<T>(.00001)`.
-pub fn default_equal_epsilon<T: Precision>() -> T {
-    T::from_f64(0.00001)
+/// Signed numbers usable with [`equal`].
+pub trait EqualNum: Copy + PartialOrd + Sub<Output = Self> + Neg<Output = Self> {
+    const ZERO_VALUE: Self;
+    /// `static_cast<T>(.00001)`
+    fn default_equal_epsilon() -> Self;
 }
+
+macro_rules! equal_num {
+    ($zero:expr, $eps:expr; $($t:ty),*) => {$(
+        impl EqualNum for $t {
+            const ZERO_VALUE: Self = $zero;
+            #[allow(clippy::cast_possible_truncation, clippy::cast_lossless)]
+            fn default_equal_epsilon() -> Self {
+                $eps as $t
+            }
+        }
+    )*};
+}
+equal_num!(0, 0.00001f64; i8, i16, i32, i64, isize);
+equal_num!(0.0, 0.00001f64; f32, f64);
 
 /// Equality with an epsilon for approximation.
 ///
 /// # Panics
 /// On a negative epsilon (C++ throws `std::logic_error`).
-pub fn equal<T: Precision>(a: T, b: T, epsilon: T) -> bool {
-    assert!(epsilon >= T::ZERO, "Using a negative epsilon is not supported");
+pub fn equal<T: EqualNum>(a: T, b: T, epsilon: T) -> bool {
+    assert!(
+        !(epsilon < T::ZERO_VALUE),
+        "Using a negative epsilon is not supported"
+    );
     let diff = a - b;
-    let negative = diff < T::ZERO;
+    let negative = diff < T::ZERO_VALUE;
     (!negative && diff <= epsilon) || (negative && diff >= -epsilon)
 }
 
 /// `equal(a, b)` with the default epsilon.
-pub fn equal_default<T: Precision>(a: T, b: T) -> bool {
-    equal(a, b, default_equal_epsilon::<T>())
+pub fn equal_default<T: EqualNum>(a: T, b: T) -> bool {
+    equal(a, b, T::default_equal_epsilon())
 }
 
 /// Values usable with [`similar`].

@@ -1,4 +1,26 @@
 //! Port of test/distanceapproximator.cc
+#![allow(
+    clippy::unreadable_literal,
+    clippy::excessive_precision,
+    clippy::approx_constant,
+    clippy::float_cmp,
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_sign_loss,
+    clippy::cast_precision_loss,
+    clippy::needless_raw_string_hashes,
+    clippy::manual_assert,
+    clippy::manual_midpoint,
+    clippy::doc_markdown,
+    clippy::items_after_statements,
+    clippy::many_single_char_names,
+    clippy::too_many_lines,
+    clippy::explicit_counter_loop,
+    clippy::uninlined_format_args,
+    clippy::const_is_empty,
+    clippy::bool_assert_comparison,
+    clippy::assert_is_empty
+)]
 mod common;
 
 use common::expect_near;
@@ -9,7 +31,11 @@ use midgard::{DistanceApproximator, PointLL};
 fn distance_approximator_test_meters_per_degree_longitude() {
     let p = PointLL::new(f64::from(-80.0f32), f64::from(0.0f32));
     let d2 = K_METERS_PER_DEGREE_LAT as f32;
-    expect_near(DistanceApproximator::<f64>::meters_per_lng_degree(p.lat()), f64::from(d2), f64::from(K_EPSILON));
+    expect_near(
+        DistanceApproximator::<f64>::meters_per_lng_degree(p.lat()),
+        f64::from(d2),
+        f64::from(K_EPSILON),
+    );
 }
 
 fn try_distance_squared_from_test_pt(testpt: &PointLL, p: &PointLL, d2: f32) {

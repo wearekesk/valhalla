@@ -1,4 +1,26 @@
 //! Port of test/point2.cc
+#![allow(
+    clippy::unreadable_literal,
+    clippy::excessive_precision,
+    clippy::approx_constant,
+    clippy::float_cmp,
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_sign_loss,
+    clippy::cast_precision_loss,
+    clippy::needless_raw_string_hashes,
+    clippy::manual_assert,
+    clippy::manual_midpoint,
+    clippy::doc_markdown,
+    clippy::items_after_statements,
+    clippy::many_single_char_names,
+    clippy::too_many_lines,
+    clippy::explicit_counter_loop,
+    clippy::uninlined_format_args,
+    clippy::const_is_empty,
+    clippy::bool_assert_comparison,
+    clippy::assert_is_empty
+)]
 mod common;
 
 use std::collections::HashMap;
@@ -63,7 +85,10 @@ fn point2_test_distance_squared() {
 fn try_closest_point(pts: &[Point2], pt: Point2, c: Point2, idx: i32, res: f32) {
     let result = pt.closest_point(pts);
     expect_near(f64::from(result.1), f64::from(res), EPS);
-    assert_eq!(idx, result.2, "ClosestPoint test failed -index of closest segment is wrong");
+    assert_eq!(
+        idx, result.2,
+        "ClosestPoint test failed -index of closest segment is wrong"
+    );
     expect_near(f64::from(c.x()), f64::from(result.0.x()), EPS);
     expect_near(f64::from(c.y()), f64::from(result.0.y()), EPS);
 }
@@ -71,7 +96,14 @@ fn try_closest_point(pts: &[Point2], pt: Point2, c: Point2, idx: i32, res: f32) 
 #[test]
 fn point2_test_closest_point() {
     // duplicate a point to make sure it is properly skipped
-    let pts = vec![p(0.0, 0.0), p(2.0, 2.0), p(4.0, 2.0), p(4.0, 0.0), p(4.0, 0.0), p(12.0, 0.0)];
+    let pts = vec![
+        p(0.0, 0.0),
+        p(2.0, 2.0),
+        p(4.0, 2.0),
+        p(4.0, 0.0),
+        p(4.0, 0.0),
+        p(12.0, 0.0),
+    ];
 
     // Closest to the first point
     try_closest_point(&pts, p(-4.0, 0.0), p(0.0, 0.0), 0, 4.0);
@@ -91,7 +123,13 @@ fn point2_test_closest_point() {
 
 #[test]
 fn point2_test_within_convex_polygon() {
-    let pts = vec![p(2.0, 2.0), p(0.0, 4.0), p(-10.0, 0.0), p(0.0, -4.0), p(2.0, -2.0)];
+    let pts = vec![
+        p(2.0, 2.0),
+        p(0.0, 4.0),
+        p(-10.0, 0.0),
+        p(0.0, -4.0),
+        p(2.0, -2.0),
+    ];
 
     // Inside
     assert!(p(0.0, 0.0).within_polygon(&pts));

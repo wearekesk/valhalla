@@ -56,7 +56,12 @@ pub struct MemMap<T: Pod> {
 
 impl<T: Pod> Default for MemMap<T> {
     fn default() -> Self {
-        Self { map: None, count: 0, file_name: String::new(), _t: PhantomData }
+        Self {
+            map: None,
+            count: 0,
+            file_name: String::new(),
+            _t: PhantomData,
+        }
     }
 }
 
@@ -66,19 +71,30 @@ impl<T: Pod> MemMap<T> {
     }
 
     /// Map an existing file.
-    pub fn open(file_name: &str, size: usize, advice: MemAdvice, readonly: bool) -> Result<Self, MidgardError> {
+    pub fn open(
+        file_name: &str,
+        size: usize,
+        advice: MemAdvice,
+        readonly: bool,
+    ) -> Result<Self, MidgardError> {
         let mut m = Self::default();
         m.map(file_name, size, advice, readonly)?;
         Ok(m)
     }
 
     /// Create (or resize) the file to hold `new_count` values and map it.
-    pub fn create(&mut self, new_file_name: &str, new_count: usize, advice: MemAdvice) -> Result<(), MidgardError> {
+    pub fn create(
+        &mut self,
+        new_file_name: &str,
+        new_count: usize,
+        advice: MemAdvice,
+    ) -> Result<(), MidgardError> {
         let target_size = (new_count * size_of::<T>()) as u64;
-        let matches = std::fs::metadata(new_file_name).map(|m| m.len() == target_size).unwrap_or(false);
+        let matches = std::fs::metadata(new_file_name).is_ok_and(|m| m.len() == target_size);
         if !matches {
             let f = File::create(new_file_name).map_err(|e| os_error(new_file_name, "open", &e))?;
-            f.set_len(target_size).map_err(|e| os_error(new_file_name, "open", &e))?;
+            f.set_len(target_size)
+                .map_err(|e| os_error(new_file_name, "open", &e))?;
         }
         self.map(new_file_name, new_count, advice, false)
     }
@@ -121,7 +137,12 @@ impl<T: Pod> MemMap<T> {
         Ok(())
     }
 
-    pub fn map_readonly(&mut self, new_file_name: &str, new_count: usize, advice: MemAdvice) -> Result<(), MidgardError> {
+    pub fn map_readonly(
+        &mut self,
+        new_file_name: &str,
+        new_count: usize,
+        advice: MemAdvice,
+    ) -> Result<(), MidgardError> {
         self.map(new_file_name, new_count, advice, true)
     }
 
@@ -186,14 +207,18 @@ impl SequenceIterator {
 impl Add<usize> for SequenceIterator {
     type Output = Self;
     fn add(self, offset: usize) -> Self {
-        Self { index: self.index.wrapping_add(offset) }
+        Self {
+            index: self.index.wrapping_add(offset),
+        }
     }
 }
 
 impl Sub<usize> for SequenceIterator {
     type Output = Self;
     fn sub(self, offset: usize) -> Self {
-        Self { index: self.index.wrapping_sub(offset) }
+        Self {
+            index: self.index.wrapping_sub(offset),
+        }
     }
 }
 
@@ -237,11 +262,26 @@ impl<T: Pod + Send + Sync> Sequence<T> {
         1024 * 1024 * 32 / size_of::<T>()
     }
 
+    /// `1024 * 1024 * 512 / sizeof(T)`, the C++ default sort buffer size.
+    pub fn default_sort_buffer_size() -> usize {
+        1024 * 1024 * 512 / size_of::<T>()
+    }
+
     /// Open (or with `create`, truncate) the file. `write_buffer_size` is in elements.
-    pub fn new(file_name: &str, create: bool, write_buffer_size: usize) -> Result<Self, MidgardError> {
-        let seq_err = |e: std::io::Error| MidgardError::Runtime(format!("sequence: {file_name}: {e}"));
+    pub fn new(
+        file_name: &str,
+        create: bool,
+        write_buffer_size: usize,
+    ) -> Result<Self, MidgardError> {
+        let seq_err =
+            |e: std::io::Error| MidgardError::Runtime(format!("sequence: {file_name}: {e}"));
         let file = if create {
-            OpenOptions::new().read(true).write(true).create(true).truncate(true).open(file_name)
+            OpenOptions::new()
+                .read(true)
+                .write(true)
+                .create(true)
+                .truncate(true)
+                .open(file_name)
         } else {
             OpenOptions::new().read(true).write(true).open(file_name)
         }
@@ -303,7 +343,12 @@ impl<T: Pod + Send + Sync> Sequence<T> {
     /// chunks on up to `concurrency` (max 8) threads then merged ("Parallel Sorting by
     /// Regular Sampling", Shi & Schaeffer 1992). C++ default buffer size is
     /// `1024 * 1024 * 512 / sizeof(T)`.
-    pub fn sort<P>(&mut self, predicate: P, concurrency: usize, buffer_size: usize) -> Result<(), MidgardError>
+    pub fn sort<P>(
+        &mut self,
+        predicate: P,
+        concurrency: usize,
+        buffer_size: usize,
+    ) -> Result<(), MidgardError>
     where
         P: Fn(&T, &T) -> bool + Sync,
     {
@@ -315,7 +360,9 @@ impl<T: Pod + Send + Sync> Sequence<T> {
         let buffer_size = buffer_size.max(1);
 
         if buffer_size >= n + self.write_buffer.len() {
-            self.memmap.as_mut_slice().sort_unstable_by(|a, b| to_ordering(&predicate, a, b));
+            self.memmap
+                .as_mut_slice()
+                .sort_unstable_by(|a, b| to_ordering(&predicate, a, b));
             return Ok(());
         }
 
@@ -325,8 +372,12 @@ impl<T: Pod + Send + Sync> Sequence<T> {
         let concurrency = concurrency.clamp(1, 8).min(chunk_count);
 
         {
-            let chunks: Vec<Mutex<&mut [T]>> =
-                self.memmap.as_mut_slice().chunks_mut(buffer_size).map(Mutex::new).collect();
+            let chunks: Vec<Mutex<&mut [T]>> = self
+                .memmap
+                .as_mut_slice()
+                .chunks_mut(buffer_size)
+                .map(Mutex::new)
+                .collect();
             let next_chunk = AtomicUsize::new(0);
             std::thread::scope(|scope| {
                 for _ in 0..concurrency {
@@ -336,7 +387,9 @@ impl<T: Pod + Send + Sync> Sequence<T> {
                             if chunk >= chunk_count {
                                 break;
                             }
-                            let mut guard = chunks[chunk].lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+                            let mut guard = chunks[chunk]
+                                .lock()
+                                .unwrap_or_else(std::sync::PoisonError::into_inner);
                             guard.sort_unstable_by(|a, b| to_ordering(&predicate, a, b));
                         }
                     });
@@ -449,14 +502,20 @@ impl<T: Pod + Send + Sync> Sequence<T> {
         if self.write_buffer.is_empty() {
             return Ok(());
         }
-        let err = |e: std::io::Error| MidgardError::Runtime(format!("sequence: {}: {e}", self.file_name));
-        let file = self.file.as_mut().ok_or_else(|| MidgardError::Runtime("sequence: file closed".into()))?;
+        let err =
+            |e: std::io::Error| MidgardError::Runtime(format!("sequence: {}: {e}", self.file_name));
+        let file = self
+            .file
+            .as_mut()
+            .ok_or_else(|| MidgardError::Runtime("sequence: file closed".into()))?;
         file.seek(SeekFrom::End(0)).map_err(err)?;
-        file.write_all(bytemuck::cast_slice(&self.write_buffer)).map_err(err)?;
+        file.write_all(bytemuck::cast_slice(&self.write_buffer))
+            .map_err(err)?;
         file.flush().map_err(err)?;
         let new_count = self.memmap.size() + self.write_buffer.len();
         let name = self.file_name.clone();
-        self.memmap.map(&name, new_count, MemAdvice::Normal, false)?;
+        self.memmap
+            .map(&name, new_count, MemAdvice::Normal, false)?;
         self.write_buffer.clear();
         Ok(())
     }
@@ -467,7 +526,11 @@ impl<T: Pod + Send + Sync> Sequence<T> {
     }
 
     /// Binary search of a file written in sorted order; `end()` when not found.
-    pub fn find(&mut self, target: &T, predicate: impl Fn(&T, &T) -> bool) -> Result<SequenceIterator, MidgardError> {
+    pub fn find(
+        &mut self,
+        target: &T,
+        predicate: impl Fn(&T, &T) -> bool,
+    ) -> Result<SequenceIterator, MidgardError> {
         self.flush()?;
         let data = self.memmap.as_slice();
         if data.is_empty() {
@@ -532,7 +595,9 @@ impl<T: Pod + Send + Sync> Sequence<T> {
     }
 
     pub fn end(&self) -> SequenceIterator {
-        SequenceIterator { index: self.memmap.size() + self.write_buffer.len() }
+        SequenceIterator {
+            index: self.memmap.size() + self.write_buffer.len(),
+        }
     }
 
     /// Iterate over every element by value.
@@ -557,7 +622,9 @@ impl<T: Pod> Drop for Sequence<T> {
 
 fn tmp_path_for(file_name: &str) -> PathBuf {
     let p = Path::new(file_name);
-    let name = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    let name = p
+        .file_name()
+        .map_or_else(String::new, |n| n.to_string_lossy().to_string());
     p.with_file_name(format!("{name}.tmp"))
 }
 
@@ -578,7 +645,8 @@ fn merge_partition<T: Pod, P: Fn(&T, &T) -> bool>(
             heap.push(chunk);
         }
     }
-    let less = |a: usize, b: usize, cursors: &[usize]| predicate(&data[cursors[a]], &data[cursors[b]]);
+    let less =
+        |a: usize, b: usize, cursors: &[usize]| predicate(&data[cursors[a]], &data[cursors[b]]);
     let sift_down = |heap: &mut Vec<usize>, cursors: &[usize], mut i: usize| {
         let n = heap.len();
         loop {

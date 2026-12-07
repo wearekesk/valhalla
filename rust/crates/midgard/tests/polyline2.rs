@@ -1,4 +1,26 @@
 //! Port of test/polyline2.cc
+#![allow(
+    clippy::unreadable_literal,
+    clippy::excessive_precision,
+    clippy::approx_constant,
+    clippy::float_cmp,
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_sign_loss,
+    clippy::cast_precision_loss,
+    clippy::needless_raw_string_hashes,
+    clippy::manual_assert,
+    clippy::manual_midpoint,
+    clippy::doc_markdown,
+    clippy::items_after_statements,
+    clippy::many_single_char_names,
+    clippy::too_many_lines,
+    clippy::explicit_counter_loop,
+    clippy::uninlined_format_args,
+    clippy::const_is_empty,
+    clippy::bool_assert_comparison,
+    clippy::assert_is_empty
+)]
 mod common;
 
 use std::collections::HashSet;
@@ -7,7 +29,9 @@ use common::expect_near;
 use midgard::{AABB2, Coord, GeoPoint, Point2, Point2d, PointLL, PointXY, Polyline2, Precision};
 
 fn pts<C: Coord>(v: &[(f64, f64)]) -> Vec<C> {
-    v.iter().map(|&(x, y)| C::new(C::Value::from_f64(x), C::Value::from_f64(y))).collect()
+    v.iter()
+        .map(|&(x, y)| C::new(C::Value::from_f64(x), C::Value::from_f64(y)))
+        .collect()
 }
 
 fn set(v: &[usize]) -> HashSet<usize> {
@@ -31,13 +55,23 @@ fn try_generalize_and_length<T: Precision>(pl: &mut Polyline2<PointXY<T>>, gen_:
 
 #[test]
 fn polyline2_test_generalize_and_length() {
-    let mut pl = Polyline2::new(pts::<Point2>(&[(25.0, 25.0), (50.0, 50.0), (25.0, 75.0), (50.0, 100.0)]));
+    let mut pl = Polyline2::new(pts::<Point2>(&[
+        (25.0, 25.0),
+        (50.0, 50.0),
+        (25.0, 75.0),
+        (50.0, 100.0),
+    ]));
     try_generalize_and_length(&mut pl, 100.0f32, 79.0569f32);
 }
 
 #[test]
 fn polyline2_test_generalize_and_length_with_doubles() {
-    let mut pl = Polyline2::new(pts::<Point2d>(&[(25.0, 25.0), (50.0, 50.0), (25.0, 75.0), (50.0, 100.0)]));
+    let mut pl = Polyline2::new(pts::<Point2d>(&[
+        (25.0, 25.0),
+        (50.0, 50.0),
+        (25.0, 75.0),
+        (50.0, 100.0),
+    ]));
     // C++ passes these through `const float&`
     try_generalize_and_length(&mut pl, f64::from(100.0f32), f64::from(79.0569f32));
 }
@@ -109,11 +143,23 @@ const TORONTO: &[(f64, f64)] = &[
 
 #[test]
 fn polyline2_test_generalize_simplification() {
-    let mut line = Polyline2::new(pts::<Point2>(&[(17.0, 0.0), (17.0, 1.0), (17.0, 2.0), (17.0, 3.0), (17.0, 4.0), (17.0, 5.0)]));
+    let mut line = Polyline2::new(pts::<Point2>(&[
+        (17.0, 0.0),
+        (17.0, 1.0),
+        (17.0, 2.0),
+        (17.0, 3.0),
+        (17.0, 4.0),
+        (17.0, 5.0),
+    ]));
     line.generalize(1.0, &set(&[2, 4]), false);
     assert_eq!(
         line,
-        Polyline2::new(pts::<Point2>(&[(17.0, 0.0), (17.0, 2.0), (17.0, 4.0), (17.0, 5.0)])),
+        Polyline2::new(pts::<Point2>(&[
+            (17.0, 0.0),
+            (17.0, 2.0),
+            (17.0, 4.0),
+            (17.0, 5.0)
+        ])),
         "Should have removed all but the first, last and marked points"
     );
     line.generalize(1.0, &set(&[2]), false);
@@ -127,14 +173,20 @@ fn polyline2_test_generalize_simplification() {
         let mut line = Polyline2::new(pts::<PointLL>(ROUTE));
         line.generalize(10.0, &set(&[3, 7, 11, 15, 19, 23, 27]), false);
         for p in pts::<PointLL>(ROUTE_REMAINING) {
-            assert!(line.pts().contains(&p), "Should still have at least the first, last and marked points");
+            assert!(
+                line.pts().contains(&p),
+                "Should still have at least the first, last and marked points"
+            );
         }
     }
     {
         let mut line = Polyline2::new(pts::<GeoPoint<f64>>(ROUTE));
         line.generalize(10.0, &set(&[3, 7, 11, 15, 19, 23, 27]), false);
         for p in pts::<GeoPoint<f64>>(ROUTE_REMAINING) {
-            assert!(line.pts().contains(&p), "Should still have at least the first, last and marked points");
+            assert!(
+                line.pts().contains(&p),
+                "Should still have at least the first, last and marked points"
+            );
         }
     }
     {
@@ -316,22 +368,43 @@ fn try_clip(pl: &mut Polyline2<Point2>, a: &AABB2<Point2>, exp: u32) {
 
 #[track_caller]
 fn try_clip_outside(pl: &mut Polyline2<Point2>, a: &AABB2<Point2>) {
-    assert_eq!(pl.clip(a), 0, "Clip test failed: all vertices outside so count should be 0");
+    assert_eq!(
+        pl.clip(a),
+        0,
+        "Clip test failed: all vertices outside so count should be 0"
+    );
 }
 
 #[test]
 fn polyline2_test_clip() {
-    try_clip(&mut Polyline2::new(four()), &bbox((0.0, 0.0), (75.0, 50.0)), 2);
+    try_clip(
+        &mut Polyline2::new(four()),
+        &bbox((0.0, 0.0), (75.0, 50.0)),
+        2,
+    );
     // vertices on edges
-    try_clip(&mut Polyline2::new(four()), &bbox((25.0, 25.0), (50.0, 100.0)), 4);
+    try_clip(
+        &mut Polyline2::new(four()),
+        &bbox((25.0, 25.0), (50.0, 100.0)),
+        4,
+    );
     // all vertices above top of AABB
     try_clip_outside(&mut Polyline2::new(four()), &bbox((0.0, 0.0), (50.0, 20.0)));
     // all vertices left of AABB
-    try_clip_outside(&mut Polyline2::new(four()), &bbox((50.0, 25.0), (100.0, 100.0)));
+    try_clip_outside(
+        &mut Polyline2::new(four()),
+        &bbox((50.0, 25.0), (100.0, 100.0)),
+    );
     // all vertices right of AABB
-    try_clip_outside(&mut Polyline2::new(four()), &bbox((0.0, 25.0), (10.0, 100.0)));
+    try_clip_outside(
+        &mut Polyline2::new(four()),
+        &bbox((0.0, 25.0), (10.0, 100.0)),
+    );
     // all vertices below bottom of AABB
-    try_clip_outside(&mut Polyline2::new(four()), &bbox((25.0, 100.0), (50.0, 200.0)));
+    try_clip_outside(
+        &mut Polyline2::new(four()),
+        &bbox((25.0, 100.0), (50.0, 200.0)),
+    );
 }
 
 #[test]

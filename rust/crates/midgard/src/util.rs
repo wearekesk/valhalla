@@ -23,7 +23,11 @@ const K_ANGULAR_DIST_EPSILON: f64 = 1e-10;
 
 /// Time in seconds to travel `length` km at `speed` kph.
 pub fn get_time(length: f32, speed: f32) -> i32 {
-    if speed > 0.0 { (length / (speed * K_HOUR_PER_SEC) + 0.5) as i32 } else { 0 }
+    if speed > 0.0 {
+        (length / (speed * K_HOUR_PER_SEC) + 0.5) as i32
+    } else {
+        0
+    }
 }
 
 /// Turn degree `[0,360)` from `from_heading` to `to_heading`.
@@ -34,7 +38,9 @@ pub fn get_turn_degree(from_heading: u32, to_heading: u32) -> u32 {
 /// Absolute turn angle `[0,180]` between two headings in `[0,360)`.
 pub fn get_turn_degree180(inbound: u16, outbound: u16) -> Result<u8, MidgardError> {
     if !(inbound < 360 && outbound < 360) {
-        return Err(MidgardError::InvalidArgument("expect angles to be within [0, 360)".into()));
+        return Err(MidgardError::InvalidArgument(
+            "expect angles to be within [0, 360)".into(),
+        ));
     }
     let turn = (i32::from(inbound) - i32::from(outbound)).abs();
     Ok((if 180 < turn { 360 - turn } else { turn }) as u8)
@@ -43,11 +49,15 @@ pub fn get_turn_degree180(inbound: u16, outbound: u16) -> Result<u8, MidgardErro
 /// Expand a bounding box by `meters` in every direction.
 pub fn expand_meters(bbox: &AABB2<PointLL>, meters: f32) -> Result<AABB2<PointLL>, MidgardError> {
     if meters < 0.0 {
-        return Err(MidgardError::InvalidArgument("expect non-negative meters".into()));
+        return Err(MidgardError::InvalidArgument(
+            "expect non-negative meters".into(),
+        ));
     }
     let dlat = (f64::from(meters) / K_METERS_PER_DEGREE_LAT) as f32;
-    let dlng1 = (f64::from(meters) / DistanceApproximator::<f64>::meters_per_lng_degree(bbox.miny())) as f32;
-    let dlng2 = (f64::from(meters) / DistanceApproximator::<f64>::meters_per_lng_degree(bbox.maxy())) as f32;
+    let dlng1 = (f64::from(meters)
+        / DistanceApproximator::<f64>::meters_per_lng_degree(bbox.miny())) as f32;
+    let dlng2 = (f64::from(meters)
+        / DistanceApproximator::<f64>::meters_per_lng_degree(bbox.maxy())) as f32;
     let dlng = if dlng1 < dlng2 { dlng2 } else { dlng1 };
     Ok(AABB2::new(
         bbox.minx() - f64::from(dlng),
@@ -60,10 +70,13 @@ pub fn expand_meters(bbox: &AABB2<PointLL>, meters: f32) -> Result<AABB2<PointLL
 /// Bounding box `meters` around a point.
 pub fn expand_meters_point(pt: &PointLL, meters: f32) -> Result<AABB2<PointLL>, MidgardError> {
     if meters < 0.0 {
-        return Err(MidgardError::InvalidArgument("expect non-negative meters".into()));
+        return Err(MidgardError::InvalidArgument(
+            "expect non-negative meters".into(),
+        ));
     }
     let dlat = (f64::from(meters) / K_METERS_PER_DEGREE_LAT) as f32;
-    let dlng = (f64::from(meters) / DistanceApproximator::<f64>::meters_per_lng_degree(pt.lat())) as f32;
+    let dlng =
+        (f64::from(meters) / DistanceApproximator::<f64>::meters_per_lng_degree(pt.lat())) as f32;
     let minpt = PointLL::new(pt.lng() - f64::from(dlng), pt.lat() - f64::from(dlat));
     let maxpt = PointLL::new(pt.lng() + f64::from(dlng), pt.lat() + f64::from(dlat));
     Ok(AABB2::from_points(&minpt, &maxpt))
@@ -137,7 +150,9 @@ pub fn trim_polyline<C: Coord>(pts: &[C], source: C::Value, target: C::Value) ->
                 (source_length - prev_vertex_length).to_f32(),
                 segment_length.to_f32(),
             );
-            clip.push(pts[prev_vertex].point_along_segment(&pts[vertex], C::Value::from_f32(offset)));
+            clip.push(
+                pts[prev_vertex].point_along_segment(&pts[vertex], C::Value::from_f32(offset)),
+            );
             open = true;
         }
 
@@ -146,7 +161,9 @@ pub fn trim_polyline<C: Coord>(pts: &[C], source: C::Value, target: C::Value) ->
                 (target_length - prev_vertex_length).to_f32(),
                 segment_length.to_f32(),
             );
-            clip.push(pts[prev_vertex].point_along_segment(&pts[vertex], C::Value::from_f32(offset)));
+            clip.push(
+                pts[prev_vertex].point_along_segment(&pts[vertex], C::Value::from_f32(offset)),
+            );
             break;
         }
 
@@ -239,11 +256,19 @@ pub fn trim_shape_pct(start_pct: f32, end_pct: f32, shape: &mut Vec<PointLL>) {
     for i in 1..shape.len() {
         let seg_len = shape[i - 1].distance(&shape[i]) as f32;
         if !start_vertex.is_valid() && accumulated + seg_len >= start_dist {
-            let pct = if seg_len > 0.0 { (start_dist - accumulated) / seg_len } else { 0.0 };
+            let pct = if seg_len > 0.0 {
+                (start_dist - accumulated) / seg_len
+            } else {
+                0.0
+            };
             start_vertex = shape[i - 1].point_along_segment(&shape[i], f64::from(pct));
         }
         if accumulated + seg_len >= end_dist {
-            let pct = if seg_len > 0.0 { (end_dist - accumulated) / seg_len } else { 0.0 };
+            let pct = if seg_len > 0.0 {
+                (end_dist - accumulated) / seg_len
+            } else {
+                0.0
+            };
             end_vertex = shape[i - 1].point_along_segment(&shape[i], f64::from(pct));
             break;
         }
@@ -263,14 +288,20 @@ pub fn tangent_angle(
     first_segment_index: usize,
     last_segment_index: usize,
 ) -> f32 {
-    debug_assert!(!shape.is_empty());
-    debug_assert!(index < shape.len());
     let first_segment_index = first_segment_index.min(index);
     let last_segment_index = last_segment_index.max(index).min(shape.len() - 1);
 
     let increment: isize = if forward { -1 } else { 1 };
-    let first_end = if forward { first_segment_index } else { last_segment_index } as isize;
-    let second_end = if forward { last_segment_index } else { first_segment_index } as isize;
+    let first_end = if forward {
+        first_segment_index
+    } else {
+        last_segment_index
+    } as isize;
+    let second_end = if forward {
+        last_segment_index
+    } else {
+        first_segment_index
+    } as isize;
 
     let mut remaining = sample_distance;
     let mut u = *point;
@@ -329,7 +360,9 @@ impl MemoryStatus {
             if digits.is_empty() {
                 continue;
             }
-            let Ok(kb) = digits.parse::<f64>() else { continue };
+            let Ok(kb) = digits.parse::<f64>() else {
+                continue;
+            };
             let mut metric = (kb * 1024.0, String::from("b"));
             for unit in ["B", "KB", "MB", "GB"] {
                 metric.1 = unit.to_string();
@@ -361,14 +394,22 @@ impl fmt::Display for MemoryStatus {
 /// `printf("%.*g")` formatting, as used by default `std::ostream` double output.
 pub fn format_g(v: f64, precision: usize) -> String {
     if v.is_nan() {
-        return if v.is_sign_negative() { "-nan".into() } else { "nan".into() };
+        return if v.is_sign_negative() {
+            "-nan".into()
+        } else {
+            "nan".into()
+        };
     }
     if v.is_infinite() {
         return if v < 0.0 { "-inf".into() } else { "inf".into() };
     }
     let p = precision.max(1);
     if v == 0.0 {
-        return if v.is_sign_negative() { "-0".into() } else { "0".into() };
+        return if v.is_sign_negative() {
+            "-0".into()
+        } else {
+            "0".into()
+        };
     }
     let sci = format!("{:.*e}", p - 1, v);
     let (mantissa, exp) = sci.split_once('e').unwrap_or((&sci, "0"));
@@ -384,7 +425,11 @@ pub fn format_g(v: f64, precision: usize) -> String {
 }
 
 fn strip_trailing_zeros(s: &str) -> &str {
-    if s.contains('.') { s.trim_end_matches('0').trim_end_matches('.') } else { s }
+    if s.contains('.') {
+        s.trim_end_matches('0').trim_end_matches('.')
+    } else {
+        s
+    }
 }
 
 /// Wrap `value` into `[lower, upper]`.
@@ -413,7 +458,11 @@ pub fn clamp<T: PartialOrd>(value: T, lower: T, upper: T) -> T {
 }
 
 /// Resample at `resolution` meters along great arcs; `preserve` keeps the input vertices.
-pub fn resample_spherical_polyline<C: Coord>(polyline: &[C], resolution: f64, preserve: bool) -> Vec<C> {
+pub fn resample_spherical_polyline<C: Coord>(
+    polyline: &[C],
+    resolution: f64,
+    preserve: bool,
+) -> Vec<C> {
     if polyline.is_empty() {
         return Vec::new();
     }
@@ -467,7 +516,11 @@ pub fn resample_spherical_polyline<C: Coord>(polyline: &[C], resolution: f64, pr
 }
 
 /// Resample into exactly `n` vertices spaced `length / (n - 1)` meters apart.
-pub fn uniform_resample_spherical_polyline(polyline: &[PointLL], length: f64, n: u32) -> Vec<PointLL> {
+pub fn uniform_resample_spherical_polyline(
+    polyline: &[PointLL],
+    length: f64,
+    n: u32,
+) -> Vec<PointLL> {
     if polyline.is_empty() {
         return Vec::new();
     }
@@ -520,14 +573,14 @@ pub fn uniform_resample_spherical_polyline(polyline: &[PointLL], length: f64, n:
     }
 
     let n_us = n as usize;
-    if resampled.len() < n_us {
-        resampled.push(back);
-    } else if resampled.len() == n_us {
-        *resampled.last_mut().expect("non-empty") = back;
-    } else {
-        resampled.truncate(n_us);
-        if let Some(l) = resampled.last_mut() {
-            *l = back;
+    match resampled.len().cmp(&n_us) {
+        std::cmp::Ordering::Less => resampled.push(back),
+        std::cmp::Ordering::Equal => *resampled.last_mut().expect("non-empty") = back,
+        std::cmp::Ordering::Greater => {
+            resampled.truncate(n_us);
+            if let Some(l) = resampled.last_mut() {
+                *l = back;
+            }
         }
     }
 
@@ -650,11 +703,7 @@ fn adjust_delta(delta: &mut i8, vertex: &PointLL, next_vertex: &PointLL, p: &Poi
     match *delta {
         3 => *delta = -1,
         -3 => *delta = 1,
-        2 | -2 => {
-            if x_intercept(vertex, next_vertex, p.second) > p.first {
-                *delta = -*delta;
-            }
-        }
+        2 | -2 if x_intercept(vertex, next_vertex, p.second) > p.first => *delta = -*delta,
         _ => {}
     }
 }
@@ -706,7 +755,11 @@ pub struct RingQueue<T> {
 
 impl<T> RingQueue<T> {
     pub fn new(limit: usize) -> Self {
-        Self { limit, i: 0, v: Vec::with_capacity(limit) }
+        Self {
+            limit,
+            i: 0,
+            v: Vec::with_capacity(limit),
+        }
     }
 
     pub fn emplace_back(&mut self, t: T) {
@@ -719,7 +772,11 @@ impl<T> RingQueue<T> {
     }
 
     pub fn front(&self) -> &T {
-        if self.i < self.v.len() { &self.v[self.i] } else { &self.v[0] }
+        if self.i < self.v.len() {
+            &self.v[self.i]
+        } else {
+            &self.v[0]
+        }
     }
 
     pub fn back(&self) -> &T {
@@ -739,6 +796,14 @@ impl<T> RingQueue<T> {
     }
 }
 
+impl<'a, T> IntoIterator for &'a RingQueue<T> {
+    type Item = &'a T;
+    type IntoIter = std::slice::Iter<'a, T>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.v.iter()
+    }
+}
+
 /// A piece of shape driven at a constant speed (meters/second).
 #[derive(Debug, Clone, Default)]
 pub struct GpsSegment {
@@ -747,7 +812,11 @@ pub struct GpsSegment {
 }
 
 fn cpp_modf(x: f64) -> f64 {
-    if x.is_infinite() { 0.0f64.copysign(x) } else { x - x.trunc() }
+    if x.is_infinite() {
+        0.0f64.copysign(x)
+    } else {
+        x - x.trunc()
+    }
 }
 
 fn resample_at_1hz(segments: &[GpsSegment]) -> Vec<PointLL> {
@@ -757,7 +826,8 @@ fn resample_at_1hz(segments: &[GpsSegment]) -> Vec<PointLL> {
         let meters = Polyline2::<PointLL>::length_of(&segment.shape);
         let to_trim = segment.speed * time_remainder;
         let trimmed = trim_polyline(&segment.shape, f64::from(to_trim) / meters, 1.0);
-        let second_interval = resample_spherical_polyline(&trimmed, f64::from(segment.speed), false);
+        let second_interval =
+            resample_spherical_polyline(&trimmed, f64::from(segment.speed), false);
         resampled.extend_from_slice(&second_interval);
         time_remainder = cpp_modf((meters - f64::from(to_trim)) / f64::from(segment.speed)) as f32;
     }
@@ -808,7 +878,8 @@ pub fn simulate_gps(
     for (i, p) in resampled.iter().enumerate() {
         if i % sample_rate == 0 {
             let noise = get_noise(&mut generator, &mut noises);
-            let meters_per_degree_lon = DistanceApproximator::<f64>::meters_per_lng_degree(p.second);
+            let meters_per_degree_lon =
+                DistanceApproximator::<f64>::meters_per_lng_degree(p.second);
             let s = PointLL::new(
                 p.first + f64::from(noise.0) / meters_per_degree_lon,
                 p.second + f64::from(noise.1) / K_METERS_PER_DEGREE_LAT,
@@ -824,7 +895,6 @@ pub fn simulate_gps(
 pub type Ring = Vec<PointLL>;
 /// `polygon_t`: outer ring followed by inner rings.
 pub type Polygon = Vec<Ring>;
-
 
 struct BoundaryTracer<'a> {
     region: &'a HashSet<u32>,
@@ -922,8 +992,12 @@ impl BoundaryTracer<'_> {
 
 /// Trace the boundary of a set of tiles as closed rings (outer first, then holes).
 pub fn to_boundary(region: &HashSet<u32>, tiles: &Tiles<PointLL>) -> Result<Polygon, MidgardError> {
-    let mut tracer =
-        BoundaryTracer { region, tiles, polygon: Vec::new(), used: Default::default() };
+    let mut tracer = BoundaryTracer {
+        region,
+        tiles,
+        polygon: Vec::new(),
+        used: Default::default(),
+    };
 
     // the smallest numbered tile has a left edge on the outer ring of the polygon
     let Some(&start_tile) = region.iter().min() else {
@@ -969,7 +1043,12 @@ pub struct Projector {
 impl Projector {
     pub fn new(ll: &PointLL) -> Self {
         let approx = DistanceApproximator::new(ll);
-        Self { lon_scale: approx.get_lng_scale(), lat: ll.lat(), lng: ll.lng(), approx }
+        Self {
+            lon_scale: approx.get_lng_scale(),
+            lat: ll.lat(),
+            lng: ll.lng(),
+            approx,
+        }
     }
 
     /// `operator()(u, v)`: the projection of the point onto segment `u`-`v`.
@@ -994,7 +1073,12 @@ impl Projector {
 }
 
 pub fn units_to_meters(units_km_or_mi: f32, is_metric: bool) -> f32 {
-    K_METERS_PER_KM * (if is_metric { units_km_or_mi } else { units_km_or_mi * K_KM_PER_MILE })
+    K_METERS_PER_KM
+        * (if is_metric {
+            units_km_or_mi
+        } else {
+            units_km_or_mi * K_KM_PER_MILE
+        })
 }
 
 const BASE64_CHARS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -1047,12 +1131,19 @@ pub fn decode64(encoded: &str) -> Result<Vec<u8>, MidgardError> {
     let mut bits: u32 = 0;
     let mut nbits = 0u32;
     for &c in &padded {
-        let c = if c == PADDING_ENCODED { ZERO_ENCODED } else { c };
+        let c = if c == PADDING_ENCODED {
+            ZERO_ENCODED
+        } else {
+            c
+        };
         if c.is_ascii_whitespace() || c == 0x0b {
             continue;
         }
         let v = base64_value(c).ok_or_else(|| {
-            MidgardError::Runtime(format!("attempt to decode a value not in base64 char set: {}", c as char))
+            MidgardError::Runtime(format!(
+                "attempt to decode a value not in base64 char set: {}",
+                c as char
+            ))
         })?;
         bits = (bits << 6) | v;
         nbits += 6;
@@ -1077,7 +1168,12 @@ pub fn to_big_endian(val: u16) -> u16 {
 /// Overwrite the `len`-bit field number `pos` of `dst` with `src`.
 pub fn overwrite_bits(dst: u32, src: u32, pos: u32, len: u32) -> u32 {
     let shift = pos.wrapping_mul(len);
-    let mask = 1u32.checked_shl(len).unwrap_or(0).wrapping_sub(1).checked_shl(shift).unwrap_or(0);
+    let mask = 1u32
+        .checked_shl(len)
+        .unwrap_or(0)
+        .wrapping_sub(1)
+        .checked_shl(shift)
+        .unwrap_or(0);
     (dst & !mask) | src.checked_shl(shift).unwrap_or(0)
 }
 
@@ -1319,7 +1415,8 @@ pub fn try_to_int<T: FromCharsInt>(value: &str) -> Option<T> {
 }
 
 pub fn to_int<T: FromCharsInt>(value: &str) -> Result<T, MidgardError> {
-    try_to_int(value).ok_or_else(|| MidgardError::InvalidArgument(format!("Invalid int value: {value}")))
+    try_to_int(value)
+        .ok_or_else(|| MidgardError::InvalidArgument(format!("Invalid int value: {value}")))
 }
 
 /// Azimuthal equidistant projection (meters) centred on a point.
@@ -1333,7 +1430,10 @@ pub struct AzimuthalEquidistant {
 
 impl AzimuthalEquidistant {
     pub fn new(center: &PointLL) -> Self {
-        let center_rad = (center.lng() * K_RAD_PER_DEG_D, center.lat() * K_RAD_PER_DEG_D);
+        let center_rad = (
+            center.lng() * K_RAD_PER_DEG_D,
+            center.lat() * K_RAD_PER_DEG_D,
+        );
         Self {
             center: *center,
             center_rad,
@@ -1352,7 +1452,11 @@ impl AzimuthalEquidistant {
 
         let cos_c = self.sin_lat_center * sin_lat + self.cos_lat_center * cos_lat * cos_dlon;
         let c = cos_c.clamp(-1.0, 1.0).acos();
-        let k = if c < K_ANGULAR_DIST_EPSILON { 1.0 } else { c / c.sin() };
+        let k = if c < K_ANGULAR_DIST_EPSILON {
+            1.0
+        } else {
+            c / c.sin()
+        };
         let x = k * cos_lat * dlon.sin();
         let y = k * (self.cos_lat_center * sin_lat - self.sin_lat_center * cos_lat * cos_dlon);
         Point2d::new(x * K_RAD_EARTH_METERS_D, y * K_RAD_EARTH_METERS_D)
@@ -1376,7 +1480,8 @@ impl AzimuthalEquidistant {
             self.center_rad.0 + x.atan2(y)
         } else {
             self.center_rad.0
-                + (x * sin_c).atan2(c * self.cos_lat_center * cos_c - y * self.sin_lat_center * sin_c)
+                + (x * sin_c)
+                    .atan2(c * self.cos_lat_center * cos_c - y * self.sin_lat_center * sin_c)
         };
         PointLL::new(lon * K_DEG_PER_RAD_D, lat * K_DEG_PER_RAD_D)
     }
@@ -1438,8 +1543,7 @@ fn random_seed() -> u32 {
     h.write_u64(
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos() as u64)
-            .unwrap_or(0),
+            .map_or(0, |d| d.as_nanos() as u64),
     );
     h.finish() as u32
 }
@@ -1456,7 +1560,10 @@ pub fn minimum_bounding_circle(points: &[PointLL], distance_threshold: f64) -> O
     }
     let center_ll = bbox.center();
     let azimuthal_equidistant = AzimuthalEquidistant::new(&center_ll);
-    let mut pts: Vec<Point2d> = points.iter().map(|p| azimuthal_equidistant.project(p)).collect();
+    let mut pts: Vec<Point2d> = points
+        .iter()
+        .map(|p| azimuthal_equidistant.project(p))
+        .collect();
 
     // welzl's expects shuffled input
     let mut rng = Mt19937::new(random_seed());

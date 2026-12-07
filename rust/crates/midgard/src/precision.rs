@@ -24,6 +24,7 @@ pub trait Precision:
     + SubAssign
     + MulAssign
     + DivAssign
+    + crate::util_core::EqualNum
     + Send
     + Sync
     + 'static
