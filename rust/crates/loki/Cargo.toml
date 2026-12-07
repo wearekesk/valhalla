@@ -11,8 +11,4 @@ workspace = true
 midgard = { path = "../midgard" }
 baldr = { path = "../baldr" }
 proto = { path = "../proto" }
-prost.workspace = true
 sif = { path = "../sif" }
-ahash = { workspace = true }
-tracing.workspace = true
-thiserror.workspace = true

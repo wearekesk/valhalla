@@ -12,6 +12,3 @@ midgard = { path = "../midgard" }
 baldr = { path = "../baldr" }
 sif = { path = "../sif" }
 proto = { path = "../proto" }
-serde_json.workspace = true
-tracing.workspace = true
-thiserror.workspace = true
