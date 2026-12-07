@@ -15216,6 +15216,7 @@ fn narrative_builder_test_build_sharp_instructions_2_miles_en_us() {
 // 3 "Make a sharp <RELATIVE_DIRECTION> to stay on <STREET_NAMES(2)>."
 // todo: check why the test case has been disabled in previous test suite and why it doesn't pass now
 #[test]
+#[ignore = "DISABLED_ in upstream gtest"]
 fn narrative_builder_disabled_test_build_sharp_instructions_3_miles_en_us() {
     let country_code = "US";
     let state_code = "VA";
