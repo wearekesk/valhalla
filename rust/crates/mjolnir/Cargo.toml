@@ -13,6 +13,7 @@ workspace = true
 midgard = { path = "../midgard" }
 baldr = { path = "../baldr" }
 config = { path = "../config" }
+json = { path = "../json" }
 bytemuck = { workspace = true, features = ["derive"] }
 memmap2.workspace = true
 rayon = "1.12"

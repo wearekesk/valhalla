@@ -1863,6 +1863,7 @@ dependencies = [
  "bytemuck",
  "config",
  "geo-types",
+ "json",
  "memmap2 0.9.12",
  "midgard",
  "osmpbf",
