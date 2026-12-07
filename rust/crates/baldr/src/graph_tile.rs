@@ -809,7 +809,8 @@ fn c_str_at(textlist: &[u8], offset: usize) -> &[u8] {
 
 /// The first index in a slice sorted by `key` whose key is `idx`, else the slice length: the
 /// binary search of `GetSigns`/`GetLaneConnectivity`.
-#[allow(clippy::comparison_chain)]
+// the binary searches keep the C++ shape
+#[allow(clippy::comparison_chain, clippy::manual_midpoint)]
 fn lower_index<T>(items: &[T], idx: u32, key: impl Fn(&T) -> u32) -> usize {
     let count = items.len() as i32;
     let mut low = 0i32;
@@ -832,6 +833,7 @@ fn lower_index<T>(items: &[T], idx: u32, key: impl Fn(&T) -> u32) -> usize {
 
 /// The first departure along `lineid` usable at `current_time`, else the departure count:
 /// the binary search of `GetNextDeparture`/`GetTransitDeparture`.
+#[allow(clippy::manual_midpoint)]
 fn first_departure(departures: &[TransitDeparture], lineid: u32, current_time: u32) -> usize {
     use crate::transit::{K_FIXED_SCHEDULE, K_FREQUENCY_SCHEDULE};
     let count = departures.len() as i32;
