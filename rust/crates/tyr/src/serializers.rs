@@ -329,6 +329,7 @@ pub fn street_hint(location: &proto::Location, writer: &mut WriterWrapper) {
 }
 
 /// `serializeIncidentProperties`
+#[allow(clippy::too_many_lines)]
 pub fn serialize_incident_properties(
     writer: &mut WriterWrapper,
     incident_metadata: &Metadata,
