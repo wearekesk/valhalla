@@ -330,52 +330,52 @@ Test ports: `test/factory.cc` (1/1), `test/parse_request.cc` (67/78 — the 11 w
 
 | C++ file | Lines | Rust file | Status | Tests | Notes |
 |---|---|---|---|---|---|
-| `src/thor/alternates.cc` | 199 | | missing | | |
-| `src/thor/bidirectional_astar.cc` | 1549 | | missing | | |
+| `src/thor/alternates.cc` | 199 | crates/thor/src/alternates.rs | ported | crates/thor/tests/alternates.rs 3/3 (ignored: utrecht); bidirectional_astar.rs alternates | std::sort ported (stdsort.rs) so equal-cost connections keep the libstdc++ order |
+| `src/thor/bidirectional_astar.cc` | 1549 | crates/thor/src/bidirectional_astar.rs | ported | crates/thor/tests/bidirectional_astar.rs 7 synthetic; astar.rs (BiDi*, IsBridgingEdgeRestricted) | forward/reverse alternate in lockstep on one thread; costing passed as `&dyn DynamicCost` (Arc clone per search) |
 | `src/thor/centroid.cc` | 261 | | missing | | |
 | `src/thor/costmatrix.cc` | 1463 | | missing | | |
 | `src/thor/dijkstras.cc` | 1007 | | missing | | |
 | `src/thor/expansion_action.cc` | 231 | | missing | | |
 | `src/thor/isochrone.cc` | 346 | | missing | | |
 | `src/thor/isochrone_action.cc` | 52 | | missing | | |
-| `src/thor/map_matcher.cc` | 307 | | missing | | |
+| `src/thor/map_matcher.cc` | 307 | crates/thor/src/map_matcher.rs | ported | crates/thor/tests/map_matcher.rs 4 synthetic | meili types mirrored (MatchResult, EdgeSegment); segments returned as indices |
 | `src/thor/matrix_action.cc` | 167 | | missing | | |
-| `src/thor/multimodal_astar.cc` | 620 | | missing | | |
-| `src/thor/multimodal_transit.cc` | 838 | | missing | | |
+| `src/thor/multimodal_astar.cc` | 620 | crates/thor/src/multimodal_astar.rs | ported | crates/thor/tests/multimodal_astar.rs 10/10 (8 ignored paris_bss, 1 utrecht) + 9 synthetic |  |
+| `src/thor/multimodal_transit.cc` | 838 | crates/thor/src/multimodal.rs | ported | crates/thor/tests/multimodal_astar.rs transit synthetic | `get_best_path_mut` mutates the transit/pedestrian costings like C++; GetNextDeparture/GetTransitOperatorId ported privately |
 | `src/thor/optimized_route_action.cc` | 76 | | missing | | |
 | `src/thor/optimizer.cc` | 196 | | missing | | |
-| `src/thor/route_action.cc` | 780 | | missing | | |
-| `src/thor/route_matcher.cc` | 586 | | missing | | |
+| `src/thor/route_action.cc` | 780 | crates/thor/src/route_action.rs | ported | crates/thor/tests/route_action.rs 13 synthetic; multipoint_routes.rs 13/13 (ignored: utrecht) | algorithm chosen as `PathAlgorithmKind`; costing mutations through `Arc::get_mut`; centroid() belongs to centroid.rs |
+| `src/thor/route_matcher.cc` | 586 | crates/thor/src/route_matcher.rs | ported | crates/thor/tests/route_matcher.rs 9 synthetic | `ThorRouteMatcher` implements loki's RouteMatcher |
 | `src/thor/status_action.cc` | 16 | | missing | | |
 | `src/thor/timedistancebssmatrix.cc` | 558 | | missing | | |
 | `src/thor/timedistancematrix.cc` | 629 | | missing | | |
 | `src/thor/trace_attributes_action.cc` | 102 | | missing | | |
-| `src/thor/trace_route_action.cc` | 465 | | missing | | |
-| `src/thor/triplegbuilder.cc` | 2339 | | missing | | |
-| `src/thor/triplegbuilder_utils.h` | 359 | | missing | | |
-| `src/thor/unidirectional_astar.cc` | 932 | | missing | | |
-| `src/thor/worker.cc` | 375 | | missing | | |
-| `valhalla/thor/alternates.h` | 23 | | missing | | |
-| `valhalla/thor/astarheuristic.h` | 88 | | missing | | |
-| `valhalla/thor/bidirectional_astar.h` | 311 | | missing | | |
+| `src/thor/trace_route_action.cc` | 465 | crates/thor/src/trace_route_action.rs | ported |  | meili reached through `TraceMatcher` / `TraceMatcherFactory` (set by wiring) |
+| `src/thor/triplegbuilder.cc` | 2339 | crates/thor/src/triplegbuilder.rs | ported | crates/thor/tests/triplegbuilder.rs 6 synthetic | intermediates taken by shared slice |
+| `src/thor/triplegbuilder_utils.h` | 359 | crates/thor/src/triplegbuilder_utils.rs | ported |  | GetSigns/lane connectivity/admininfo/transit lookups ported privately |
+| `src/thor/unidirectional_astar.cc` | 932 | crates/thor/src/unidirectional_astar.rs, timedep_forward.rs, timedep_reverse.rs | ported | crates/thor/tests/unidirectional_astar.rs 9 synthetic; timedep_paths.rs 6/6 (2 ignored utrecht); trivial_paths.rs 1/1 (ignored utrecht); astar.rs |  |
+| `src/thor/worker.cc` | 375 | crates/thor/src/worker.rs | ported | crates/thor/tests/thor_worker.rs 4/4 (+1; 2 ignored utrecht); worker_nullptr_tiles.rs 2/2 (+2 synthetic; 2 ignored whitelion) | route parts; matrix/isochrone members added by their modules; check/parse_hierarchy_limits (src/worker.cc) ported here |
+| `valhalla/thor/alternates.h` | 23 | crates/thor/src/alternates.rs | ported |  |  |
+| `valhalla/thor/astarheuristic.h` | 88 | crates/thor/src/astarheuristic.rs | ported |  |  |
+| `valhalla/thor/bidirectional_astar.h` | 311 | crates/thor/src/bidirectional_astar.rs | ported |  |  |
 | `valhalla/thor/centroid.h` | 182 | | missing | | |
 | `valhalla/thor/costmatrix.h` | 315 | | missing | | |
 | `valhalla/thor/dijkstras.h` | 288 | | missing | | |
-| `valhalla/thor/edgestatus.h` | 178 | | missing | | |
+| `valhalla/thor/edgestatus.h` | 178 | crates/thor/src/edgestatus.rs | verified | crates/thor/tests/edgestatus.rs 2/2 | `EdgeStatusRef` (slot, index) replaces `EdgeStatusInfo*` |
 | `valhalla/thor/isochrone.h` | 129 | | missing | | |
-| `valhalla/thor/map_matcher.h` | 45 | | missing | | |
+| `valhalla/thor/map_matcher.h` | 45 | crates/thor/src/map_matcher.rs | ported |  |  |
 | `valhalla/thor/matrixalgorithm.h` | 285 | | missing | | |
-| `valhalla/thor/multimodal_astar.h` | 172 | | missing | | |
-| `valhalla/thor/multimodal_transit.h` | 214 | | missing | | |
+| `valhalla/thor/multimodal_astar.h` | 172 | crates/thor/src/multimodal_astar.rs | ported |  |  |
+| `valhalla/thor/multimodal_transit.h` | 214 | crates/thor/src/multimodal.rs | ported |  |  |
 | `valhalla/thor/optimizer.h` | 151 | | missing | | |
-| `valhalla/thor/pathalgorithm.h` | 216 | | missing | | |
-| `valhalla/thor/pathinfo.h` | 64 | | missing | | |
-| `valhalla/thor/route_matcher.h` | 60 | | missing | | |
+| `valhalla/thor/pathalgorithm.h` | 216 | crates/thor/src/pathalgorithm.rs | ported | crates/thor/tests/astar.rs 40/40 (14 run, 26 ignored: fixtures) | `QueueLabel<T>` gives sif labels baldr's SortCost |
+| `valhalla/thor/pathinfo.h` | 64 | crates/thor/src/pathalgorithm.rs | ported |  |  |
+| `valhalla/thor/route_matcher.h` | 60 | crates/thor/src/route_matcher.rs | ported |  |  |
 | `valhalla/thor/timedistancebssmatrix.h` | 257 | | missing | | |
 | `valhalla/thor/timedistancematrix.h` | 281 | | missing | | |
-| `valhalla/thor/triplegbuilder.h` | 64 | | missing | | |
-| `valhalla/thor/unidirectional_astar.h` | 217 | | missing | | |
-| `valhalla/thor/worker.h` | 152 | | missing | | |
+| `valhalla/thor/triplegbuilder.h` | 64 | crates/thor/src/triplegbuilder.rs | ported |  |  |
+| `valhalla/thor/unidirectional_astar.h` | 217 | crates/thor/src/unidirectional_astar.rs | ported |  |  |
+| `valhalla/thor/worker.h` | 152 | crates/thor/src/worker.rs | ported |  |  |
 
 ## meili (27 files, 5476 lines)
 
