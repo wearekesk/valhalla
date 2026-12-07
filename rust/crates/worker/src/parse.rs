@@ -1528,7 +1528,7 @@ pub fn parse_http_api(request: &HttpRequest<'_>, api: &mut Api) -> Result<()> {
         .map_or(Action::Tile as i32 + 1, |a| a as i32);
 
     if request.content_type == Some(PBF_CONTENT_TYPE) {
-        *api = <Api as prost::Message>::decode(request.body)
+        *api = proto::lenient::decode::<Api>(request.body)
             .map_err(|_| ValhallaError::from_code(103))?;
         let mut dummy = Value::Object(Map::new());
         return from_json(&mut dummy, action, api);

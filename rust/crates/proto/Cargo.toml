@@ -10,6 +10,7 @@ workspace = true
 [build-dependencies]
 prost-build = "0.14"
 protox = "0.10"
+prost-types = "0.14"
 
 [dependencies]
 prost.workspace = true
