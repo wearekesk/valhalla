@@ -1494,19 +1494,20 @@ fn timed_access_restriction_ny(mode: &str, datetime: &str) -> Api {
     .unwrap()
 }
 
-/// Upstream counts maneuvers: 3 (start, ..., destination) means the route stays on one
-/// street; here the distinct street names along the leg are counted instead.
-fn single_street(api: &Api) -> bool {
+/// Upstream counts maneuvers: 3 is start (Orchard St), the turn onto the destination street
+/// and the destination; here the distinct street names along the leg are counted instead, as
+/// for the pa routes (3 maneuvers = 2 street names).
+fn three_maneuvers(api: &Api) -> bool {
     let trip = api.trip.as_ref().unwrap();
     assert_eq!(trip.routes[0].legs.len(), 1, "Should have 1 leg");
-    leg_street_names(&trip.routes[0].legs[0]).len() == 1
+    leg_street_names(&trip.routes[0].legs[0]).len() == 2
 }
 
 #[test]
 #[ignore = "needs ny_ar fixture (xtask fixtures)"]
 fn astar_test_timed_no_access_restriction_1() {
     assert!(
-        single_street(&timed_access_restriction_ny("bicycle", "2018-05-13T19:14")),
+        three_maneuvers(&timed_access_restriction_ny("bicycle", "2018-05-13T19:14")),
         "This route should remain on Orchard St."
     );
 }
@@ -1515,7 +1516,7 @@ fn astar_test_timed_no_access_restriction_1() {
 #[ignore = "needs ny_ar fixture (xtask fixtures)"]
 fn astar_test_timed_no_access_restriction_2() {
     assert!(
-        single_street(&timed_access_restriction_ny("bicycle", "2018-05-14T17:14")),
+        three_maneuvers(&timed_access_restriction_ny("bicycle", "2018-05-14T17:14")),
         "This route should remain on Orchard St."
     );
 }
@@ -1524,7 +1525,7 @@ fn astar_test_timed_no_access_restriction_2() {
 #[ignore = "needs ny_ar fixture (xtask fixtures)"]
 fn astar_test_timed_no_access_restriction_3() {
     assert!(
-        single_street(&timed_access_restriction_ny(
+        three_maneuvers(&timed_access_restriction_ny(
             "pedestrian",
             "2018-05-13T17:14"
         )),
@@ -1536,7 +1537,7 @@ fn astar_test_timed_no_access_restriction_3() {
 #[ignore = "needs ny_ar fixture (xtask fixtures)"]
 fn astar_test_timed_access_restriction_1() {
     assert!(
-        !single_street(&timed_access_restriction_ny("bicycle", "2018-05-13T17:14")),
+        !three_maneuvers(&timed_access_restriction_ny("bicycle", "2018-05-13T17:14")),
         "This route should turn L onto Delancey St. because of restriction."
     );
 }
@@ -1545,7 +1546,7 @@ fn astar_test_timed_access_restriction_1() {
 #[ignore = "needs ny_ar fixture (xtask fixtures)"]
 fn astar_test_timed_access_restriction_2() {
     assert!(
-        !single_street(&timed_access_restriction_ny("auto", "2018-05-13T17:14")),
+        !three_maneuvers(&timed_access_restriction_ny("auto", "2018-05-13T17:14")),
         "This route should turn L onto Delancey St. because of restriction."
     );
 }

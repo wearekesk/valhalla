@@ -396,11 +396,15 @@ impl RouteTester {
 }
 
 /// The street names of the edges of a trip leg, consecutive duplicates collapsed (an
-/// approximation of the odin maneuver street names).
+/// approximation of the odin maneuver street names). Turn channel edges are skipped: odin's
+/// `CombineTurnChannelManeuver` folds them into the maneuver of the street they lead to.
 pub fn leg_street_names(leg: &proto::TripLeg) -> Vec<String> {
     let mut names: Vec<String> = Vec::new();
     for node in &leg.node {
         if let Some(edge) = &node.edge {
+            if edge.r#use == proto::trip_leg::Use::KTurnChannelUse as i32 {
+                continue;
+            }
             let name = edge
                 .name
                 .iter()
