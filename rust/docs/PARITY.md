@@ -45,59 +45,59 @@ Initial status is `missing`; Gemini-era Rust files are re-triaged by each crate 
 |---|---|---|---|---|---|
 | `src/baldr/accessrestriction.cc` | 123 | | missing | | |
 | `src/baldr/admin.cc` | 116 | | missing | | |
-| `src/baldr/attributes_controller.cc` | 300 | | missing | | |
+| `src/baldr/attributes_controller.cc` | 300 | `crates/baldr/src/wave1/attributes_controller.rs` | verified | tests/attributes_controller.rs | keys generated into attribute_keys.rs |
 | `src/baldr/boundingcircle.cc` | 168 | | missing | | |
-| `src/baldr/compression_utils.cc` | 125 | | missing | | |
-| `src/baldr/connectivity_map.cc` | 261 | | missing | | |
+| `src/baldr/compression_utils.cc` | 125 | `crates/baldr/src/wave1/compression_utils.rs` | verified | tests/compression.rs |  |
+| `src/baldr/connectivity_map.cc` | 261 |  | missing |  | needs GraphReader (A3) |
 | `src/baldr/curler.cc` | 275 | | missing | | |
-| `src/baldr/datetime.cc` | 981 | | missing | | |
+| `src/baldr/datetime.cc` | 981 | `crates/baldr/src/wave1/datetime.rs` | verified | tests/datetime.rs 14/14 | tzdata 2026f via pinned jiff-tzdb 1.0.0; link table + index map generated from tzdata/datetime.cc |
 | `src/baldr/directededge.cc` | 647 | | missing | | |
 | `src/baldr/edgeinfo.cc` | 653 | | missing | | |
-| `src/baldr/edgetracker.cc` | 36 | | missing | | |
+| `src/baldr/edgetracker.cc` | 36 | `crates/baldr/src/wave1/edgetracker.rs` | ported |  |  |
 | `src/baldr/graphid.cc` | 145 | | missing | | |
 | `src/baldr/graphreader.cc` | 1171 | | missing | | |
 | `src/baldr/graphtile.cc` | 1215 | | missing | | |
 | `src/baldr/graphtileheader.cc` | 84 | | missing | | |
 | `src/baldr/incident_singleton.h` | 385 | | missing | | |
 | `src/baldr/laneconnectivity.cc` | 91 | | missing | | |
-| `src/baldr/merge.cc` | 284 | | missing | | |
+| `src/baldr/merge.cc` | 284 | `crates/baldr/src/wave1/merge.rs` | partial |  | see merge.h |
 | `src/baldr/nodeinfo.cc` | 281 | | missing | | |
-| `src/baldr/predictedspeeds.cc` | 118 | | missing | | |
+| `src/baldr/predictedspeeds.cc` | 118 | `crates/baldr/src/wave1/predictedspeeds.rs` | verified | tests/predictedspeeds.rs | C++ may FMA-contract the DCT sum; Rust never does |
 | `src/baldr/shortcut_recovery.h` | 241 | | missing | | |
-| `src/baldr/streetname.cc` | 66 | | missing | | |
-| `src/baldr/streetname_us.cc` | 61 | | missing | | |
-| `src/baldr/streetnames.cc` | 172 | | missing | | |
-| `src/baldr/streetnames_factory.cc` | 33 | | missing | | |
-| `src/baldr/streetnames_us.cc` | 123 | | missing | | |
-| `src/baldr/tilehierarchy.cc` | 141 | | missing | | |
-| `src/baldr/timedomain.cc` | 160 | | missing | | |
+| `src/baldr/streetname.cc` | 66 | `crates/baldr/src/wave1/streetname.rs` | verified | tests/streetname.rs |  |
+| `src/baldr/streetname_us.cc` | 61 | `crates/baldr/src/wave1/streetname.rs` | verified | tests/streetname_us.rs |  |
+| `src/baldr/streetnames.cc` | 172 | `crates/baldr/src/wave1/streetname.rs` | verified | tests/streetnames.rs |  |
+| `src/baldr/streetnames_factory.cc` | 33 | `crates/baldr/src/wave1/streetname.rs` | verified | tests/streetnames_factory.rs |  |
+| `src/baldr/streetnames_us.cc` | 123 | `crates/baldr/src/wave1/streetname.rs` | verified | tests/streetnames_us.rs |  |
+| `src/baldr/tilehierarchy.cc` | 141 | `crates/baldr/src/wave1/tilehierarchy.rs` | verified | tests/tilehierarchy.rs |  |
+| `src/baldr/timedomain.cc` | 160 | `crates/baldr/src/wave1/timedomain.rs` | ported |  | `Display` = to_string() |
 | `src/baldr/transitdeparture.cc` | 164 | | missing | | |
 | `src/baldr/transitroute.cc` | 62 | | missing | | |
 | `src/baldr/transitschedule.cc` | 37 | | missing | | |
 | `src/baldr/transittransfer.cc` | 53 | | missing | | |
-| `src/baldr/turn.cc` | 55 | | missing | | |
-| `src/baldr/tz_alt.cpp` | 4153 | | missing | | |
-| `src/baldr/verbal_text_formatter.cc` | 95 | | missing | | |
-| `src/baldr/verbal_text_formatter_factory.cc` | 25 | | missing | | |
-| `src/baldr/verbal_text_formatter_us.cc` | 262 | | missing | | |
-| `src/baldr/verbal_text_formatter_us_co.cc` | 26 | | missing | | |
-| `src/baldr/verbal_text_formatter_us_tx.cc` | 31 | | missing | | |
+| `src/baldr/turn.cc` | 55 | `crates/baldr/src/wave1/turn.rs` | verified | tests/turn.rs |  |
+| `src/baldr/tz_alt.cpp` | 4153 | `crates/baldr/src/wave1/datetime.rs` | ported |  | replaced by jiff TZif evaluation; date::choose::latest / gap semantics reimplemented |
+| `src/baldr/verbal_text_formatter.cc` | 95 | `crates/baldr/src/wave1/verbal_text_formatter.rs` | verified |  |  |
+| `src/baldr/verbal_text_formatter_factory.cc` | 25 | `crates/baldr/src/wave1/verbal_text_formatter.rs` | ported |  |  |
+| `src/baldr/verbal_text_formatter_us.cc` | 262 | `crates/baldr/src/wave1/verbal_text_formatter.rs` | verified |  |  |
+| `src/baldr/verbal_text_formatter_us_co.cc` | 26 | `crates/baldr/src/wave1/verbal_text_formatter.rs` | verified |  |  |
+| `src/baldr/verbal_text_formatter_us_tx.cc` | 31 | `crates/baldr/src/wave1/verbal_text_formatter.rs` | verified |  |  |
 | `valhalla/baldr/accessrestriction.h` | 96 | | missing | | |
 | `valhalla/baldr/admin.h` | 74 | | missing | | |
-| `valhalla/baldr/admininfo.h` | 90 | | missing | | |
-| `valhalla/baldr/attributes_controller.h` | 288 | | missing | | |
+| `valhalla/baldr/admininfo.h` | 90 | `crates/baldr/src/wave1/admininfo.rs` | ported |  |  |
+| `valhalla/baldr/attributes_controller.h` | 288 | `crates/baldr/src/wave1/attributes_controller.rs` | verified | tests/attributes_controller.rs 10/10 | Options fields passed directly |
 | `valhalla/baldr/boundingcircle.h` | 91 | | missing | | |
 | `valhalla/baldr/complexrestriction.h` | 246 | | missing | | |
-| `valhalla/baldr/compression_utils.h` | 31 | | missing | | |
+| `valhalla/baldr/compression_utils.h` | 31 | `crates/baldr/src/wave1/compression_utils.rs` | verified | tests/compression.rs 3/3 (+1) | miniz_oxide; z_stream callbacks -> closures; output not byte-identical to zlib |
 | `valhalla/baldr/conditional_speed_limit.h` | 20 | | missing | | |
-| `valhalla/baldr/connectivity_map.h` | 87 | | missing | | |
+| `valhalla/baldr/connectivity_map.h` | 87 |  | missing |  | needs GraphReader (A3) |
 | `valhalla/baldr/curl_tilegetter.h` | 83 | | missing | | |
 | `valhalla/baldr/curler.h` | 135 | | missing | | |
-| `valhalla/baldr/datetime.h` | 349 | | missing | | |
+| `valhalla/baldr/datetime.h` | 349 | `crates/baldr/src/wave1/datetime.rs` | verified | tests/datetime.rs | tz handles are `&TimeZone` (link-resolved); sys_info cache keyed by zone name |
 | `valhalla/baldr/directededge.h` | 1319 | | missing | | |
-| `valhalla/baldr/double_bucket_queue.h` | 270 | | missing | | |
+| `valhalla/baldr/double_bucket_queue.h` | 270 | `crates/baldr/src/wave1/double_bucket_queue.rs` | verified | tests/double_bucket_queue.rs 5/6 | EdgeLabel sizeof test belongs to sif (Wave 0); labels passed as slice |
 | `valhalla/baldr/edgeinfo.h` | 383 | | missing | | |
-| `valhalla/baldr/edgetracker.h` | 84 | | missing | | |
+| `valhalla/baldr/edgetracker.h` | 84 | `crates/baldr/src/wave1/edgetracker.rs` | partial |  | bitset + tracker ported; create(tiles, reader) is from_tile_counts (reader wiring with A3) |
 | `valhalla/baldr/graphconstants.h` | 894 | | missing | | |
 | `valhalla/baldr/graphid.h` | 286 | | missing | | |
 | `valhalla/baldr/graphmemory.h` | 21 | | missing | | |
@@ -106,40 +106,40 @@ Initial status is `missing`; Gemini-era Rust files are re-triaged by each crate 
 | `valhalla/baldr/graphtileheader.h` | 763 | | missing | | |
 | `valhalla/baldr/graphtileptr.h` | 20 | | missing | | |
 | `valhalla/baldr/json.h` | 238 | | missing | | |
-| `valhalla/baldr/landmark.h` | 155 | | missing | | |
+| `valhalla/baldr/landmark.h` | 155 | `crates/baldr/src/wave1/landmark.rs` | ported |  |  |
 | `valhalla/baldr/laneconnectivity.h` | 111 | | missing | | |
-| `valhalla/baldr/location.h` | 73 | | missing | | |
-| `valhalla/baldr/merge.h` | 144 | | missing | | |
+| `valhalla/baldr/location.h` | 73 |  | missing |  | proto Location equality; belongs with proto/worker |
+| `valhalla/baldr/merge.h` | 144 | `crates/baldr/src/wave1/merge.rs` | partial |  | segment/path ported; edge_collapser + merge() need GraphReader (A3) |
 | `valhalla/baldr/nodeinfo.h` | 552 | | missing | | |
 | `valhalla/baldr/nodetransition.h` | 57 | | missing | | |
-| `valhalla/baldr/openlr.h` | 453 | | missing | | |
-| `valhalla/baldr/predictedspeeds.h` | 103 | | missing | | |
+| `valhalla/baldr/openlr.h` | 453 | `crates/baldr/src/wave1/openlr.rs` | ported | tests/openlr.rs 7/10 | 3 TripLeg tests need tyr::route_references (Wave 4) |
+| `valhalla/baldr/predictedspeeds.h` | 103 | `crates/baldr/src/wave1/predictedspeeds.rs` | verified | tests/predictedspeeds.rs 6/6 | includes midgard encode64/decode64 |
 | `valhalla/baldr/rapidjson_fwd.h` | 22 | | missing | | |
-| `valhalla/baldr/rapidjson_utils.h` | 391 | | missing | | |
+| `valhalla/baldr/rapidjson_utils.h` | 391 |  | missing |  | rapidjson helpers; serde_json equivalents belong to tyr/worker |
 | `valhalla/baldr/sign.h` | 121 | | missing | | |
-| `valhalla/baldr/signinfo.h` | 115 | | missing | | |
-| `valhalla/baldr/streetname.h` | 70 | | missing | | |
-| `valhalla/baldr/streetname_us.h` | 44 | | missing | | |
-| `valhalla/baldr/streetnames.h` | 49 | | missing | | |
-| `valhalla/baldr/streetnames_factory.h` | 29 | | missing | | |
-| `valhalla/baldr/streetnames_us.h` | 39 | | missing | | |
+| `valhalla/baldr/signinfo.h` | 115 | `crates/baldr/src/wave1/signinfo.rs` | ported |  | generic over Sign::Type (Wave 0); test/signinfo.cc is a mjolnir GraphBuilder test |
+| `valhalla/baldr/streetname.h` | 70 | `crates/baldr/src/wave1/streetname.rs` | verified | tests/streetname.rs 9/9 |  |
+| `valhalla/baldr/streetname_us.h` | 44 | `crates/baldr/src/wave1/streetname.rs` | verified | tests/streetname_us.rs 9/9 | subclass = NameLocale::Us |
+| `valhalla/baldr/streetnames.h` | 49 | `crates/baldr/src/wave1/streetname.rs` | verified | tests/streetnames.rs 5/5 | proto ctor takes (value, is_route_number, pronunciation) triples |
+| `valhalla/baldr/streetnames_factory.h` | 29 | `crates/baldr/src/wave1/streetname.rs` | verified | tests/streetnames_factory.rs 1/1 | RTTI check -> locale tag |
+| `valhalla/baldr/streetnames_us.h` | 39 | `crates/baldr/src/wave1/streetname.rs` | verified | tests/streetnames_us.rs 5/5 |  |
 | `valhalla/baldr/tilegetter.h` | 92 | | missing | | |
-| `valhalla/baldr/tilehierarchy.h` | 110 | | missing | | |
-| `valhalla/baldr/time_info.h` | 278 | | missing | | |
-| `valhalla/baldr/timedomain.h` | 343 | | missing | | |
+| `valhalla/baldr/tilehierarchy.h` | 110 | `crates/baldr/src/wave1/tilehierarchy.rs` | verified | tests/tilehierarchy.rs 3/3 | own exact LevelTiles until midgard::Tiles lands |
+| `valhalla/baldr/time_info.h` | 278 | `crates/baldr/src/wave1/time_info.rs` | verified | tests/time_tracking.rs 3/3 (graph-free part of gurka test_time_tracking) | d1a1876 local-time diff; cache passed to forward/reverse; Location/GraphReader overload is make_from_candidates |
+| `valhalla/baldr/timedomain.h` | 343 | `crates/baldr/src/wave1/timedomain.rs` | verified | via tests/datetime.rs | setters return Result instead of throwing |
 | `valhalla/baldr/traffictile.h` | 228 | | missing | | |
 | `valhalla/baldr/transitdeparture.h` | 226 | | missing | | |
 | `valhalla/baldr/transitroute.h` | 140 | | missing | | |
 | `valhalla/baldr/transitschedule.h` | 93 | | missing | | |
 | `valhalla/baldr/transitstop.h` | 83 | | missing | | |
 | `valhalla/baldr/transittransfer.h` | 65 | | missing | | |
-| `valhalla/baldr/turn.h` | 51 | | missing | | |
+| `valhalla/baldr/turn.h` | 51 | `crates/baldr/src/wave1/turn.rs` | verified | tests/turn.rs 1/1 |  |
 | `valhalla/baldr/turnlanes.h` | 212 | | missing | | |
-| `valhalla/baldr/verbal_text_formatter.h` | 69 | | missing | | |
-| `valhalla/baldr/verbal_text_formatter_factory.h` | 37 | | missing | | |
-| `valhalla/baldr/verbal_text_formatter_us.h` | 72 | | missing | | |
-| `valhalla/baldr/verbal_text_formatter_us_co.h` | 31 | | missing | | |
-| `valhalla/baldr/verbal_text_formatter_us_tx.h` | 47 | | missing | | |
+| `valhalla/baldr/verbal_text_formatter.h` | 69 | `crates/baldr/src/wave1/verbal_text_formatter.rs` | verified | tests/verbal_text_formatter.rs 2/2 | std::regex -> regex::bytes with (?-u); odin MarkupFormatter is a trait |
+| `valhalla/baldr/verbal_text_formatter_factory.h` | 37 | `crates/baldr/src/wave1/verbal_text_formatter.rs` | ported |  |  |
+| `valhalla/baldr/verbal_text_formatter_us.h` | 72 | `crates/baldr/src/wave1/verbal_text_formatter.rs` | verified | tests/verbal_text_formatter_us.rs 9/9 |  |
+| `valhalla/baldr/verbal_text_formatter_us_co.h` | 31 | `crates/baldr/src/wave1/verbal_text_formatter.rs` | verified | tests/verbal_text_formatter_us_co.rs 2/2 |  |
+| `valhalla/baldr/verbal_text_formatter_us_tx.h` | 47 | `crates/baldr/src/wave1/verbal_text_formatter.rs` | verified | tests/verbal_text_formatter_us_tx.rs 3/3 |  |
 
 ## sif (25 files, 12024 lines)
 
