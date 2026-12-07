@@ -20,3 +20,8 @@ tracing.workspace = true
 [dev-dependencies]
 bytes.workspace = true
 bytemuck.workspace = true
+criterion.workspace = true
+
+[[bench]]
+name = "costing"
+harness = false
