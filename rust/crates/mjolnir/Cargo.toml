@@ -31,6 +31,8 @@ geozero = { version = "0.15", default-features = false, features = ["with-geo"] 
 md-5 = "0.10"
 bytes.workspace = true
 graph-reader = { path = "../graph-reader" }
+loki = { path = "../loki" }
+sif = { path = "../sif" }
 
 [dev-dependencies]
 rayon = "1.12"
