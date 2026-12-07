@@ -1,153 +1,133 @@
-// Valhalla meili — Grid-based spatial index for range queries.
-//
-// Ported from `valhalla/meili/grid_range_query.h`.
-//
-// Indexes line segments (edges) into a spatial grid for efficient range queries. Used by the
-// candidate search to quickly find edges near GPS points.
+//! `valhalla/meili/grid_range_query.h`: items indexed by the grid squares their line segments
+//! pass through.
 
-use midgard::{LineSegment2, AABB2};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap};
 
-use crate::grid_traversal::{GridCoord, GridTraversal};
+use midgard::{AABB2, Coord, LineSegment2, Precision};
 
-/// A spatial grid that indexes line segments for efficient range queries.
-///
-/// Line segments are distributed across grid cells they intersect. Range queries return all
-/// items stored in cells intersected by the query box.
-#[derive(Debug)]
-pub struct GridRangeQuery<Item: Clone + Eq + std::hash::Hash, Coord: GridCoord> {
-    /// Bounding box of the grid.
-    bbox: AABB2<Coord>,
-    /// Width of each grid cell.
+use crate::error::{Error, Result};
+use crate::grid_traversal::GridTraversal;
+
+/// `GridRangeQuery<item_t, coord_t>`
+#[derive(Debug, Clone)]
+pub struct GridRangeQuery<T, C: Coord> {
+    bbox: AABB2<C>,
     square_width: f32,
-    /// Height of each grid cell.
     square_height: f32,
-    /// Number of columns.
-    ncols: usize,
-    /// Number of rows.
-    nrows: usize,
-    /// Grid traversal helper.
-    traversal: GridTraversal,
-    /// Items indexed by grid cell (col + row * ncols).
-    items: HashMap<usize, Vec<Item>>,
+    ncols: i32,
+    nrows: i32,
+    grid: GridTraversal,
+    items: HashMap<u32, Vec<T>>,
+    empty_item: Vec<T>,
 }
 
-impl<Item: Clone + Eq + std::hash::Hash, Coord: GridCoord> GridRangeQuery<Item, Coord> {
-    /// Create a new grid range query indexer.
-    ///
-    /// # Arguments
-    /// * `bbox` — Bounding box covering all indexed segments.
-    /// * `square_width` — Width of each grid cell.
-    /// * `square_height` — Height of each grid cell.
-    pub fn new(bbox: AABB2<Coord>, square_width: f32, square_height: f32) -> Self {
-        let ncols = ((bbox.max_x() - bbox.min_x()) / square_width as f64).ceil() as usize;
-        let nrows = ((bbox.max_y() - bbox.min_y()) / square_height as f64).ceil() as usize;
-
+impl<T: Clone + Ord, C: Coord> GridRangeQuery<T, C> {
+    pub fn new(bbox: AABB2<C>, square_width: f32, square_height: f32) -> Self {
+        let width = bbox.maxx().to_f64() - bbox.minx().to_f64();
+        let height = bbox.maxy().to_f64() - bbox.miny().to_f64();
+        let ncols = (width / f64::from(square_width)).ceil() as i32;
+        let nrows = (height / f64::from(square_height)).ceil() as i32;
+        let grid = GridTraversal::new(
+            bbox.minx().to_f64(),
+            bbox.miny().to_f64(),
+            f64::from(square_width),
+            f64::from(square_height),
+            ncols,
+            nrows,
+        );
+        let mut items = HashMap::new();
+        items.reserve(i32::midpoint(ncols, nrows).max(0) as usize);
         Self {
             bbox,
             square_width,
             square_height,
-            ncols: ncols.max(1),
-            nrows: nrows.max(1),
-            traversal: GridTraversal::new(
-                bbox.min_x(),
-                bbox.min_y(),
-                square_width as f64,
-                square_height as f64,
-                ncols.max(1),
-                nrows.max(1),
-            ),
-            items: HashMap::new(),
+            ncols,
+            nrows,
+            grid,
+            items,
+            empty_item: Vec::new(),
         }
     }
 
-    /// Bounding box of the grid.
-    pub fn bbox(&self) -> &AABB2<Coord> {
+    pub fn bbox(&self) -> &AABB2<C> {
         &self.bbox
     }
 
-    /// Number of rows.
-    pub fn nrows(&self) -> usize {
+    pub fn nrows(&self) -> i32 {
         self.nrows
     }
 
-    /// Number of columns.
-    pub fn ncols(&self) -> usize {
+    pub fn ncols(&self) -> i32 {
         self.ncols
     }
 
-    /// Grid cell width.
     pub fn square_width(&self) -> f32 {
         self.square_width
     }
 
-    /// Grid cell height.
     pub fn square_height(&self) -> f32 {
         self.square_height
     }
 
-    /// Get items in a specific grid cell.
-    pub fn get_items_in_square(&self, col: i32, row: i32) -> Option<&Vec<Item>> {
-        if col < 0 || col >= self.ncols as i32 || row < 0 || row >= self.nrows as i32 {
-            return None;
+    fn out_of_bounds(&self, col: i32, row: i32) -> Error {
+        Error::Runtime(format!(
+            "SQUARE({col} {row}) is out of the grid bounds ({}x{} squares)",
+            self.ncols, self.nrows
+        ))
+    }
+
+    fn in_bounds(&self, col: i32, row: i32) -> bool {
+        0 <= col && col < self.ncols && 0 <= row && row < self.nrows
+    }
+
+    /// `GetItemsInSquare`
+    ///
+    /// # Errors
+    /// The square is outside the grid.
+    pub fn get_items_in_square(&self, col: i32, row: i32) -> Result<&[T]> {
+        if !self.in_bounds(col, row) {
+            return Err(self.out_of_bounds(col, row));
         }
-        self.items.get(&(col as usize + row as usize * self.ncols))
+        let key = (col + row * self.ncols) as u32;
+        Ok(self
+            .items
+            .get(&key)
+            .map_or(&self.empty_item[..], Vec::as_slice))
     }
 
-    /// Add a line segment to the grid.
-    pub fn add_line_segment(&mut self, item: Item, origin: &Coord, dest: &Coord) {
-        for (col, row) in self.traversal.traverse(origin, dest) {
-            if col >= 0 && col < self.ncols as i32 && row >= 0 && row < self.nrows as i32 {
-                let key = (col as usize) + (row as usize) * self.ncols;
-                self.items.entry(key).or_default().push(item.clone());
-            }
+    /// `AddLineSegment(item, origin, dest)`
+    pub fn add_line_segment_points(&mut self, item: &T, origin: &C, dest: &C) {
+        for (col, row) in self.grid.traverse(origin, dest) {
+            // Traverse only yields valid squares
+            debug_assert!(self.in_bounds(col, row));
+            let key = (col + row * self.ncols) as u32;
+            self.items.entry(key).or_default().push(item.clone());
         }
     }
 
-    /// Add a line segment to the grid.
-    pub fn add_line_segment_seg(&mut self, item: Item, segment: &LineSegment2<Coord>) {
-        self.add_line_segment(item, segment.a(), segment.b());
+    /// `AddLineSegment(item, segment)`
+    pub fn add_line_segment(&mut self, item: &T, segment: &LineSegment2<C>) {
+        self.add_line_segment_points(item, &segment.a(), &segment.b());
     }
 
-    /// Query all items intersecting the given range box.
-    pub fn query(&self, range: &AABB2<Coord>) -> HashSet<Item>
-    where
-        Item: Clone,
-    {
-        let mut items = HashSet::new();
+    /// `Query`: the items of every square the range touches. C++ returns an
+    /// `unordered_set`; this set is ordered so callers iterate deterministically.
+    pub fn query(&self, range: &AABB2<C>) -> BTreeSet<T> {
+        let (mincol, minrow) = self.grid.square_at_point(&range.minpt());
+        let (maxcol, maxrow) = self.grid.square_at_point(&range.maxpt());
+        let mincol = 0.max(mincol.min(self.ncols - 1));
+        let maxcol = 0.max(maxcol.min(self.ncols - 1));
+        let minrow = 0.max(minrow.min(self.nrows - 1));
+        let maxrow = 0.max(maxrow.min(self.nrows - 1));
 
-        let (min_col, min_row) = match self.traversal.square_at_point(range.min_pt()) {
-            Some(s) => s,
-            None => return items,
-        };
-        let (max_col, max_row) = match self.traversal.square_at_point(range.max_pt()) {
-            Some(s) => s,
-            None => return items,
-        };
-
-        let min_col = (0..=self.ncols as i32)
-            .max(min_col)
-            .min(self.ncols as i32 - 1);
-        let max_col = (0..=self.ncols as i32)
-            .max(min_col)
-            .min(self.ncols as i32 - 1);
-        let min_row = (0..=self.nrows as i32)
-            .max(min_row)
-            .min(self.nrows as i32 - 1);
-        let max_row = (0..=self.nrows as i32)
-            .max(min_row)
-            .min(self.nrows as i32 - 1);
-
-        for row in min_row..=max_row {
-            for col in min_col..=max_col {
-                if let Some(cell_items) = self.get_items_in_square(col, row) {
-                    for item in cell_items {
-                        items.insert(item.clone());
-                    }
+        let mut items = BTreeSet::new();
+        for row in minrow..=maxrow {
+            for col in mincol..=maxcol {
+                if let Ok(squared) = self.get_items_in_square(col, row) {
+                    items.extend(squared.iter().cloned());
                 }
             }
         }
-
         items
     }
 }

@@ -381,33 +381,33 @@ Test ports: `test/factory.cc` (1/1), `test/parse_request.cc` (67/78 — the 11 w
 
 | C++ file | Lines | Rust file | Status | Tests | Notes |
 |---|---|---|---|---|---|
-| `src/meili/candidate_search.cc` | 263 | | missing | | |
-| `src/meili/config.cc` | 112 | | missing | | |
-| `src/meili/geometry_helpers.cc` | 99 | | missing | | |
-| `src/meili/map_matcher.cc` | 901 | | missing | | |
-| `src/meili/map_matcher_factory.cc` | 93 | | missing | | |
-| `src/meili/match_route.cc` | 280 | | missing | | |
-| `src/meili/routing.cc` | 637 | | missing | | |
-| `src/meili/topk_search.cc` | 144 | | missing | | |
-| `src/meili/transition_cost_model.cc` | 155 | | missing | | |
-| `src/meili/viterbi_search.cc` | 621 | | missing | | |
-| `valhalla/meili/candidate_search.h` | 90 | | missing | | |
-| `valhalla/meili/config.h` | 76 | | missing | | |
-| `valhalla/meili/emission_cost_model.h` | 51 | | missing | | |
-| `valhalla/meili/geometry_helpers.h` | 22 | | missing | | |
-| `valhalla/meili/grid_range_query.h` | 141 | | missing | | |
-| `valhalla/meili/grid_traversal.h` | 186 | | missing | | |
-| `valhalla/meili/map_matcher.h` | 142 | | missing | | |
-| `valhalla/meili/map_matcher_factory.h` | 62 | | missing | | |
-| `valhalla/meili/match_result.h` | 166 | | missing | | |
-| `valhalla/meili/measurement.h` | 86 | | missing | | |
-| `valhalla/meili/priority_queue.h` | 59 | | missing | | |
-| `valhalla/meili/routing.h` | 370 | | missing | | |
-| `valhalla/meili/state.h` | 199 | | missing | | |
-| `valhalla/meili/stateid.h` | 69 | | missing | | |
-| `valhalla/meili/topk_search.h` | 170 | | missing | | |
-| `valhalla/meili/transition_cost_model.h` | 96 | | missing | | |
-| `valhalla/meili/viterbi_search.h` | 186 | | missing | | |
+| `src/meili/candidate_search.cc` | 263 | `crates/meili/src/candidate_search.rs` | ported | mapmatch_synthetic.rs (candidate_search_finds_both_directions) | Range-query edges are iterated in GraphId order (C++ `unordered_set`, unspecified), which fixes candidate/state order; grid cache behind a Mutex so one query serves all matchers |
+| `src/meili/config.cc` | 112 | `crates/meili/src/config.rs` | verified | mapmatch_config.rs 5/5 | CHECK_THROWS -> Error::InvalidArgument with the C++ messages |
+| `src/meili/geometry_helpers.cc` | 99 | `crates/meili/src/geometry_helpers.rs` | ported | mapmatch_synthetic.rs (project_snaps_to_ends_within_snap_distance) | `project` (helpers::Project) and `project_points` for midgard's unregistered geometry.cc test |
+| `src/meili/map_matcher.cc` | 901 | `crates/meili/src/map_matcher.rs` | ported | mapmatch_synthetic.rs 5 OfflineMatch tests; mapmatch.cc 0/34 (needs tyr actor + loki/thor/odin workers + utrecht, Wave 4/T3) | Routing failures inside the Viterbi search are recorded by the transition model and returned after the search (C++ throws through it); interrupt returns Error::Interrupted |
+| `src/meili/map_matcher_factory.cc` | 93 | `crates/meili/src/map_matcher_factory.rs` | verified | map_matcher_factory.rs 2/2 | CostFactory with TzConditionalEvaluator; C++ 3000-iteration leak loop runs 3 times |
+| `src/meili/match_route.cc` | 280 | `crates/meili/src/match_route.rs` | ported | mapmatch_synthetic.rs (segments, discontinuities) | ValidateRoute is a debug_assert |
+| `src/meili/routing.cc` | 637 | `crates/meili/src/routing.rs` | ported | routing.rs 4/4; mapmatch_synthetic.rs (find_shortest_path_along_the_line) | Destination sets per node/edge iterate in ascending index order (C++ `unordered_set<uint16_t>`); `edge_dests[id]` insertion of empty sets kept |
+| `src/meili/topk_search.cc` | 144 | `crates/meili/src/topk_search.rs` | verified | viterbi_search.rs TestTopKSearch (brute force) | TopKSearch takes the search in remove_path (C++ holds a reference); enlarged models share the evs via Arc |
+| `src/meili/transition_cost_model.cc` | 155 | `crates/meili/src/transition_cost_model.rs` | ported | mapmatch_synthetic.rs | Gets the running search's Predecessor at call time (Predecessors trait) instead of holding the search |
+| `src/meili/viterbi_search.cc` | 621 | `crates/meili/src/viterbi_search.rs` | verified | viterbi_search.rs 3 (2 ported + paths/breaks) | Cost models are Arc closures; logic_error invariants panic |
+| `valhalla/meili/candidate_search.h` | 90 | `crates/meili/src/candidate_search.rs` | ported | mapmatch_synthetic.rs |  |
+| `valhalla/meili/config.h` | 76 | `crates/meili/src/config.rs` | verified | mapmatch_config.rs 5/5 |  |
+| `valhalla/meili/emission_cost_model.h` | 51 | `crates/meili/src/emission_cost_model.rs` | ported | mapmatch_synthetic.rs |  |
+| `valhalla/meili/geometry_helpers.h` | 22 | `crates/meili/src/geometry_helpers.rs` | ported | mapmatch_synthetic.rs |  |
+| `valhalla/meili/grid_range_query.h` | 141 | `crates/meili/src/grid_range_query.rs` | verified | grid_range_query.rs 2/2 | Query returns a BTreeSet (C++ unordered_set) |
+| `valhalla/meili/grid_traversal.h` | 186 | `crates/meili/src/grid_traversal.rs` | verified | grid_traversal.rs 1/1 |  |
+| `valhalla/meili/map_matcher.h` | 142 | `crates/meili/src/map_matcher.rs` | ported | mapmatch_synthetic.rs | state_container() returns a read guard |
+| `valhalla/meili/map_matcher_factory.h` | 62 | `crates/meili/src/map_matcher_factory.rs` | verified | map_matcher_factory.rs 2/2 |  |
+| `valhalla/meili/match_result.h` | 166 | `crates/meili/src/match_result.rs` | ported | mapmatch_synthetic.rs (top-k distinctness) | operator== keeps the std::search-vs-cend() comparison |
+| `valhalla/meili/measurement.h` | 86 | `crates/meili/src/measurement.rs` | ported | mapmatch_synthetic.rs | constructor returns Result |
+| `valhalla/meili/priority_queue.h` | 59 | `crates/meili/src/priority_queue.rs` | verified | queue.rs 3/3 + tie order | boost::heap::fibonacci_heap ported (root order, consolidate, cut to front, boost cascading_cut) so equal costs pop like C++ |
+| `valhalla/meili/routing.h` | 370 | `crates/meili/src/routing.rs` | verified | routing.rs 4/4 | Label wraps sif::EdgeLabel (needs pub EdgeLabel::set_mode) |
+| `valhalla/meili/state.h` | 199 | `crates/meili/src/state.rs` | ported | mapmatch_synthetic.rs | routes set once through a OnceLock (C++ mutable members) |
+| `valhalla/meili/stateid.h` | 69 | `crates/meili/src/stateid.rs` | ported | viterbi_search.rs |  |
+| `valhalla/meili/topk_search.h` | 170 | `crates/meili/src/topk_search.rs` | verified | viterbi_search.rs TestTopKSearch |  |
+| `valhalla/meili/transition_cost_model.h` | 96 | `crates/meili/src/transition_cost_model.rs` | ported | mapmatch_synthetic.rs |  |
+| `valhalla/meili/viterbi_search.h` | 186 | `crates/meili/src/viterbi_search.rs` | verified | viterbi_search.rs | StateIdIterator is a Rust Iterator over &mut dyn IViterbiSearch |
 
 ## odin (26 files, 18557 lines)
 

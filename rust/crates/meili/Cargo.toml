@@ -1,7 +1,8 @@
 [package]
 name = "meili"
 version = "0.1.0"
-edition = "2021"
+edition.workspace = true
+publish.workspace = true
 description = "Map matching for the Valhalla routing engine"
 
 [lints]
@@ -10,10 +11,16 @@ workspace = true
 [dependencies]
 midgard = { path = "../midgard" }
 baldr = { path = "../baldr" }
-thor = { path = "../thor" }
+graph-reader = { path = "../graph-reader" }
 sif = { path = "../sif" }
 proto = { path = "../proto" }
+errors = { path = "../errors" }
+config = { path = "../config" }
 tracing.workspace = true
 thiserror.workspace = true
-prost.workspace = true
-ahash.workspace = true
+
+[dev-dependencies]
+bytemuck.workspace = true
+bytes.workspace = true
+tempfile.workspace = true
+serde_json.workspace = true

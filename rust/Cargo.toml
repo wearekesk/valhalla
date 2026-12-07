@@ -1,8 +1,6 @@
 # Root Cargo.toml — Valhalla Rust Port Workspace
 [workspace]
 resolver = "3"
-# meili does not compile against the current baldr/midgard APIs; re-enabled in Wave 3 (agent C3).
-exclude = ["crates/meili"]
 members = [
     "crates/midgard",
     "crates/baldr",
@@ -14,6 +12,7 @@ members = [
     "crates/sif",
     "crates/mjolnir",
     "crates/loki",
+    "crates/meili",
     "crates/thor",
     "crates/odin",
     "crates/tyr",

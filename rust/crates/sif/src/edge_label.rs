@@ -35,7 +35,7 @@ bitfield! { EdgeLabel {
         edgeid_bits -> u64, set_edgeid_bits: 46,
         pub opp_index -> u32, set_opp_index: 7,
         pub opp_local_idx -> u32, set_opp_local_idx: 7,
-        pub mode -> TravelMode, set_mode: 4,
+        pub mode -> TravelMode, pub set_mode: 4,
     }
     w2: u64 {
         endnode_bits -> u64, set_endnode_bits: 46,

@@ -1,84 +1,104 @@
-// Valhalla meili — Configuration for map matching.
-//
-// Ported from `valhalla/meili/config.h`.
-//
-// Contains all tunable parameters for the HMM map matching algorithm: candidate search radius,
-// emission cost sigma, transition cost parameters, and routing interpolation distance.
+//! `valhalla/meili/config.h`, `src/meili/config.cc`: the `meili` config section.
 
-/// Configuration for the map matching algorithm.
-///
-/// Mirrors the C++ `Config` struct with all sub-configurations for candidate search, transition
-/// costs, emission costs, and routing parameters.
-#[derive(Clone, Debug)]
-pub struct Config {
-    /// Candidate search configuration.
-    pub candidate_search: CandidateSearchConfig,
-    /// Transition cost configuration.
-    pub transition_cost: TransitionCostConfig,
-    /// Emission cost configuration.
-    pub emission_cost: EmissionCostConfig,
-    /// Routing configuration.
-    pub routing: RoutingConfig,
-}
+use crate::error::{Error, Result};
 
-impl Default for Config {
-    fn default() -> Self {
-        Self {
-            candidate_search: CandidateSearchConfig::default(),
-            transition_cost: TransitionCostConfig::default(),
-            emission_cost: EmissionCostConfig::default(),
-            routing: RoutingConfig::default(),
-        }
+fn read_optional<T: ::config::FromPtree>(value: &mut T, params: &::config::Config, name: &str) {
+    if let Some(item) = params.get_optional::<T>(name) {
+        *value = item;
     }
 }
 
-/// Configuration for candidate edge search.
-#[derive(Clone, Debug)]
-pub struct CandidateSearchConfig {
-    /// Default search radius in meters for measurements.
-    pub search_radius_meters: f32,
-    /// Whether search radius can be customized from user request.
-    pub is_search_radius_customizable: bool,
-    /// Maximum allowed difference between GPS point and route point in meters.
-    pub max_search_radius_meters: f32,
-    /// Cache size for candidate search grid.
-    pub cache_size: usize,
-    /// Grid size in meters.
-    pub grid_size: f32,
+/// `FindValue`: does the `customizable` array hold `value`?
+fn find_value(node: &::config::Config, value: &str) -> bool {
+    node.children()
+        .iter()
+        .any(|(_, item)| item.value::<String>().is_ok_and(|v| v == value))
 }
 
-impl Default for CandidateSearchConfig {
+fn check(condition: bool, message: impl FnOnce() -> String) -> Result<()> {
+    if condition {
+        Ok(())
+    } else {
+        Err(Error::InvalidArgument(message()))
+    }
+}
+
+fn nonnegative_msg(value: f32, name: &str) -> String {
+    format!(
+        "Expect '{name}' to be nonnegative (got: {:.6})",
+        f64::from(value)
+    )
+}
+
+fn positive_msg(value: f32, name: &str) -> String {
+    format!(
+        "Expect '{name}' to be positive (got: {:.6})",
+        f64::from(value)
+    )
+}
+
+/// `Config::CandidateSearch`
+#[derive(Debug, Clone, PartialEq)]
+pub struct CandidateSearch {
+    pub search_radius_meters: f32,
+    pub is_search_radius_customizable: bool,
+    pub max_search_radius_meters: f32,
+    pub cache_size: usize,
+    pub grid_size: usize,
+}
+
+impl Default for CandidateSearch {
     fn default() -> Self {
         Self {
             search_radius_meters: 50.0,
             is_search_radius_customizable: true,
             max_search_radius_meters: 200.0,
             cache_size: 100_240,
-            grid_size: 500.0,
+            grid_size: 500,
         }
     }
 }
 
-/// Configuration for transition cost calculation.
-#[derive(Clone, Debug)]
-pub struct TransitionCostConfig {
-    /// Beta parameter of exponential distribution for transition probability.
+impl CandidateSearch {
+    pub fn read(&mut self, params: &::config::Config) -> Result<()> {
+        read_optional(
+            &mut self.search_radius_meters,
+            params,
+            "default.search_radius",
+        );
+        check(self.search_radius_meters >= 0.0, || {
+            nonnegative_msg(self.search_radius_meters, "search_radius")
+        })?;
+        if let Some(node) = params.get_child_optional("customizable") {
+            self.is_search_radius_customizable = find_value(&node, "search_radius");
+        }
+        read_optional(
+            &mut self.max_search_radius_meters,
+            params,
+            "default.max_search_radius",
+        );
+        check(self.max_search_radius_meters > 0.0, || {
+            positive_msg(self.max_search_radius_meters, "max_search_radius")
+        })?;
+        read_optional(&mut self.cache_size, params, "grid.cache_size");
+        read_optional(&mut self.grid_size, params, "grid.size");
+        Ok(())
+    }
+}
+
+/// `Config::TransitionCost`
+#[derive(Debug, Clone, PartialEq)]
+pub struct TransitionCost {
     pub beta: f32,
-    /// Maximum allowed difference between route distance and great circle distance in meters.
     pub breakage_distance_meters: f32,
-    /// Whether breakage distance can be customized.
     pub is_breakage_distance_customizable: bool,
-    /// Maximum allowed ratio of route distance to great circle distance.
     pub max_route_distance_factor: f32,
-    /// Maximum allowed ratio of route time distance to measurement time distance.
     pub max_route_time_factor: f32,
-    /// Turn penalty factor depending on turn degree.
     pub turn_penalty_factor: f32,
-    /// Whether turn penalty factor can be customized.
     pub is_turn_penalty_factor_customizable: bool,
 }
 
-impl Default for TransitionCostConfig {
+impl Default for TransitionCost {
     fn default() -> Self {
         Self {
             beta: 3.0,
@@ -92,18 +112,61 @@ impl Default for TransitionCostConfig {
     }
 }
 
-/// Configuration for emission cost calculation.
-#[derive(Clone, Debug)]
-pub struct EmissionCostConfig {
-    /// Standard deviation of GPS measurements (sigma_z).
+impl TransitionCost {
+    pub fn read(&mut self, params: &::config::Config) -> Result<()> {
+        read_optional(&mut self.beta, params, "default.beta");
+        check(self.beta > 0.0, || positive_msg(self.beta, "beta"))?;
+        read_optional(
+            &mut self.breakage_distance_meters,
+            params,
+            "default.breakage_distance",
+        );
+        check(self.breakage_distance_meters > 0.0, || {
+            positive_msg(self.breakage_distance_meters, "breakage_distance")
+        })?;
+        if let Some(node) = params.get_child_optional("customizable") {
+            self.is_breakage_distance_customizable = find_value(&node, "breakage_distance");
+        }
+        read_optional(
+            &mut self.max_route_distance_factor,
+            params,
+            "default.max_route_distance_factor",
+        );
+        check(self.max_route_distance_factor > 0.0, || {
+            positive_msg(self.max_route_distance_factor, "max_route_distance_factor")
+        })?;
+        read_optional(
+            &mut self.max_route_time_factor,
+            params,
+            "default.max_route_time_factor",
+        );
+        check(self.max_route_time_factor > 0.0, || {
+            positive_msg(self.max_route_time_factor, "max_route_time_factor")
+        })?;
+        read_optional(
+            &mut self.turn_penalty_factor,
+            params,
+            "default.turn_penalty_factor",
+        );
+        check(self.turn_penalty_factor >= 0.0, || {
+            nonnegative_msg(self.turn_penalty_factor, "turn_penalty_factor")
+        })?;
+        if let Some(node) = params.get_child_optional("customizable") {
+            self.is_turn_penalty_factor_customizable = find_value(&node, "turn_penalty_factor");
+        }
+        Ok(())
+    }
+}
+
+/// `Config::EmissionCost`
+#[derive(Debug, Clone, PartialEq)]
+pub struct EmissionCost {
     pub sigma_z: f32,
-    /// Default GPS accuracy in meters.
     pub gps_accuracy_meters: f32,
-    /// Whether GPS accuracy can be customized.
     pub is_gps_accuracy_customizable: bool,
 }
 
-impl Default for EmissionCostConfig {
+impl Default for EmissionCost {
     fn default() -> Self {
         Self {
             sigma_z: 4.07,
@@ -113,20 +176,81 @@ impl Default for EmissionCostConfig {
     }
 }
 
-/// Configuration for route interpolation.
-#[derive(Clone, Debug)]
-pub struct RoutingConfig {
-    /// Interpolation distance in meters - threshold for merging close points.
+impl EmissionCost {
+    pub fn read(&mut self, params: &::config::Config) -> Result<()> {
+        read_optional(&mut self.sigma_z, params, "default.sigma_z");
+        check(self.sigma_z > 0.0, || positive_msg(self.sigma_z, "sigma_z"))?;
+        read_optional(
+            &mut self.gps_accuracy_meters,
+            params,
+            "default.gps_accuracy",
+        );
+        check(self.gps_accuracy_meters >= 0.0, || {
+            nonnegative_msg(self.gps_accuracy_meters, "gps_accuracy")
+        })?;
+        if let Some(node) = params.get_child_optional("customizable") {
+            self.is_gps_accuracy_customizable = find_value(&node, "gps_accuracy");
+        }
+        Ok(())
+    }
+}
+
+/// `Config::Routing`
+#[derive(Debug, Clone, PartialEq)]
+pub struct Routing {
     pub interpolation_distance_meters: f32,
-    /// Whether interpolation distance can be customized.
     pub is_interpolation_distance_customizable: bool,
 }
 
-impl Default for RoutingConfig {
+impl Default for Routing {
     fn default() -> Self {
         Self {
             interpolation_distance_meters: 10.0,
             is_interpolation_distance_customizable: false,
         }
+    }
+}
+
+impl Routing {
+    pub fn read(&mut self, params: &::config::Config) -> Result<()> {
+        read_optional(
+            &mut self.interpolation_distance_meters,
+            params,
+            "default.interpolation_distance",
+        );
+        check(self.interpolation_distance_meters > 0.0, || {
+            positive_msg(self.interpolation_distance_meters, "interpolation_distance")
+        })?;
+        if let Some(node) = params.get_child_optional("customizable") {
+            self.is_interpolation_distance_customizable =
+                find_value(&node, "interpolation_distance");
+        }
+        Ok(())
+    }
+}
+
+/// `meili::Config`
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Config {
+    pub candidate_search: CandidateSearch,
+    pub transition_cost: TransitionCost,
+    pub emission_cost: EmissionCost,
+    pub routing: Routing,
+}
+
+impl Config {
+    /// `Config(params)`: the defaults overridden by `params` (the `meili` section).
+    pub fn from_params(params: &::config::Config) -> Result<Self> {
+        let mut config = Self::default();
+        config.read(params)?;
+        Ok(config)
+    }
+
+    /// `Read`: like C++, members read before a failing check keep their new values.
+    pub fn read(&mut self, params: &::config::Config) -> Result<()> {
+        self.candidate_search.read(params)?;
+        self.transition_cost.read(params)?;
+        self.emission_cost.read(params)?;
+        self.routing.read(params)
     }
 }

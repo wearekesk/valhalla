@@ -1,108 +1,115 @@
-// Valhalla meili — Transition cost model for HMM map matching.
-//
-// Ported from `valhalla/meili/transition_cost_model.h`.
-//
-// Computes the transition cost (negative log probability) of moving from one candidate edge
-/// to another. Considers route distance vs. great circle distance, turn angles, and clock time.
-use baldr::{GraphId, GraphReader};
-use midgard::PointLL;
-use std::collections::HashMap;
-use std::sync::Arc;
+//! `valhalla/meili/transition_cost_model.h`, `src/meili/transition_cost_model.cc`: the cost of
+//! moving between candidates of consecutive measurements, from the route between them.
 
-use crate::config::TransitionCostConfig;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, PoisonError};
+
+use graph_reader::GraphReader;
+use midgard::DistanceApproximator;
+use proto::Location;
+use sif::{CostPtr, ModeCosting, TravelMode};
+
+use crate::config;
+use crate::error::{Error, Result};
+use crate::pbf::{edge_ll, edges};
+use crate::routing::{Label, LabelSet, find_shortest_path};
+use crate::shared::Shared;
 use crate::state::StateContainer;
 use crate::stateid::StateId;
-use crate::viterbi_search::IViterbiSearch;
+use crate::viterbi_search::{Predecessors, TransitionCostFn};
 
-/// Transition cost model for HMM map matching.
-///
-/// The transition cost represents how likely it is to travel from one candidate edge to another
-/// between consecutive GPS measurements. It combines:
-///
-/// 1. Route distance vs. great circle distance (route consistency)
-/// 2. Turn angle penalty
-/// 3. Clock time between measurements
-///
-/// The cost formula:
-/// cost = (turn_cost + |route_distance - measurement_distance|) / β
-///
-/// where β is the beta parameter controlling the sensitivity to deviations.
-#[derive(Debug)]
+/// `TransitionCostModel`
 pub struct TransitionCostModel {
-    /// Graph reader for tile access.
     graphreader: Arc<GraphReader>,
-    /// Reference to the Viterbi search (for state lookups).
-    vs: Arc<dyn IViterbiSearch>,
-    /// Reference to the state container.
-    container: Arc<StateContainer>,
-    /// Travel mode for costing.
-    travel_mode: i32,
-    /// Beta parameter of exponential distribution.
+    /// `ts_.GetOrigin`: clone -> original state of the top-k search
+    origins: Shared<HashMap<StateId, StateId>>,
+    container: Shared<StateContainer>,
+    mode_costing: ModeCosting,
+    travelmode: TravelMode,
     beta: f32,
-    /// Inverse beta (1 / β).
-    inv_beta: f64,
-    /// Maximum breakage distance in meters.
+    inv_beta: f32,
     breakage_distance: f32,
-    /// Maximum route distance factor.
     max_route_distance_factor: f32,
-    /// Maximum route time factor.
     max_route_time_factor: f32,
-    /// Turn penalty factor.
     turn_penalty_factor: f32,
-    /// Precomputed turn cost table [0..180] degrees.
     turn_cost_table: [f32; 181],
+    /// The first routing failure (C++ throws out of the Viterbi search).
+    error: Mutex<Option<Error>>,
+}
+
+impl std::fmt::Debug for TransitionCostModel {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TransitionCostModel")
+            .field("travelmode", &self.travelmode)
+            .field("beta", &self.beta)
+            .field("breakage_distance", &self.breakage_distance)
+            .field("max_route_distance_factor", &self.max_route_distance_factor)
+            .field("max_route_time_factor", &self.max_route_time_factor)
+            .field("turn_penalty_factor", &self.turn_penalty_factor)
+            .finish_non_exhaustive()
+    }
 }
 
 impl TransitionCostModel {
-    /// Create a new transition cost model.
+    /// # Errors
+    /// A non-positive `beta` or a negative `turn_penalty_factor`.
     pub fn new(
         graphreader: Arc<GraphReader>,
-        vs: Arc<dyn IViterbiSearch>,
-        container: Arc<StateContainer>,
-        travel_mode: i32,
+        origins: Shared<HashMap<StateId, StateId>>,
+        container: Shared<StateContainer>,
+        mode_costing: ModeCosting,
+        travelmode: TravelMode,
         beta: f32,
         breakage_distance: f32,
         max_route_distance_factor: f32,
         max_route_time_factor: f32,
         turn_penalty_factor: f32,
-    ) -> Self {
-        let inv_beta = 1.0 / beta as f64;
-
-        // Precompute turn cost table for angles 0-180 degrees
-        let mut turn_cost_table = [0.0f32; 181];
-        for deg in 0..=180 {
-            // Cost increases with turn angle, scaled by turn_penalty_factor
-            turn_cost_table[deg] = (deg as f32) * turn_penalty_factor / 180.0;
+    ) -> Result<Self> {
+        if beta <= 0.0 {
+            return Err(Error::InvalidArgument("Expect beta to be positive".into()));
         }
-
-        Self {
+        if turn_penalty_factor < 0.0 {
+            return Err(Error::InvalidArgument(
+                "Expect turn penalty factor to be nonnegative".into(),
+            ));
+        }
+        let mut turn_cost_table = [0.0f32; 181];
+        if 0.0 < turn_penalty_factor {
+            for (i, c) in turn_cost_table.iter_mut().enumerate() {
+                *c = turn_penalty_factor * (-(i as f32) / 45.0f32).exp();
+            }
+        }
+        Ok(Self {
             graphreader,
-            vs,
+            origins,
             container,
-            travel_mode,
+            mode_costing,
+            travelmode,
             beta,
-            inv_beta,
+            inv_beta: 1.0 / beta,
             breakage_distance,
             max_route_distance_factor,
             max_route_time_factor,
             turn_penalty_factor,
             turn_cost_table,
-        }
+            error: Mutex::new(None),
+        })
     }
 
-    /// Create from config.
     pub fn from_config(
         graphreader: Arc<GraphReader>,
-        vs: Arc<dyn IViterbiSearch>,
-        container: Arc<StateContainer>,
-        travel_mode: i32,
-        config: &TransitionCostConfig,
-    ) -> Self {
+        origins: Shared<HashMap<StateId, StateId>>,
+        container: Shared<StateContainer>,
+        mode_costing: ModeCosting,
+        travelmode: TravelMode,
+        config: &config::TransitionCost,
+    ) -> Result<Self> {
         Self::new(
             graphreader,
-            vs,
+            origins,
             container,
-            travel_mode,
+            mode_costing,
+            travelmode,
             config.beta,
             config.breakage_distance_meters,
             config.max_route_distance_factor,
@@ -111,67 +118,173 @@ impl TransitionCostModel {
         )
     }
 
-    /// Calculate transition cost.
-    ///
-    /// # Arguments
-    /// * `turn_cost` — Turn penalty for the transition.
-    /// * `route_distance` — Distance along the road network between candidates.
-    /// * `measurement_distance` — Great circle distance between GPS points.
-    /// * `route_time` — Estimated travel time along the route.
-    /// * `clock_distance` — Time difference between GPS measurements.
-    pub fn calculate(
+    /// `CalculateTransitionCost(turn_cost, route_distance, measurement_distance, route_time,
+    /// measurement_time)`: time is not used.
+    pub fn calculate_transition_cost(
         &self,
         turn_cost: f32,
         route_distance: f32,
         measurement_distance: f32,
         _route_time: f32,
-        _clock_distance: f32,
+        _measurement_time: f32,
     ) -> f32 {
-        // Primary formula: (turn_cost + |route_distance - measurement_distance|) / β
-        (turn_cost + (route_distance - measurement_distance).abs()) * self.inv_beta as f32
+        (turn_cost + (route_distance - measurement_distance).abs()) * self.inv_beta
     }
 
-    /// Compute clock distance between two measurement times.
-    fn clock_distance(&self, lhs_time: u32, rhs_time: u32) -> f32 {
-        let lhs_leave_time = self.container.leave_time(lhs_time);
-        let rhs_epoch = self.container.measurement(rhs_time).epoch_time();
+    pub fn turn_cost_table(&self) -> &[f32; 181] {
+        &self.turn_cost_table
+    }
 
-        if lhs_leave_time >= 0.0 && rhs_epoch >= 0.0 {
-            (rhs_epoch - lhs_leave_time) as f32
-        } else {
-            -1.0
+    /// The routing failure of a previous call, if any (cleared).
+    pub fn take_error(&self) -> Option<Error> {
+        self.error
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take()
+    }
+
+    fn record(&self, e: Error) {
+        let mut slot = self.error.lock().unwrap_or_else(PoisonError::into_inner);
+        if slot.is_none() {
+            *slot = Some(e);
         }
     }
 
-    /// Main entry point: compute transition cost between two states.
-    pub fn compute(&self, lhs: StateId, rhs: StateId) -> f32 {
-        let lhs_time = lhs.time();
-        let rhs_time = rhs.time();
+    /// `ClockDistance`
+    fn clock_distance(container: &StateContainer, lhs: u32, rhs: u32) -> f32 {
+        let mut clk_dist = -1.0f64;
+        let lhs_leave_time = container.leave_time(lhs);
+        let rhs_epoch = container.measurement(rhs).epoch_time();
+        if 0.0 <= lhs_leave_time && 0.0 <= rhs_epoch {
+            clk_dist = rhs_epoch - lhs_leave_time;
+        }
+        clk_dist as f32
+    }
 
-        // Get measurements
-        let lhs_measurement = self.container.measurement(lhs_time);
-        let rhs_measurement = self.container.measurement(rhs_time);
+    /// `operator()`: routes from `lhs` to its next column on first use; -1 when `rhs` was not
+    /// reached.
+    pub fn cost(&self, vs: &dyn Predecessors, lhs: StateId, rhs: StateId) -> f32 {
+        let container = self.container.borrow();
+        let left = container.state(lhs);
+        let right = container.state(rhs);
+        if !left.routed()
+            && let Err(e) = self.update_route(vs, &container, lhs, rhs)
+        {
+            self.record(e);
+            return -1.0;
+        }
+        if let Some(label) = left.last_label(right) {
+            let left_measurement = container.measurement(lhs.time());
+            let right_measurement = container.measurement(rhs.time());
+            return self.calculate_transition_cost(
+                label.turn_cost(),
+                label.cost().cost,
+                left_measurement.distance(right_measurement),
+                label.cost().secs,
+                Self::clock_distance(&container, lhs.time(), rhs.time()),
+            );
+        }
+        -1.0
+    }
 
-        // Great circle distance between GPS points
-        let measurement_distance = lhs_measurement.distance(rhs_measurement);
+    fn costing(&self) -> Result<&CostPtr> {
+        self.mode_costing
+            .get(self.travelmode.0 as usize)
+            .and_then(Option::as_ref)
+            .ok_or_else(|| Error::Runtime("no costing for the travel mode".into()))
+    }
 
-        // Clock time distance
-        let clock_distance = self.clock_distance(lhs_time, rhs_time);
+    /// `UpdateRoute`
+    fn update_route(
+        &self,
+        vs: &dyn Predecessors,
+        container: &StateContainer,
+        lhs: StateId,
+        rhs: StateId,
+    ) -> Result<()> {
+        let left = container.state(lhs);
+        let right = container.state(rhs);
 
-        // Route distance (from Viterbi search / shortest path)
-        // In the full implementation, this would call through to the routing module
-        // For now, approximate using great circle distance (no routing between candidates)
-        let route_distance = measurement_distance;
+        // the label we arrived at the left state with, so turns and u-turns carry over
+        let mut edgelabel: Option<Label> = None;
+        let prev_stateid = vs.predecessor(left.stateid());
+        if prev_stateid.is_valid() {
+            let original_prev_stateid = self
+                .origins
+                .borrow()
+                .get(&prev_stateid)
+                .copied()
+                .unwrap_or_default();
+            let prev_state = container.state(if original_prev_stateid.is_valid() {
+                original_prev_stateid
+            } else {
+                prev_stateid
+            });
+            if !prev_state.routed() {
+                return Err(Error::Logic(
+                    "The predecessor of current state must have been routed. Check if you have misused the TransitionCost method"
+                        .into(),
+                ));
+            }
+            edgelabel = prev_state.last_label(left).copied();
+        }
 
-        // Turn cost (simplified - no actual turn angle computation without full routing)
-        let turn_cost = 0.0;
+        let right_column = container.column(right.stateid().time());
+        let mut locations: Vec<&Location> = Vec::with_capacity(1 + right_column.len());
+        locations.push(left.candidate());
+        if tracing::enabled!(tracing::Level::TRACE) {
+            let ll = edge_ll(&edges(left.candidate())[0]);
+            tracing::trace!(
+                "Routing from: {}.{} [{:.6},{:.6}],",
+                left.stateid().time(),
+                left.stateid().id(),
+                ll.lng(),
+                ll.lat()
+            );
+        }
+        let mut unreached_stateids = Vec::with_capacity(right_column.len());
+        for state in right_column {
+            locations.push(state.candidate());
+            unreached_stateids.push(state.stateid());
+        }
 
-        self.calculate(
-            turn_cost,
-            route_distance,
-            measurement_distance,
-            0.0,
-            clock_distance,
-        )
+        let left_measurement = container.measurement(lhs.time());
+        let right_measurement = container.measurement(rhs.time());
+        let approximator = DistanceApproximator::new(right_measurement.lnglat());
+
+        let max_route_distance = (left_measurement.distance(right_measurement)
+            * self.max_route_distance_factor)
+            .min(self.breakage_distance);
+        let max_route_distance = max_route_distance.max(1.0).ceil();
+
+        let mut max_route_time =
+            Self::clock_distance(container, lhs.time(), rhs.time()) * self.max_route_time_factor;
+        if 0.0 <= max_route_time {
+            max_route_time = max_route_time.ceil();
+        }
+
+        let mut labelset = LabelSet::new(max_route_distance, 1.0)?;
+        let results = find_shortest_path(
+            &self.graphreader,
+            &locations,
+            0,
+            &mut labelset,
+            &approximator,
+            right_measurement.search_radius(),
+            self.costing()?,
+            edgelabel.as_ref(),
+            &self.turn_cost_table,
+            max_route_distance,
+            max_route_time,
+        )?;
+
+        left.set_route(&unreached_stateids, &results, labelset);
+        Ok(())
+    }
+
+    /// The model as a Viterbi transition cost closure.
+    pub fn as_fn(self: &Arc<Self>) -> TransitionCostFn {
+        let model = Arc::clone(self);
+        Arc::new(move |vs, lhs, rhs| model.cost(vs, lhs, rhs))
     }
 }
