@@ -888,6 +888,106 @@ pub fn utrecht_reader() -> GraphReader {
     dir_reader(&dir)
 }
 
+/// The part of `ParseApi(json, Options::route, api)` these tests use: locations (lat, lon,
+/// street, `minimum_reachability`), costing and `costing_options`, `date_time` and
+/// `reverse_time_tracking`.
+pub fn parse_route_request(request: &str) -> proto::Api {
+    use proto::options::{Action, DateTimeType, ReverseTimeTracking};
+    let doc: serde_json::Value = serde_json::from_str(request).unwrap();
+    let costing = doc["costing"].as_str().unwrap();
+    let mut options = Options {
+        action: Action::Route as i32,
+        costing_type: sif::costing_enum_parse(costing).unwrap() as i32,
+        ..Default::default()
+    };
+    let mut warnings = Vec::new();
+    sif::parse_costing_options(&doc, "/costing_options", &mut options, &mut warnings).unwrap();
+    for l in doc["locations"].as_array().unwrap() {
+        let mut loc = proto::Location {
+            ll: Some(latlng(
+                l["lon"].as_f64().unwrap(),
+                l["lat"].as_f64().unwrap(),
+            )),
+            ..Default::default()
+        };
+        if let Some(s) = l["street"].as_str() {
+            s.clone_into(&mut loc.street);
+        }
+        if let Some(r) = l["minimum_reachability"].as_u64() {
+            loc.has_minimum_reachability =
+                Some(proto::location::HasMinimumReachability::MinimumReachability(r as u32));
+        }
+        options.locations.push(loc);
+    }
+    for (i, loc) in options.locations.iter_mut().enumerate() {
+        loc.correlation = Some(proto::Correlation {
+            original_index: i as u32,
+            ..Default::default()
+        });
+    }
+    if let Some(dt) = doc.get("date_time") {
+        let ty = dt["type"].as_i64().unwrap();
+        let value = dt["value"].as_str().unwrap_or("current").to_string();
+        let n = options.locations.len();
+        match ty {
+            0 => {
+                options.date_time_type = DateTimeType::Current as i32;
+                options.locations[0].date_time = "current".to_string();
+            }
+            1 => {
+                options.date_time_type = DateTimeType::DepartAt as i32;
+                options.locations[0].date_time = value;
+            }
+            2 => {
+                options.date_time_type = DateTimeType::ArriveBy as i32;
+                options.locations[n - 1].date_time = value;
+            }
+            _ => {
+                options.date_time_type = DateTimeType::Invariant as i32;
+                for l in &mut options.locations {
+                    l.date_time.clone_from(&value);
+                }
+            }
+        }
+    }
+    if doc["reverse_time_tracking"].as_str() == Some("disabled") {
+        options.reverse_time_tracking = ReverseTimeTracking::RttDisabled as i32;
+    }
+    proto::Api {
+        options: Some(options),
+        ..Default::default()
+    }
+}
+
+/// `test::make_config(path_prefix, overrides, removes)` of `test/test.cc`: every `%%` of the
+/// defaults becomes `path_prefix`, overrides are `put` as ptree strings, removes erase a path.
+pub fn test_make_config(path_prefix: &str, overrides: &[(&str, &str)], removes: &[&str]) -> Config {
+    let defaults = include_str!("make_config.json").replace("%%", path_prefix);
+    let mut pt = Config::from_value(serde_json::from_str(&defaults).expect("defaults")).unwrap();
+    for (path, value) in overrides {
+        pt.put(path, *value).expect("override");
+    }
+    let mut root = pt.into_value();
+    for remove in removes {
+        let parts: Vec<&str> = remove.split('.').collect();
+        let mut node = &mut root;
+        for (i, part) in parts.iter().enumerate() {
+            let serde_json::Value::Object(m) = node else {
+                break;
+            };
+            if i + 1 == parts.len() {
+                m.remove(*part);
+                break;
+            }
+            match m.get_mut(*part) {
+                Some(child) => node = child,
+                None => break,
+            }
+        }
+    }
+    Config::from_value(root).unwrap()
+}
+
 /// `test::make_config` with the loki_service overrides.
 pub fn make_config(actions: &[&str]) -> Config {
     make_config_with(actions, "")

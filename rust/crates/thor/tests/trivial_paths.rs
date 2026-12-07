@@ -9,7 +9,11 @@ use unidir_support::{best_path, fixture_request};
 
 /// `try_path`: a depart-at route on utrecht (auto costing) without a time.
 fn try_path(locations: &[(f64, f64)], expected_edgecount: usize) {
-    let (reader, mut locs, costing) = fixture_request("utrecht_tiles", locations, None);
+    let (reader, api, costing) = fixture_request("utrecht_tiles", locations, None);
+    let mut locs = api.options.unwrap().locations;
+    for l in &mut locs {
+        unidir_support::adjust_scores(l);
+    }
     let mut dest = locs.pop().unwrap();
     let mut origin = locs.remove(0);
     let mut astar = TimeDepForward::default();

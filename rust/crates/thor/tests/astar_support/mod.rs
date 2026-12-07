@@ -366,126 +366,9 @@ pub fn fixture_dir(name: &str) -> std::path::PathBuf {
         .join(name)
 }
 
-/// `test::make_config(tile_dir)` (the keys the loki and thor workers read).
+/// `test::make_config(tile_dir)`.
 pub fn make_config(tile_dir: &std::path::Path) -> config::Config {
-    let json = serde_json::json!({
-      "mjolnir": {"tile_dir": tile_dir.to_str().unwrap(), "concurrency": 1},
-      "loki": {
-        "actions": ["locate", "route", "sources_to_targets", "optimized_route", "isochrone",
-                    "trace_route", "trace_attributes", "transit_available", "expansion",
-                    "centroid", "status"],
-        "service_defaults": {
-          "heading_tolerance": 60, "minimum_reachability": 50, "node_snap_tolerance": 5,
-          "radius": 0, "search_cutoff": 35000, "street_side_max_distance": 1000,
-          "street_side_tolerance": 5
-        },
-        "use_connectivity": true
-      },
-      "thor": {},
-      "meili": {"default": {"breakage_distance": 2000}},
-      "service_limits": {
-        "auto": {"max_distance": 5_000_000.0, "max_locations": 20, "max_matrix_distance": 400_000.0, "max_matrix_location_pairs": 2500},
-        "bicycle": {"max_distance": 500_000.0, "max_locations": 50, "max_matrix_distance": 200_000.0, "max_matrix_location_pairs": 2500},
-        "bikeshare": {"max_distance": 500_000.0, "max_locations": 50, "max_matrix_distance": 200_000.0, "max_matrix_location_pairs": 2500},
-        "auto_pedestrian": {"max_distance": 500_000.0, "max_matrix_distance": 200_000.0, "max_matrix_location_pairs": 2500},
-        "bus": {"max_distance": 5_000_000.0, "max_locations": 50, "max_matrix_distance": 400_000.0, "max_matrix_location_pairs": 2500},
-        "centroid": {"max_distance": 200_000.0, "max_locations": 5},
-        "hierarchy_limits": {"allow_modification": false},
-        "isochrone": {"max_contours": 4, "max_distance": 25000.0, "max_locations": 1, "max_time_contour": 120, "max_distance_contour": 200},
-        "max_alternates": 2,
-        "max_exclude_locations": 0,
-        "max_exclude_polygons_length": 10000,
-        "min_linear_cost_factor": 1,
-        "max_linear_cost_edges": 50000,
-        "max_radius": 200,
-        "max_reachability": 100,
-        "max_timedep_distance": 500_000,
-        "max_distance_disable_hierarchy_culling": 0,
-        "motor_scooter": {"max_distance": 500_000.0, "max_locations": 50, "max_matrix_distance": 200_000.0, "max_matrix_location_pairs": 2500},
-        "motorcycle": {"max_distance": 500_000.0, "max_locations": 50, "max_matrix_distance": 200_000.0, "max_matrix_location_pairs": 2500},
-        "multimodal": {"max_distance": 500_000.0, "max_locations": 50, "max_matrix_distance": 0.0, "max_matrix_location_pairs": 0},
-        "pedestrian": {"max_distance": 250_000.0, "max_locations": 50, "max_matrix_distance": 200_000.0, "max_matrix_location_pairs": 2500, "max_multimodal_walking_distance": 10000, "min_multimodal_walking_distance": 1},
-        "skadi": {"max_shape": 100, "min_resample": 10.0},
-        "status": {"allow_verbose": true},
-        "tile": {"allow_verbose": true},
-        "taxi": {"max_distance": 5_000_000.0, "max_locations": 20, "max_matrix_distance": 400_000.0, "max_matrix_location_pairs": 2500},
-        "trace": {"max_alternates": 3, "max_alternates_shape": 100, "max_distance": 200_000.0, "max_gps_accuracy": 100.0, "max_search_radius": 100.0, "max_shape": 16000},
-        "transit": {"max_distance": 500_000.0, "max_locations": 50, "max_matrix_distance": 200_000.0, "max_matrix_location_pairs": 2500},
-        "truck": {"max_distance": 5_000_000.0, "max_locations": 20, "max_matrix_distance": 400_000.0, "max_matrix_location_pairs": 2500}
-      }
-    });
-    config::Config::from_value(json).unwrap()
-}
-
-/// The part of `ParseApi(json, Options::route, api)` these tests use: locations (lat, lon,
-/// street, `minimum_reachability`), costing and `costing_options`, `date_time` and
-/// `reverse_time_tracking`.
-pub fn parse_route_request(request: &str) -> Api {
-    use proto::options::{Action, DateTimeType, ReverseTimeTracking};
-    let doc: serde_json::Value = serde_json::from_str(request).unwrap();
-    let costing = doc["costing"].as_str().unwrap();
-    let mut options = Options {
-        action: Action::Route as i32,
-        costing_type: sif::costing_enum_parse(costing).unwrap() as i32,
-        ..Default::default()
-    };
-    let mut warnings = Vec::new();
-    parse_costing_options(&doc, "/costing_options", &mut options, &mut warnings).unwrap();
-    for l in doc["locations"].as_array().unwrap() {
-        let mut loc = Location {
-            ll: Some(common::latlng(
-                l["lon"].as_f64().unwrap(),
-                l["lat"].as_f64().unwrap(),
-            )),
-            ..Default::default()
-        };
-        if let Some(s) = l["street"].as_str() {
-            s.clone_into(&mut loc.street);
-        }
-        if let Some(r) = l["minimum_reachability"].as_u64() {
-            loc.has_minimum_reachability =
-                Some(proto::location::HasMinimumReachability::MinimumReachability(r as u32));
-        }
-        options.locations.push(loc);
-    }
-    for (i, loc) in options.locations.iter_mut().enumerate() {
-        loc.correlation = Some(proto::Correlation {
-            original_index: i as u32,
-            ..Default::default()
-        });
-    }
-    if let Some(dt) = doc.get("date_time") {
-        let ty = dt["type"].as_i64().unwrap();
-        let value = dt["value"].as_str().unwrap_or("current").to_string();
-        let n = options.locations.len();
-        match ty {
-            0 => {
-                options.date_time_type = DateTimeType::Current as i32;
-                options.locations[0].date_time = "current".to_string();
-            }
-            1 => {
-                options.date_time_type = DateTimeType::DepartAt as i32;
-                options.locations[0].date_time = value;
-            }
-            2 => {
-                options.date_time_type = DateTimeType::ArriveBy as i32;
-                options.locations[n - 1].date_time = value;
-            }
-            _ => {
-                options.date_time_type = DateTimeType::Invariant as i32;
-                for l in &mut options.locations {
-                    l.date_time.clone_from(&value);
-                }
-            }
-        }
-    }
-    if doc["reverse_time_tracking"].as_str() == Some("disabled") {
-        options.reverse_time_tracking = ReverseTimeTracking::RttDisabled as i32;
-    }
-    Api {
-        options: Some(options),
-        ..Default::default()
-    }
+    common::test_make_config(tile_dir.to_str().unwrap(), &[], &[])
 }
 
 /// `route_tester`: loki route + thor route on a config (odin narration has no Rust port yet).
@@ -509,7 +392,7 @@ impl RouteTester {
     }
 
     pub fn test(&mut self, request: &str) -> Result<Api, errors::ValhallaError> {
-        let mut api = parse_route_request(request);
+        let mut api = common::parse_route_request(request);
         self.loki.route(&mut api)?;
         let r = self.thor.route(&mut api);
         self.loki.cleanup();
