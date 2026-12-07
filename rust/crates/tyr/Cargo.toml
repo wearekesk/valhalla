@@ -1,28 +1,35 @@
 [package]
 name = "tyr"
 version = "0.1.0"
-edition = "2021"
-description = "API layer and serialization for the Valhalla routing engine"
+edition.workspace = true
+publish.workspace = true
+description = "Response serialization for the Valhalla routing engine"
 
 [lints]
 workspace = true
 
+[features]
+# OSRM voiceInstructions alert phrases come from odin's narrative builder.
+odin-narrative = ["dep:odin"]
+
 [dependencies]
 midgard = { path = "../midgard" }
 baldr = { path = "../baldr" }
+graph-reader = { path = "../graph-reader" }
 thor = { path = "../thor" }
-odin = { path = "../odin" }
+odin = { path = "../odin", optional = true }
+meili = { path = "../meili" }
 proto = { path = "../proto" }
-
-serde = { workspace = true }
-serde_json = { workspace = true }
+errors = { path = "../errors" }
+json = { path = "../json" }
 prost.workspace = true
-bytes.workspace = true
-
-# Optional service layer
-axum = { version = "0.8", optional = true }
-tokio = { version = "1", optional = true, features = ["full"] }
-tonic = { version = "0.12", optional = true }
-
+bytemuck.workspace = true
+skadi = { path = "../skadi" }
 tracing.workspace = true
-thiserror.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+tiff.workspace = true
+config = { path = "../config" }
+loki = { path = "../loki" }
+sif = { path = "../sif" }

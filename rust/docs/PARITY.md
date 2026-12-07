@@ -112,7 +112,7 @@ Initial status is `missing`; Gemini-era Rust files are re-triaged by each crate 
 | `valhalla/baldr/merge.h` | 144 | `crates/graph-reader/src/merge.rs`, `baldr/src/merge.rs` | ported | see merge.cc |  |
 | `valhalla/baldr/nodeinfo.h` | 552 | `baldr/src/node_info.rs` | verified | nodeinfo.rs, proptest_layout.rs, real_tiles.rs | json() not ported |
 | `valhalla/baldr/nodetransition.h` | 57 | `baldr/src/node_transition.rs` | verified | nodetransition.rs |  |
-| `valhalla/baldr/openlr.h` | 453 | `baldr/src/openlr.rs` | ported | openlr.rs 7/10 | 3 TripLeg tests need tyr::route_references (Wave 4) |
+| `valhalla/baldr/openlr.h` | 453 | `baldr/src/openlr.rs` | verified | openlr.rs 7/10 + crates/tyr/tests/openlr.rs 3/3 (the TripLeg tests use tyr::route_references) |  |
 | `valhalla/baldr/predictedspeeds.h` | 103 | `baldr/src/predicted_speeds.rs` | verified | predictedspeeds.rs 6/6 | includes midgard encode64/decode64 |
 | `valhalla/baldr/rapidjson_fwd.h` | 22 | | missing | | |
 | `valhalla/baldr/rapidjson_utils.h` | 391 | `json/src/writer.rs, config` | partial | json/tests/rapidjson_writer.rs | writer + ptree loading; JSON-pointer helpers and PrettyWriter serialize not ported |
@@ -446,24 +446,24 @@ Test ports: `test/factory.cc` (1/1), `test/parse_request.cc` (67/78 — the 11 w
 | C++ file | Lines | Rust file | Status | Tests | Notes |
 |---|---|---|---|---|---|
 | `src/tyr/actor.cc` | 396 | | missing | | |
-| `src/tyr/expansion_serializer.cc` | 99 | | missing | | |
-| `src/tyr/height_serializer.cc` | 124 | | missing | | |
-| `src/tyr/isochrone_serializer.cc` | 549 | | missing | | |
-| `src/tyr/locate_serializer.cc` | 343 | | missing | | |
-| `src/tyr/matrix_serializer.cc` | 321 | | missing | | |
-| `src/tyr/route_serializer.cc` | 87 | | missing | | |
-| `src/tyr/route_serializer_osrm.cc` | 2489 | | missing | | |
-| `src/tyr/route_serializer_osrm.h` | 44 | | missing | | |
-| `src/tyr/route_serializer_valhalla.cc` | 734 | | missing | | |
-| `src/tyr/route_serializer_valhalla.h` | 13 | | missing | | |
-| `src/tyr/route_summary_cache.cc` | 150 | | missing | | |
-| `src/tyr/route_summary_cache.h` | 95 | | missing | | |
-| `src/tyr/serializers.cc` | 582 | | missing | | |
-| `src/tyr/trace_serializer.cc` | 750 | | missing | | |
-| `src/tyr/transit_available_serializer.cc` | 37 | | missing | | |
+| `src/tyr/expansion_serializer.cc` | 99 | `crates/tyr/src/expansion_serializer.rs` | ported | serializers_misc.rs (expansion GeoJSON) | `serialize_expansion(&mut Api, algo) -> Vec<u8>` |
+| `src/tyr/height_serializer.cc` | 124 | `crates/tyr/src/height_serializer.rs` | ported | serializers_misc.rs 2 | `serialize_height(&Api, &[f64], &[f64]) -> String` |
+| `src/tyr/isochrone_serializer.cc` | 549 | `crates/tyr/src/isochrone_serializer.rs` | verified | isochrone_geotiff.rs 5/5, isochrone_basic.rs (Isochrones.Basic 5 cases) | contours/grouping/pbf reuse thor::isochrone; GeoTIFF via an own pure-Rust TIFF writer (PackBits, separate planes, GDAL tags, GeoKeys, upper-left tiepoint fix); file layout follows libtiff 4.x from memory, not byte-compared |
+| `src/tyr/locate_serializer.cc` | 343 | `crates/tyr/src/locate_serializer.rs` | ported |  | verbose included; baldr `json()` methods (DirectedEdge/NodeInfo/EdgeInfo/AccessRestriction/GraphId) are private here; `nodes` order emulates libstdc++ unordered_set |
+| `src/tyr/matrix_serializer.cc` | 321 | `crates/tyr/src/matrix_serializer.rs` | ported | matrix_utrecht.rs 2 (matrix.cc default/slim JSON), serializers_misc.rs | json, osrm, pbf |
+| `src/tyr/route_serializer.cc` | 87 | `crates/tyr/src/route_serializer.rs` | ported | unit: gpx | `serialize_directions(&mut Api) -> Vec<u8>`; GPX |
+| `src/tyr/route_serializer_osrm.cc` | 2489 | `crates/tyr/src/route_serializer_osrm.rs` | ported | 7/7 INLINE_TESTs + 5 unit (1 ignored: needs odin) | alert-approach voiceInstruction behind feature `odin-narrative` (odin::form_verbal_alert_approach_instruction); local copies of odin turn-lane helpers |
+| `src/tyr/route_serializer_osrm.h` | 44 | `crates/tyr/src/route_serializer_osrm.rs` | ported |  |  |
+| `src/tyr/route_serializer_valhalla.cc` | 734 | `crates/tyr/src/route_serializer_valhalla.rs` | ported | route_serializer_valhalla.rs 4 |  |
+| `src/tyr/route_serializer_valhalla.h` | 13 | `crates/tyr/src/route_serializer_valhalla.rs` | ported |  |  |
+| `src/tyr/route_summary_cache.cc` | 150 | `crates/tyr/src/route_summary_cache.rs` | ported | unit 2 | first-seen segment order + stable sort where C++ order is unspecified |
+| `src/tyr/route_summary_cache.h` | 95 | `crates/tyr/src/route_summary_cache.rs` | ported |  |  |
+| `src/tyr/serializers.cc` | 582 | `crates/tyr/src/serializers.rs` | ported | openlr.rs 4; unit 3 | also `serialize_error`/`jsonify_error` from src/worker.cc; status bbox re-emitted through an own JSON parser |
+| `src/tyr/trace_serializer.cc` | 750 | `crates/tyr/src/trace_serializer.rs` | ported | trace_serializer.rs 3; shape_attributes.rs 0/3 (ignored: map_snap fails upstream of tyr) | `serialize_trace_attributes(&mut Api, &AttributesController, &mut [MapMatchResult]) -> Vec<u8>` |
+| `src/tyr/transit_available_serializer.cc` | 37 | `crates/tyr/src/transit_available_serializer.rs` | ported | serializers_misc.rs 1 |  |
 | `valhalla/tyr/actor.h` | 234 | | missing | | |
-| `valhalla/tyr/serializer_constants.h` | 24 | | missing | | |
-| `valhalla/tyr/serializers.h` | 298 | | missing | | |
+| `valhalla/tyr/serializer_constants.h` | 24 | `crates/tyr/src/route_serializer_osrm.rs` | ported |  |  |
+| `valhalla/tyr/serializers.h` | 298 | `crates/tyr/src/serializers.rs` | ported |  | get_elevation/update_bridge_elevations, osrm waypoint helpers in `serializers::osrm` |
 
 ## top-level (19 files, 4398 lines)
 
