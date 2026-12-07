@@ -80,14 +80,20 @@ fn get_graph_tile_header(dir: &Path, tar: &Path) {
             .is_none()
     );
 
-    // a file too small to hold a header
+    // a file too small to hold a header, in a tile dir of its own: tests run in parallel and the
+    // others scan `dir`
+    let truncated_dir = tempfile::tempdir().unwrap();
     let truncated_id = GraphId::new(999_998, 2, 0);
-    let truncated_path =
-        dir.join(GraphTile::file_suffix(truncated_id, SUFFIX_NON_COMPRESSED, None).unwrap());
+    let truncated_path = truncated_dir
+        .path()
+        .join(GraphTile::file_suffix(truncated_id, SUFFIX_NON_COMPRESSED, None).unwrap());
     std::fs::create_dir_all(truncated_path.parent().unwrap()).unwrap();
     std::fs::write(&truncated_path, "not a tile").unwrap();
-    assert!(reader_dir.get_graph_tile_header(truncated_id).is_none());
-    std::fs::remove_file(&truncated_path).unwrap();
+    assert!(
+        dir_reader(truncated_dir.path())
+            .get_graph_tile_header(truncated_id)
+            .is_none()
+    );
 
     for tile_id in reader_dir.get_tile_set() {
         // nothing cached yet: read from the file / the mmapped extract
