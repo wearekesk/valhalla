@@ -44,8 +44,24 @@ fn close_bidir_edge(
 ) {
     let start_node = &edge_name[..1];
     let end_node = &edge_name[edge_name.len() - 1..];
-    close_dir_edge(reader, tile, index, current, edge_name, start_node, closure_map);
-    close_dir_edge(reader, tile, index, current, edge_name, end_node, closure_map);
+    close_dir_edge(
+        reader,
+        tile,
+        index,
+        current,
+        edge_name,
+        start_node,
+        closure_map,
+    );
+    close_dir_edge(
+        reader,
+        tile,
+        index,
+        current,
+        edge_name,
+        end_node,
+        closure_map,
+    );
 }
 
 fn set_up_test_suite() -> (Map, Arc<GraphReader>) {
@@ -172,11 +188,7 @@ fn avoid_closure(closure_map: &Map, reader: &Arc<GraphReader>, costing: &str) {
             "break",
             None,
         );
-        gurka::assert::raw::expect_path(
-            &result,
-            &["QT", "NQ", "KN", "HK", "EH", "BE", "BC"],
-            "",
-        );
+        gurka::assert::raw::expect_path(&result, &["QT", "NQ", "KN", "HK", "EH", "BE", "BC"], "");
     }
 
     // Close entire stretch of center road
@@ -222,7 +234,14 @@ fn avoid_closure(closure_map: &Map, reader: &Arc<GraphReader>, costing: &str) {
 
     // Change closure factor to 1.0, this means no added penalty to closed edges
     {
-        let req = request(closure_map, "1", "2", true, costing, r#""closure_factor": 1.0, "#);
+        let req = request(
+            closure_map,
+            "1",
+            "2",
+            true,
+            costing,
+            r#""closure_factor": 1.0, "#,
+        );
         let result = do_action(Action::Route, closure_map, &req, Some(reader.clone()), None);
         gurka::assert::raw::expect_path(&result, &["QT", "NQ", "KN", "HK", "EH", "BE"], "");
     }
@@ -230,7 +249,14 @@ fn avoid_closure(closure_map: &Map, reader: &Arc<GraphReader>, costing: &str) {
 
 fn build_params() -> Vec<&'static str> {
     // Return the different costings we want to test closures against
-    vec!["auto", "motorcycle", "motor_scooter", "bus", "truck", "taxi"]
+    vec![
+        "auto",
+        "motorcycle",
+        "motor_scooter",
+        "bus",
+        "truck",
+        "taxi",
+    ]
 }
 
 // INSTANTIATE_TEST_SUITE_P(Test, ClosurePenalty, ValuesIn(buildParams())), run in order like the
