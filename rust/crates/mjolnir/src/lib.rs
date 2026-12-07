@@ -52,6 +52,9 @@ pub mod refs;
 pub mod uniquenames;
 
 pub mod admin;
+pub mod adminbuilder;
+pub mod adminconstants;
+pub mod pbfadminparser;
 pub mod fgb;
 pub mod spatialite;
 pub mod sqlite;

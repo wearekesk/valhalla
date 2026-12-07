@@ -7,7 +7,7 @@
 
 mod names;
 mod num;
-mod reader;
+pub(crate) mod reader;
 mod strings;
 mod way_handlers;
 
