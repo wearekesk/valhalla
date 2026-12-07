@@ -160,6 +160,12 @@ impl TarSource {
     pub fn tile_count(&self) -> usize {
         self.tiles.tiles.len()
     }
+
+    /// Whether a traffic extract with usable tiles is attached.
+    #[must_use]
+    pub fn has_traffic(&self) -> bool {
+        self.traffic.is_some()
+    }
 }
 
 impl TileSource for TarSource {

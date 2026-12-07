@@ -22,8 +22,8 @@ use crate::layered::{LayeredOptions, LayeredSource};
 use crate::object::{Credentials, ObjectStoreConfig, StoreType};
 #[cfg(feature = "object-store")]
 use crate::object::{ObjectTarOptions, ObjectTarSource};
-use crate::{DirSource, StoreError, TileSource};
 use crate::tar::{TarSource, TrafficTarSource};
+use crate::{DirSource, StoreError, TileSource};
 
 /// Dotted lookup with `boost::ptree-style` coercion (numbers and bools may be strings).
 fn lookup<'a>(v: &'a Value, path: &str) -> Option<&'a Value> {
@@ -238,11 +238,20 @@ pub enum Resolved {
     Nothing,
 }
 
+/// Interrupt check for in-flight downloads (`tile_getter_t::interrupt_t`): returns true to abort.
+pub type Interrupt = Arc<dyn Fn() -> bool + Send + Sync>;
+
 /// The resolved source plus the handles a reader needs between requests.
 pub struct ResolvedStore {
     pub source: Arc<dyn TileSource>,
     pub resolved: Resolved,
     pub cache: CacheConfig,
+    /// a `traffic_extract` with usable tiles is attached (`HasLiveTraffic`)
+    pub has_traffic: bool,
+    /// the `tile_extract` in use, when `resolved` is `Extract`
+    pub extract_path: Option<PathBuf>,
+    /// `tile_extract_t::checksum` (only computed with `data_processing.scan_tar`)
+    pub extract_checksum: Option<u64>,
     #[cfg(feature = "http")]
     pub http: Option<Arc<HttpSource>>,
     #[cfg(feature = "object-store")]
@@ -259,6 +268,62 @@ impl std::fmt::Debug for ResolvedStore {
 }
 
 impl ResolvedStore {
+    /// Wraps an arbitrary source, as C++ `GraphReader` accepts an injected `tile_getter_t`.
+    #[must_use]
+    pub fn from_source(
+        source: Arc<dyn TileSource>,
+        resolved: Resolved,
+        cache: CacheConfig,
+    ) -> Self {
+        Self {
+            source,
+            resolved,
+            cache,
+            has_traffic: false,
+            extract_path: None,
+            extract_checksum: None,
+            #[cfg(feature = "http")]
+            http: None,
+            #[cfg(feature = "object-store")]
+            object: None,
+        }
+    }
+
+    /// A `tile_url` source built by the caller (custom `HttpConfig`), optionally behind a
+    /// `tile_dir`, like `resolve` would build it.
+    #[cfg(feature = "http")]
+    #[must_use]
+    pub fn from_http(
+        http: Arc<HttpSource>,
+        rt: &Arc<IoRuntime>,
+        tile_dir: Option<PathBuf>,
+        cache: CacheConfig,
+    ) -> Self {
+        let remote: Arc<dyn TileSource> = Arc::new(BlockingAdapter::new(http.clone(), rt.clone()));
+        let (source, resolved) = match tile_dir {
+            Some(d) => (
+                Arc::new(ChainSource::new(vec![Arc::new(DirSource::new(d)), remote]))
+                    as Arc<dyn TileSource>,
+                Resolved::DirAndUrl,
+            ),
+            None => (remote, Resolved::Url),
+        };
+        let mut r = Self::from_source(source, resolved, cache);
+        r.http = Some(http);
+        r
+    }
+
+    /// `GraphReader::SetInterrupt`: forwarded to the HTTP client, the only backend with
+    /// interruptible transfers.
+    #[allow(clippy::needless_pass_by_value)] // consumed only with the http feature
+    pub fn set_interrupt(&self, interrupt: Option<Interrupt>) {
+        #[cfg(feature = "http")]
+        if let Some(h) = &self.http {
+            h.set_interrupt(interrupt.clone());
+        }
+        let _ = interrupt;
+    }
+
     /// `GraphReader::ClearRetryableFailures` for whichever remote backend is active.
     pub fn clear_retryable_failures(&self) {
         #[cfg(feature = "http")]
@@ -272,17 +337,20 @@ impl ResolvedStore {
     }
 }
 
-fn with_traffic(cfg: &MjolnirStorageConfig, graph: Arc<dyn TileSource>) -> Arc<dyn TileSource> {
+fn with_traffic(
+    cfg: &MjolnirStorageConfig,
+    graph: Arc<dyn TileSource>,
+) -> (Arc<dyn TileSource>, bool) {
     let Some(p) = &cfg.traffic_extract else {
-        return graph;
+        return (graph, false);
     };
     match TrafficTarSource::open(p) {
-        Ok(Some(t)) => Arc::new(ChainSource::new(vec![graph, Arc::new(t)])),
-        Ok(None) => graph,
+        Ok(Some(t)) => (Arc::new(ChainSource::new(vec![graph, Arc::new(t)])), true),
+        Ok(None) => (graph, false),
         Err(e) => {
             warn!("{e}");
             warn!("Traffic tile extract could not be loaded");
-            graph
+            (graph, false)
         }
     }
 }
@@ -295,19 +363,22 @@ pub fn resolve(
     cfg: &MjolnirStorageConfig,
     rt: &Arc<IoRuntime>,
 ) -> Result<ResolvedStore, StoreError> {
-    let done = |source, resolved| ResolvedStore {
-        source,
-        resolved,
-        cache: cfg.cache,
-        #[cfg(feature = "http")]
-        http: None,
-        #[cfg(feature = "object-store")]
-        object: None,
+    let done = |(source, has_traffic): (Arc<dyn TileSource>, bool), resolved| {
+        let mut r = ResolvedStore::from_source(source, resolved, cfg.cache);
+        r.has_traffic = has_traffic;
+        r
     };
 
     if let Some(extract) = &cfg.tile_extract {
         match TarSource::open(extract, cfg.traffic_extract.as_deref(), cfg.scan_tar) {
-            Ok(Some(t)) => return Ok(done(Arc::new(t), Resolved::Extract)),
+            Ok(Some(t)) => {
+                let has_traffic = t.has_traffic();
+                let checksum = t.checksum();
+                let mut r = done((Arc::new(t), has_traffic), Resolved::Extract);
+                r.extract_path = Some(extract.clone());
+                r.extract_checksum = checksum;
+                return Ok(r);
+            }
             Ok(None) => {}
             Err(e) => {
                 error!("{e}");
@@ -363,30 +434,32 @@ pub fn resolve(
     #[cfg(not(feature = "http"))]
     {
         let _ = (url, rt);
-        Err(StoreError::Config("mjolnir.tile_url needs tile-store built with the http feature".into()))
+        Err(StoreError::Config(
+            "mjolnir.tile_url needs tile-store built with the http feature".into(),
+        ))
     }
     #[cfg(feature = "http")]
     {
-    let opts = HttpSourceOptions {
-        tile_url: url.clone(),
-        gzipped: cfg.tile_url_gz,
-        http: cfg.http_config(),
-        tile_dir: cfg.tile_dir.clone(),
-        index_cache_dir: None,
-        verify_build_id: true,
-    };
-    let http = Arc::new(rt.run(HttpSource::connect(opts))?);
-    let remote: Arc<dyn TileSource> = Arc::new(BlockingAdapter::new(http.clone(), rt.clone()));
-    let (graph, resolved) = match dir {
-        Some(d) => (
-            Arc::new(ChainSource::new(vec![d, remote])) as Arc<dyn TileSource>,
-            Resolved::DirAndUrl,
-        ),
-        None => (remote, Resolved::Url),
-    };
-    let mut r = done(with_traffic(cfg, graph), resolved);
-    r.http = Some(http);
-    Ok(r)
+        let opts = HttpSourceOptions {
+            tile_url: url.clone(),
+            gzipped: cfg.tile_url_gz,
+            http: cfg.http_config(),
+            tile_dir: cfg.tile_dir.clone(),
+            index_cache_dir: None,
+            verify_build_id: true,
+        };
+        let http = Arc::new(rt.run(HttpSource::connect(opts))?);
+        let remote: Arc<dyn TileSource> = Arc::new(BlockingAdapter::new(http.clone(), rt.clone()));
+        let (graph, resolved) = match dir {
+            Some(d) => (
+                Arc::new(ChainSource::new(vec![d, remote])) as Arc<dyn TileSource>,
+                Resolved::DirAndUrl,
+            ),
+            None => (remote, Resolved::Url),
+        };
+        let mut r = done(with_traffic(cfg, graph), resolved);
+        r.http = Some(http);
+        Ok(r)
     }
 }
 

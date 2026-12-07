@@ -1,7 +1,7 @@
 //! Thread-safe tile caches with the C++ `TileCache` semantics (`src/baldr/graphreader.cc`):
 //! Flat (default; indexed like `cache_indices_`, never evicts, `Trim` = `Clear`), Simple
-//! (hash map, `Trim` = `Clear`) and LRU (moka, SOFT: trimmed between requests, HARD: kept under
-//! `max_cache_size` on every insert). All variants load misses single-flight.
+//! (hash map, `Trim` = `Clear`) and LRU (`TileCacheLRU`: SOFT evicts only on `Trim`, HARD keeps the
+//! size under `max_cache_size` on every insert). All variants load misses single-flight.
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -79,6 +79,10 @@ impl CacheConfig {
 }
 
 const CHUNK: usize = 4096;
+
+fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
 
 /// Tiles per hierarchy level (`Tiles::TileCount`), levels 0 through the transit level.
 fn level_tile_counts() -> &'static [usize; 4] {
@@ -231,9 +235,107 @@ enum Store<V: Clone + Send + Sync + 'static> {
     Flat(ArcSwap<FlatSlots<V>>),
     Simple(RwLock<HashMap<GraphId, V>>),
     Lru {
-        cache: moka::sync::Cache<GraphId, (V, u32)>,
+        lru: Mutex<Lru<V>>,
         control: LruControl,
     },
+}
+
+const NIL: usize = usize::MAX;
+
+struct LruNode<V> {
+    id: GraphId,
+    value: V,
+    size: usize,
+    prev: usize,
+    next: usize,
+}
+
+/// `TileCacheLRU`: a map into a doubly linked list (most recently used at the head), stored in a
+/// slab so moving an entry needs no allocation.
+struct Lru<V> {
+    map: HashMap<GraphId, usize>,
+    nodes: Vec<Option<LruNode<V>>>,
+    free: Vec<usize>,
+    head: usize,
+    tail: usize,
+    size: usize,
+}
+
+impl<V> Lru<V> {
+    fn new() -> Self {
+        Self {
+            map: HashMap::new(),
+            nodes: Vec::new(),
+            free: Vec::new(),
+            head: NIL,
+            tail: NIL,
+            size: 0,
+        }
+    }
+
+    fn node(&self, i: usize) -> &LruNode<V> {
+        self.nodes[i].as_ref().expect("linked lru slot is occupied")
+    }
+
+    fn node_mut(&mut self, i: usize) -> &mut LruNode<V> {
+        self.nodes[i].as_mut().expect("linked lru slot is occupied")
+    }
+
+    fn unlink(&mut self, i: usize) {
+        let (prev, next) = {
+            let n = self.node(i);
+            (n.prev, n.next)
+        };
+        if prev == NIL {
+            self.head = next;
+        } else {
+            self.node_mut(prev).next = next;
+        }
+        if next == NIL {
+            self.tail = prev;
+        } else {
+            self.node_mut(next).prev = prev;
+        }
+    }
+
+    fn link_front(&mut self, i: usize) {
+        let head = self.head;
+        {
+            let n = self.node_mut(i);
+            n.prev = NIL;
+            n.next = head;
+        }
+        if head == NIL {
+            self.tail = i;
+        } else {
+            self.node_mut(head).prev = i;
+        }
+        self.head = i;
+    }
+
+    /// `MoveToLruHead`.
+    fn move_to_head(&mut self, i: usize) {
+        if self.head != i {
+            self.unlink(i);
+            self.link_front(i);
+        }
+    }
+
+    /// `TrimToFit`: evicts from the tail until `required` more bytes fit.
+    fn trim_to_fit(&mut self, max: usize, required: usize) {
+        while (self.size > max || max - self.size < required) && self.tail != NIL {
+            let i = self.tail;
+            self.unlink(i);
+            let n = self.nodes[i].take().expect("linked lru slot is occupied");
+            self.size -= n.size;
+            self.map.remove(&n.id);
+            self.free.push(i);
+        }
+    }
+
+    fn clear(&mut self) {
+        *self = Self::new();
+    }
 }
 
 /// A shared tile cache. `V` is whatever the reader stores (e.g. `Arc<GraphTile>` or raw bytes);
@@ -261,11 +363,7 @@ impl<V: Clone + Send + Sync + 'static> TileCache<V> {
             CacheKind::Flat => Store::Flat(ArcSwap::from_pointee(FlatSlots::new())),
             CacheKind::Simple => Store::Simple(RwLock::new(HashMap::new())),
             CacheKind::Lru(control) => Store::Lru {
-                cache: moka::sync::Cache::builder()
-                    .max_capacity(cfg.max_cache_size as u64)
-                    .weigher(|_k, v: &(V, u32)| v.1)
-                    .eviction_policy(moka::policy::EvictionPolicy::lru())
-                    .build(),
+                lru: Mutex::new(Lru::new()),
                 control,
             },
         };
@@ -295,14 +393,20 @@ impl<V: Clone + Send + Sync + 'static> TileCache<V> {
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
                 .get(&id)
                 .cloned(),
-            Store::Lru { cache, .. } => cache.get(&id).map(|(v, _)| v),
+            Store::Lru { lru, .. } => {
+                let mut l = lock(lru);
+                let i = *l.map.get(&id)?;
+                l.move_to_head(i);
+                Some(l.node(i).value.clone())
+            }
         }
     }
 
+    /// `Contains`: unlike `get`, does not refresh the LRU position.
     #[must_use]
     pub fn contains(&self, id: GraphId) -> bool {
         match &self.store {
-            Store::Lru { cache, .. } => cache.contains_key(&id),
+            Store::Lru { lru, .. } => lock(lru).map.contains_key(&id),
             _ => self.get(id).is_some(),
         }
     }
@@ -335,16 +439,46 @@ impl<V: Clone + Send + Sync + 'static> TileCache<V> {
                 self.size.fetch_add(size, Ordering::Relaxed);
                 Ok(m.entry(id).or_insert(value).clone())
             }
-            Store::Lru { cache, control } => {
+            Store::Lru { lru, control } => {
                 if size > self.max {
                     return Err(StoreError::Config(
                         "TileCacheLRU: tile size is bigger than max cache size".into(),
                     ));
                 }
-                let w = u32::try_from(size).unwrap_or(u32::MAX);
-                cache.insert(id, (value.clone(), w));
-                if *control == LruControl::Hard {
-                    cache.run_pending_tasks();
+                let hard = *control == LruControl::Hard;
+                let mut l = lock(lru);
+                if let Some(&i) = l.map.get(&id) {
+                    let old = l.node(i).size;
+                    // moved first so trimming cannot evict the entry being updated
+                    l.move_to_head(i);
+                    if hard && size > old {
+                        l.trim_to_fit(self.max, size - old);
+                    }
+                    let n = l.node_mut(i);
+                    n.value = value.clone();
+                    n.size = size;
+                    l.size = l.size - old + size;
+                } else {
+                    if hard {
+                        l.trim_to_fit(self.max, size);
+                    }
+                    let node = LruNode {
+                        id,
+                        value: value.clone(),
+                        size,
+                        prev: NIL,
+                        next: NIL,
+                    };
+                    let i = if let Some(i) = l.free.pop() {
+                        l.nodes[i] = Some(node);
+                        i
+                    } else {
+                        l.nodes.push(Some(node));
+                        l.nodes.len() - 1
+                    };
+                    l.link_front(i);
+                    l.map.insert(id, i);
+                    l.size += size;
                 }
                 Ok(value)
             }
@@ -383,9 +517,7 @@ impl<V: Clone + Send + Sync + 'static> TileCache<V> {
     #[must_use]
     pub fn size(&self) -> usize {
         match &self.store {
-            Store::Lru { cache, .. } => {
-                usize::try_from(cache.weighted_size()).unwrap_or(usize::MAX)
-            }
+            Store::Lru { lru, .. } => lock(lru).size,
             _ => self.size.load(Ordering::Relaxed),
         }
     }
@@ -398,9 +530,6 @@ impl<V: Clone + Send + Sync + 'static> TileCache<V> {
     /// `OverCommitted`: more than `max_cache_size` bytes held.
     #[must_use]
     pub fn over_committed(&self) -> bool {
-        if let Store::Lru { cache, .. } = &self.store {
-            cache.run_pending_tasks();
-        }
         self.size() > self.max
     }
 
@@ -412,10 +541,7 @@ impl<V: Clone + Send + Sync + 'static> TileCache<V> {
                 .write()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
                 .clear(),
-            Store::Lru { cache, .. } => {
-                cache.invalidate_all();
-                cache.run_pending_tasks();
-            }
+            Store::Lru { lru, .. } => lock(lru).clear(),
         }
         self.size.store(0, Ordering::Relaxed);
     }
@@ -424,7 +550,7 @@ impl<V: Clone + Send + Sync + 'static> TileCache<V> {
     /// budget fits.
     pub fn trim(&self) {
         match &self.store {
-            Store::Lru { cache, .. } => cache.run_pending_tasks(),
+            Store::Lru { lru, .. } => lock(lru).trim_to_fit(self.max, 0),
             _ => self.clear(),
         }
     }
@@ -432,10 +558,7 @@ impl<V: Clone + Send + Sync + 'static> TileCache<V> {
     #[must_use]
     pub fn entry_count(&self) -> u64 {
         match &self.store {
-            Store::Lru { cache, .. } => {
-                cache.run_pending_tasks();
-                cache.entry_count()
-            }
+            Store::Lru { lru, .. } => lock(lru).map.len() as u64,
             Store::Simple(m) => m
                 .read()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
