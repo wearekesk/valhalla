@@ -1,4 +1,11 @@
 //! Edge walk (`thor::RouteMatcher`) over synthetic graphs.
+#![allow(
+    clippy::many_single_char_names,
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    clippy::cast_precision_loss,
+    clippy::float_cmp
+)]
 
 mod common;
 
@@ -22,7 +29,7 @@ impl ConditionalEvaluator for NeverActive {
     }
 }
 
-pub fn auto_costing() -> ModeCosting {
+fn auto_costing() -> ModeCosting {
     let mut options = Options {
         costing_type: Type::Auto as i32,
         ..Default::default()

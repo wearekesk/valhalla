@@ -481,13 +481,12 @@ fn init_time_info<R: WalkReader + ?Sized, O: RouteShape>(reader: &R, options: &m
     let edges: Vec<GraphId> = options
         .locations()
         .first()
-        .map(|l| {
+        .map_or_else(Vec::new, |l| {
             correlated_edges(l)
                 .iter()
                 .map(|e| GraphId::from_value(e.graph_id))
                 .collect()
-        })
-        .unwrap_or_default();
+        });
     for graphid in edges {
         if !graphid.is_valid() {
             continue;
@@ -634,8 +633,7 @@ impl RouteMatcher {
         let origin_edges: Vec<PathEdge> = options
             .locations()
             .first()
-            .map(|l| correlated_edges(l).to_vec())
-            .unwrap_or_default();
+            .map_or_else(Vec::new, |l| correlated_edges(l).to_vec());
         let shape = options.shape().to_vec();
         let mut walk = Walk {
             costing,
