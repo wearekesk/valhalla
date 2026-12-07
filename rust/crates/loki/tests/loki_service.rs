@@ -502,7 +502,7 @@ fn loki_worker_status() {
     let (reader, _) = town();
     let w = worker_with(&ALL_ACTIONS, reader);
     let mut r = api(Action::Status, CostingType::None, vec![]);
-    w.status(&mut r);
+    w.status(&mut r).unwrap();
     let s = r.status.clone().unwrap();
     assert_eq!(s.available_actions.len(), 13);
     assert_eq!(s.available_actions[0], "route");
@@ -510,7 +510,7 @@ fn loki_worker_status() {
 
     r.options.as_mut().unwrap().set_verbose(true);
     r.status = None;
-    w.status(&mut r);
+    w.status(&mut r).unwrap();
     let s = r.status.unwrap();
     assert_eq!(
         s.has_has_tiles,
@@ -519,5 +519,39 @@ fn loki_worker_status() {
     assert_eq!(
         s.has_has_transit_tiles,
         Some(proto::status::HasHasTransitTiles::HasTransitTiles(false))
+    );
+}
+
+#[test]
+fn loki_worker_with_configured_deps() {
+    let (reader, _) = town();
+    let reader = Arc::new(reader);
+    let config = make_config(&ALL_ACTIONS);
+    let deps = LokiDeps::from_config(&config, &reader, None);
+    assert!(deps.connectivity.is_some());
+    let mut w = LokiWorker::new(&config, reader, deps).expect("worker");
+    let mut r = api(
+        Action::Route,
+        CostingType::Auto,
+        vec![loc(5.105, 52.1001), loc(5.115, 52.0999)],
+    );
+    sif::parse_costing_options(
+        &serde_json::json!({}),
+        "/costing_options",
+        r.options.as_mut().unwrap(),
+        &mut Vec::new(),
+    )
+    .unwrap();
+    w.route(&mut r).expect("route");
+    for l in &r.options.unwrap().locations {
+        assert_eq!(l.correlation.as_ref().unwrap().edges.len(), 2);
+    }
+
+    let mut r = api(Action::Status, CostingType::None, vec![]);
+    r.options.as_mut().unwrap().set_verbose(true);
+    w.status(&mut r).unwrap();
+    let s = r.status.unwrap();
+    assert!(
+        matches!(s.has_bbox, Some(proto::status::HasBbox::Bbox(ref b)) if b.contains("FeatureCollection"))
     );
 }

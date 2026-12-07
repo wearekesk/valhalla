@@ -650,6 +650,11 @@ impl GraphTile {
         let idx = self
             .edge_index_of(edge)
             .ok_or_else(|| Error::logic("IsClosed called with an edge of another tile"))?;
+        self.is_closed_at(idx)
+    }
+
+    /// `IsClosed` of the edge at `idx` in this tile, for callers holding a copy of the edge.
+    pub fn is_closed_at(&self, idx: u32) -> Result<bool> {
         Ok(self.traffic.trafficspeed(idx)?.closed())
     }
 

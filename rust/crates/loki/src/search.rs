@@ -66,13 +66,6 @@ fn includes_level(tile: &GraphTile, edge: &DirectedEdge, level: f32) -> bool {
         .unwrap_or(false)
 }
 
-fn is_closed(tile: &GraphTile, edge_id: GraphId) -> bool {
-    tile.directededge(edge_id.id() as usize)
-        .ok()
-        .and_then(|e| tile.is_closed(e).ok())
-        .unwrap_or(false)
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum CircleInBbox {
     Outside,
@@ -126,7 +119,7 @@ fn search_filter(
         || (filter.exclude_steps() && edge.use_type() == Use::Steps)
         || (filter.exclude_closures()
             && (costing.base().flow_mask & K_CURRENT_FLOW_MASK) != 0
-            && is_closed(tile, edge_id))
+            && tile.is_closed_at(edge_id.id()).unwrap_or(false))
         || (filter.level() != K_MAX_LEVEL && !includes_level(tile, edge, filter.level()))
         || (filter.exclude_restricted && !costing.meets_access_restrictions(edge, tile, edge_id))
 }

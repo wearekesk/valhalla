@@ -1830,6 +1830,7 @@ dependencies = [
  "protox",
  "serde_json",
  "sif",
+ "skadi",
  "static_aabb2d_index",
  "tempfile",
  "tracing",

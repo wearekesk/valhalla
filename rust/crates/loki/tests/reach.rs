@@ -164,12 +164,14 @@ fn reach_exact_retries_short_directions() {
 }
 
 #[test]
-#[ignore = "needs utrecht fixture (xtask fixtures) and sif auto costing (B1)"]
+#[ignore = "needs utrecht fixture (xtask fixtures)"]
 fn reach_check_all_reach() {
     // every edge of utrecht: non zero reach needs auto access, inbound-only reach means a dead
     // end begin node and outbound-only reach a dead end end node
     let reader = common::utrecht_reader();
-    let costing = costing();
+    let costing = sif::CostFactory::default()
+        .create_type(proto::costing::Type::Auto)
+        .unwrap();
     let mut reach_finder = Reach::new();
     for tile_id in reader.get_tile_set() {
         let tile = reader.get_graph_tile(tile_id).unwrap();

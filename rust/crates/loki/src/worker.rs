@@ -11,7 +11,8 @@ use std::time::Instant;
 
 use baldr::graph_tile_header::VALHALLA_VERSION;
 use baldr::{
-    GraphId, K_DEFAULT_INDOOR_SEARCH_CUTOFF, K_MAX_INDOOR_SEARCH_CUTOFF, K_MAX_LEVEL, TileHierarchy,
+    GraphId, K_DEFAULT_INDOOR_SEARCH_CUTOFF, K_MAX_INDOOR_SEARCH_CUTOFF, K_MAX_LEVEL,
+    TileHierarchy, TileLevel,
 };
 use config::Config;
 use errors::ValhallaError;
@@ -28,11 +29,12 @@ use crate::linear_cost_factors::{RouteMatcher, add_cost_factor_edges};
 use crate::pbf::{LocationExt, OptionsExt, SearchFilterExt, latlng, point_ll, to_ll};
 use crate::polygon_search::edges_in_rings;
 use crate::search::Search;
-use graph_reader::{GraphReader, GraphTilePtr};
+use graph_reader::{ConnectivityMap, GraphReader, GraphTilePtr};
 use midgard::constants::K_METERS_PER_DEGREE_LAT;
 use midgard::encoded::encode;
 use midgard::util::resample_spherical_polyline;
 use midgard::{AABB2, DistanceApproximator, PointLL};
+use skadi::Sample;
 
 /// `sif::CostFactory` (B1): creates costings from request options.
 pub trait CostingFactory: Send + Sync {
@@ -42,22 +44,13 @@ pub trait CostingFactory: Send + Sync {
     fn create(&self, costing: CostingType) -> Result<CostPtr, String>;
 }
 
-/// `baldr::connectivity_map_t`.
-pub trait ConnectivityMap: Send + Sync {
-    /// `get_colors(hierarchy_level, location, radius)`.
-    fn get_colors(&self, level: u8, location: &Location, radius: u32) -> HashSet<usize>;
-    /// `get_color(id)`.
-    fn get_color(&self, id: GraphId) -> usize;
-    /// `to_geojson(hierarchy_level)`.
-    fn to_geojson(&self, level: u8) -> String;
-    /// `level_color_exists(level)`.
-    fn level_color_exists(&self, level: u8) -> bool;
-}
-
-/// `skadi::sample` (A4).
-pub trait ElevationSampler: Send + Sync {
-    /// `get_all(shape)`.
-    fn get_all(&self, shape: &[PointLL]) -> Vec<f64>;
+impl CostingFactory for sif::CostFactory {
+    fn create_mode_costing(&self, options: &Options) -> Result<(ModeCosting, TravelMode), String> {
+        sif::CostFactory::create_mode_costing(self, options).map_err(|e| e.to_string())
+    }
+    fn create(&self, costing: CostingType) -> Result<CostPtr, String> {
+        self.create_type(costing).map_err(|e| e.to_string())
+    }
 }
 
 /// What `loki_worker_t` builds from other modules.
@@ -65,10 +58,43 @@ pub trait ElevationSampler: Send + Sync {
 pub struct LokiDeps {
     pub factory: Arc<dyn CostingFactory>,
     /// `None` when `loki.use_connectivity` is false.
-    pub connectivity: Option<Arc<dyn ConnectivityMap>>,
-    pub sample: Option<Arc<dyn ElevationSampler>>,
+    pub connectivity: Option<Arc<ConnectivityMap>>,
+    /// `None` answers every height with the no data value.
+    pub sample: Option<Arc<Sample>>,
     /// `thor::RouteMatcher` for `cost_factor_lines`.
     pub route_matcher: Option<Arc<dyn RouteMatcher>>,
+}
+
+impl LokiDeps {
+    /// What the `loki_worker_t` constructor builds: the sif factory, the connectivity map over
+    /// `reader` unless `loki.use_connectivity` is false, and the sampler of
+    /// `additional_data.elevation`. `route_matcher` comes from thor.
+    pub fn from_config(
+        config: &Config,
+        reader: &GraphReader,
+        route_matcher: Option<Arc<dyn RouteMatcher>>,
+    ) -> Self {
+        Self {
+            factory: Arc::new(sif::CostFactory::default()),
+            connectivity: config
+                .get_or("loki.use_connectivity", true)
+                .then(|| Arc::new(ConnectivityMap::new(reader))),
+            sample: Some(Arc::new(Sample::from_config(config.as_value()))),
+            route_matcher,
+        }
+    }
+}
+
+/// The hierarchy level object of a level id, the transit level included.
+fn tile_level(level: u8) -> &'static TileLevel {
+    let transit = TileHierarchy::get_transit_level();
+    if level == transit.level {
+        transit
+    } else {
+        TileHierarchy::levels()
+            .get(usize::from(level))
+            .unwrap_or(transit)
+    }
 }
 
 /// `add_warning(api, code, extra)`.
@@ -1051,7 +1077,7 @@ impl LokiWorker {
     ) {
         if let Some(map) = &self.deps.connectivity {
             for l in locations {
-                for color in map.get_colors(level, l, radius) {
+                for color in map.get_colors(tile_level(level), l, radius as f32) {
                     *counts.entry(color).or_insert(0) += 1;
                 }
             }
@@ -1766,7 +1792,7 @@ impl LokiWorker {
     }
 
     /// `status`: fills `api.status`. Draining/shutting down (error 102) is the service's job.
-    pub fn status(&self, api: &mut Api) {
+    pub fn status(&self, api: &mut Api) -> Result<(), ValhallaError> {
         let verbose = api.options.as_ref().is_some_and(OptionsExt::verbose);
         let status = api.status.get_or_insert_with(Default::default);
         status.version = VALHALLA_VERSION.to_string();
@@ -1780,14 +1806,17 @@ impl LokiWorker {
         }
         // only return more info if explicitly asked for (can be very expensive)
         if !verbose || !self.allow_status_verbose {
-            return;
+            return Ok(());
         }
         let tile = self.status_tile();
         let transit_level = TileHierarchy::get_transit_level().level;
         if let Some(map) = &self.deps.connectivity {
-            status.has_bbox = Some(status::HasBbox::Bbox(map.to_geojson(2)));
+            let bbox = map
+                .to_geojson(2)
+                .map_err(|e| ValhallaError::new(199, &e.to_string()))?;
+            status.has_bbox = Some(status::HasBbox::Bbox(bbox));
             status.has_has_transit_tiles = Some(status::HasHasTransitTiles::HasTransitTiles(
-                map.level_color_exists(transit_level),
+                map.level_color_exists(u32::from(transit_level)),
             ));
         } else {
             let has = *self
@@ -1810,6 +1839,7 @@ impl LokiWorker {
         status.has_osm_changeset = Some(status::HasOsmChangeset::OsmChangeset(
             tile.as_ref().map_or(0, |t| t.header().dataset_id()),
         ));
+        Ok(())
     }
 
     /// The location a point maps to when the response needs one (`to_ll` helper for callers).
