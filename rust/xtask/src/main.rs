@@ -1,5 +1,7 @@
 //! `cargo xtask <task>`.
 //!
+//! `gurka-inventory [--summary] [--check]` lists the C++ gurka tests without a Rust port.
+//!
 //! `fixtures [name...]` reproduces the fixture targets of `test/CMakeLists.txt` with the Rust
 //! tools. The output root plays the role of `CMAKE_BINARY_DIR` (default `rust/target/fixtures`,
 //! override with `VALHALLA_FIXTURES_DIR`), so tiles land in `<root>/test/data/<name>_tiles`.
@@ -10,6 +12,8 @@
 //! `https://github.com/evansiroky/timezone-boundary-builder/releases/download/2026f/timezones-with-oceans.shapefile.zip`
 //! by hand and put it there as `timezones-with-oceans-2026f.shapefile.zip`, or point
 //! `VALHALLA_TZ_ZIP` at it.
+
+mod gurka_inventory;
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -260,7 +264,12 @@ fn main() -> std::process::ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let result = match args.first().map(String::as_str) {
         Some("fixtures") => fixtures(&args[1..]),
-        _ => Err("usage: cargo xtask fixtures [fixture...]".into()),
+        Some("gurka-inventory") => Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../..")
+            .canonicalize()
+            .map_err(|e| e.to_string())
+            .and_then(|source| gurka_inventory::run(&source, &args[1..])),
+        _ => Err("usage: cargo xtask fixtures [fixture...] | gurka-inventory [--summary] [--check]".into()),
     };
     match result {
         Ok(()) => std::process::ExitCode::SUCCESS,
