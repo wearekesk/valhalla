@@ -18,7 +18,7 @@ use crate::pbf::{
 };
 use crate::reach::{DirectedReach, K_INBOUND, K_OUTBOUND, Reach};
 use crate::street_name;
-use graph_reader::{GraphReader, GraphTilePtr};
+use graph_reader::{GraphReader, GraphTilePtr, TileEdge};
 use midgard::constants::{K_METERS_PER_DEGREE_LAT, K_RAD_PER_DEG};
 use midgard::tiles::ClosestFirstGenerator;
 use midgard::util::{Projector, sqr, tangent_angle};
@@ -205,7 +205,7 @@ struct Candidate {
     bounding_circle: (PointLL, u16),
     prefiltered: bool,
     edge_id: GraphId,
-    edge: Option<DirectedEdge>,
+    edge: Option<TileEdge>,
     edge_info: Option<EdgeInfoRef>,
     tile: Option<GraphTilePtr>,
 }
@@ -447,7 +447,7 @@ impl BinHandler {
         let filter = loc_search_filter(location);
         // add edges entering/leaving this node
         for i in 0..node.edge_count() {
-            let Ok(edge) = tile.directededge((node.edge_index() + i) as usize).copied() else {
+            let Some(edge) = TileEdge::new(tile.clone(), (node.edge_index() + i) as usize) else {
                 continue;
             };
             // get some info about this edge and the opposing
@@ -455,7 +455,7 @@ impl BinHandler {
             id.set_id(node.edge_index() + i);
             let info = EdgeInfoRef {
                 tile: tile.clone(),
-                edge,
+                edge: *edge,
             };
             let shape = info.shape();
             if shape.len() < 2 {
@@ -585,7 +585,7 @@ impl BinHandler {
         if dist > f64::from(location.search_cutoff()) {
             return;
         }
-        let (Some(edge), Some(edge_info)) = (candidate.edge, candidate.edge_info.as_ref()) else {
+        let (Some(edge), Some(edge_info)) = (candidate.edge.clone(), candidate.edge_info.as_ref()) else {
             return;
         };
         let Some(tile) = candidate.tile.clone() else {
@@ -905,7 +905,7 @@ impl BinHandler {
 
             // lots of places below where we might like to know about the opp edge
             // (the opposing edge and its id are always looked up again before being read)
-            let mut opp_edge: Option<DirectedEdge>;
+            let mut opp_edge: Option<TileEdge>;
             let mut opp_tile: Option<GraphTilePtr> = tile.clone();
             let mut opp_edgeid: GraphId;
 
@@ -913,7 +913,7 @@ impl BinHandler {
             let Some(cur_tile) = tile.clone() else {
                 continue;
             };
-            let Ok(mut edge) = cur_tile.directededge(edge_id.id() as usize).copied() else {
+            let Some(mut edge) = TileEdge::new(cur_tile.clone(), edge_id.id() as usize) else {
                 continue;
             };
             if !costing.allowed_edge(&edge, &cur_tile, edge_id, K_DISALLOW_SHORTCUT) {
@@ -976,7 +976,7 @@ impl BinHandler {
             // get some shape of the edge
             let edge_info = EdgeInfoRef {
                 tile: edge_tile.clone(),
-                edge,
+                edge: *edge,
             };
             let shape = edge_info.shape();
 
@@ -1072,10 +1072,10 @@ impl BinHandler {
                         bounding_circle: bc,
                         prefiltered: false,
                         edge_id,
-                        edge: Some(edge),
+                        edge: Some(edge.clone()),
                         edge_info: Some(EdgeInfoRef {
                             tile: edge_tile.clone(),
-                            edge,
+                            edge: *edge,
                         }),
                         tile: Some(edge_tile.clone()),
                     });
@@ -1090,7 +1090,7 @@ impl BinHandler {
 
                 // if its empty append
                 if batch.is_empty() {
-                    c.edge = Some(edge);
+                    c.edge = Some(edge.clone());
                     c.edge_id = edge_id;
                     c.edge_info = Some(edge_info.clone());
                     c.tile = Some(edge_tile.clone());
@@ -1112,7 +1112,7 @@ impl BinHandler {
 
                 // it has to either be better or in the radius to move on
                 if in_radius || better {
-                    c.edge = Some(edge);
+                    c.edge = Some(edge.clone());
                     c.edge_id = edge_id;
                     c.edge_info = Some(edge_info.clone());
                     c.tile = Some(edge_tile.clone());
@@ -1293,7 +1293,7 @@ impl BinHandler {
             }
             let mut candidate = cand;
             // it's possible that it isnt reachable but the opposing is, switch to that if so
-            let Some(edge) = candidate.edge else {
+            let Some(edge) = candidate.edge.clone() else {
                 continue;
             };
             let r = self.get_reach(reader, candidate.edge_id, &edge);
@@ -1361,7 +1361,7 @@ impl BinHandler {
             let pp_pt = point_ll(&loc_ll(location));
             let snap = f64::from(location.node_snap_tolerance());
             for candidate in pp.reachable.clone() {
-                let (Some(edge), Some(info)) = (candidate.edge, candidate.edge_info.as_ref())
+                let (Some(edge), Some(info)) = (candidate.edge.clone(), candidate.edge_info.as_ref())
                 else {
                     continue;
                 };

@@ -659,14 +659,23 @@ impl GraphTile {
         ComplexRestrictionView::new(self.complex_restriction_bytes(forward), id, modes, forward)
     }
 
-    /// Index of `edge` within this tile's directed edges, if it is one of them.
+    /// Index of `edge` within this tile's directed edges, found by address like the C++ pointer
+    /// arithmetic. `edge` must be a reference into this tile, never a copy: debug builds panic
+    /// otherwise, release builds return `None`.
     #[must_use]
     pub fn edge_index_of(&self, edge: &DirectedEdge) -> Option<u32> {
         let edges = self.directed_edges();
         let base = edges.as_ptr() as usize;
         let p = std::ptr::from_ref(edge) as usize;
         let size = std::mem::size_of::<DirectedEdge>();
-        if p < base || p >= base + edges.len() * size {
+        let inside = p >= base && p < base + std::mem::size_of_val(edges);
+        debug_assert!(
+            inside,
+            "DirectedEdge passed to tile {} is not tile-resident (a copy, or an edge of another tile); \
+             pass the reference from GraphTile::directededge",
+            self.id
+        );
+        if !inside {
             return None;
         }
         u32::try_from((p - base) / size).ok()
@@ -758,12 +767,12 @@ impl GraphTile {
         let mut partial_live_speed: u32 = 0;
         let mut partial_live_pct: f32 = 0.;
         let invalid_time = seconds == K_INVALID_SECONDS_OF_WEEK;
-        let edge_idx = self.edge_index_of(de);
         if !invalid_time
             && (flow_mask & K_CURRENT_FLOW_MASK) != 0
             && self.traffic.is_present()
             && live_traffic_multiplier != 0.
-            && let Some(live_speed) = edge_idx.and_then(|i| self.traffic.trafficspeed(i).ok())
+            && let Some(live_speed) =
+                self.edge_index_of(de).and_then(|i| self.traffic.trafficspeed(i).ok())
             && live_speed.speed_valid()
         {
             partial_live_speed = u32::from(live_speed.get_overall_speed());
@@ -792,7 +801,7 @@ impl GraphTile {
         if !invalid_time
             && (flow_mask & K_PREDICTED_FLOW_MASK) != 0
             && de.has_predicted_speed()
-            && let Some(idx) = edge_idx
+            && let Some(idx) = self.edge_index_of(de)
         {
             seconds %= u64::from(midgard::constants::K_SECONDS_PER_WEEK);
             let speed = PredictedSpeeds::new(self.predicted_speed_offsets(), self.predicted_speed_profiles())

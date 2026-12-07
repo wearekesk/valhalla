@@ -208,7 +208,7 @@ impl TimeDistanceBSSMatrix {
             return Ok(());
         }
 
-        let mut opp_pred_edge: Option<DirectedEdge> = None;
+        let mut opp_pred_edge: Option<&DirectedEdge> = None;
         if !forward {
             let mut idx = nodeinfo.edge_index();
             for _ in 0..nodeinfo.edge_count() {
@@ -222,7 +222,7 @@ impl TimeDistanceBSSMatrix {
                 }
                 idx += 1;
             }
-            opp_pred_edge = tile.directededge(idx as usize).ok().copied();
+            opp_pred_edge = tile.directededge(idx as usize).ok();
         }
 
         let base_edge = GraphId::new(node.tileid(), node.level(), nodeinfo.edge_index());
@@ -233,7 +233,7 @@ impl TimeDistanceBSSMatrix {
         }
         for i in 0..nodeinfo.edge_count() {
             let edgeid = GraphId::new(node.tileid(), node.level(), nodeinfo.edge_index() + i);
-            let directededge = *tile.directededge(edgeid.id() as usize).map_err(std_error)?;
+            let directededge = tile.directededge(edgeid.id() as usize).map_err(std_error)?;
             let es = if mode == TravelMode::Pedestrian {
                 self.pedestrian_edgestatus.get(edgeid, 0)
             } else {
@@ -247,7 +247,7 @@ impl TimeDistanceBSSMatrix {
             // invalid
             let opp_edge_id = GraphId::INVALID;
             let mut t2: Option<Arc<GraphTile>> = None;
-            let mut opp_edge: Option<DirectedEdge> = None;
+            let mut opp_edge: Option<&DirectedEdge> = None;
             if !forward {
                 t2 = if directededge.leaves_tile() {
                     reader.get_graph_tile(directededge.endnode())
@@ -257,18 +257,15 @@ impl TimeDistanceBSSMatrix {
                 let Some(t) = &t2 else {
                     continue;
                 };
-                let shadowed_opp_edge_id = t.opposing_edge_id(&directededge).map_err(std_error)?;
-                opp_edge = Some(
-                    *t.directededge(shadowed_opp_edge_id.id() as usize)
-                        .map_err(std_error)?,
-                );
+                let shadowed_opp_edge_id = t.opposing_edge_id(directededge).map_err(std_error)?;
+                opp_edge = Some(t.directededge(shadowed_opp_edge_id.id() as usize).map_err(std_error)?);
             }
 
             let mut restriction_idx = K_INVALID_RESTRICTION;
             let mut destonly_restriction_mask = 0u8;
             if forward {
                 if !current_costing.allowed(
-                    &directededge,
+                    directededge,
                     pred,
                     &tile,
                     edgeid,
@@ -278,7 +275,7 @@ impl TimeDistanceBSSMatrix {
                     &mut destonly_restriction_mask,
                     None,
                 ) || current_costing.base().restricted(
-                    &directededge,
+                    directededge,
                     pred,
                     &self.edgelabels,
                     &tile,
@@ -295,7 +292,7 @@ impl TimeDistanceBSSMatrix {
                     continue;
                 };
                 if !current_costing.allowed_reverse(
-                    &directededge,
+                    directededge,
                     pred,
                     oe,
                     t,
@@ -306,7 +303,7 @@ impl TimeDistanceBSSMatrix {
                     &mut destonly_restriction_mask,
                     None,
                 ) || current_costing.base().restricted(
-                    &directededge,
+                    directededge,
                     pred,
                     &self.edgelabels,
                     &tile,
@@ -322,9 +319,9 @@ impl TimeDistanceBSSMatrix {
 
             let (edge_cost, transition_cost) = if forward {
                 (
-                    current_costing.edge_cost(&directededge, edgeid, &tile),
+                    current_costing.edge_cost(directededge, edgeid, &tile),
                     current_costing.transition_cost(
-                        &directededge,
+                        directededge,
                         &nodeinfo,
                         pred,
                         &tile,
@@ -343,7 +340,7 @@ impl TimeDistanceBSSMatrix {
                         directededge.localedgeidx(),
                         &nodeinfo,
                         oe,
-                        &ope,
+                        ope,
                         pred,
                         t,
                         limited,
@@ -383,7 +380,7 @@ impl TimeDistanceBSSMatrix {
             self.edgelabels.push(EdgeLabel::new(
                 pred_idx,
                 edgeid,
-                &directededge,
+                directededge,
                 newcost,
                 newcost.cost,
                 mode,
@@ -518,7 +515,7 @@ impl TimeDistanceBSSMatrix {
                     let tile = reader
                         .get_graph_tile(pred.edgeid())
                         .ok_or_else(|| std_exception("Destination edge tile not found"))?;
-                    let edge = *tile
+                    let edge = tile
                         .directededge(pred.edgeid().id() as usize)
                         .map_err(std_error)?;
                     if self.update_destinations(
@@ -526,7 +523,7 @@ impl TimeDistanceBSSMatrix {
                         origin,
                         destinations,
                         &dests,
-                        &edge,
+                        edge,
                         &tile,
                         &pred,
                         matrix_locations,
@@ -610,7 +607,7 @@ impl TimeDistanceBSSMatrix {
             let tile = reader
                 .get_graph_tile(edgeid)
                 .ok_or_else(|| std_exception("Origin edge tile not found"))?;
-            let directededge = *tile.directededge(edgeid.id() as usize).map_err(std_error)?;
+            let directededge = tile.directededge(edgeid.id() as usize).map_err(std_error)?;
 
             let Some(endtile) = reader.get_graph_tile(directededge.endnode()) else {
                 continue;
@@ -625,7 +622,7 @@ impl TimeDistanceBSSMatrix {
             if forward {
                 let percent_along = 1.0 - edge.percent_along;
                 cost = pedestrian.partial_edge_cost_at(
-                    &directededge,
+                    directededge,
                     edgeid,
                     &tile,
                     &time_info,
@@ -635,7 +632,7 @@ impl TimeDistanceBSSMatrix {
                 );
                 dist = (f64::from(directededge.length()) * percent_along) as u32 as f32;
                 label_id = edgeid;
-                label_edge = directededge;
+                label_edge = *directededge;
             } else {
                 let mut t = Some(endtile.clone());
                 let opp_edge_id = reader.get_opposing_edge_id(edgeid, &mut t);
@@ -657,7 +654,7 @@ impl TimeDistanceBSSMatrix {
                 );
                 dist = (f64::from(directededge.length()) * edge.percent_along) as u32 as f32;
                 label_id = opp_edge_id;
-                label_edge = opp_dir_edge;
+                label_edge = *opp_dir_edge;
             }
 
             cost.cost = (f64::from(cost.cost) + edge.distance) as f32;
@@ -733,8 +730,8 @@ impl TimeDistanceBSSMatrix {
                 let tile = reader
                     .get_graph_tile(edgeid)
                     .ok_or_else(|| std_exception("Destination edge tile not found"))?;
-                let directededge = *tile.directededge(edgeid.id() as usize).map_err(std_error)?;
-                let mut c = pedestrian.edge_cost(&directededge, edgeid, &tile).cost;
+                let directededge = tile.directededge(edgeid.id() as usize).map_err(std_error)?;
+                let mut c = pedestrian.edge_cost(directededge, edgeid, &tile).cost;
 
                 if !forward {
                     let mut t = None;

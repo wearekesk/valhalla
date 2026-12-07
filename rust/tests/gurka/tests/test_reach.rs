@@ -14,6 +14,7 @@ use proto::costing::{
     HasFilterClosures, HasOptions, Options as CostingOptions, Type as CostingType,
 };
 use sif::costing::CostFactory;
+use thor::dijkstras::DijkstrasReach;
 
 const DEFAULT_SPEED: u32 = 36;
 const TILE_DIR: &str = "test/data/reach_with_closures";
@@ -167,7 +168,8 @@ fn costing(filter_closures: bool) -> sif::dynamic_cost::CostPtr {
 fn reach_of(t: &TestReach, from: &str, to: &str, filter_closures: bool) -> (u16, u16) {
     let costing = costing(filter_closures);
     let (id, edge) = find_edge_by_nodes(&t.reader, &t.closure_map.nodes, from, to);
-    let reach = Reach::new().reach(
+    // C++ `Reach` is a `thor::Dijkstras`, so its exact retry expansion is always available
+    let reach = Reach::new().with_exact_expansion(Box::new(DijkstrasReach::default())).reach(
         &edge,
         id,
         50,
@@ -192,7 +194,6 @@ fn test_reach_reach_with_no_closures() {
 }
 
 #[test]
-#[ignore = "loki Reach inbound pass checks closures on a copy of the opposing edge (GraphReader::get_opposing_edge_with), so GraphTile::is_closed errors and HI inbound reach is 9 instead of 7"]
 fn test_reach_reach_with_closures() {
     let f = fixture();
     let map = &f.0.closure_map;

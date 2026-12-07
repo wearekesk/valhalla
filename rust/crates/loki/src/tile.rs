@@ -1143,7 +1143,7 @@ fn build_layers(
         let mut process_single_line = |tile: &mut TileBuilder, line: &[Point]| {
             let reverse = opp_edge
                 .as_ref()
-                .map(|oe| (opp_edge_id, oe, &reverse_traffic));
+                .map(|oe| (opp_edge_id, &**oe, &reverse_traffic));
             if edge.is_shortcut() {
                 layers.shortcuts.add_feature(
                     tile,

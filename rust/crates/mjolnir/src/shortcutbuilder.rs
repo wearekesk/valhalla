@@ -241,23 +241,23 @@ struct Chain {
 /// `ConnectEdges`: appends the next edge of the chain.
 fn connect_edges(reader: &mut TileCache, startnode: GraphId, edgeid: GraphId, c: &mut Chain) -> Result<()> {
     let tile = get_tile(reader, startnode)?;
-    let de = *tile.directededge(edgeid.id() as usize)?;
+    let de = tile.directededge(edgeid.id() as usize)?;
     let nodeinfo = tile.node(startnode.id() as usize)?;
-    let turn_duration = sif::osrm_car_duration::osrm_car_turn_duration(&de, nodeinfo, c.opp_local_idx);
+    let turn_duration = sif::osrm_car_duration::osrm_car_turn_duration(de, nodeinfo, c.opp_local_idx);
     c.total_duration += turn_duration;
-    let speed = tile.get_speed(&de, K_NO_FLOW_MASK, K_INVALID_SECONDS_OF_WEEK, false, None, 0);
+    let speed = tile.get_speed(de, K_NO_FLOW_MASK, K_INVALID_SECONDS_OF_WEEK, false, None, 0);
     let edge_duration = f64::from(de.length()) / (f64::from(speed) * K_KPH_TO_METERS_PER_SEC);
     c.total_duration = (f64::from(c.total_duration) + edge_duration) as f32;
 
     c.total_truck_duration += turn_duration;
-    let truck_speed = tile.get_speed(&de, K_NO_FLOW_MASK, K_INVALID_SECONDS_OF_WEEK, true, None, 0);
+    let truck_speed = tile.get_speed(de, K_NO_FLOW_MASK, K_INVALID_SECONDS_OF_WEEK, true, None, 0);
     let edge_duration_truck = f64::from(de.length()) / (f64::from(truck_speed) * K_KPH_TO_METERS_PER_SEC);
     c.total_truck_duration = (f64::from(c.total_truck_duration) + edge_duration_truck) as f32;
 
     c.opp_local_idx = de.opp_local_idx();
     c.restrictions = de.restrictions();
 
-    let mut edgeshape = tile.edgeinfo(&de)?.shape()?;
+    let mut edgeshape = tile.edgeinfo(de)?.shape()?;
     if !de.forward() {
         edgeshape.reverse();
     }
@@ -293,7 +293,7 @@ fn add_shortcut_edges(
     let mut total_edge_count = 0u32;
     for i in 0..edge_count {
         let edge_id = GraphId::new(start_node.tileid(), start_node.level(), edge_index + i);
-        let directededge = *tile.directededge(edge_id.id() as usize)?;
+        let directededge = tile.directededge(edge_id.id() as usize)?;
         if !directededge.can_form_shortcut() {
             continue;
         }
@@ -302,20 +302,20 @@ fn add_shortcut_edges(
             continue;
         }
         total_edge_count += 1;
-        let mut newedge = directededge;
+        let mut newedge = *directededge;
 
         let edge_length = newedge.length();
         let average_density = edge_length.wrapping_mul(newedge.density()) as f32;
-        let speed = tile.get_speed(&directededge, K_NO_FLOW_MASK, K_INVALID_SECONDS_OF_WEEK, false, None, 0);
+        let speed = tile.get_speed(directededge, K_NO_FLOW_MASK, K_INVALID_SECONDS_OF_WEEK, false, None, 0);
         let total_duration = (f64::from(edge_length) / (f64::from(speed) * K_KPH_TO_METERS_PER_SEC)) as f32;
         let truck_cap = if directededge.truck_speed() != 0 { directededge.truck_speed() } else { K_MAX_ASSUMED_TRUCK_SPEED };
         let truck_speed = tile
-            .get_speed(&directededge, K_NO_FLOW_MASK, K_INVALID_SECONDS_OF_WEEK, true, None, 0)
+            .get_speed(directededge, K_NO_FLOW_MASK, K_INVALID_SECONDS_OF_WEEK, true, None, 0)
             .min(truck_cap);
         let total_truck_duration =
             (f64::from(edge_length) / (f64::from(truck_speed) * K_KPH_TO_METERS_PER_SEC)) as f32;
 
-        let edgeinfo = tile.edgeinfo(&directededge)?;
+        let edgeinfo = tile.edgeinfo(directededge)?;
         let mut shape = edgeinfo.shape()?;
         if !directededge.forward() {
             shape.reverse();

@@ -63,10 +63,10 @@ fn graph_reader_modify_tile_pointer_by_reference() {
             let mut tile = None;
             let (_, actual_op_edge) = reader.get_opposing_edge_with(edge_id, &mut tile);
             assert_eq!(opp_edge_id.tile_base(), tile_id(&tile));
-            assert_eq!(Some(*opp_edge), actual_op_edge);
+            assert_eq!(Some(*opp_edge), actual_op_edge.as_deref().copied());
             reader.get_opposing_edge_id(edge_id, &mut tile);
             assert_eq!(opp_edge_id.tile_base(), tile_id(&tile));
-            assert_eq!(Some(*opp_edge), actual_op_edge);
+            assert_eq!(Some(*opp_edge), actual_op_edge.as_deref().copied());
         }
         {
             let mut tile = None;
