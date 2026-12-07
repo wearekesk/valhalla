@@ -720,6 +720,24 @@ impl PathAlgorithm for MultimodalAStar {
         mode: TravelMode,
         options: &Options,
     ) -> Result<Vec<Vec<PathInfo>>, ValhallaError> {
+        let paths = self.search(origin, destination, reader, mode_costing, mode, options);
+        // the caller changes the costings in place between passes
+        self.start_costing = None;
+        self.other_costing = None;
+        paths
+    }
+}
+
+impl MultimodalAStar {
+    fn search(
+        &mut self,
+        origin: &mut Location,
+        destination: &mut Location,
+        reader: &GraphReader,
+        mode_costing: &ModeCosting,
+        mode: TravelMode,
+        options: &Options,
+    ) -> Result<Vec<Vec<PathInfo>>, ValhallaError> {
         let costing = CostingType::try_from(options.costing_type).unwrap_or(CostingType::None);
         self.start_mode = mode;
         self.mode = mode;
