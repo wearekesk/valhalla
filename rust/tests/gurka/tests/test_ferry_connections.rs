@@ -130,7 +130,11 @@ fn edges_were_reclassified(custom_tags: &Tags, allowed: &str) -> bool {
 
     eprintln!("Model {allowed}");
 
-    let map = build(&layout, &ways, "test/data/gurka_reclassify_ferry_connections");
+    let map = build(
+        &layout,
+        &ways,
+        "test/data/gurka_reclassify_ferry_connections",
+    );
     let graph_reader = reader(&map);
 
     let node_pairs = [["B", "b"], ["G", "g"], ["D", "E"], ["I", "J"]];
@@ -181,7 +185,11 @@ fn standalone_short_ferry() {
 
     let layout = map_to_coordinates_default(ascii_map, 100.0);
 
-    let map = build(&layout, &ways, "test/data/gurka_reclassify_ferry_connections");
+    let map = build(
+        &layout,
+        &ways,
+        "test/data/gurka_reclassify_ferry_connections",
+    );
     let graph_reader = reader(&map);
 
     let (bc_edge_id, bc_edge) = find_edge_by_nodes(&graph_reader, &layout, "B", "C");
@@ -326,7 +334,11 @@ fn standalone_reclassify_ferry_connection_route_modes() {
     }
 
     let layout = map_to_coordinates_default(ascii_map, 1000.0);
-    let map = build(&layout, &ways, "test/data/gurka_reclassify_ferry_connections");
+    let map = build(
+        &layout,
+        &ways,
+        "test/data/gurka_reclassify_ferry_connections",
+    );
 
     // working modes
     for mode in ["auto", "motorcycle", "taxi", "bus", "hov"] {
@@ -417,17 +429,20 @@ fn standalone_reclassify_ferry_untag_dest_only() {
 
     // see if BC was untagged and upclassed
     let tagged = find_edge(&reader, &layout, "BC", "C");
-    assert!(!tagged.1.unwrap().destonly(), "Edge BC shouldn't be destonly");
-    assert!(tagged.0.level() == u32::from(level_0()));
+    assert!(
+        !tagged.1.unwrap().destonly(),
+        "Edge BC shouldn't be destonly"
+    );
+    assert_eq!(tagged.0.level(), u32::from(level_0()));
 
     // see if FX & XG are still tagged and low class
     let untagged = find_edge(&reader, &layout, "FG", "G");
     assert!(untagged.1.unwrap().destonly(), "Edge FG should be destonly");
-    assert!(untagged.0.level() != u32::from(level_0()));
+    assert_ne!(untagged.0.level(), u32::from(level_0()));
 
     // see if FKLG is upclassed
     let upclassed = find_edge(&reader, &layout, "FKLG", "G");
-    assert!(upclassed.0.level() == u32::from(level_0()));
+    assert_eq!(upclassed.0.level(), u32::from(level_0()));
 
     // we expect to take the shorter route on the left and the detour on the right
     let modes = ["auto", "motorcycle", "taxi", "bus", "hov", "truck"];
@@ -569,7 +584,11 @@ fn standalone_reclassify_separate_inbound_and_outbound() {
     ways.insert("JIH".into(), primary);
 
     let layout = map_to_coordinates_default(ascii_map, 500.0);
-    let map = build(&layout, &ways, "test/data/gurka_reclassify_inbound_outbound");
+    let map = build(
+        &layout,
+        &ways,
+        "test/data/gurka_reclassify_inbound_outbound",
+    );
     let reader = reader(&map);
 
     // make sure that both service roads get reclassified

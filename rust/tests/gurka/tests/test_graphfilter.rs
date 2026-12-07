@@ -1,5 +1,7 @@
 //! Port of `test/gurka/test_graphfilter.cc`.
 
+#![allow(clippy::too_many_lines)]
+
 use std::panic::AssertUnwindSafe;
 use std::sync::{Mutex, MutexGuard};
 
@@ -7,8 +9,8 @@ use baldr::GraphId;
 use graph_reader::GraphReader;
 use gurka::detail::map_to_coordinates;
 use gurka::{
-    Map, NodeLayout, Nodes, Relation, RelationMember, Relations, Ways, buildtiles_with,
-    find_edge, find_edge_by_nodes, find_edge_with, find_node, node_member, way_member,
+    Map, NodeLayout, Nodes, Relation, RelationMember, Relations, Ways, buildtiles_with, find_edge,
+    find_edge_by_nodes, find_edge_with, find_node, node_member, way_member,
 };
 use midgard::pointll::PointLL;
 use proto::options::Action;
@@ -31,7 +33,10 @@ fn build(
     relations: &Relations,
     include_pedestrian: &str,
 ) -> Map {
-    let admin = format!("{}test/data/language_admin.sqlite", test_utils::source_dir());
+    let admin = format!(
+        "{}test/data/language_admin.sqlite",
+        test_utils::source_dir()
+    );
     buildtiles_with(
         layout,
         ways,
@@ -133,7 +138,15 @@ fn standalone_simple_filter() {
     // all footways will be deleted.  check for DO
     {
         let graph_reader = reader(&map);
-        let found = find_edge_with(&graph_reader, &map.nodes, "DO", "O", GraphId::INVALID, 0, false);
+        let found = find_edge_with(
+            &graph_reader,
+            &map.nodes,
+            "DO",
+            "O",
+            GraphId::INVALID,
+            0,
+            false,
+        );
         expect_edges(&found, false);
     }
 
@@ -146,7 +159,15 @@ fn standalone_simple_filter() {
     // all footways will not be deleted
     {
         let graph_reader = reader(&map);
-        let found = find_edge_with(&graph_reader, &map.nodes, "DO", "O", GraphId::INVALID, 0, false);
+        let found = find_edge_with(
+            &graph_reader,
+            &map.nodes,
+            "DO",
+            "O",
+            GraphId::INVALID,
+            0,
+            false,
+        );
         expect_edges(&found, true);
     }
 
@@ -210,8 +231,15 @@ fn standalone_simple_filter2() {
     // CIL should be deleted
     {
         let graph_reader = reader(&map);
-        let found =
-            find_edge_with(&graph_reader, &map.nodes, "CIL", "L", GraphId::INVALID, 0, false);
+        let found = find_edge_with(
+            &graph_reader,
+            &map.nodes,
+            "CIL",
+            "L",
+            GraphId::INVALID,
+            0,
+            false,
+        );
         expect_edges(&found, false);
     }
 
@@ -224,8 +252,15 @@ fn standalone_simple_filter2() {
 
     // CIL should not be deleted
     {
-        let found =
-            find_edge_with(&graph_reader, &map.nodes, "CIL", "L", GraphId::INVALID, 0, false);
+        let found = find_edge_with(
+            &graph_reader,
+            &map.nodes,
+            "CIL",
+            "L",
+            GraphId::INVALID,
+            0,
+            false,
+        );
         expect_edges(&found, true);
     }
 
@@ -378,8 +413,15 @@ fn standalone_filter_test_simple_restrictions() {
 
     // JECK should be deleted
     {
-        let found =
-            find_edge_with(&graph_reader, &map.nodes, "JECK", "K", GraphId::INVALID, 0, false);
+        let found = find_edge_with(
+            &graph_reader,
+            &map.nodes,
+            "JECK",
+            "K",
+            GraphId::INVALID,
+            0,
+            false,
+        );
         expect_edges(&found, false);
     }
 }
@@ -433,8 +475,15 @@ fn standalone_filter_test_node_type_signals() {
 
     // GHC should be deleted
     {
-        let found =
-            find_edge_with(&graph_reader, &map.nodes, "GHC", "C", GraphId::INVALID, 0, false);
+        let found = find_edge_with(
+            &graph_reader,
+            &map.nodes,
+            "GHC",
+            "C",
+            GraphId::INVALID,
+            0,
+            false,
+        );
         expect_edges(&found, false);
     }
 }
@@ -493,7 +542,15 @@ fn standalone_filter_test_multiple_edges() {
     {
         let graph_reader = reader(&map);
         let find = |name: &str, end: &str| {
-            find_edge_with(&graph_reader, &map.nodes, name, end, GraphId::INVALID, 0, false)
+            find_edge_with(
+                &graph_reader,
+                &map.nodes,
+                name,
+                end,
+                GraphId::INVALID,
+                0,
+                false,
+            )
         };
 
         // DL should be deleted
@@ -525,7 +582,9 @@ fn standalone_filter_test_multiple_edges() {
     }
 
     // save and check later
-    let shape = result.trip.as_ref().unwrap().routes[0].legs[0].shape.clone();
+    let shape = result.trip.as_ref().unwrap().routes[0].legs[0]
+        .shape
+        .clone();
 
     // Now run again with include_pedestrian = true.  all footways should be back.
     let map = build(&layout, &ways, &Nodes::new(), &Relations::new(), "true");
@@ -533,7 +592,15 @@ fn standalone_filter_test_multiple_edges() {
     let result = {
         let graph_reader = reader(&map);
         let find = |name: &str, end: &str| {
-            find_edge_with(&graph_reader, &map.nodes, name, end, GraphId::INVALID, 0, false)
+            find_edge_with(
+                &graph_reader,
+                &map.nodes,
+                name,
+                end,
+                GraphId::INVALID,
+                0,
+                false,
+            )
         };
 
         // there should be 8 edges from A to I
@@ -552,14 +619,26 @@ fn standalone_filter_test_multiple_edges() {
         // FG should not be deleted
         let fg = find("FG", "G");
         expect_edges(&fg, true);
-        assert_eq!(wayid_via_endnode_tile(&graph_reader, fg.1.as_ref().unwrap()), 105);
-        assert_eq!(wayid_via_endnode_tile(&graph_reader, fg.3.as_ref().unwrap()), 105);
+        assert_eq!(
+            wayid_via_endnode_tile(&graph_reader, fg.1.as_ref().unwrap()),
+            105
+        );
+        assert_eq!(
+            wayid_via_endnode_tile(&graph_reader, fg.3.as_ref().unwrap()),
+            105
+        );
 
         // GH should not be deleted
         let gh = find("GH", "H");
         expect_edges(&gh, true);
-        assert_eq!(wayid_via_endnode_tile(&graph_reader, gh.1.as_ref().unwrap()), 105);
-        assert_eq!(wayid_via_endnode_tile(&graph_reader, gh.3.as_ref().unwrap()), 105);
+        assert_eq!(
+            wayid_via_endnode_tile(&graph_reader, gh.1.as_ref().unwrap()),
+            105
+        );
+        assert_eq!(
+            wayid_via_endnode_tile(&graph_reader, gh.3.as_ref().unwrap()),
+            105
+        );
 
         // FH should not exist
         let fh = std::panic::catch_unwind(AssertUnwindSafe(|| {
@@ -685,7 +764,15 @@ fn standalone_filter_test_consistency_tt_headings_driveability() {
     {
         let graph_reader = reader(&map);
 
-        let ac = find_edge_with(&graph_reader, &map.nodes, "", "C", GraphId::INVALID, 100, false);
+        let ac = find_edge_with(
+            &graph_reader,
+            &map.nodes,
+            "",
+            "C",
+            GraphId::INVALID,
+            100,
+            false,
+        );
         expect_edges(&ac, true);
 
         let cf = find_edge_with(
