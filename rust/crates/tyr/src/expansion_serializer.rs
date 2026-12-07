@@ -7,7 +7,7 @@ use json::WriterWrapper;
 use proto::Api;
 use proto::options::{ExpansionProperties, Format};
 
-use crate::conversions::{expansion_edge_status_enum_name, travel_mode_enum_name};
+use worker::conversions::{expansion_edge_status_enum_name, travel_mode_enum_name};
 use crate::pbx::Msg;
 use crate::serializers::{K_COORDINATE_PRECISION, serialize_pbf};
 

@@ -27,10 +27,11 @@ use proto::trip_route::matched_point::{
 };
 use proto::{Api, LatLng, Options, TripLeg, lat_lng};
 
-use crate::conversions::{
-    bicycle_type_to_string, options_units_enum_name, pedestrian_type_to_string, sidewalk_to_string,
-    travel_mode_to_string, traversability_to_string, vehicle_type_to_string,
+use odin::enhanced_trip_path::{
+    bicycle_type_to_string, pedestrian_type_to_string, sidewalk_to_string, travel_mode_to_string,
+    traversability_to_string, vehicle_type_to_string,
 };
+use worker::conversions::options_units_enum_name;
 use crate::pbx::Msg;
 use crate::route_serializer_valhalla::options_id;
 use crate::serializers::{

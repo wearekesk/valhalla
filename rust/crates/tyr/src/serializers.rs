@@ -11,7 +11,7 @@ use proto::options::{Action, Format};
 use proto::trip_leg::{Edge, Traversability, Use};
 use proto::{Api, Options, PbfFieldSelector, RoadClass, TripLeg, TripRoute};
 
-use crate::conversions::{incident_impact_to_string, incident_type_to_string};
+use worker::conversions::{incident_impact_to_string, incident_type_to_string};
 use crate::pbx::Msg;
 
 pub const K_DEFAULT_PRECISION: i32 = 3;
@@ -342,7 +342,7 @@ pub fn serialize_incident_properties(
     writer.kv(&k("id"), &incident_metadata.id.to_string());
     writer.kv(
         &k("type"),
-        incident_type_to_string(incident_metadata.r#type),
+        incident_type_to_string(incident_metadata.r#type).unwrap_or_else(|e| panic!("{e}")),
     );
     if !incident_metadata.iso_3166_1_alpha2.is_empty() {
         writer.kv(
@@ -565,31 +565,7 @@ pub fn serialize_error(err: &errors::ValhallaError, request: &mut Api) -> Vec<u8
         _ => jsonify_error(err).to_string(),
     };
 
-    let action = crate::conversions::options_action_enum_name(request.options.get().action);
-    let info = request.info.get_or_insert_with(Default::default);
-    info.errors.push(proto::CodedDescription {
-        description: err.message.clone(),
-        code: u64::from(err.code),
-    });
-
-    let worker = if err.code < 200 || (300..400).contains(&err.code) {
-        ".loki."
-    } else if (400..=500).contains(&err.code) {
-        ".thor."
-    } else {
-        ".odin."
-    };
-    let level = if (500..600).contains(&err.http_code) {
-        ".error"
-    } else {
-        ".warn"
-    };
-    info.statistics.push(proto::Statistic {
-        key: format!("{action}{level}{worker}{}", err.statsd_key),
-        value: 1.0,
-        frequency: 0.0,
-        r#type: proto::StatisticType::Count as i32,
-    });
+    worker::service::record_error(err, request);
 
     if format == Format::Pbf {
         let error_only = Api {

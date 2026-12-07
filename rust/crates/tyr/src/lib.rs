@@ -9,7 +9,6 @@
     clippy::cast_precision_loss
 )]
 
-pub mod conversions;
 pub mod etp;
 pub mod expansion_serializer;
 pub mod height_serializer;

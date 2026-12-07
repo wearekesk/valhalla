@@ -31,7 +31,6 @@ use crate::conversions::{
     options_format_enum_parse, options_reverse_time_tracking_enum_parse, preferred_side_enum_parse,
     road_class_enum_parse, shape_match_enum_parse,
 };
-use crate::locales::is_supported_locale;
 use crate::pbf::{ContourExt, LatLngExt, LocationExt, OptionsExt, SearchFilterExt, TileExt};
 use crate::{Error, Result, add_warning};
 
@@ -896,7 +895,7 @@ fn parse_options(
     options.reverse = get::<bool>(doc, "/reverse", false);
 
     if let Some(language) = get_optional::<String>(doc, "/language")
-        && is_supported_locale(&language)
+        && odin::get_locales().contains_key(&language)
     {
         options.set_language(language);
     }
