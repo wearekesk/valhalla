@@ -14,45 +14,6 @@ use crate::error::{Error, Result};
 /// `TimeInfo::forward(seconds_offset, next_tz_index)` as recosting needs it.
 pub type TimeForward<'a> = &'a dyn Fn(&TimeInfo, f32, i32) -> TimeInfo;
 
-const K_SECONDS_PER_WEEK: i32 = 604_800;
-
-/// `TimeInfo::forward` when the timezone does not change (no timezone database needed).
-/// Returns `None` when the next timezone differs from the current one on a valid time, since
-/// the timezone offset then needs the tz database.
-// port: baldr::TimeInfo::forward
-#[must_use]
-pub fn time_info_forward_same_tz(
-    ti: &TimeInfo,
-    seconds_offset: f32,
-    next_tz_index: i32,
-) -> Option<TimeInfo> {
-    if !ti.valid {
-        return Some(*ti);
-    }
-    if next_tz_index as u32 != ti.timezone_index {
-        return None;
-    }
-    let lt = ti.unix_time.wrapping_add(seconds_offset as u64);
-    let mut sw = (ti.second_of_week as f32 + seconds_offset) as i32;
-    if sw < 0 {
-        sw += K_SECONDS_PER_WEEK;
-    } else if sw > K_SECONDS_PER_WEEK {
-        sw -= K_SECONDS_PER_WEEK;
-    }
-    let sign = i64::from(ti.negative_seconds_from_now) * -2 + 1;
-    let sfn = (ti.seconds_from_now as i64)
-        .wrapping_mul(sign)
-        .wrapping_add(seconds_offset as i64);
-    Some(TimeInfo {
-        valid: ti.valid,
-        timezone_index: next_tz_index as u32,
-        unix_time: lt,
-        second_of_week: sw as u32,
-        seconds_from_now: sfn.unsigned_abs(),
-        negative_seconds_from_now: sfn < 0,
-    })
-}
-
 /// `GraphReader::directededge(edgeid, tile)`: the tile and the index of the edge in it.
 fn directededge(reader: &dyn LimitedGraphReader, edge_id: GraphId) -> Result<Option<GraphTilePtr>> {
     let Some(tile) = reader.get_graph_tile(edge_id) else {
@@ -64,7 +25,7 @@ fn directededge(reader: &dyn LimitedGraphReader, edge_id: GraphId) -> Result<Opt
 
 /// `recost_forward`: walks the edges `edge_cb` yields (until an invalid id) and hands the label
 /// of each to `label_cb`. `source_pct`/`target_pct` trim the first and last edge; `time_forward`
-/// is `TimeInfo::forward` (see [`time_info_forward_same_tz`]). With `invariant` the time does
+/// is `TimeInfo::forward`. With `invariant` the time does
 /// not advance along the path; with `ignore_access` access restrictions do not fail the path.
 #[allow(clippy::too_many_arguments, clippy::too_many_lines, clippy::float_cmp)]
 pub fn recost_forward(
@@ -180,7 +141,7 @@ pub fn recost_forward(
                 &tile,
                 edge_id,
                 current_unix_time,
-                offset_time.timezone_index,
+                offset_time.timezone_index as u32,
                 &mut time_restrictions_todo,
                 &mut destonly_restriction_mask,
                 Some(&mut edge_destonly),
@@ -260,27 +221,3 @@ pub fn recost_forward(
     Ok(())
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn forward_same_tz() {
-        let ti = TimeInfo {
-            valid: true,
-            timezone_index: 7,
-            unix_time: 1000,
-            second_of_week: 604_790,
-            seconds_from_now: 5,
-            negative_seconds_from_now: true,
-        };
-        let f = time_info_forward_same_tz(&ti, 20.5, 7).unwrap();
-        assert_eq!(f.unix_time, 1020);
-        assert_eq!(f.second_of_week, 10);
-        assert_eq!(f.seconds_from_now, 15);
-        assert!(!f.negative_seconds_from_now);
-        assert!(time_info_forward_same_tz(&ti, 1.0, 8).is_none());
-        let inv = TimeInfo::invalid();
-        assert_eq!(time_info_forward_same_tz(&inv, 5.0, 3), Some(inv));
-    }
-}
