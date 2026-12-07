@@ -39,6 +39,8 @@ gtfs-structures = { version = "0.52", default-features = false }
 # the civil date type gtfs-structures exposes (already in its dependency tree)
 jiff-gtfs = { package = "jiff", version = "0.2", default-features = false, features = ["std"] }
 rgb = "0.8"
+loki = { path = "../loki" }
+sif = { path = "../sif" }
 
 [dev-dependencies]
 rayon = "1.12"

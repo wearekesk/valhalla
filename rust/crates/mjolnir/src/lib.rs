@@ -38,6 +38,12 @@ pub mod graphtilebuilder;
 pub mod speed_assigner;
 pub mod graphenhancer;
 pub mod assign_speeds;
+pub mod add_predicted_speeds;
+pub mod bssbuilder;
+pub mod connectivity;
+pub mod landmarks;
+pub mod statistics;
+pub mod way_edges_processor;
 pub mod seq;
 
 pub mod tags;
