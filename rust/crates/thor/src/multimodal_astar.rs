@@ -677,83 +677,14 @@ impl MultimodalAStar {
         path.reverse();
         path
     }
-}
 
-impl PathAlgorithm for MultimodalAStar {
-    fn base(&self) -> &PathAlgorithmBase {
-        &self.base
-    }
-
-    fn base_mut(&mut self) -> &mut PathAlgorithmBase {
-        &mut self.base
-    }
-
-    fn name(&self) -> &'static str {
-        "multimodal_a*"
-    }
-
-    fn clear(&mut self) {
-        let reservation = if self.base.clear_reserved_memory {
-            0
-        } else {
-            self.base.max_reserved_labels_count as usize
-        };
-        if self.edgelabels.len() > reservation {
-            self.edgelabels.truncate(reservation);
-            self.edgelabels.shrink_to_fit();
-        }
-        self.edgelabels.clear();
-        self.destinations.clear();
-        self.adjacencylist.clear();
-        for es in &mut self.edge_status {
-            es.clear();
-        }
-        self.base.has_ferry = false;
-    }
-
-    fn get_best_path(
+    /// The search of `GetBestPath` once the modes and costings are set.
+    fn search(
         &mut self,
         origin: &mut Location,
         destination: &mut Location,
         reader: &GraphReader,
-        mode_costing: &ModeCosting,
-        mode: TravelMode,
-        options: &Options,
     ) -> Result<Vec<Vec<PathInfo>>, ValhallaError> {
-        let costing = CostingType::try_from(options.costing_type).unwrap_or(CostingType::None);
-        self.start_mode = mode;
-        self.mode = mode;
-
-        match costing {
-            CostingType::Bikeshare => {
-                self.end_mode = TravelMode::Pedestrian;
-                self.other_mode = TravelMode::Bicycle;
-                self.mode_transition = NodeType::BikeShare;
-                self.max_walking_distance = u32::MAX;
-                self.max_mode_transitions = 2;
-            }
-            CostingType::AutoPedestrian => {
-                self.end_mode = TravelMode::Pedestrian;
-                self.other_mode = TravelMode::Pedestrian;
-                self.mode_transition = NodeType::Parking;
-                // only for auto_pedestrian so bikeshare keeps its behavior
-                self.max_walking_distance = options
-                    .costings
-                    .get(&(CostingType::Pedestrian as i32))
-                    .map_or(0, |c| c.options().transit_start_end_max_distance());
-                self.max_mode_transitions = 2;
-            }
-            _ => {
-                return Err(std_exception(format!(
-                    "Costing not handled by this algorithm: {}",
-                    sif::costing_enum_name(costing)
-                )));
-            }
-        }
-
-        self.start_costing = Some(mode_cost(mode_costing, self.start_mode)?.clone());
-        self.other_costing = Some(mode_cost(mode_costing, self.other_mode)?.clone());
-
         // only the first correlated edge sets the heuristics
         let origin_new = correlated_edges(origin)
             .first()
@@ -854,5 +785,88 @@ impl PathAlgorithm for MultimodalAStar {
                 0,
             );
         }
+    }
+}
+
+impl PathAlgorithm for MultimodalAStar {
+    fn base(&self) -> &PathAlgorithmBase {
+        &self.base
+    }
+
+    fn base_mut(&mut self) -> &mut PathAlgorithmBase {
+        &mut self.base
+    }
+
+    fn name(&self) -> &'static str {
+        "multimodal_a*"
+    }
+
+    fn clear(&mut self) {
+        let reservation = if self.base.clear_reserved_memory {
+            0
+        } else {
+            self.base.max_reserved_labels_count as usize
+        };
+        if self.edgelabels.len() > reservation {
+            self.edgelabels.truncate(reservation);
+            self.edgelabels.shrink_to_fit();
+        }
+        self.edgelabels.clear();
+        self.destinations.clear();
+        self.adjacencylist.clear();
+        for es in &mut self.edge_status {
+            es.clear();
+        }
+        self.base.has_ferry = false;
+    }
+
+    fn get_best_path(
+        &mut self,
+        origin: &mut Location,
+        destination: &mut Location,
+        reader: &GraphReader,
+        mode_costing: &ModeCosting,
+        mode: TravelMode,
+        options: &Options,
+    ) -> Result<Vec<Vec<PathInfo>>, ValhallaError> {
+        let costing = CostingType::try_from(options.costing_type).unwrap_or(CostingType::None);
+        self.start_mode = mode;
+        self.mode = mode;
+
+        match costing {
+            CostingType::Bikeshare => {
+                self.end_mode = TravelMode::Pedestrian;
+                self.other_mode = TravelMode::Bicycle;
+                self.mode_transition = NodeType::BikeShare;
+                self.max_walking_distance = u32::MAX;
+                self.max_mode_transitions = 2;
+            }
+            CostingType::AutoPedestrian => {
+                self.end_mode = TravelMode::Pedestrian;
+                self.other_mode = TravelMode::Pedestrian;
+                self.mode_transition = NodeType::Parking;
+                // only for auto_pedestrian so bikeshare keeps its behavior
+                self.max_walking_distance = options
+                    .costings
+                    .get(&(CostingType::Pedestrian as i32))
+                    .map_or(0, |c| c.options().transit_start_end_max_distance());
+                self.max_mode_transitions = 2;
+            }
+            _ => {
+                return Err(std_exception(format!(
+                    "Costing not handled by this algorithm: {}",
+                    sif::costing_enum_name(costing)
+                )));
+            }
+        }
+
+        self.start_costing = Some(mode_cost(mode_costing, self.start_mode)?.clone());
+        self.other_costing = Some(mode_cost(mode_costing, self.other_mode)?.clone());
+
+        // the costings are shared with the worker, which needs them unique again afterwards
+        let result = self.search(origin, destination, reader);
+        self.start_costing = None;
+        self.other_costing = None;
+        result
     }
 }
