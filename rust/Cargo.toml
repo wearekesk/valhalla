@@ -23,6 +23,8 @@ members = [
     "crates/cli",
     "crates/test-utils",
     "tests/gurka",
+    "crates/worker",
+    "crates/service",
 ]
 
 [workspace.package]

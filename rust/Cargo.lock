@@ -562,10 +562,12 @@ dependencies = [
  "reqwest",
  "rustls",
  "serde_json",
+ "service",
  "tempfile",
  "tile-store",
  "tracing",
  "tracing-subscriber",
+ "valhalla",
 ]
 
 [[package]]
@@ -1283,7 +1285,7 @@ dependencies = [
  "midgard",
  "mjolnir",
  "osmpbf",
- "prost 0.14.6",
+ "prost",
  "prost-build",
  "proto",
  "protox",
@@ -3397,6 +3399,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "service"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "baldr",
+ "bytes",
+ "config",
+ "errors",
+ "form_urlencoded",
+ "graph-reader",
+ "http-body-util",
+ "midgard",
+ "prost",
+ "proto",
+ "serde_json",
+ "skadi",
+ "thor",
+ "tokio",
+ "tower",
+ "tracing",
+ "valhalla",
+ "worker",
+]
+
+[[package]]
 name = "sha2"
 version = "0.11.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3671,7 +3698,7 @@ dependencies = [
  "memmap2 0.9.12",
  "midgard",
  "mjolnir",
- "prost 0.14.6",
+ "prost",
  "serde_json",
  "tar",
  "tempfile",
@@ -3876,7 +3903,6 @@ dependencies = [
  "bytes",
  "libc",
  "mio",
- "parking_lot",
  "pin-project-lite",
  "signal-hook-registry",
  "socket2",
@@ -4299,20 +4325,24 @@ dependencies = [
 name = "valhalla"
 version = "0.1.0"
 dependencies = [
- "axum",
  "baldr",
- "clap",
+ "config",
+ "errors",
+ "graph-reader",
  "loki",
  "meili",
  "midgard",
  "mjolnir",
  "odin",
+ "prost",
+ "proto",
  "serde_json",
  "sif",
  "skadi",
  "thor",
- "tokio",
+ "tracing",
  "tyr",
+ "worker",
 ]
 
 [[package]]
@@ -4678,6 +4708,22 @@ dependencies = [
  "serde_json",
  "tokio",
  "url",
+]
+
+[[package]]
+name = "worker"
+version = "0.1.0"
+dependencies = [
+ "baldr",
+ "config",
+ "errors",
+ "midgard",
+ "prost",
+ "proto",
+ "serde_json",
+ "sif",
+ "thor",
+ "tracing",
 ]
 
 [[package]]
