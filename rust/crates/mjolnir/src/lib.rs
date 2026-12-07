@@ -57,6 +57,7 @@ pub mod adminconstants;
 pub mod pbfadminparser;
 pub mod fgb;
 pub mod spatialite;
+pub mod timezonebuilder;
 pub mod sqlite;
 
 pub mod pbfgraphparser;
