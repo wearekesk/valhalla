@@ -107,9 +107,6 @@ fn standalone_sump_buster_override() {
     );
 
     for c in COSTING {
-        validate_path(
-            &route(&map, c),
-            &["AB", "BC", "CD", "DG", "GK", "JK", "IJ"],
-        );
+        validate_path(&route(&map, c), &["AB", "BC", "CD", "DG", "GK", "JK", "IJ"]);
     }
 }
