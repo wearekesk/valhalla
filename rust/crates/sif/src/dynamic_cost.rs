@@ -425,7 +425,7 @@ impl DynamicCostBase {
                     expand_within_dist: K_MAX_DISTANCE,
                 }),
                 Some(hl) => {
-                    let mut hl = hl.clone();
+                    let mut hl = *hl;
                     hl.up_transition_count = 0;
                     b.hierarchy_limits.push(hl);
                 }

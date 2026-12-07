@@ -71,55 +71,55 @@ impl GraphId {
 
     /// Wraps a packed value without validation. Every value below 2^46 is a valid id, which is
     /// what tile fields hold.
-    #[inline(always)]
+    #[inline]
     #[must_use]
     pub const fn from_value(value: u64) -> Self {
         Self { value }
     }
 
-    #[inline(always)]
+    #[inline]
     #[must_use]
     pub const fn tileid(self) -> u32 {
         ((self.value & 0x1ff_fff8) >> 3) as u32
     }
 
-    #[inline(always)]
+    #[inline]
     #[must_use]
     pub const fn level(self) -> u32 {
         (self.value & 0x7) as u32
     }
 
-    #[inline(always)]
+    #[inline]
     #[must_use]
     pub const fn id(self) -> u32 {
         ((self.value & 0x3fff_fe00_0000) >> 25) as u32
     }
 
-    #[inline(always)]
+    #[inline]
     pub fn set_id(&mut self, id: u32) {
         self.value = (self.value & 0x1ff_ffff) | (u64::from(id & 0x1f_ffff) << 25);
     }
 
-    #[inline(always)]
+    #[inline]
     #[must_use]
     pub const fn is_valid(self) -> bool {
         self.value != K_INVALID_GRAPH_ID
     }
 
-    #[inline(always)]
+    #[inline]
     #[must_use]
     pub const fn tile_base(self) -> Self {
         Self { value: self.value & 0x1ff_ffff }
     }
 
-    #[inline(always)]
+    #[inline]
     #[must_use]
     pub const fn tile_value(self) -> u32 {
         (self.value & 0x1ff_ffff) as u32
     }
 
     /// `operator++`: advance the id by one (no range check, like C++).
-    #[inline(always)]
+    #[inline]
     pub fn increment(&mut self) {
         self.value = self.value.wrapping_add(K_ID_INCREMENT);
     }
@@ -245,7 +245,7 @@ impl GraphId {
 /// Number of 3-digit groups needed to print `max_id`.
 pub(crate) fn suffix_digit_groups(max_id: u32) -> usize {
     let mut parts = (f64::from(max_id.max(1))).log10() as usize + 1;
-    if parts % 3 != 0 {
+    if !parts.is_multiple_of(3) {
         parts += 3 - (parts % 3);
     }
     parts / 3

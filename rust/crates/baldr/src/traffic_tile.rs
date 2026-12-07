@@ -163,7 +163,7 @@ impl std::fmt::Debug for TrafficTile {
 impl TrafficTile {
     /// Wraps traffic memory. The buffer must be 8-byte aligned and hold at least the header.
     pub fn new(memory: Bytes) -> Result<Self> {
-        if memory.as_ptr() as usize % 8 != 0 {
+        if !(memory.as_ptr() as usize).is_multiple_of(8) {
             return Err(Error::runtime("Traffic tile memory is not 8-byte aligned"));
         }
         if memory.len() < std::mem::size_of::<TrafficTileHeader>() {

@@ -46,7 +46,7 @@ impl AsRef<[u8]> for AlignedBuf {
 /// Returns `bytes` itself if it is 8-byte aligned, otherwise an aligned copy.
 #[must_use]
 pub fn align_bytes(bytes: Bytes) -> Bytes {
-    if bytes.as_ptr() as usize % 8 == 0 {
+    if (bytes.as_ptr() as usize).is_multiple_of(8) {
         return bytes;
     }
     let mut words = vec![0u64; bytes.len().div_ceil(8)];
@@ -265,11 +265,11 @@ impl GraphTile {
             (&s.predicted_offsets, 4, "predicted_offsets"),
         ];
         for (r, align, name) in checks {
-            if r.start % align != 0 && !r.is_empty() {
+            if !r.start.is_multiple_of(align) && !r.is_empty() {
                 return Err(Error::runtime(format!("Tile section {name} is misaligned")));
             }
         }
-        if s.predicted_profiles.start % 2 != 0 && !s.predicted_profiles.is_empty() {
+        if !s.predicted_profiles.start.is_multiple_of(2) && !s.predicted_profiles.is_empty() {
             return Err(Error::runtime("Tile section predicted_profiles is misaligned"));
         }
         Ok(())

@@ -7,20 +7,20 @@
 #[cfg(target_endian = "big")]
 compile_error!("the Valhalla tile format is little-endian; big-endian targets are not supported");
 
-#[inline(always)]
+#[inline]
 #[must_use]
 pub const fn mask(width: u32) -> u64 {
     if width >= 64 { u64::MAX } else { (1u64 << width) - 1 }
 }
 
-#[inline(always)]
+#[inline]
 #[must_use]
 pub const fn get_bits(word: u64, shift: u32, width: u32) -> u64 {
     (word >> shift) & mask(width)
 }
 
 /// Stores `value` truncated to `width` bits, as a C++ bitfield assignment does.
-#[inline(always)]
+#[inline]
 #[must_use]
 pub const fn set_bits(word: u64, shift: u32, width: u32, value: u64) -> u64 {
     let m = mask(width) << shift;
@@ -29,7 +29,7 @@ pub const fn set_bits(word: u64, shift: u32, width: u32, value: u64) -> u64 {
 
 /// Port of `midgard::OverwriteBits`: replace the `len`-bit group number `pos`. Like the C++,
 /// `src` is not masked, so an oversized value spills into the following groups.
-#[inline(always)]
+#[inline]
 #[must_use]
 pub const fn overwrite_bits(dst: u32, src: u32, pos: u32, len: u32) -> u32 {
     let shift = pos * len;
@@ -38,7 +38,7 @@ pub const fn overwrite_bits(dst: u32, src: u32, pos: u32, len: u32) -> u32 {
 }
 
 /// Port of `midgard::OverwriteBit`.
-#[inline(always)]
+#[inline]
 #[must_use]
 pub const fn overwrite_bit(dst: u32, src: u32, pos: u32) -> u32 {
     let m = 1u32.wrapping_shl(pos);
@@ -56,13 +56,13 @@ pub trait IntoBits {
 }
 
 impl FromBits for bool {
-    #[inline(always)]
+    #[inline]
     fn from_bits(bits: u64) -> Self {
         bits != 0
     }
 }
 impl IntoBits for bool {
-    #[inline(always)]
+    #[inline]
     fn into_bits(self) -> u64 {
         u64::from(self)
     }
@@ -71,11 +71,11 @@ impl IntoBits for bool {
 macro_rules! int_bits {
     ($($t:ty),*) => {$(
         impl FromBits for $t {
-            #[inline(always)]
+            #[inline]
             fn from_bits(bits: u64) -> Self { bits as $t }
         }
         impl IntoBits for $t {
-            #[inline(always)]
+            #[inline]
             fn into_bits(self) -> u64 { self as u64 }
         }
     )*};
@@ -115,13 +115,13 @@ macro_rules! bitfield {
         $(#[$m:meta])* $gvis:vis $get:ident -> $rty:ty, $svis:vis $set:ident : $width:literal
         $(, $($rest:tt)*)?) => {
         $(#[$m])*
-        #[inline(always)]
+        #[inline]
         #[must_use]
         $gvis fn $get(&self) -> $rty {
             <$rty as $crate::bitfield::FromBits>::from_bits(
                 $crate::bitfield::get_bits(self.$word as u64, $shift, $width))
         }
-        #[inline(always)]
+        #[inline]
         $svis fn $set(&mut self, value: $rty) {
             self.$word = $crate::bitfield::set_bits(
                 self.$word as u64, $shift, $width,
@@ -169,15 +169,15 @@ macro_rules! c_enum {
         }
 
         impl $crate::bitfield::FromBits for $name {
-            #[inline(always)]
+            #[inline]
             fn from_bits(bits: u64) -> Self { Self(bits as $repr) }
         }
         impl $crate::bitfield::IntoBits for $name {
-            #[inline(always)]
+            #[inline]
             fn into_bits(self) -> u64 { self.0 as u64 }
         }
         impl From<$name> for $repr {
-            #[inline(always)]
+            #[inline]
             fn from(v: $name) -> $repr { v.0 }
         }
     };
