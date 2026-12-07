@@ -71,7 +71,7 @@ fn intermediate_loc_edge_trimming(
     };
     edge_trimming
         .entry(key)
-        .and_modify(|v| v.1 = second.clone())
+        .and_modify(|v| v.1 = second)
         .or_insert_with(|| {
             (
                 EdgeTrimmingInfo {
@@ -79,7 +79,7 @@ fn intermediate_loc_edge_trimming(
                     vertex: PointLL::default(),
                     distance_along: 0.0,
                 },
-                second.clone(),
+                second,
             )
         });
 
@@ -96,10 +96,10 @@ fn intermediate_loc_edge_trimming(
     };
     edge_trimming
         .entry(key)
-        .and_modify(|v| v.0 = first.clone())
+        .and_modify(|v| v.0 = first)
         .or_insert_with(|| {
             (
-                first.clone(),
+                first,
                 EdgeTrimmingInfo {
                     trim: false,
                     vertex: PointLL::default(),
@@ -638,7 +638,7 @@ impl ThorWorker {
                     )
                 {
                     allow_retry = false;
-                    correlated = options.locations.clone();
+                    correlated.clone_from(&options.locations);
                     Self::keep_highly_reachable(&mut correlated)?;
                     // reset the state of all the legs and start over
                     route = None;
@@ -880,7 +880,7 @@ impl ThorWorker {
                     )
                 {
                     allow_retry = false;
-                    correlated = options.locations.clone();
+                    correlated.clone_from(&options.locations);
                     Self::keep_highly_reachable(&mut correlated)?;
                     // reset the state of all the legs and start over
                     route = None;

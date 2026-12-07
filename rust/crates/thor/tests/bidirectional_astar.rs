@@ -206,7 +206,7 @@ fn no_route_between_disconnected_components() {
     let island = l.spec.edge(a, b, 700);
     let (mc, mode, options) = mode_costing(Type::Auto, |_| {});
     let paths = route(&l.spec, (l.n0n1, true, 0.5), (island, true, 0.5), &mc, mode, &options);
-    assert!(paths.is_empty());
+    assert_eq!(paths.len(), 0);
 }
 
 #[test]
@@ -215,7 +215,7 @@ fn alternates_are_found_and_distinct() {
     let (mc, mode, mut options) = mode_costing(Type::Auto, |_| {});
     options.has_alternates = Some(proto::options::HasAlternates::Alternates(1));
     let paths = route(&l.spec, (l.n0n1, true, 0.5), (l.n2n3, true, 0.5), &mc, mode, &options);
-    assert!(!paths.is_empty());
+    assert_ne!(paths.len(), 0);
     for (i, a) in paths.iter().enumerate() {
         for b in &paths[i + 1..] {
             assert_ne!(a, b);

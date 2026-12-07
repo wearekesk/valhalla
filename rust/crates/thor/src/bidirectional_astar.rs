@@ -1565,7 +1565,7 @@ impl BidirectionalAStar {
             // Allow this process to be aborted
             if self.base.interrupt.is_some() {
                 n += 1;
-                if n % K_INTERRUPT_ITERATIONS_INTERVAL == 0 {
+                if n.is_multiple_of(K_INTERRUPT_ITERATIONS_INTERVAL) {
                     self.base.check_interrupt()?;
                 }
             }

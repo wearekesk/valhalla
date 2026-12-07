@@ -276,12 +276,11 @@ impl ThorWorker {
     /// and reader construction failures.
     pub fn new(config: &Config, graph_reader: Option<Arc<GraphReader>>) -> Result<Self, String> {
         let thor = config.get_child("thor").unwrap_or_default();
-        let reader = match graph_reader {
-            Some(r) => r,
-            None => {
-                let mjolnir = config.get_child("mjolnir").map_err(|e| e.to_string())?;
-                Arc::new(GraphReader::new(&mjolnir).map_err(|e| e.to_string())?)
-            }
+        let reader = if let Some(r) = graph_reader {
+            r
+        } else {
+            let mjolnir = config.get_child("mjolnir").map_err(|e| e.to_string())?;
+            Arc::new(GraphReader::new(&mjolnir).map_err(|e| e.to_string())?)
         };
 
         let mut max_matrix_distance = HashMap::new();
@@ -385,7 +384,7 @@ impl ThorWorker {
     /// # Errors
     /// The cost factory's errors.
     pub fn parse_costing(&mut self, request: &Api) -> Result<String, ValhallaError> {
-        let options = request.options.as_ref().cloned().unwrap_or_default();
+        let options = request.options.clone().unwrap_or_default();
         let costing_str = costing_name(options.costing_type).to_string();
         let (mode_costing, mode) = self
             .factory
@@ -547,8 +546,7 @@ pub fn request_costing_options(options: &Options) -> proto::costing::Options {
     options
         .costings
         .get(&options.costing_type)
-        .map(|c| c.options().clone())
-        .unwrap_or_default()
+        .map_or_else(Default::default, |c| c.options().clone())
 }
 
 /// `PathEdge` helper for callers matching candidates by id.

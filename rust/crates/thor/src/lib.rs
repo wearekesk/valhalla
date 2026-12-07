@@ -20,7 +20,10 @@
     clippy::fn_params_excessive_bools,
     clippy::struct_excessive_bools,
     clippy::unreadable_literal,
-    clippy::items_after_statements
+    clippy::items_after_statements,
+    // branches keep the C++ order
+    clippy::if_not_else,
+    clippy::implicit_hasher
 )]
 
 pub mod alternates;

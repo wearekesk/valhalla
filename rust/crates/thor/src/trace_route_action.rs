@@ -150,8 +150,7 @@ impl ThorWorker {
         self.controller = attributes_controller(&options);
 
         let shape_match_name = ShapeMatch::try_from(options.shape_match)
-            .map(|s| s.as_str_name().to_string())
-            .unwrap_or_default();
+            .map_or_else(|_| String::new(), |s| s.as_str_name().to_string());
         match ShapeMatch::try_from(options.shape_match) {
             Ok(ShapeMatch::EdgeWalk) => {
                 if self.route_match(request).is_err() {
@@ -462,8 +461,8 @@ impl ThorWorker {
         let last_path = &paths[paths.len() - 1];
         let dest_segment = &segments[*last_path.1.last().expect("checked non empty")];
         let dest_idx = dest_segment.last_match_idx as usize;
-        let origin_match = match_results[origin_idx].clone();
-        let dest_match = match_results[dest_idx].clone();
+        let origin_match = match_results[origin_idx];
+        let dest_match = match_results[dest_idx];
 
         add_path_edge(
             &mut options.shape[origin_idx],
@@ -516,15 +515,14 @@ impl ThorWorker {
         let mut edge_trimming: EdgeTrimming = HashMap::new();
         let trip = request.trip.get_or_insert_with(Default::default);
         for path in paths {
-            let r = match route {
-                Some(r) => r,
-                None => {
-                    trip.routes.push(TripRoute::default());
-                    way_point_index = 0;
-                    let r = trip.routes.len() - 1;
-                    route = Some(r);
-                    r
-                }
+            let r = if let Some(r) = route {
+                r
+            } else {
+                trip.routes.push(TripRoute::default());
+                way_point_index = 0;
+                let r = trip.routes.len() - 1;
+                route = Some(r);
+                r
             };
 
             let origin_segment = &segments[path.1[0]];
