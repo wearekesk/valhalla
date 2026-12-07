@@ -1,0 +1,25 @@
+[package]
+name = "test-utils"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+description = "Port of test/test.h: shared helpers for unit and gurka tests"
+
+[lints]
+workspace = true
+
+[dependencies]
+baldr = { path = "../baldr" }
+midgard = { path = "../midgard" }
+mjolnir = { path = "../mjolnir" }
+graph-reader = { path = "../graph-reader" }
+config = { path = "../config" }
+prost.workspace = true
+serde_json = { workspace = true, features = ["preserve_order"] }
+bytemuck.workspace = true
+memmap2.workspace = true
+tar.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
