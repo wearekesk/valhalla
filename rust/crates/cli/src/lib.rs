@@ -84,3 +84,29 @@ pub fn parse_common_args(
     }
     Ok(Some(config))
 }
+
+/// Shared `main` body: parses the common arguments, runs `body` with the config and maps the
+/// outcome to an exit code (errors are logged like the C++ `LOG_ERROR(e.what())`).
+pub fn run(
+    program: &str,
+    help: &str,
+    common: &CommonArgs,
+    concurrency: Option<&ConcurrencyArgs>,
+    body: impl FnOnce(Config) -> Result<(), String>,
+) -> std::process::ExitCode {
+    let config = match parse_common_args(program, help, common, concurrency) {
+        Ok(Some(c)) => c,
+        Ok(None) => return std::process::ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("{e}");
+            return std::process::ExitCode::FAILURE;
+        }
+    };
+    match body(config) {
+        Ok(()) => std::process::ExitCode::SUCCESS,
+        Err(e) => {
+            tracing::error!("{e}");
+            std::process::ExitCode::FAILURE
+        }
+    }
+}
