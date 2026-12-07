@@ -4763,7 +4763,12 @@ dependencies = [
 name = "xtask"
 version = "0.1.0"
 dependencies = [
+ "baldr",
+ "bytes",
+ "midgard",
+ "mjolnir",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]

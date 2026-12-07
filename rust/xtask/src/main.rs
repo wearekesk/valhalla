@@ -2,6 +2,10 @@
 //!
 //! `gurka-inventory [--summary] [--check]` lists the C++ gurka tests without a Rust port.
 //!
+//! `verify-tiles <dir|tar> [--keep <dir>]` checks the invariants of every tile of a tileset and
+//! byte round-trips each tile through `GraphTileBuilder` (`--keep` writes the rebuilt tiles).
+//! `tilediff <a> <b>` compares two tilesets tile by tile.
+//!
 //! `fixtures [name...]` reproduces the fixture targets of `test/CMakeLists.txt` with the Rust
 //! tools. The output root plays the role of `CMAKE_BINARY_DIR` (default `rust/target/fixtures`,
 //! override with `VALHALLA_FIXTURES_DIR`), so tiles land in `<root>/test/data/<name>_tiles`.
@@ -14,6 +18,9 @@
 //! `VALHALLA_TZ_ZIP` at it.
 
 mod gurka_inventory;
+mod tilediff;
+mod tiles;
+mod verify_tiles;
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -269,7 +276,11 @@ fn main() -> std::process::ExitCode {
             .canonicalize()
             .map_err(|e| e.to_string())
             .and_then(|source| gurka_inventory::run(&source, &args[1..])),
-        _ => Err("usage: cargo xtask fixtures [fixture...] | gurka-inventory [--summary] [--check]".into()),
+        Some("verify-tiles") => verify_tiles::run(&args[1..]),
+        Some("tilediff") => tilediff::run(&args[1..]),
+        _ => Err("usage: cargo xtask fixtures [fixture...] | gurka-inventory [--summary] [--check] | \
+                  verify-tiles <dir|tar> [--keep <dir>] | tilediff <a> <b>"
+            .into()),
     };
     match result {
         Ok(()) => std::process::ExitCode::SUCCESS,
