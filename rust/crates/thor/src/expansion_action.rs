@@ -141,14 +141,21 @@ impl ExpansionRecorder {
         let Ok(edge) = tile.directededge(e.edgeid.id() as usize).copied() else {
             return;
         };
-        let Ok(mut shape) = tile.edgeinfo(&edge).and_then(|ei| ei.shape().map_err(|m| baldr::Error::Runtime(m.to_string())))
+        let Ok(mut shape) = tile
+            .edgeinfo(&edge)
+            .and_then(|ei| ei.shape().map_err(|m| baldr::Error::Runtime(m.to_string())))
         else {
             return;
         };
         if !edge.forward() {
             shape.reverse();
         }
-        Polyline2::<PointLL>::generalize_points(&mut shape, f64::from(self.gen_factor), &HashSet::new(), false);
+        Polyline2::<PointLL>::generalize_points(
+            &mut shape,
+            f64::from(self.gen_factor),
+            &HashSet::new(),
+            false,
+        );
 
         if self.dedupe {
             if let Some(&i) = self.edge_state_index.get(&e.edgeid.value) {
@@ -172,7 +179,8 @@ impl ExpansionRecorder {
             match self.edge_state_index.get(&e.edgeid.value) {
                 Some(&i) => self.edge_state[i].1 = props,
                 None => {
-                    self.edge_state_index.insert(e.edgeid.value, self.edge_state.len());
+                    self.edge_state_index
+                        .insert(e.edgeid.value, self.edge_state.len());
                     self.edge_state.push((e.edgeid, props));
                 }
             }
@@ -225,22 +233,33 @@ impl ExpansionRecorder {
 /// algorithms, runs the `expansion_action` (route, isochrone or matrix) and removes it again;
 /// its errors are swallowed like the C++ does. Returns the algorithm name for
 /// `tyr::serializeExpansion`; the edges are written to `request.expansion`.
-pub fn expansion(request: &mut Api, run: &mut dyn FnMut(&mut Api, &ExpansionCallback) -> crate::search_support::Result<()>) -> String {
+pub fn expansion(
+    request: &mut Api,
+    run: &mut dyn FnMut(&mut Api, &ExpansionCallback) -> crate::search_support::Result<()>,
+) -> String {
     let recorder = Arc::new(Mutex::new(ExpansionRecorder::new(request)));
     let rec = Arc::clone(&recorder);
-    let callback: ExpansionCallback = Arc::new(Mutex::new(move |reader: &GraphReader, e: &ExpansionEvent| {
-        rec.lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .track(reader, e);
-    }));
+    let callback: ExpansionCallback = Arc::new(Mutex::new(
+        move |reader: &GraphReader, e: &ExpansionEvent| {
+            rec.lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .track(reader, e);
+        },
+    ));
 
     // we swallow errors because we want to see what the expansion did anyway
     let _ = run(request, &callback);
     drop(callback);
 
     let recorder = match Arc::try_unwrap(recorder) {
-        Ok(m) => m.into_inner().unwrap_or_else(std::sync::PoisonError::into_inner),
-        Err(shared) => std::mem::take(&mut *shared.lock().unwrap_or_else(std::sync::PoisonError::into_inner)),
+        Ok(m) => m
+            .into_inner()
+            .unwrap_or_else(std::sync::PoisonError::into_inner),
+        Err(shared) => std::mem::take(
+            &mut *shared
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner),
+        ),
     };
     let (exp, algo) = recorder.finish();
     let target = request.expansion.get_or_insert_with(Default::default);

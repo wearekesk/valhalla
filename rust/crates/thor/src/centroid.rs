@@ -98,7 +98,8 @@ impl DijkstrasHooks for CentroidState {
             opp_id.set_id(node.edge_index() + label.opp_index());
         }
 
-        let intersection = PathIntersection::new(label.edgeid().value, opp_id.value, self.location_count);
+        let intersection =
+            PathIntersection::new(label.edgeid().value, opp_id.value, self.location_count);
         let found = self
             .intersections
             .entry(intersection.edge_id)
@@ -224,8 +225,14 @@ impl Centroid {
 
         self.dijkstras.multipath = true;
 
-        self.dijkstras
-            .expand(expansion_type, api, reader, mode_costing, mode, &mut self.state)?;
+        self.dijkstras.expand(
+            expansion_type,
+            api,
+            reader,
+            mode_costing,
+            mode,
+            &mut self.state,
+        )?;
 
         self.form_paths(expansion_type, reader, centroid)
     }
@@ -244,7 +251,8 @@ impl Centroid {
         let mut tile = None;
         let opp_id = reader.get_opposing_edge_id(edge_id, &mut tile);
 
-        let mut paths: Vec<Vec<PathInfo>> = Vec::with_capacity(usize::from(self.state.location_count));
+        let mut paths: Vec<Vec<PathInfo>> =
+            Vec::with_capacity(usize::from(self.state.location_count));
         for path_id in 0..self.state.location_count {
             paths.push(Vec::new());
             if !self.state.best_intersection.has_converged(path_id) {

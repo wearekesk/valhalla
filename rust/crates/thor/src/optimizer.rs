@@ -22,7 +22,9 @@ pub struct Mt19937_64 {
 
 impl std::fmt::Debug for Mt19937_64 {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Mt19937_64").field("index", &self.index).finish_non_exhaustive()
+        f.debug_struct("Mt19937_64")
+            .field("index", &self.index)
+            .finish_non_exhaustive()
     }
 }
 
@@ -249,11 +251,13 @@ impl Optimizer {
         } else if count == 4 {
             let tour1 = vec![0, 1, 2, 3];
             let tour2 = vec![0, 2, 1, 3];
-            return Ok(if self.tour_cost(costs, &tour1) < self.tour_cost(costs, &tour2) {
-                tour1
-            } else {
-                tour2
-            });
+            return Ok(
+                if self.tour_cost(costs, &tour1) < self.tour_cost(costs, &tour2) {
+                    tour1
+                } else {
+                    tour2
+                },
+            );
         }
 
         self.create_random_tour();

@@ -467,8 +467,12 @@ pub fn empty_reader() -> GraphReader {
 
 /// `test/data/utrecht_tiles`, built by `xtask fixtures`.
 pub fn utrecht_reader() -> GraphReader {
-    let dir =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../test/data/utrecht_tiles");
+    let dir = std::env::var_os("VALHALLA_FIXTURES_DIR")
+        .map_or_else(
+            || std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/fixtures"),
+            std::path::PathBuf::from,
+        )
+        .join("test/data/utrecht_tiles");
     assert!(dir.is_dir(), "missing fixture {}", dir.display());
     dir_reader(&dir)
 }

@@ -17,10 +17,12 @@ use proto::{Api, Location, Options, ShapeFormat};
 use sif::edge_label::K_INITIAL_EDGE_LABEL_COUNT_DIJKSTRAS;
 use sif::{Cost, CostPtr, EdgeLabel, InternalTurn, ModeCosting, TravelMode};
 
-use crate::matrixalgorithm::{Destination, K_MAX_COST, MatrixBase, add_warning, reserve_pbf_arrays};
+use crate::matrixalgorithm::{
+    Destination, K_MAX_COST, MatrixBase, add_warning, reserve_pbf_arrays,
+};
 use crate::search_support::{
-    EdgeSet, EdgeStatus, EdgeStatusInfo, K_INTERRUPT_ITERATIONS_INTERVAL, Queued, Result, ThorError,
-    correlated_edges, is_trivial, opt_matrix_locations, opt_shape_format, opt_verbose,
+    EdgeSet, EdgeStatus, EdgeStatusInfo, K_INTERRUPT_ITERATIONS_INTERVAL, Queued, Result,
+    ThorError, correlated_edges, is_trivial, opt_matrix_locations, opt_shape_format, opt_verbose,
 };
 
 /// `get_other_travel_mode`
@@ -71,8 +73,10 @@ impl TimeDistanceBSSMatrix {
             base: MatrixBase::new(config),
             settled_count: 0,
             current_cost_threshold: 0.0,
-            max_reserved_labels_count: config
-                .get_or("max_reserved_labels_count_dijkstras", K_INITIAL_EDGE_LABEL_COUNT_DIJKSTRAS),
+            max_reserved_labels_count: config.get_or(
+                "max_reserved_labels_count_dijkstras",
+                K_INITIAL_EDGE_LABEL_COUNT_DIJKSTRAS,
+            ),
             pedestrian_costing: None,
             bicycle_costing: None,
             edgelabels: Vec::new(),
@@ -99,8 +103,10 @@ impl TimeDistanceBSSMatrix {
         _mode: TravelMode,
         max_matrix_distance: f32,
     ) -> Result<bool> {
-        request.matrix.get_or_insert_with(Default::default).algorithm =
-            Algorithm::TimeDistanceMatrix as i32;
+        request
+            .matrix
+            .get_or_insert_with(Default::default)
+            .algorithm = Algorithm::TimeDistanceMatrix as i32;
         let options = request.options.get_or_insert_with(Options::default);
         if opt_shape_format(options) != ShapeFormat::NoShape {
             add_warning(request, 207, "");
@@ -129,7 +135,8 @@ impl TimeDistanceBSSMatrix {
         };
         if self.edgelabels.len() > reservation {
             // the C++ resizes to max_reserved_labels_count_ either way
-            self.edgelabels.truncate(self.max_reserved_labels_count as usize);
+            self.edgelabels
+                .truncate(self.max_reserved_labels_count as usize);
             self.edgelabels.shrink_to_fit();
         }
         self.reset();
@@ -146,7 +153,8 @@ impl TimeDistanceBSSMatrix {
             self.max_reserved_labels_count as usize
         };
         if self.edgelabels.len() > reservation {
-            self.edgelabels.truncate(self.max_reserved_labels_count as usize);
+            self.edgelabels
+                .truncate(self.max_reserved_labels_count as usize);
             self.edgelabels.shrink_to_fit();
         }
         self.edgelabels.clear();
@@ -306,7 +314,14 @@ impl TimeDistanceBSSMatrix {
             let (edge_cost, transition_cost) = if forward {
                 (
                     current_costing.edge_cost(&directededge, edgeid, &tile),
-                    current_costing.transition_cost(&directededge, &nodeinfo, pred, &tile, limited, false),
+                    current_costing.transition_cost(
+                        &directededge,
+                        &nodeinfo,
+                        pred,
+                        &tile,
+                        limited,
+                        false,
+                    ),
                 )
             } else {
                 let (Some(oe), Some(t)) = (opp_edge.as_ref(), t2.as_ref()) else {
@@ -330,8 +345,10 @@ impl TimeDistanceBSSMatrix {
                 )
             };
 
-            let normalized_edge_cost =
-                Cost::new(edge_cost.cost * current_costing.get_mode_factor(), edge_cost.secs);
+            let normalized_edge_cost = Cost::new(
+                edge_cost.cost * current_costing.get_mode_factor(),
+                edge_cost.secs,
+            );
             let newcost = *pred.cost() + normalized_edge_cost + transition_cost;
 
             let path_distance = pred.path_distance() + directededge.length();
@@ -340,7 +357,8 @@ impl TimeDistanceBSSMatrix {
                 let li = es.index();
                 let lab = self.edgelabels[li as usize].0;
                 if newcost.cost < lab.cost().cost {
-                    self.adjacencylist.decrease(&self.edgelabels, li, newcost.cost);
+                    self.adjacencylist
+                        .decrease(&self.edgelabels, li, newcost.cost);
                     self.edgelabels[li as usize].update(
                         pred_idx,
                         newcost,
@@ -381,12 +399,30 @@ impl TimeDistanceBSSMatrix {
 
         if !from_bss && nodeinfo.node_type() == NodeType::BikeShare {
             let other_mode = get_other_travel_mode(pred.mode());
-            self.expand(forward, reader, node, pred, pred_idx, from_transition, true, other_mode)?;
+            self.expand(
+                forward,
+                reader,
+                node,
+                pred,
+                pred_idx,
+                from_transition,
+                true,
+                other_mode,
+            )?;
         }
         if !from_transition && nodeinfo.transition_count() > 0 {
             let transitions: Vec<_> = tile.node_transitions(&nodeinfo)?.to_vec();
             for trans in transitions {
-                self.expand(forward, reader, trans.endnode(), pred, pred_idx, true, from_bss, mode)?;
+                self.expand(
+                    forward,
+                    reader,
+                    trans.endnode(),
+                    pred,
+                    pred_idx,
+                    true,
+                    from_bss,
+                    mode,
+                )?;
             }
         }
         Ok(())
@@ -440,7 +476,12 @@ impl TimeDistanceBSSMatrix {
             loop {
                 let predindex = self.adjacencylist.pop(&self.edgelabels);
                 if predindex == K_INVALID_LABEL {
-                    self.form_time_distance_matrix(request, forward, origin_index as u32, target_count);
+                    self.form_time_distance_matrix(
+                        request,
+                        forward,
+                        origin_index as u32,
+                        target_count,
+                    );
                     break;
                 }
 
@@ -472,17 +513,36 @@ impl TimeDistanceBSSMatrix {
                         &pred,
                         matrix_locations,
                     )? {
-                        self.form_time_distance_matrix(request, forward, origin_index as u32, target_count);
+                        self.form_time_distance_matrix(
+                            request,
+                            forward,
+                            origin_index as u32,
+                            target_count,
+                        );
                         break;
                     }
                 }
 
                 if pred.cost().cost > self.current_cost_threshold {
-                    self.form_time_distance_matrix(request, forward, origin_index as u32, target_count);
+                    self.form_time_distance_matrix(
+                        request,
+                        forward,
+                        origin_index as u32,
+                        target_count,
+                    );
                     break;
                 }
 
-                self.expand(forward, reader, pred.endnode(), &pred, predindex, false, false, pred.mode())?;
+                self.expand(
+                    forward,
+                    reader,
+                    pred.endnode(),
+                    &pred,
+                    predindex,
+                    false,
+                    false,
+                    pred.mode(),
+                )?;
 
                 if self.base.interrupt.is_some() {
                     let check = n.is_multiple_of(K_INTERRUPT_ITERATIONS_INTERVAL);
@@ -507,14 +567,23 @@ impl TimeDistanceBSSMatrix {
             .any(|e| if forward { !e.end_node } else { !e.begin_node });
 
         for edge in edges {
-            if (if forward { edge.end_node } else { edge.begin_node }) && has_other_edges {
+            if (if forward {
+                edge.end_node
+            } else {
+                edge.begin_node
+            }) && has_other_edges
+            {
                 continue;
             }
             let edgeid = GraphId::from_value(edge.graph_id);
             let avoid = if forward {
-                pedestrian.base().avoid_as_origin_edge(edgeid, edge.percent_along as f32)
+                pedestrian
+                    .base()
+                    .avoid_as_origin_edge(edgeid, edge.percent_along as f32)
             } else {
-                pedestrian.base().avoid_as_destination_edge(edgeid, edge.percent_along as f32)
+                pedestrian
+                    .base()
+                    .avoid_as_destination_edge(edgeid, edge.percent_along as f32)
             };
             if avoid {
                 continue;
@@ -601,7 +670,12 @@ impl TimeDistanceBSSMatrix {
     }
 
     /// `InitDestinations<expansion_direction>`
-    fn init_destinations(&mut self, forward: bool, reader: &GraphReader, locations: &[Location]) -> Result<()> {
+    fn init_destinations(
+        &mut self,
+        forward: bool,
+        reader: &GraphReader,
+        locations: &[Location],
+    ) -> Result<()> {
         let (pedestrian, _) = self.costings()?;
         for (idx, loc) in locations.iter().enumerate() {
             let mut first_edge = true;
@@ -610,14 +684,24 @@ impl TimeDistanceBSSMatrix {
                 .iter()
                 .any(|e| if forward { !e.begin_node } else { !e.end_node });
             for edge in edges {
-                if has_other_edges && (if forward { edge.begin_node } else { edge.end_node }) {
+                if has_other_edges
+                    && (if forward {
+                        edge.begin_node
+                    } else {
+                        edge.end_node
+                    })
+                {
                     continue;
                 }
                 let mut edgeid = GraphId::from_value(edge.graph_id);
                 let avoid = if forward {
-                    pedestrian.base().avoid_as_origin_edge(edgeid, edge.percent_along as f32)
+                    pedestrian
+                        .base()
+                        .avoid_as_origin_edge(edgeid, edge.percent_along as f32)
                 } else {
-                    pedestrian.base().avoid_as_destination_edge(edgeid, edge.percent_along as f32)
+                    pedestrian
+                        .base()
+                        .avoid_as_destination_edge(edgeid, edge.percent_along as f32)
                 };
                 if avoid {
                     continue;
@@ -649,8 +733,12 @@ impl TimeDistanceBSSMatrix {
                 if c > d.threshold {
                     d.threshold = c;
                 }
-                d.dest_edges_percent_along.insert(edgeid.value, percent_along);
-                self.dest_edges.entry(edgeid.value).or_default().push(idx as u32);
+                d.dest_edges_percent_along
+                    .insert(edgeid.value, percent_along);
+                self.dest_edges
+                    .entry(edgeid.value)
+                    .or_default()
+                    .push(idx as u32);
             }
         }
         Ok(())
@@ -699,7 +787,8 @@ impl TimeDistanceBSSMatrix {
                 .copied()
                 .unwrap_or(0.0);
 
-            if pred.predecessor() == K_INVALID_LABEL && !is_trivial(pred.edgeid(), origin, dest_loc) {
+            if pred.predecessor() == K_INVALID_LABEL && !is_trivial(pred.edgeid(), origin, dest_loc)
+            {
                 continue;
             }
 
@@ -709,10 +798,12 @@ impl TimeDistanceBSSMatrix {
                 (1.0 - remainder, 1.0)
             };
 
-            let newcost = *pred.cost() - pedestrian.partial_edge_cost(edge, pred.edgeid(), tile, start, end);
+            let newcost =
+                *pred.cost() - pedestrian.partial_edge_cost(edge, pred.edgeid(), tile, start, end);
             if newcost.cost < dest.best_cost.cost {
                 dest.best_cost = newcost;
-                dest.distance = (pred.path_distance() as f32 - edge.length() as f32 * remainder) as u32;
+                dest.distance =
+                    (pred.path_distance() as f32 - edge.length() as f32 * remainder) as u32;
             }
 
             dest.dest_edges_available.remove(&pred.edgeid().value);
@@ -743,11 +834,18 @@ impl TimeDistanceBSSMatrix {
             self.current_cost_threshold = maxcost;
         }
 
-        Ok(self.settled_count as usize == self.destinations.len() || self.settled_count >= matrix_locations)
+        Ok(self.settled_count as usize == self.destinations.len()
+            || self.settled_count >= matrix_locations)
     }
 
     /// `FormTimeDistanceMatrix`: also appends (does not set) empty date times per destination.
-    fn form_time_distance_matrix(&self, request: &mut Api, forward: bool, origin_index: u32, target_count: usize) {
+    fn form_time_distance_matrix(
+        &self,
+        request: &mut Api,
+        forward: bool,
+        origin_index: u32,
+        target_count: usize,
+    ) {
         let matrix = request.matrix.get_or_insert_with(Default::default);
         for (i, dest) in self.destinations.iter().enumerate() {
             let time = dest.best_cost.secs + 0.5;

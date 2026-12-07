@@ -71,7 +71,9 @@ fn matrix_request(sources: &[(f64, f64)], targets: &[(f64, f64)]) -> Api {
             ..Default::default()
         },
     );
-    options.has_matrix_locations = Some(proto::options::HasMatrixLocations::MatrixLocations(u32::MAX));
+    options.has_matrix_locations = Some(proto::options::HasMatrixLocations::MatrixLocations(
+        u32::MAX,
+    ));
     Api {
         options: Some(options),
         ..Default::default()
@@ -111,7 +113,10 @@ fn grid() -> (Arc<GraphReader>, Vec<PointLL>) {
     let mut nodes = Vec::new();
     for row in 0..3 {
         for col in 0..4 {
-            nodes.push(PointLL::new(5.100 + f64::from(col) * 0.001, 52.100 + f64::from(row) * 0.001));
+            nodes.push(PointLL::new(
+                5.100 + f64::from(col) * 0.001,
+                52.100 + f64::from(row) * 0.001,
+            ));
         }
     }
     let mut spec = GraphSpec {
@@ -133,7 +138,12 @@ fn grid() -> (Arc<GraphReader>, Vec<PointLL>) {
 }
 
 const GRID_SOURCES: [(f64, f64); 3] = [(5.1005, 52.1000), (5.1020, 52.1015), (5.1030, 52.1006)];
-const GRID_TARGETS: [(f64, f64); 4] = [(5.1005, 52.1000), (5.1015, 52.1020), (5.1001, 52.1012), (5.1025, 52.1010)];
+const GRID_TARGETS: [(f64, f64); 4] = [
+    (5.1005, 52.1000),
+    (5.1015, 52.1020),
+    (5.1001, 52.1012),
+    (5.1025, 52.1010),
+];
 
 fn within_tolerance(v1: u32, v2: u32) -> bool {
     v1.abs_diff(v2) <= K_THRESHOLD
@@ -149,15 +159,27 @@ fn matrix_costmatrix_and_timedistancematrix_agree() {
     let mut cost_matrix = CostMatrix::default();
     assert!(
         cost_matrix
-            .source_to_target(&mut request, &reader, &mode_costing, TravelMode::Drive, 400_000.0)
+            .source_to_target(
+                &mut request,
+                &reader,
+                &mode_costing,
+                TravelMode::Drive,
+                400_000.0
+            )
             .unwrap()
     );
     let cm = request.matrix.take().unwrap();
     assert_eq!(cm.times.len(), 12);
 
     let mut td = TimeDistanceMatrix::default();
-    td.source_to_target(&mut request, &reader, &mode_costing, TravelMode::Drive, 400_000.0)
-        .unwrap();
+    td.source_to_target(
+        &mut request,
+        &reader,
+        &mode_costing,
+        TravelMode::Drive,
+        400_000.0,
+    )
+    .unwrap();
     let tdm = request.matrix.take().unwrap();
 
     for i in 0..cm.times.len() {
@@ -195,13 +217,25 @@ fn matrix_costmatrix_is_symmetric_on_two_way_roads() {
     let mut ab = matrix_request(&[a], &[b]);
     correlate(&reader, &mut ab);
     let mut cm = CostMatrix::default();
-    cm.source_to_target(&mut ab, &reader, &mode_costing, TravelMode::Drive, 400_000.0)
-        .unwrap();
+    cm.source_to_target(
+        &mut ab,
+        &reader,
+        &mode_costing,
+        TravelMode::Drive,
+        400_000.0,
+    )
+    .unwrap();
     cm.clear();
     let mut ba = matrix_request(&[b], &[a]);
     correlate(&reader, &mut ba);
-    cm.source_to_target(&mut ba, &reader, &mode_costing, TravelMode::Drive, 400_000.0)
-        .unwrap();
+    cm.source_to_target(
+        &mut ba,
+        &reader,
+        &mode_costing,
+        TravelMode::Drive,
+        400_000.0,
+    )
+    .unwrap();
 
     let (ab, ba) = (ab.matrix.unwrap(), ba.matrix.unwrap());
     // the same path, summed in the other order
@@ -219,13 +253,25 @@ fn matrix_timedistancematrix_forward_and_reverse() {
     let mut forward = matrix_request(&GRID_SOURCES[..2], &GRID_TARGETS);
     correlate(&reader, &mut forward);
     TimeDistanceMatrix::default()
-        .source_to_target(&mut forward, &reader, &mode_costing, TravelMode::Drive, 400_000.0)
+        .source_to_target(
+            &mut forward,
+            &reader,
+            &mode_costing,
+            TravelMode::Drive,
+            400_000.0,
+        )
         .unwrap();
     // fewer targets: reverse expansion from each target
     let mut reverse = matrix_request(&GRID_TARGETS, &GRID_SOURCES[..2]);
     correlate(&reader, &mut reverse);
     TimeDistanceMatrix::default()
-        .source_to_target(&mut reverse, &reader, &mode_costing, TravelMode::Drive, 400_000.0)
+        .source_to_target(
+            &mut reverse,
+            &reader,
+            &mode_costing,
+            TravelMode::Drive,
+            400_000.0,
+        )
         .unwrap();
 
     let (f, r) = (forward.matrix.unwrap(), reverse.matrix.unwrap());
@@ -235,8 +281,14 @@ fn matrix_timedistancematrix_forward_and_reverse() {
         for t in 0..4 {
             let fi = s * 4 + t;
             let ri = t * 2 + s;
-            assert!(within_tolerance(f.distances[fi], r.distances[ri]), "{s} {t}");
-            assert!(within_tolerance(f.times[fi] as u32, r.times[ri] as u32), "{s} {t}");
+            assert!(
+                within_tolerance(f.distances[fi], r.distances[ri]),
+                "{s} {t}"
+            );
+            assert!(
+                within_tolerance(f.times[fi] as u32, r.times[ri] as u32),
+                "{s} {t}"
+            );
         }
     }
 }
@@ -250,7 +302,13 @@ fn matrix_partial_matrix() {
         Some(proto::options::HasMatrixLocations::MatrixLocations(2));
     correlate(&reader, &mut request);
     TimeDistanceMatrix::default()
-        .source_to_target(&mut request, &reader, &mode_costing, TravelMode::Drive, 400_000.0)
+        .source_to_target(
+            &mut request,
+            &reader,
+            &mode_costing,
+            TravelMode::Drive,
+            400_000.0,
+        )
         .unwrap();
     let found = request
         .matrix
@@ -259,7 +317,10 @@ fn matrix_partial_matrix() {
         .iter()
         .filter(|&&d| d > 0)
         .count();
-    assert_eq!(found, 2, " partial result did not find 2 results as expected");
+    assert_eq!(
+        found, 2,
+        " partial result did not find 2 results as expected"
+    );
 }
 
 #[test]
@@ -269,13 +330,21 @@ fn matrix_costmatrix_shape_and_verbose() {
     let mut request = matrix_request(&[(5.1005, 52.1000)], &[(5.1025, 52.1010)]);
     {
         let o = request.options.as_mut().unwrap();
-        o.has_shape_format = Some(proto::options::HasShapeFormat::ShapeFormat(proto::ShapeFormat::Polyline6 as i32));
+        o.has_shape_format = Some(proto::options::HasShapeFormat::ShapeFormat(
+            proto::ShapeFormat::Polyline6 as i32,
+        ));
         o.has_verbose = Some(proto::options::HasVerbose::Verbose(true));
     }
     correlate(&reader, &mut request);
     let mut cm = CostMatrix::default();
-    cm.source_to_target(&mut request, &reader, &mode_costing, TravelMode::Drive, 400_000.0)
-        .unwrap();
+    cm.source_to_target(
+        &mut request,
+        &reader,
+        &mode_costing,
+        TravelMode::Drive,
+        400_000.0,
+    )
+    .unwrap();
     let m = request.matrix.unwrap();
     assert_ne!(m.shapes[0], "");
     let pts: Vec<PointLL> = midgard::encoded::decode(m.shapes[0].as_bytes(), 1e-6).unwrap();
@@ -296,11 +365,21 @@ fn matrix_abort_on_max_matrix_distance() {
     let mut cm = CostMatrix::default();
     // a path distance threshold of 50 m only finds the trivial connections
     let all = cm
-        .source_to_target(&mut request, &reader, &mode_costing, TravelMode::Drive, 100.0)
+        .source_to_target(
+            &mut request,
+            &reader,
+            &mode_costing,
+            TravelMode::Drive,
+            100.0,
+        )
         .unwrap();
     assert!(!all);
     let m = request.matrix.unwrap();
-    let found = m.distances.iter().filter(|&&d| (d as f32) < K_MAX_COST).count();
+    let found = m
+        .distances
+        .iter()
+        .filter(|&&d| (d as f32) < K_MAX_COST)
+        .count();
     assert!((1..12).contains(&found), "{found}");
     // failed connections are marked for a second pass
     assert!(m.second_pass.iter().any(|&b| b));
@@ -325,13 +404,24 @@ fn matrix_action_select_optimal() {
     let mut mode_costing = simple_mode_costing();
     let mut no_check = |_: &mut dyn sif::DynamicCost, _: &Options| None;
     worker
-        .matrix(&mut request, &reader, &mut mode_costing, TravelMode::Drive, &mut no_check)
+        .matrix(
+            &mut request,
+            &reader,
+            &mut mode_costing,
+            TravelMode::Drive,
+            &mut no_check,
+        )
         .unwrap();
     let m = request.matrix.as_ref().unwrap();
     assert_eq!(m.algorithm, proto::matrix::Algorithm::CostMatrix as i32);
     assert_eq!(m.times.len(), 12);
     // matrix_locations is set (to "all") so no warning 211
-    assert!(request.info.as_ref().is_none_or(|i| i.warnings.iter().all(|w| w.code != 211)));
+    assert!(
+        request
+            .info
+            .as_ref()
+            .is_none_or(|i| i.warnings.iter().all(|w| w.code != 211))
+    );
 }
 
 /// `TestCostMatrix` of `test/matrix.cc`: the reservations kept by `Clear`.
@@ -354,7 +444,13 @@ fn check_reservations(conf: serde_json::Value, labels: usize, locations: usize, 
     correlate(&reader, &mut request);
     let mode_costing = simple_mode_costing();
     matrix
-        .source_to_target(&mut request, &reader, &mode_costing, TravelMode::Drive, 400_000.0)
+        .source_to_target(
+            &mut request,
+            &reader,
+            &mode_costing,
+            TravelMode::Drive,
+            400_000.0,
+        )
         .unwrap();
     assert_eq!(matrix.locs_count(), [4, 4]);
 
@@ -396,7 +492,12 @@ fn standalone_matrix_reservations_small() {
 
 #[test]
 fn standalone_matrix_no_reservations() {
-    check_reservations(serde_json::json!({"clear_reserved_memory": "1"}), 2_000_000, 25, true);
+    check_reservations(
+        serde_json::json!({"clear_reserved_memory": "1"}),
+        2_000_000,
+        25,
+        true,
+    );
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -463,14 +564,30 @@ fn matrix_test_matrix() {
 
     let mut cost_matrix = CostMatrix::default();
     cost_matrix
-        .source_to_target(&mut request, &reader, &mode_costing, TravelMode::Drive, 400_000.0)
+        .source_to_target(
+            &mut request,
+            &reader,
+            &mode_costing,
+            TravelMode::Drive,
+            400_000.0,
+        )
         .unwrap();
-    check_answers(request.matrix.as_ref().unwrap(), &MATRIX_ANSWERS, "CostMatrix");
+    check_answers(
+        request.matrix.as_ref().unwrap(),
+        &MATRIX_ANSWERS,
+        "CostMatrix",
+    );
     request.matrix = None;
 
     let mut cost_matrix_abort_source = CostMatrix::default();
     cost_matrix_abort_source
-        .source_to_target(&mut request, &reader, &mode_costing, TravelMode::Drive, 7000.0)
+        .source_to_target(
+            &mut request,
+            &reader,
+            &mode_costing,
+            TravelMode::Drive,
+            7000.0,
+        )
         .unwrap();
     let found = request
         .matrix
@@ -484,7 +601,13 @@ fn matrix_test_matrix() {
 
     let mut cost_matrix_abort_target = CostMatrix::default();
     cost_matrix_abort_target
-        .source_to_target(&mut request, &reader, &mode_costing, TravelMode::Drive, 5000.0)
+        .source_to_target(
+            &mut request,
+            &reader,
+            &mode_costing,
+            TravelMode::Drive,
+            5000.0,
+        )
         .unwrap();
     let found = request
         .matrix
@@ -498,9 +621,19 @@ fn matrix_test_matrix() {
 
     let mut timedist_matrix = TimeDistanceMatrix::default();
     timedist_matrix
-        .source_to_target(&mut request, &reader, &mode_costing, TravelMode::Drive, 400_000.0)
+        .source_to_target(
+            &mut request,
+            &reader,
+            &mode_costing,
+            TravelMode::Drive,
+            400_000.0,
+        )
         .unwrap();
-    check_answers(request.matrix.as_ref().unwrap(), &MATRIX_ANSWERS, "TDMatrix");
+    check_answers(
+        request.matrix.as_ref().unwrap(),
+        &MATRIX_ANSWERS,
+        "TDMatrix",
+    );
 }
 
 #[test]
@@ -511,9 +644,19 @@ fn matrix_test_timedistancematrix_forward() {
     correlate(&reader, &mut request);
     let mode_costing = simple_mode_costing();
     TimeDistanceMatrix::default()
-        .source_to_target(&mut request, &reader, &mode_costing, TravelMode::Drive, 400_000.0)
+        .source_to_target(
+            &mut request,
+            &reader,
+            &mode_costing,
+            TravelMode::Drive,
+            400_000.0,
+        )
         .unwrap();
-    check_answers(request.matrix.as_ref().unwrap(), &MATRIX_ANSWERS[..12], "TDMatrix");
+    check_answers(
+        request.matrix.as_ref().unwrap(),
+        &MATRIX_ANSWERS[..12],
+        "TDMatrix",
+    );
 }
 
 #[test]
@@ -524,7 +667,13 @@ fn matrix_test_timedistancematrix_reverse() {
     correlate(&reader, &mut request);
     let mode_costing = simple_mode_costing();
     TimeDistanceMatrix::default()
-        .source_to_target(&mut request, &reader, &mode_costing, TravelMode::Drive, 400_000.0)
+        .source_to_target(
+            &mut request,
+            &reader,
+            &mode_costing,
+            TravelMode::Drive,
+            400_000.0,
+        )
         .unwrap();
     let expected: Vec<[u32; 2]> = MATRIX_ANSWERS
         .chunks(4)
@@ -549,11 +698,23 @@ fn matrix_test_matrix_osrm() {
         assert_eq!(m.times[15].round() as i64, 1825, "{algo}");
     };
     CostMatrix::default()
-        .source_to_target(&mut request, &reader, &mode_costing, TravelMode::Drive, 400_000.0)
+        .source_to_target(
+            &mut request,
+            &reader,
+            &mode_costing,
+            TravelMode::Drive,
+            400_000.0,
+        )
         .unwrap();
     check(request.matrix.as_ref().unwrap(), "costmatrix");
     TimeDistanceMatrix::default()
-        .source_to_target(&mut request, &reader, &mode_costing, TravelMode::Drive, 400_000.0)
+        .source_to_target(
+            &mut request,
+            &reader,
+            &mode_costing,
+            TravelMode::Drive,
+            400_000.0,
+        )
         .unwrap();
     check(request.matrix.as_ref().unwrap(), "timedistancematrix");
 }
@@ -568,10 +729,25 @@ fn matrix_partial_matrix_utrecht() {
     correlate(&reader, &mut request);
     let mode_costing = simple_mode_costing();
     TimeDistanceMatrix::default()
-        .source_to_target(&mut request, &reader, &mode_costing, TravelMode::Drive, 400_000.0)
+        .source_to_target(
+            &mut request,
+            &reader,
+            &mode_costing,
+            TravelMode::Drive,
+            400_000.0,
+        )
         .unwrap();
-    let found = request.matrix.unwrap().distances.iter().filter(|&&d| d > 0).count();
-    assert_eq!(found, 2, " partial result did not find 2 results as expected");
+    let found = request
+        .matrix
+        .unwrap()
+        .distances
+        .iter()
+        .filter(|&&d| d > 0)
+        .count();
+    assert_eq!(
+        found, 2,
+        " partial result did not find 2 results as expected"
+    );
 }
 
 /// `default_matrix` / `slim_matrix`: the first cell of the auto matrix through the matrix
@@ -588,7 +764,12 @@ fn auto_matrix(sources: &[(f64, f64)], targets: &[(f64, f64)]) -> proto::Matrix 
         .unwrap();
     let mut check = |cost: &mut dyn sif::DynamicCost, _: &Options| {
         let use_hl = cost.base().use_hierarchy_limits();
-        for (i, l) in cost.base_mut().hierarchy_limits_mut().iter_mut().enumerate() {
+        for (i, l) in cost
+            .base_mut()
+            .hierarchy_limits_mut()
+            .iter_mut()
+            .enumerate()
+        {
             if use_hl {
                 l.max_up_transitions = K_DEFAULT_MAX_UP_TRANSITIONS[i];
                 l.expand_within_dist = K_DEFAULT_EXPANSION_WITHIN_DIST_BIDIR[i];
@@ -615,7 +796,10 @@ fn matrix_default_matrix() {
 #[test]
 #[ignore = "needs utrecht_tiles fixture (xtask fixtures)"]
 fn matrix_slim_matrix() {
-    let m = auto_matrix(&[(5.06813, 52.103948), (5.089717, 52.111276)], &TEST_TARGETS[..3]);
+    let m = auto_matrix(
+        &[(5.06813, 52.103948), (5.089717, 52.111276)],
+        &TEST_TARGETS[..3],
+    );
     assert_eq!(m.distances.len(), 6);
     assert!((f64::from(m.distances[0]) / 1000.0 - 5.88).abs() < 0.01);
     assert_eq!(m.times[0].round() as i64, 473);

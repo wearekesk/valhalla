@@ -476,8 +476,12 @@ pub fn empty_reader() -> GraphReader {
 
 /// `test/data/utrecht_tiles`, built by `xtask fixtures`.
 pub fn utrecht_reader() -> GraphReader {
-    let dir =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../test/data/utrecht_tiles");
+    let dir = std::env::var_os("VALHALLA_FIXTURES_DIR")
+        .map_or_else(
+            || std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/fixtures"),
+            std::path::PathBuf::from,
+        )
+        .join("test/data/utrecht_tiles");
     assert!(dir.is_dir(), "missing fixture {}", dir.display());
     dir_reader(&dir)
 }
@@ -667,7 +671,9 @@ impl DynamicCost for SimpleCost {
         _departure: Option<&baldr::TransitDeparture>,
         _curr_time: u32,
     ) -> sif::Result<Cost> {
-        Err(sif::Error::Runtime("We shouldnt be testing transit edges".into()))
+        Err(sif::Error::Runtime(
+            "We shouldnt be testing transit edges".into(),
+        ))
     }
     fn edge_cost_at(
         &self,
@@ -709,7 +715,13 @@ impl DynamicCost for SimpleCost {
     fn a_star_cost_factor(&self) -> f32 {
         0.1
     }
-    fn allowed_edge(&self, edge: &DirectedEdge, _tile: &GraphTile, _edgeid: GraphId, _mask: u16) -> bool {
+    fn allowed_edge(
+        &self,
+        edge: &DirectedEdge,
+        _tile: &GraphTile,
+        _edgeid: GraphId,
+        _mask: u16,
+    ) -> bool {
         let access_mask = if self.base.ignore_access {
             u32::from(baldr::K_ALL_ACCESS)
         } else {

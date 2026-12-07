@@ -56,8 +56,13 @@ fn iso_request(costing: CostingType, ll: PointLL, contour: proto::Contour) -> Ap
         ..Default::default()
     };
     let mut warnings = Vec::new();
-    sif::parse_costing_options(&serde_json::json!({}), "/costing_options", &mut options, &mut warnings)
-        .expect("costing options");
+    sif::parse_costing_options(
+        &serde_json::json!({}),
+        "/costing_options",
+        &mut options,
+        &mut warnings,
+    )
+    .expect("costing options");
     Api {
         options: Some(options),
         ..Default::default()
@@ -86,7 +91,12 @@ fn layout(cells: &[(f64, f64)], gridsize: f64) -> Vec<PointLL> {
     let m_per_lat = midgard::constants::K_METERS_PER_DEGREE_LAT;
     cells
         .iter()
-        .map(|&(c, r)| PointLL::new(origin.lng() + c * gridsize / m_per_lng, origin.lat() - r * gridsize / m_per_lat))
+        .map(|&(c, r)| {
+            PointLL::new(
+                origin.lng() + c * gridsize / m_per_lng,
+                origin.lat() - r * gridsize / m_per_lat,
+            )
+        })
         .collect()
 }
 
@@ -105,7 +115,11 @@ fn isochrone_ring(reader: Arc<GraphReader>, mut request: Api) -> Vec<PointLL> {
         .unwrap()
         .unwrap();
     let mut intervals = result.intervals.clone();
-    let contours = generate_contours(request.options.as_ref().unwrap(), &mut intervals, &result.grid);
+    let contours = generate_contours(
+        request.options.as_ref().unwrap(),
+        &mut intervals,
+        &result.grid,
+    );
     let feature = &contours[0][0];
     let groups = group_contours(request.options.as_ref().unwrap().polygons, feature);
     feature[groups[0][0]].clone()
@@ -123,7 +137,10 @@ fn isochrones_origin_edge() {
     spec.road(1, 2, "abc");
     let reader = Arc::new(common::build(&spec));
 
-    let ring = isochrone_ring(reader, iso_request(CostingType::Pedestrian, nodes[1], time_contour(10.0)));
+    let ring = isochrone_ring(
+        reader,
+        iso_request(CostingType::Pedestrian, nodes[1], time_contour(10.0)),
+    );
     assert!(point_in_poly(&nodes[1], &ring));
     assert!(!point_in_poly(&nodes[0], &ring));
     assert!(!point_in_poly(&nodes[2], &ring));
@@ -136,7 +153,13 @@ fn isochrones_origin_edge() {
 /// ```
 fn long_edge_map() -> (Arc<GraphReader>, Vec<PointLL>) {
     let nodes = layout(
-        &[(6.0, 2.0), (8.0, 2.0), (10.0, 0.0), (15.0, 0.0), (23.0, 2.0)],
+        &[
+            (6.0, 2.0),
+            (8.0, 2.0),
+            (10.0, 0.0),
+            (15.0, 0.0),
+            (23.0, 2.0),
+        ],
         100.0,
     );
     let mut spec = GraphSpec {
@@ -153,7 +176,10 @@ fn long_edge_map() -> (Arc<GraphReader>, Vec<PointLL>) {
 #[test]
 fn isochrones_long_edge() {
     let (reader, nodes) = long_edge_map();
-    let ring = isochrone_ring(reader, iso_request(CostingType::Pedestrian, nodes[0], time_contour(15.0)));
+    let ring = isochrone_ring(
+        reader,
+        iso_request(CostingType::Pedestrian, nodes[0], time_contour(15.0)),
+    );
     for (i, inside) in [(0, true), (1, true), (2, true), (3, true), (4, false)] {
         assert_eq!(point_in_poly(&nodes[i], &ring), inside, "node {i}");
     }
@@ -176,10 +202,15 @@ fn isochrones_contours_out_of_bounds() {
         let mut r = iso_request(CostingType::Pedestrian, nodes[0], contour);
         worker.isochrones(&mut r).expect("within limits");
         let factory = sif::CostFactory::default();
-        let (mut mode_costing, mode): (ModeCosting, TravelMode) =
-            factory.create_mode_costing(r.options.as_ref().unwrap()).unwrap();
+        let (mut mode_costing, mode): (ModeCosting, TravelMode) = factory
+            .create_mode_costing(r.options.as_ref().unwrap())
+            .unwrap();
         let mut iso_gen = Isochrone::default();
-        assert!(isochrones(&mut iso_gen, &mut r, &reader, &mut mode_costing, mode).unwrap().is_some());
+        assert!(
+            isochrones(&mut iso_gen, &mut r, &reader, &mut mode_costing, mode)
+                .unwrap()
+                .is_some()
+        );
     }
 
     let mut r = iso_request(CostingType::Pedestrian, nodes[0], distance_contour(500.0));
@@ -205,7 +236,8 @@ fn isochrones_test_clear_reserved_memory() {
 
 #[test]
 fn isochrones_test_max_reserved_labels_count() {
-    let config = Config::from_value(serde_json::json!({"max_reserved_labels_count_dijkstras": 10})).unwrap();
+    let config =
+        Config::from_value(serde_json::json!({"max_reserved_labels_count_dijkstras": 10})).unwrap();
     let mut isochrone = Isochrone::new(&config);
     isochrone.clear();
     let max = isochrone.dijkstras.max_reserved_labels_count as usize;
@@ -222,7 +254,8 @@ fn isochrones_clear_shrinks_to_reservation() {
     loki_with(reader.clone(), &make_config(&ALL_ACTIONS))
         .isochrones(&mut request)
         .unwrap();
-    let config = Config::from_value(serde_json::json!({"max_reserved_labels_count_dijkstras": 2})).unwrap();
+    let config =
+        Config::from_value(serde_json::json!({"max_reserved_labels_count_dijkstras": 2})).unwrap();
     let mut iso_gen = Isochrone::new(&config);
     let factory = sif::CostFactory::default();
     let (mut mode_costing, mode) = factory
@@ -255,7 +288,8 @@ fn isochrones_basic() {
     let origin = PointLL::new(5.115321, 52.078937);
 
     let mut r = iso_request(CostingType::Auto, origin, time_contour(9.1));
-    r.options.as_mut().unwrap().has_generalize = Some(proto::options::HasGeneralize::Generalize(55.0));
+    r.options.as_mut().unwrap().has_generalize =
+        Some(proto::options::HasGeneralize::Generalize(55.0));
     let ring = isochrone_ring(reader.clone(), r);
     assert!(ring.len() > 3);
     // a LineString ring closes on itself

@@ -9,10 +9,12 @@ use baldr::{GraphTile, Use};
 use config::Config;
 use graph_reader::GraphReader;
 use midgard::constants::{
-    K_KM_PER_METER, K_METERS_PER_DEGREE_LAT, K_METERS_PER_KM, K_MIN_PER_SEC, K_MPH_TO_METERS_PER_SEC,
-    K_SECONDS_PER_MINUTE, K_SEC_PER_MINUTE,
+    K_KM_PER_METER, K_METERS_PER_DEGREE_LAT, K_METERS_PER_KM, K_MIN_PER_SEC,
+    K_MPH_TO_METERS_PER_SEC, K_SEC_PER_MINUTE, K_SECONDS_PER_MINUTE,
 };
-use midgard::gridded_data::{ContourInterval, Contours, Feature, K_OPTIMAL_GENERALIZATION, NODATA_VALUE};
+use midgard::gridded_data::{
+    ContourInterval, Contours, Feature, K_OPTIMAL_GENERALIZATION, NODATA_VALUE,
+};
 use midgard::util::{point_in_poly, polygon_area, resample_polyline};
 use midgard::{AABB2, DistanceApproximator, GriddedData, PointLL};
 use proto::{Api, Options};
@@ -45,7 +47,8 @@ fn origin_edge_shape(pts: &[PointLL], distance_along: f64) -> Vec<PointLL> {
         let len = pts[f].distance(&pts[to]);
         suffix_len += len;
         if suffix_len >= distance_along {
-            let interpolated = pts[f].point_along_segment(&pts[to], (suffix_len - distance_along) / len);
+            let interpolated =
+                pts[f].point_along_segment(&pts[to], (suffix_len - distance_along) / len);
             let mut res: Vec<PointLL> = Vec::with_capacity(n - f);
             res.push(interpolated);
             res.extend_from_slice(&pts[to..]);
@@ -110,7 +113,8 @@ fn contour_time(c: &proto::Contour) -> Option<f32> {
 }
 
 fn contour_distance(c: &proto::Contour) -> Option<f32> {
-    c.has_distance.map(|proto::contour::HasDistance::Distance(d)| d)
+    c.has_distance
+        .map(|proto::contour::HasDistance::Distance(d)| d)
 }
 
 fn contour_color(c: &proto::Contour) -> String {
@@ -156,11 +160,19 @@ impl Isochrone {
         mode: TravelMode,
     ) -> Result<GriddedData<2>> {
         let options = api.options.clone().unwrap_or_default();
-        self.state
-            .construct_iso_tile(expansion_type == ExpansionType::Multimodal, &options, mode)?;
-        let r = self
-            .dijkstras
-            .expand(expansion_type, api, reader, mode_costing, mode, &mut self.state);
+        self.state.construct_iso_tile(
+            expansion_type == ExpansionType::Multimodal,
+            &options,
+            mode,
+        )?;
+        let r = self.dijkstras.expand(
+            expansion_type,
+            api,
+            reader,
+            mode_costing,
+            mode,
+            &mut self.state,
+        );
         let grid = self
             .state
             .isotile
@@ -172,7 +184,12 @@ impl Isochrone {
 
 impl IsoState {
     /// `ConstructIsoTile`
-    fn construct_iso_tile(&mut self, multimodal: bool, options: &Options, mode: TravelMode) -> Result<()> {
+    fn construct_iso_tile(
+        &mut self,
+        multimodal: bool,
+        options: &Options,
+        mode: TravelMode,
+    ) -> Result<()> {
         let contours = &options.contours;
         let max_time = max_contour(contours, contour_time);
         let has_time = max_time.and_then(contour_time).is_some();
@@ -212,8 +229,12 @@ impl IsoState {
             return Err(ThorError::runtime("No locations for the isochrone"));
         };
         let mut center_ll = location_ll(first);
-        let mut loc_bounds =
-            AABB2::<PointLL>::new(center_ll.lng(), center_ll.lat(), center_ll.lng(), center_ll.lat());
+        let mut loc_bounds = AABB2::<PointLL>::new(
+            center_ll.lng(),
+            center_ll.lat(),
+            center_ll.lng(),
+            center_ll.lat(),
+        );
         for location in &options.locations {
             loc_bounds.expand_point(&location_ll(location));
         }
@@ -230,9 +251,14 @@ impl IsoState {
 
         let dlat = (f64::from(max_distance) / K_METERS_PER_DEGREE_LAT) as f32;
         let dlon = (f64::from(max_distance)
-            / DistanceApproximator::<f64>::meters_per_lng_degree(center_ll.lat())) as f32;
+            / DistanceApproximator::<f64>::meters_per_lng_degree(center_ll.lat()))
+            as f32;
 
-        let mut grid_size = if multimodal { dlat / 500.0 } else { dlat / 300.0 };
+        let mut grid_size = if multimodal {
+            dlat / 500.0
+        } else {
+            dlat / 300.0
+        };
         if grid_size < 0.001 {
             grid_size = 0.001;
         } else if grid_size > 0.005 {
@@ -256,7 +282,10 @@ impl IsoState {
         // ShiftTileBounds so the location lies in the center of a cell. GriddedData cannot be
         // shifted in place here, so the grid is rebuilt on the shifted bounds.
         let grid_center = unshifted.center(unshifted.tile_id(&center_ll));
-        let shift = PointLL::new(grid_center.lng() - center_ll.lng(), grid_center.lat() - center_ll.lat());
+        let shift = PointLL::new(
+            grid_center.lng() - center_ll.lng(),
+            grid_center.lat() - center_ll.lat(),
+        );
         let tb = unshifted.tile_bounds();
         let shifted_bounds = AABB2::<PointLL>::new(
             tb.minx() - shift.lng(),
@@ -264,7 +293,8 @@ impl IsoState {
             tb.maxx() - shift.lng(),
             tb.maxy() - shift.lat(),
         );
-        let mut isotile = GriddedData::<2>::new(&shifted_bounds, grid_size, [NODATA_VALUE, NODATA_VALUE]);
+        let mut isotile =
+            GriddedData::<2>::new(&shifted_bounds, grid_size, [NODATA_VALUE, NODATA_VALUE]);
         if isotile.nrows() != unshifted.nrows() || isotile.ncolumns() != unshifted.ncolumns() {
             tracing::warn!("Isochrone grid changed size when shifted");
         }
@@ -295,7 +325,13 @@ impl IsoState {
     }
 
     /// `UpdateIsoTileAlongSegment`
-    fn update_iso_tile_along_segment(&mut self, from: &PointLL, to: &PointLL, seconds: f32, meters: f32) {
+    fn update_iso_tile_along_segment(
+        &mut self,
+        from: &PointLL,
+        to: &PointLL,
+        seconds: f32,
+        meters: f32,
+    ) {
         let minutes = seconds * K_MIN_PER_SEC;
         let km = meters * K_KM_PER_METER;
         let Some(isotile) = self.isotile.as_mut() else {
@@ -398,7 +434,9 @@ impl DijkstrasHooks for IsoState {
         let secs0 = ctx.previous.map_or(0.0, |p| p.cost().secs);
         let dist0 = ctx.previous.map_or(0.0, |p| p.path_distance() as f32);
         let ll = ctx.node.latlng(ctx.tile.header().base_ll());
-        if let Err(e) = self.update_iso_tile(ctx.current, ctx.reader, ctx.edgestatus, &ll, secs0, dist0) {
+        if let Err(e) =
+            self.update_iso_tile(ctx.current, ctx.reader, ctx.edgestatus, &ll, secs0, dist0)
+        {
             tracing::error!("{}", e);
         }
     }
@@ -426,7 +464,8 @@ impl DijkstrasHooks for IsoState {
         let padding_secs = METRIC_PADDING * K_SECONDS_PER_MINUTE as f32;
         let padding_meters = METRIC_PADDING * K_METERS_PER_KM;
         if self.inner_expansion_callback.is_some()
-            && (time <= self.max_seconds - padding_secs || dist as f32 <= self.max_meters - padding_meters)
+            && (time <= self.max_seconds - padding_secs
+                || dist as f32 <= self.max_meters - padding_meters)
         {
             if expansion_callback.is_none() {
                 expansion_callback.clone_from(&self.inner_expansion_callback);
@@ -478,7 +517,9 @@ pub fn isochrones(
     }
 
     if opt_generalize(options).is_none() {
-        options.has_generalize = Some(proto::options::HasGeneralize::Generalize(K_OPTIMAL_GENERALIZATION));
+        options.has_generalize = Some(proto::options::HasGeneralize::Generalize(
+            K_OPTIMAL_GENERALIZATION,
+        ));
     }
 
     let reverse =
@@ -506,7 +547,11 @@ pub fn isochrones(
 /// `GenerateContours` with the request's `polygons`, `denoise` and `generalize`. `intervals`
 /// are sorted in place like the C++ (larger first).
 #[must_use]
-pub fn generate_contours(options: &Options, intervals: &mut [ContourInterval], grid: &GriddedData<2>) -> Contours {
+pub fn generate_contours(
+    options: &Options,
+    intervals: &mut [ContourInterval],
+    grid: &GriddedData<2>,
+) -> Contours {
     grid.generate_contours(
         intervals,
         options.polygons,

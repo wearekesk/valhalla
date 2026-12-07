@@ -72,7 +72,10 @@ pub fn optimized_route(
         .iter()
         .map(|&i| correlated[i as usize].clone())
         .collect();
-    request.options.get_or_insert_with(Default::default).locations = locations;
+    request
+        .options
+        .get_or_insert_with(Default::default)
+        .locations = locations;
 
     cost_mut(mode_costing, mode)?
         .base_mut()

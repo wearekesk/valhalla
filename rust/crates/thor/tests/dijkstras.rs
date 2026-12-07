@@ -44,7 +44,10 @@ fn edge_between(reader: &GraphReader, a: PointLL, b: PointLL) -> (GraphId, Direc
     for i in 0..node.edge_count() {
         let e = *tile.directededge((node.edge_index() + i) as usize).unwrap();
         if e.endnode() == to {
-            return (GraphId::new(from.tileid(), from.level(), node.edge_index() + i), e);
+            return (
+                GraphId::new(from.tileid(), from.level(), node.edge_index() + i),
+                e,
+            );
         }
     }
     panic!("no edge");
@@ -54,7 +57,10 @@ fn grid(n: u32) -> (Arc<GraphReader>, Vec<PointLL>) {
     let mut nodes = Vec::new();
     for row in 0..n {
         for col in 0..n {
-            nodes.push(PointLL::new(5.1 + f64::from(col) * 0.001, 52.1 + f64::from(row) * 0.001));
+            nodes.push(PointLL::new(
+                5.1 + f64::from(col) * 0.001,
+                52.1 + f64::from(row) * 0.001,
+            ));
         }
     }
     let mut spec = GraphSpec {
@@ -123,7 +129,9 @@ fn simple_mode_costing() -> ModeCosting {
 
 #[test]
 fn reach_exact_expansion_on_a_chain() {
-    let nodes: Vec<PointLL> = (0..10).map(|i| PointLL::new(5.1 + f64::from(i) * 0.001, 52.1)).collect();
+    let nodes: Vec<PointLL> = (0..10)
+        .map(|i| PointLL::new(5.1 + f64::from(i) * 0.001, 52.1))
+        .collect();
     let mut spec = GraphSpec {
         nodes: nodes.clone(),
         edges: Vec::new(),
@@ -197,7 +205,11 @@ fn centroid_path_intersection_masks() {
 fn centroid_meets_on_a_shared_edge() {
     let (reader, nodes) = grid(4);
     let mut options = auto_options(Action::Centroid);
-    options.locations = vec![loc(PointLL::new(5.1005, 52.1)), loc(PointLL::new(5.1025, 52.103)), loc(nodes[12])];
+    options.locations = vec![
+        loc(PointLL::new(5.1005, 52.1)),
+        loc(PointLL::new(5.1025, 52.103)),
+        loc(nodes[12]),
+    ];
     let mut request = Api {
         options: Some(options),
         ..Default::default()
@@ -209,7 +221,14 @@ fn centroid_meets_on_a_shared_edge() {
     let mut centroid = Centroid::default();
     let mut dest = Location::default();
     let paths = centroid
-        .expand(ExpansionType::Forward, &mut request, &reader, &mut mode_costing, TravelMode::Drive, &mut dest)
+        .expand(
+            ExpansionType::Forward,
+            &mut request,
+            &reader,
+            &mut mode_costing,
+            TravelMode::Drive,
+            &mut dest,
+        )
         .unwrap();
     assert_eq!(paths.len(), 3);
     // the action sets the centroid's edge per path (either direction of the meeting edge)
@@ -224,10 +243,16 @@ fn centroid_meets_on_a_shared_edge() {
         // costs accumulate along the path (the C++ halves the whole elapsed cost minus the
         // transition at the last edge)
         for w in path[..path.len() - 1].windows(2) {
-            assert!(w[0].elapsed_cost.cost <= w[1].elapsed_cost.cost + 1e-3, "{path:?}");
+            assert!(
+                w[0].elapsed_cost.cost <= w[1].elapsed_cost.cost + 1e-3,
+                "{path:?}"
+            );
         }
     }
-    assert_eq!(dest.correlation.as_ref().unwrap().edges[0].percent_along, 0.5);
+    assert_eq!(
+        dest.correlation.as_ref().unwrap().edges[0].percent_along,
+        0.5
+    );
     centroid.clear();
 }
 
@@ -235,9 +260,16 @@ fn centroid_meets_on_a_shared_edge() {
 // expansion
 // ---------------------------------------------------------------------------------------------
 
-fn isochrone_api(reader: &Arc<GraphReader>, props: &[ExpansionProperties], dedupe: bool, skip_opposites: bool) -> Api {
+fn isochrone_api(
+    reader: &Arc<GraphReader>,
+    props: &[ExpansionProperties],
+    dedupe: bool,
+    skip_opposites: bool,
+) -> Api {
     let mut options = auto_options(Action::Expansion);
-    options.has_expansion_action = Some(proto::options::HasExpansionAction::ExpansionAction(Action::Isochrone as i32));
+    options.has_expansion_action = Some(proto::options::HasExpansionAction::ExpansionAction(
+        Action::Isochrone as i32,
+    ));
     options.locations = vec![loc(PointLL::new(5.1005, 52.1))];
     options.contours = vec![proto::Contour {
         has_time: Some(proto::contour::HasTime::Time(2.0)),
@@ -250,7 +282,9 @@ fn isochrone_api(reader: &Arc<GraphReader>, props: &[ExpansionProperties], dedup
         options: Some(options),
         ..Default::default()
     };
-    loki()(reader.clone()).isochrones(&mut request).expect("loki");
+    loki()(reader.clone())
+        .isochrones(&mut request)
+        .expect("loki");
     request
 }
 
@@ -259,7 +293,8 @@ fn run_isochrone_expansion(reader: &Arc<GraphReader>, request: &mut Api) -> Stri
     let mut run = |api: &mut Api, cb: &thor::search_support::ExpansionCallback| {
         iso.set_inner_expansion_callback(Some(cb.clone()));
         let mut mode_costing = simple_mode_costing();
-        let r = isochrones(&mut iso, api, reader, &mut mode_costing, TravelMode::Drive).map(|o| assert!(o.is_none()));
+        let r = isochrones(&mut iso, api, reader, &mut mode_costing, TravelMode::Drive)
+            .map(|o| assert!(o.is_none()));
         iso.set_inner_expansion_callback(None);
         iso.dijkstras.set_track_expansion(None);
         r
@@ -285,7 +320,13 @@ fn expansion_isochrone_properties() {
     let e = request.expansion.unwrap();
     let n = e.geometries.len();
     assert!(n > 0);
-    for v in [e.durations.len(), e.distances.len(), e.costs.len(), e.edge_status.len(), e.edge_id.len()] {
+    for v in [
+        e.durations.len(),
+        e.distances.len(),
+        e.costs.len(),
+        e.edge_status.len(),
+        e.edge_id.len(),
+    ] {
         assert_eq!(v, n);
     }
     assert_eq!(e.pred_edge_id.len(), n);
@@ -293,7 +334,11 @@ fn expansion_isochrone_properties() {
     assert_eq!(e.flow_sources, [] as [u32; 0]);
     assert_eq!(e.travel_modes, [] as [i32; 0]);
     // dijkstras reports settled edges only
-    assert!(e.edge_status.iter().all(|&s| s == proto::expansion::EdgeStatus::Settled as i32));
+    assert!(
+        e.edge_status
+            .iter()
+            .all(|&s| s == proto::expansion::EdgeStatus::Settled as i32)
+    );
     // the first settled edges are origins without predecessor
     assert_eq!(e.pred_edge_id[0], GraphId::INVALID.value);
 }
@@ -327,10 +372,14 @@ fn expansion_no_properties_and_skip_opposites() {
 fn expansion_costmatrix_statuses_and_index() {
     let (reader, _) = grid(3);
     let mut options = auto_options(Action::Expansion);
-    options.has_expansion_action =
-        Some(proto::options::HasExpansionAction::ExpansionAction(Action::SourcesToTargets as i32));
+    options.has_expansion_action = Some(proto::options::HasExpansionAction::ExpansionAction(
+        Action::SourcesToTargets as i32,
+    ));
     options.sources = vec![loc(PointLL::new(5.1005, 52.1))];
-    options.targets = vec![loc(PointLL::new(5.1015, 52.102)), loc(PointLL::new(5.1, 52.1015))];
+    options.targets = vec![
+        loc(PointLL::new(5.1015, 52.102)),
+        loc(PointLL::new(5.1, 52.1015)),
+    ];
     options.expansion_properties = vec![
         ExpansionProperties::EdgeStatus as i32,
         ExpansionProperties::ExpansionIndex as i32,
@@ -347,7 +396,9 @@ fn expansion_costmatrix_statuses_and_index() {
     let mut run = |api: &mut Api, cb: &thor::search_support::ExpansionCallback| {
         cm.base.expansion_callback = Some(cb.clone());
         let mc = simple_mode_costing();
-        let r = cm.source_to_target(api, &reader, &mc, TravelMode::Drive, 400_000.0).map(|_| ());
+        let r = cm
+            .source_to_target(api, &reader, &mc, TravelMode::Drive, 400_000.0)
+            .map(|_| ());
         cm.base.expansion_callback = None;
         r
     };
@@ -364,7 +415,10 @@ fn expansion_costmatrix_statuses_and_index() {
     }
     // reverse trees are indexed by target
     assert!(e.expansion_index.contains(&1));
-    assert!(e.expansion_type.contains(&(proto::expansion::ExpansionType::Reverse as i32)));
+    assert!(
+        e.expansion_type
+            .contains(&(proto::expansion::ExpansionType::Reverse as i32))
+    );
 }
 
 // ---------------------------------------------------------------------------------------------

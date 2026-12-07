@@ -64,7 +64,8 @@ const NON_COSTING_LIMITS: [&str; 20] = [
 
 /// Called with the request's costing and options to apply `check_hierarchy_limits` (worker.cc);
 /// returns the warning code to add, if any.
-pub type HierarchyLimitsCheck<'a> = &'a mut dyn FnMut(&mut dyn DynamicCost, &Options) -> Option<u32>;
+pub type HierarchyLimitsCheck<'a> =
+    &'a mut dyn FnMut(&mut dyn DynamicCost, &Options) -> Option<u32>;
 
 /// The matrix state of `thor_worker_t`.
 pub struct MatrixWorker {
@@ -80,8 +81,14 @@ pub struct MatrixWorker {
 impl std::fmt::Debug for MatrixWorker {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("MatrixWorker")
-            .field("source_to_target_algorithm", &self.source_to_target_algorithm)
-            .field("costmatrix_allow_second_pass", &self.costmatrix_allow_second_pass)
+            .field(
+                "source_to_target_algorithm",
+                &self.source_to_target_algorithm,
+            )
+            .field(
+                "costmatrix_allow_second_pass",
+                &self.costmatrix_allow_second_pass,
+            )
             .field("max_matrix_distance", &self.max_matrix_distance)
             .finish_non_exhaustive()
     }
@@ -101,7 +108,10 @@ fn get_unfound_indices(result: &[bool]) -> String {
 }
 
 /// `mode_costing[mode]` for in-place changes.
-pub fn cost_mut(mode_costing: &mut ModeCosting, mode: TravelMode) -> Result<&mut (dyn DynamicCost + 'static)> {
+pub fn cost_mut(
+    mode_costing: &mut ModeCosting,
+    mode: TravelMode,
+) -> Result<&mut (dyn DynamicCost + 'static)> {
     let slot = mode_costing
         .get_mut(mode.0 as usize)
         .and_then(Option::as_mut)
@@ -125,7 +135,10 @@ impl MatrixWorker {
                 max_matrix_distance.insert(key, d);
             }
         }
-        let conf_algorithm: String = config.get_or("thor.source_to_target_algorithm", "select_optimal".to_string());
+        let conf_algorithm: String = config.get_or(
+            "thor.source_to_target_algorithm",
+            "select_optimal".to_string(),
+        );
         let source_to_target_algorithm = match conf_algorithm.as_str() {
             "timedistancematrix" => SourceToTargetAlgorithm::TimeDistanceMatrix,
             "costmatrix" => SourceToTargetAlgorithm::CostMatrix,
@@ -150,7 +163,13 @@ impl MatrixWorker {
     }
 
     /// `get_matrix_algorithm`
-    pub fn get_matrix_algorithm(&self, request: &mut Api, has_time: bool, costing: &str, mode: TravelMode) -> MatrixAlgo {
+    pub fn get_matrix_algorithm(
+        &self,
+        request: &mut Api,
+        has_time: bool,
+        costing: &str,
+        mode: TravelMode,
+    ) -> MatrixAlgo {
         if costing == "bikeshare" {
             return MatrixAlgo::TimeDistanceBssMatrix;
         }
@@ -170,11 +189,16 @@ impl MatrixWorker {
                 }
             }
             SourceToTargetAlgorithm::CostMatrix => {}
-            SourceToTargetAlgorithm::TimeDistanceMatrix => config_algo = Algorithm::TimeDistanceMatrix,
+            SourceToTargetAlgorithm::TimeDistanceMatrix => {
+                config_algo = Algorithm::TimeDistanceMatrix
+            }
         }
 
         let prioritize = options.prioritize_bidirectional;
-        if has_time && !prioritize && self.source_to_target_algorithm != SourceToTargetAlgorithm::CostMatrix {
+        if has_time
+            && !prioritize
+            && self.source_to_target_algorithm != SourceToTargetAlgorithm::CostMatrix
+        {
             MatrixAlgo::TimeDistanceMatrix
         } else if has_time
             && prioritize
@@ -218,9 +242,15 @@ impl MatrixWorker {
 
         self.costmatrix.base.interrupt.clone_from(&self.interrupt);
         self.costmatrix.base.has_time = has_time;
-        self.time_distance_matrix.base.interrupt.clone_from(&self.interrupt);
+        self.time_distance_matrix
+            .base
+            .interrupt
+            .clone_from(&self.interrupt);
         self.time_distance_matrix.base.has_time = has_time;
-        self.time_distance_bss_matrix.base.interrupt.clone_from(&self.interrupt);
+        self.time_distance_bss_matrix
+            .base
+            .interrupt
+            .clone_from(&self.interrupt);
         self.time_distance_bss_matrix.base.has_time = has_time;
 
         let algo = self.get_matrix_algorithm(request, has_time, costing, mode);
@@ -243,13 +273,23 @@ impl MatrixWorker {
 
         match algo {
             MatrixAlgo::TimeDistanceMatrix => {
-                self.time_distance_matrix
-                    .source_to_target(request, reader, mode_costing, mode, max_matrix_distance)?;
+                self.time_distance_matrix.source_to_target(
+                    request,
+                    reader,
+                    mode_costing,
+                    mode,
+                    max_matrix_distance,
+                )?;
                 return Ok(());
             }
             MatrixAlgo::TimeDistanceBssMatrix => {
-                self.time_distance_bss_matrix
-                    .source_to_target(request, reader, mode_costing, mode, max_matrix_distance)?;
+                self.time_distance_bss_matrix.source_to_target(
+                    request,
+                    reader,
+                    mode_costing,
+                    mode,
+                    max_matrix_distance,
+                )?;
                 return Ok(());
             }
             MatrixAlgo::CostMatrix => {}
@@ -265,9 +305,13 @@ impl MatrixWorker {
             cost.set_pass(0);
         }
 
-        let found = self
-            .costmatrix
-            .source_to_target(request, reader, mode_costing, mode, max_matrix_distance)?;
+        let found = self.costmatrix.source_to_target(
+            request,
+            reader,
+            mode_costing,
+            mode,
+            max_matrix_distance,
+        )?;
         let allow_multi_pass = mode_costing
             .get(mode.0 as usize)
             .and_then(Option::as_ref)
@@ -290,8 +334,13 @@ impl MatrixWorker {
                 cost.set_allow_destination_only(true);
             }
             self.costmatrix.base.not_thru_pruning = false;
-            self.costmatrix
-                .source_to_target(request, reader, mode_costing, mode, max_matrix_distance)?;
+            self.costmatrix.source_to_target(
+                request,
+                reader,
+                mode_costing,
+                mode,
+                max_matrix_distance,
+            )?;
 
             let unfound = get_unfound_indices(
                 request

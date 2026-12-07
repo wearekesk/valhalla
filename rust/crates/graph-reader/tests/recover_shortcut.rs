@@ -17,10 +17,13 @@ use midgard::{Coord, PointLL};
 use serde_json::json;
 
 fn utrecht_config() -> config::Config {
-    let dir = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../../test/data/utrecht_tiles"
-    );
+    let dir_buf = std::env::var_os("VALHALLA_FIXTURES_DIR")
+        .map_or_else(
+            || std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/fixtures"),
+            std::path::PathBuf::from,
+        )
+        .join("test/data/utrecht_tiles");
+    let dir = dir_buf.to_str().unwrap();
     config(
         json!({ "tile_dir": dir, "tile_extract": "", "traffic_extract": format!("{dir}/traffic.tar") }),
     )

@@ -20,10 +20,12 @@ use graph_reader::GraphReader;
 use serde_json::json;
 
 fn utrecht_dir() -> PathBuf {
-    PathBuf::from(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../../test/data/utrecht_tiles"
-    ))
+    std::env::var_os("VALHALLA_FIXTURES_DIR")
+        .map_or_else(
+            || std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/fixtures"),
+            std::path::PathBuf::from,
+        )
+        .join("test/data/utrecht_tiles")
 }
 
 fn dir_reader(dir: &Path) -> GraphReader {

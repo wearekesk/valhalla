@@ -133,8 +133,7 @@ pub struct ExpansionEvent {
 pub const K_TRAVEL_MODE_SENTINEL: i32 = i32::MAX;
 
 /// `expansion_callback_t`; shared between algorithms like the C++ lambda copies.
-pub type ExpansionCallback =
-    Arc<Mutex<dyn FnMut(&GraphReader, &ExpansionEvent) + Send>>;
+pub type ExpansionCallback = Arc<Mutex<dyn FnMut(&GraphReader, &ExpansionEvent) + Send>>;
 
 /// Invokes an expansion callback.
 pub fn emit(cb: &ExpansionCallback, reader: &GraphReader, event: &ExpansionEvent) {
@@ -145,7 +144,10 @@ pub fn emit(cb: &ExpansionCallback, reader: &GraphReader, event: &ExpansionEvent
 /// The message of `tile_gone_error_t(prefix, edgeid)`.
 #[must_use]
 pub fn tile_gone(prefix: &str, edgeid: GraphId) -> String {
-    format!("{prefix}, tile no longer available {}", edgeid.tile_base().value)
+    format!(
+        "{prefix}, tile no longer available {}",
+        edgeid.tile_base().value
+    )
 }
 
 /// `thor::ExpansionType`
@@ -260,7 +262,14 @@ impl EdgeStatus {
     }
 
     /// `Set(edgeid, set, index, tile, path_id)`.
-    pub fn set(&mut self, edgeid: GraphId, set: EdgeSet, index: u32, tile: &GraphTile, path_id: u8) {
+    pub fn set(
+        &mut self,
+        edgeid: GraphId,
+        set: EdgeSet,
+        index: u32,
+        tile: &GraphTile,
+        path_id: u8,
+    ) {
         let key = edgeid.tile_value() | shift_path_id(path_id);
         let count = tile.header().directededgecount() as usize;
         let arr = self
@@ -271,7 +280,13 @@ impl EdgeStatus {
     }
 
     /// `*GetPtr(edgeid, tile, path_id) = info`: allocates the tile's array when missing.
-    pub fn set_info(&mut self, edgeid: GraphId, info: EdgeStatusInfo, tile: &GraphTile, path_id: u8) {
+    pub fn set_info(
+        &mut self,
+        edgeid: GraphId,
+        info: EdgeStatusInfo,
+        tile: &GraphTile,
+        path_id: u8,
+    ) {
         self.set(edgeid, info.set(), info.index(), tile, path_id);
     }
 
@@ -296,7 +311,9 @@ impl EdgeStatus {
                 *e = e.with_set(set);
                 Ok(())
             }
-            None => Err(ThorError::runtime("EdgeStatus Update on edge not previously set")),
+            None => Err(ThorError::runtime(
+                "EdgeStatus Update on edge not previously set",
+            )),
         }
     }
 
@@ -422,7 +439,10 @@ pub fn is_trivial(edgeid: GraphId, origin: &Location, destination: &Location) ->
 /// The correlated edges of a location (`location.correlation().edges()`).
 #[must_use]
 pub fn correlated_edges(location: &Location) -> &[proto::PathEdge] {
-    location.correlation.as_ref().map_or(&[][..], |c| &c.edges[..])
+    location
+        .correlation
+        .as_ref()
+        .map_or(&[][..], |c| &c.edges[..])
 }
 
 /// `location.ll()` as a [`PointLL`] (the proto default is 0,0).
@@ -568,7 +588,9 @@ pub fn get_transit_operator_id(
         return Ok(0);
     }
     let Some(route) = routes.get(routeid as usize) else {
-        return Err(ThorError::runtime("GraphTile GetTransitRoute index out of bounds"));
+        return Err(ThorError::runtime(
+            "GraphTile GetTransitRoute index out of bounds",
+        ));
     };
     if route.op_by_onestop_id_offset() != 0 {
         let operator_name = tile.get_name(route.op_by_onestop_id_offset())?;
@@ -589,7 +611,10 @@ pub fn get_transit_operator_id(
 /// `options.verbose()`
 #[must_use]
 pub fn opt_verbose(o: &Options) -> bool {
-    matches!(o.has_verbose, Some(proto::options::HasVerbose::Verbose(true)))
+    matches!(
+        o.has_verbose,
+        Some(proto::options::HasVerbose::Verbose(true))
+    )
 }
 
 /// `options.shape_format()`
@@ -615,7 +640,8 @@ pub fn opt_matrix_locations(o: &Options) -> u32 {
 /// `options.generalize()` and whether it is set.
 #[must_use]
 pub fn opt_generalize(o: &Options) -> Option<f32> {
-    o.has_generalize.map(|proto::options::HasGeneralize::Generalize(v)| v)
+    o.has_generalize
+        .map(|proto::options::HasGeneralize::Generalize(v)| v)
 }
 
 /// `options.denoise()`
@@ -686,7 +712,11 @@ pub fn adjust_locations(request: &mut proto::Api) {
         .find(|(n, _)| *n == costing)
         .map(|(_, d)| *d);
     let mut warnings = 0usize;
-    for locations in [&mut options.locations, &mut options.sources, &mut options.targets] {
+    for locations in [
+        &mut options.locations,
+        &mut options.sources,
+        &mut options.targets,
+    ] {
         for location in locations.iter_mut() {
             let skip_ranking = location.skip_ranking_candidates;
             let correlation = location.correlation.get_or_insert_with(Default::default);
