@@ -26,3 +26,5 @@
 pub mod astarheuristic;
 pub mod edgestatus;
 pub mod pathalgorithm;
+pub mod triplegbuilder;
+pub mod triplegbuilder_utils;
