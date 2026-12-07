@@ -1649,6 +1649,7 @@ name = "sif"
 version = "0.1.0"
 dependencies = [
  "baldr",
+ "bytemuck",
  "bytes",
  "proto",
 ]
