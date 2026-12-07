@@ -1,512 +1,366 @@
-// Polyline encoding/decoding (Base-N, ZigZag, VarInt). Migrated from valhalla/midgard/encoded.h.
-//
-/// Encodes polylines as compact strings for web transmission and tile storage.
-///
-/// Two formats are supported:
-/// - Shape5: Google-style 5-bit varint encoding (5-digit precision)
-/// - Shape7: 7-bit varint encoding with offset (7-digit precision)
-///
-/// Valhalla tiles use 6-digit precision (DECODE_PRECISION = 1e-6).
-/// Changing to 7-digit is a breaking change affecting planet-wide tiles.
-use crate::constants::{DECODE_PRECISION, DIGITS_PRECISION, ENCODE_PRECISION};
+//! Polyline and integer varint codecs, ported from `valhalla/midgard/encoded.h`.
+//!
+//! Shape5 is the Google polyline alphabet (ASCII); shape7 and int7 are raw 7-bit varints and
+//! therefore produce arbitrary bytes, so they work on `[u8]`/`Vec<u8>` rather than `str`.
 
-/// Decodes a shape5-encoded polyline (6-digit precision by default).
-///
-/// This is a lazy decoder that wraps the encoded bytes and produces
-/// `PointLL` values on iteration. Useful for edge geometries that are
-/// stored as packed bytes in the tile binary.
-pub struct ShapeDecoder<'a> {
-    encoded: &'a [u8],
-    precision: f64,
+use crate::constants::{DECODE_PRECISION, ENCODE_PRECISION};
+use crate::geometry::pointll::PointLL;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DecodeError {
+    BadPolyline,
+    BadVarint,
 }
 
-impl<'a> ShapeDecoder<'a> {
-    /// Create a new decoder from raw encoded bytes.
-    pub fn new(encoded: &'a [u8], size: usize) -> Self {
-        ShapeDecoder {
-            encoded: &encoded[..size],
-            precision: DECODE_PRECISION,
-        }
-    }
-
-    /// Return the encoded bytes.
-    pub fn encoded(&self) -> &'a [u8] {
-        self.encoded
-    }
-
-    /// Decode into a vector of lat/lng pairs.
-    pub fn decode(&self) -> Vec<(f64, f64)> {
-        let mut points = Vec::with_capacity(self.encoded.len() / 4);
-        let mut lat = 0i32;
-        let mut lon = 0i32;
-        let mut i = 0;
-
-        while i < self.encoded.len() {
-            if let Ok((new_lat, next)) = decode_5bit_varint(&self.encoded, &mut i) {
-                lat += zigzag_decode_i32(new_lat);
-                let mut next = next;
-                if let Ok((new_lon, next)) = decode_5bit_varint(&self.encoded, &mut next) {
-                    lon += zigzag_decode_i32(new_lon);
-                    points.push((lon as f64 * self.precision, lat as f64 * self.precision));
-                    i = next;
-                    continue;
-                }
-            }
-            break;
-        }
-
-        points
+impl std::fmt::Display for DecodeError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::BadPolyline => "Bad encoded polyline",
+            Self::BadVarint => "Bad varint offset encoding",
+        })
     }
 }
 
-/// ZigZag encode a signed integer to unsigned.
-///
-/// Maps signed integers to unsigned so that numbers with small absolute
-/// values have small encoded values: (0, -1, 1, -2, 2, ...).
+impl std::error::Error for DecodeError {}
+
 #[inline]
-pub fn zigzag_encode<T: SignedInt>(value: T) -> T::Unsigned {
-    let shift = T::bit_width() - 1;
-    let unsigned = value.to_unsigned();
-    let max_u = T::max_value_u();
-    (unsigned << 1) ^ ((unsigned & max_u) >> shift)
+#[must_use]
+pub const fn zigzag_encode_i32(value: i32) -> u32 {
+    ((value << 1) as u32) ^ ((value >> 31) as u32)
 }
 
-/// Simplified ZigZag encode for i32 -> u32.
 #[inline]
-pub fn zigzag_encode_i32(value: i32) -> u32 {
-    ((value as u32) << 1) ^ ((value as i32 >> 31) as u32)
-}
-
-/// Simplified ZigZag decode for u32 -> i32.
-#[inline]
-pub fn zigzag_decode_i32(value: u32) -> i32 {
+#[must_use]
+pub const fn zigzag_decode_i32(value: u32) -> i32 {
     ((value >> 1) as i32) ^ (-((value & 1) as i32))
 }
 
-/// Simplified ZigZag encode for i64 -> u64.
 #[inline]
-pub fn zigzag_encode_i64(value: i64) -> u64 {
-    ((value as u64) << 1) ^ ((value as i64 >> 63) as u64)
+#[must_use]
+pub const fn zigzag_encode_i64(value: i64) -> u64 {
+    ((value << 1) as u64) ^ ((value >> 63) as u64)
 }
 
-/// Simplified ZigZag decode for u64 -> i64.
 #[inline]
-pub fn zigzag_decode_i64(value: u64) -> i64 {
+#[must_use]
+pub const fn zigzag_decode_i64(value: u64) -> i64 {
     ((value >> 1) as i64) ^ (-((value & 1) as i64))
 }
 
-/// Decode a shape5-encoded polyline (Google-style 5-bit varint).
-///
-/// Points are stored as differential (delta) encoding with zigzag.
-/// Latitudes are decoded first, then longitudes.
-pub fn decode_shape5<T: Default + Copy + std::fmt::Debug>(
-    encoded: &[u8],
-    precision: f64,
-) -> Result<Vec<T>, String>
-where
-    T: PointTrait,
-{
-    let mut points = Vec::with_capacity(encoded.len() / 4);
-    let mut lat = 0i32;
-    let mut lon = 0i32;
-    let mut i = 0;
-
-    while i < encoded.len() {
-        let (new_lat, shift) = decode_5bit_varint(&encoded, &mut i)?;
-        lat += zigzag_decode_i32(new_lat);
-
-        let (new_lon, shift) = decode_5bit_varint(&encoded, &mut i)?;
-        lon += zigzag_decode_i32(new_lon);
-
-        i = shift;
-        points.push(T::from_lat_lng(
-            lon as f64 * precision,
-            lat as f64 * precision,
-        ));
-    }
-
-    Ok(points)
+/// Lazy shape7 decoder over the raw bytes stored in an edge info record.
+#[derive(Debug, Clone)]
+pub struct Shape7Decoder<'a> {
+    bytes: &'a [u8],
+    lat: i32,
+    lon: i32,
+    prec: f64,
 }
 
-/// Decode a shape7-encoded polyline (7-bit varint, offset encoding).
-pub fn decode_shape7<T: Default + Copy + std::fmt::Debug>(
-    encoded: &[u8],
-    precision: f64,
-) -> Result<Vec<T>, String>
-where
-    T: PointTrait,
-{
-    let mut points = Vec::with_capacity(encoded.len() / 4);
-    let mut lat = 0i32;
-    let mut lon = 0i32;
-    let mut i = 0;
-
-    while i < encoded.len() {
-        let (new_lat, shift) = decode_7bit_varint_i32(&encoded, &mut i)?;
-        lat += zigzag_decode_i32(new_lat);
-
-        let (new_lon, shift) = decode_7bit_varint_i32(&encoded, &mut i)?;
-        lon += zigzag_decode_i32(new_lon);
-
-        i = shift;
-        points.push(T::from_lat_lng(
-            lon as f64 * precision,
-            lat as f64 * precision,
-        ));
+impl<'a> Shape7Decoder<'a> {
+    #[must_use]
+    pub fn new(bytes: &'a [u8]) -> Self {
+        Self::with_precision(bytes, DECODE_PRECISION)
     }
 
-    Ok(points)
-}
-
-/// Decode 7-bit varint for i32 values (for integer arrays, not coordinates).
-pub fn decode7int<T: Default + Copy>(encoded: &[u8]) -> Result<Vec<T>, String>
-where
-    T: IntegerTrait,
-{
-    let mut values = Vec::with_capacity(encoded.len() / 8);
-    let mut value = T::default();
-    let mut i = 0;
-
-    while i < encoded.len() {
-        let (diff, shift) = decode_7bit_varint_t::<T>(encoded, &mut i)?;
-        value = value.wrapping_add(diff);
-        values.push(value);
-        i = shift;
+    #[must_use]
+    pub fn with_precision(bytes: &'a [u8], prec: f64) -> Self {
+        Self { bytes, lat: 0, lon: 0, prec }
     }
 
-    Ok(values)
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.bytes.is_empty()
+    }
+
+    pub fn pop(&mut self) -> Result<PointLL, DecodeError> {
+        let lat_diff = self.read_varint()?;
+        let lon_diff = self.read_varint()?;
+        self.lat = self.lat.wrapping_add(zigzag_decode_i32(lat_diff));
+        self.lon = self.lon.wrapping_add(zigzag_decode_i32(lon_diff));
+        Ok(PointLL::new(f64::from(self.lon) * self.prec, f64::from(self.lat) * self.prec))
+    }
+
+    fn read_varint(&mut self) -> Result<u32, DecodeError> {
+        let mut shift = 0u32;
+        let mut result = 0u32;
+        loop {
+            let (&byte, rest) = self.bytes.split_first().ok_or(DecodeError::BadPolyline)?;
+            self.bytes = rest;
+            let byte = u32::from(byte);
+            result |= (byte & 0x7f).wrapping_shl(shift);
+            shift += 7;
+            if byte & 0x80 == 0 {
+                return Ok(result);
+            }
+        }
+    }
 }
 
-/// Encode a container of points as a shape5 polyline string.
-///
-/// Uses differential encoding with zigzag to compress coordinate deltas.
-pub fn encode_shape5<T: PointTrait>(points: &[T], precision: i32) -> String {
-    let mut output = String::with_capacity(points.len() * 8);
-    let mut last_lat = 0i32;
-    let mut last_lon = 0i32;
+impl Iterator for Shape7Decoder<'_> {
+    type Item = Result<PointLL, DecodeError>;
+    fn next(&mut self) -> Option<Self::Item> {
+        if self.is_empty() { None } else { Some(self.pop()) }
+    }
+}
 
-    for point in points {
-        let lat = (point.lat() * precision as f64).round() as i32;
-        let lon = (point.lng() * precision as f64).round() as i32;
+/// Lazy shape5 (Google polyline alphabet) decoder.
+#[derive(Debug, Clone)]
+pub struct Shape5Decoder<'a> {
+    bytes: &'a [u8],
+    lat: i32,
+    lon: i32,
+    prec: f64,
+}
 
-        encode_5bit_varint(&mut output, zigzag_encode_i32(lat - last_lat));
-        encode_5bit_varint(&mut output, zigzag_encode_i32(lon - last_lon));
+impl<'a> Shape5Decoder<'a> {
+    #[must_use]
+    pub fn new(bytes: &'a [u8]) -> Self {
+        Self::with_precision(bytes, DECODE_PRECISION)
+    }
 
-        last_lat = lat;
+    #[must_use]
+    pub fn with_precision(bytes: &'a [u8], prec: f64) -> Self {
+        Self { bytes, lat: 0, lon: 0, prec }
+    }
+
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.bytes.is_empty()
+    }
+
+    pub fn pop(&mut self) -> Result<PointLL, DecodeError> {
+        let lat_diff = self.read_varint()?;
+        let lon_diff = self.read_varint()?;
+        self.lat = self.lat.wrapping_add(zigzag_decode_i32(lat_diff));
+        self.lon = self.lon.wrapping_add(zigzag_decode_i32(lon_diff));
+        Ok(PointLL::new(f64::from(self.lon) * self.prec, f64::from(self.lat) * self.prec))
+    }
+
+    fn read_varint(&mut self) -> Result<u32, DecodeError> {
+        let mut shift = 0u32;
+        let mut result = 0u32;
+        loop {
+            let (&byte, rest) = self.bytes.split_first().ok_or(DecodeError::BadPolyline)?;
+            self.bytes = rest;
+            let byte = u32::from(byte).wrapping_sub(63);
+            result |= (byte & 0x1f).wrapping_shl(shift);
+            shift += 5;
+            if byte < 0x20 {
+                return Ok(result);
+            }
+        }
+    }
+}
+
+impl Iterator for Shape5Decoder<'_> {
+    type Item = Result<PointLL, DecodeError>;
+    fn next(&mut self) -> Option<Self::Item> {
+        if self.is_empty() { None } else { Some(self.pop()) }
+    }
+}
+
+/// Decodes a shape5 (polyline6 by default) string.
+pub fn decode(encoded: &[u8], precision: f64) -> Result<Vec<PointLL>, DecodeError> {
+    let mut out = Vec::with_capacity(encoded.len() / 4);
+    let mut d = Shape5Decoder::with_precision(encoded, precision);
+    while !d.is_empty() {
+        out.push(d.pop()?);
+    }
+    Ok(out)
+}
+
+/// Decodes a shape7 byte string (the tile edge-info shape encoding).
+pub fn decode7(encoded: &[u8], precision: f64) -> Result<Vec<PointLL>, DecodeError> {
+    let mut out = Vec::with_capacity(encoded.len() / 4);
+    let mut d = Shape7Decoder::with_precision(encoded, precision);
+    while !d.is_empty() {
+        out.push(d.pop()?);
+    }
+    Ok(out)
+}
+
+fn round_coord(v: f64, precision: i32) -> i32 {
+    (v * f64::from(precision)).round() as i32
+}
+
+/// Encodes points as a shape5 polyline string.
+#[must_use]
+pub fn encode(points: &[PointLL], precision: i32) -> String {
+    let mut out = String::with_capacity(points.len() * 8);
+    let mut write_varint = |mut number: u32| {
+        while number >= 0x20 {
+            out.push(char::from(((0x20 | (number & 0x1f)) + 63) as u8));
+            number >>= 5;
+        }
+        out.push(char::from((number + 63) as u8));
+    };
+    let (mut last_lon, mut last_lat) = (0i32, 0i32);
+    for p in points {
+        let lon = round_coord(p.lng(), precision);
+        let lat = round_coord(p.lat(), precision);
+        write_varint(zigzag_encode_i32(lat.wrapping_sub(last_lat)));
+        write_varint(zigzag_encode_i32(lon.wrapping_sub(last_lon)));
         last_lon = lon;
-    }
-
-    output
-}
-
-/// Encode a container of points as a shape7 polyline string.
-///
-/// Uses 7-bit varint with offset encoding (not differential).
-pub fn encode_shape7<T: PointTrait>(points: &[T], precision: i32) -> String {
-    let mut output = String::with_capacity(points.len() * 8);
-    let mut last_lat = 0i32;
-    let mut last_lon = 0i32;
-
-    for point in points {
-        let lat = (point.lat() * precision as f64).round() as i32;
-        let lon = (point.lng() * precision as f64).round() as i32;
-
-        encode_7bit_varint(&mut output, zigzag_encode_i32(lat - last_lat));
-        encode_7bit_varint(&mut output, zigzag_encode_i32(lon - last_lon));
-
         last_lat = lat;
-        last_lon = lon;
     }
-
-    output
+    out
 }
 
-/// Encode integer values as 7-bit varint string.
-pub fn encode7int<T: IntegerTrait>(values: &[T]) -> String
-where
-    T: std::fmt::Display + Default + Copy,
-{
-    let mut output = String::with_capacity(values.len() * 8);
-    let mut last_value = T::default();
-
-    for &value in values {
-        let diff = value.wrapping_sub(last_value);
-        encode_7bit_varint_signed(&mut output, diff);
-        last_value = value;
-    }
-
-    output
+/// Encodes points with the default 6-digit precision.
+#[must_use]
+pub fn encode_default(points: &[PointLL]) -> String {
+    encode(points, ENCODE_PRECISION)
 }
 
-// --- Internal helpers ---
-
-fn decode_5bit_varint(data: &[u8], i: &mut usize) -> Result<(u32, usize), String> {
-    let mut result = 0u32;
-    let mut shift = 0u32;
-
-    loop {
-        if *i >= data.len() {
-            return Err("Bad encoded polyline".to_string());
-        }
-        let byte = (data[*i] as u32) - 63;
-        *i += 1;
-        result |= (byte & 0x1f) << shift;
-        shift += 5;
-        if byte < 0x20 {
-            break;
-        }
-    }
-
-    Ok((result, *i))
-}
-
-fn decode_7bit_varint_i32(data: &[u8], i: &mut usize) -> Result<(u32, usize), String> {
-    let mut result = 0u32;
-    let mut shift = 0u32;
-
-    loop {
-        if *i >= data.len() {
-            return Err("Bad varint offset encoding".to_string());
-        }
-        let byte = data[*i] as u32;
-        *i += 1;
-        result |= (byte & 0x7f) << shift;
-        shift += 7;
-        if byte & 0x80 == 0 {
-            break;
-        }
-    }
-
-    Ok((result, *i))
-}
-
-fn decode_7bit_varint_t<T: IntegerTrait>(data: &[u8], i: &mut usize) -> Result<(T, usize), String> {
-    let mut result: T::Unsigned = T::all_ones();
-    let mut shift: u32 = 0;
-    let max_shift = T::bit_width() as u32 - 1;
-
-    loop {
-        if *i >= data.len() {
-            return Err("Bad varint offset encoding".to_string());
-        }
-        let byte = data[*i];
-        *i += 1;
-        let shifted = T::unsigned_shr(T::unsigned_from_u32(byte as u32), shift);
-        result = T::unsigned_or(T::unsigned_and(result, T::all_ones()), shifted);
-        shift += 7;
-        if shift > max_shift {
-            break;
-        }
-    }
-
-    Ok((T::from_bits(result), *i))
-}
-
-fn encode_5bit_varint(output: &mut String, mut number: u32) {
-    while number >= 0x20 {
-        let next_value = (0x20 | (number & 0x1f)) + 63;
-        output.push((next_value as u8) as char);
-        number >>= 5;
-    }
-    output.push(((number + 63) as u8) as char);
-}
-
-fn encode_7bit_varint(output: &mut String, mut number: u32) {
+fn write_varint7(out: &mut Vec<u8>, mut number: u64) {
     while number > 0x7f {
-        let next_value = 0x80u32 | (number & 0x7f);
-        output.push((next_value as u8) as char);
+        out.push((0x80 | (number & 0x7f)) as u8);
         number >>= 7;
     }
-    output.push((number as u8) as char);
+    out.push((number & 0x7f) as u8);
 }
 
-fn encode_7bit_varint_signed<T: IntegerTrait>(output: &mut String, number: T) {
-    let mut unsigned = number.to_unsigned();
-    let mask = T::unsigned_shr(T::max_value_u(), 7);
-    let cont_val = T::unsigned_from_u32(0x80);
-    while unsigned > mask {
-        let next_value = T::unsigned_or(cont_val, T::unsigned_and(unsigned, mask));
-        let val = T::unsigned_to_u32(next_value);
-        output.push(val as u8 as char);
-        unsigned = T::unsigned_shr(unsigned, 7);
+/// Encodes points as shape7 bytes.
+#[must_use]
+pub fn encode7(points: &[PointLL], precision: i32) -> Vec<u8> {
+    let mut out = Vec::with_capacity(points.len() * 8);
+    let (mut last_lon, mut last_lat) = (0i32, 0i32);
+    for p in points {
+        let lon = round_coord(p.lng(), precision);
+        let lat = round_coord(p.lat(), precision);
+        write_varint7(&mut out, u64::from(zigzag_encode_i32(lat.wrapping_sub(last_lat))));
+        write_varint7(&mut out, u64::from(zigzag_encode_i32(lon.wrapping_sub(last_lon))));
+        last_lon = lon;
+        last_lat = lat;
     }
-    let val = T::unsigned_to_u32(unsigned);
-    output.push(val as u8 as char);
+    out
 }
 
-/// Trait for types representing points with lat/lng accessors.
-pub trait PointTrait {
-    fn lat(&self) -> f64;
-    fn lng(&self) -> f64;
-    fn from_lat_lng(lat: f64, lng: f64) -> Self;
+/// Integer types usable with [`encode7int`] / [`Int7Decoder`]; mirrors the C++ template's
+/// `make_signed`/`make_unsigned` wrapping arithmetic.
+pub trait Int7: Copy + Default {
+    fn wrapping_diff_zigzag(self, last: Self) -> u64;
+    fn wrapping_add_zigzag(self, encoded: u64) -> Self;
+    const BITS: u32;
 }
 
-/// Trait for integer types used in encoding.
-pub trait IntegerTrait:
-    Copy
-    + Default
-    + std::ops::Add<Output = Self>
-    + std::ops::Sub<Output = Self>
-    + std::ops::BitOr<Output = Self>
-    + std::ops::Shl<u32, Output = Self>
-    + std::ops::Shr<u32, Output = Self>
-    + std::ops::BitAnd<Output = Self>
-    + std::ops::Not<Output = Self>
-    + std::cmp::PartialOrd
-    + std::fmt::Display
-{
-    type Unsigned: std::ops::BitAnd<Output = Self::Unsigned>
-        + std::ops::Not<Output = Self::Unsigned>
-        + std::ops::Shl<u32, Output = Self::Unsigned>
-        + std::ops::Shr<u32, Output = Self::Unsigned>
-        + std::ops::BitOr<Output = Self::Unsigned>
-        + std::cmp::PartialOrd
-        + Copy;
-    fn to_unsigned(self) -> Self::Unsigned;
-    fn from_bits(unsigned: Self::Unsigned) -> Self;
-    fn bit_width() -> u32;
-    fn wrapping_add(self, other: Self) -> Self;
-    fn wrapping_sub(self, other: Self) -> Self;
-    fn max_value() -> Self;
-    fn max_value_u() -> Self::Unsigned;
-    fn all_ones() -> Self::Unsigned;
-    // Helper methods to work around associated type casting limitations
-    fn unsigned_from_u32(val: u32) -> Self::Unsigned;
-    fn unsigned_to_u32(val: Self::Unsigned) -> u32;
-    fn unsigned_to_u64(val: Self::Unsigned) -> u64;
-    fn unsigned_shr(val: Self::Unsigned, shift: u32) -> Self::Unsigned;
-    fn unsigned_or(a: Self::Unsigned, b: Self::Unsigned) -> Self::Unsigned;
-    fn unsigned_and(a: Self::Unsigned, b: Self::Unsigned) -> Self::Unsigned;
+macro_rules! int7_impl {
+    ($t:ty, $s:ty, $u:ty) => {
+        impl Int7 for $t {
+            const BITS: u32 = <$t>::BITS;
+            #[inline]
+            fn wrapping_diff_zigzag(self, last: Self) -> u64 {
+                let diff = self.wrapping_sub(last) as $s;
+                (((diff << 1) as $u) ^ ((diff >> (<$s>::BITS - 1)) as $u)) as u64
+            }
+            #[inline]
+            fn wrapping_add_zigzag(self, encoded: u64) -> Self {
+                let e = encoded as $u;
+                let d = ((e >> 1) as $s) ^ (-((e & 1) as $s));
+                self.wrapping_add(d as $t)
+            }
+        }
+    };
+}
+int7_impl!(i32, i32, u32);
+int7_impl!(u32, i32, u32);
+int7_impl!(i64, i64, u64);
+int7_impl!(u64, i64, u64);
+
+/// Delta + zigzag + 7-bit varint encoding of an integer list.
+#[must_use]
+pub fn encode7int<T: Int7>(values: &[T]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(values.len() * 8);
+    let mut last = T::default();
+    for &v in values {
+        write_varint7(&mut out, v.wrapping_diff_zigzag(last));
+        last = v;
+    }
+    out
 }
 
-impl IntegerTrait for i32 {
-    type Unsigned = u32;
-    fn to_unsigned(self) -> u32 {
-        self as u32
+/// Lazy decoder for [`encode7int`] output.
+#[derive(Debug, Clone)]
+pub struct Int7Decoder<'a, T: Int7> {
+    bytes: &'a [u8],
+    value: T,
+}
+
+impl<'a, T: Int7> Int7Decoder<'a, T> {
+    #[must_use]
+    pub fn new(bytes: &'a [u8]) -> Self {
+        Self { bytes, value: T::default() }
     }
-    fn from_bits(unsigned: u32) -> i32 {
-        unsigned as i32
+
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.bytes.is_empty()
     }
-    fn bit_width() -> u32 {
-        32
-    }
-    fn wrapping_add(self, other: Self) -> Self {
-        i32::wrapping_add(self, other)
-    }
-    fn wrapping_sub(self, other: Self) -> Self {
-        i32::wrapping_sub(self, other)
-    }
-    fn max_value() -> Self {
-        i32::MAX
-    }
-    fn max_value_u() -> Self::Unsigned {
-        u32::MAX
-    }
-    fn all_ones() -> Self::Unsigned {
-        !0u32
-    }
-    fn unsigned_from_u32(val: u32) -> Self::Unsigned {
-        val
-    }
-    fn unsigned_to_u32(val: Self::Unsigned) -> u32 {
-        val
-    }
-    fn unsigned_to_u64(val: Self::Unsigned) -> u64 {
-        val as u64
-    }
-    fn unsigned_shr(val: Self::Unsigned, shift: u32) -> Self::Unsigned {
-        val >> shift
-    }
-    fn unsigned_or(a: Self::Unsigned, b: Self::Unsigned) -> Self::Unsigned {
-        a | b
-    }
-    fn unsigned_and(a: Self::Unsigned, b: Self::Unsigned) -> Self::Unsigned {
-        a & b
+
+    pub fn pop(&mut self) -> Result<T, DecodeError> {
+        let mut shift = 0u32;
+        let mut result = 0u64;
+        loop {
+            let (&byte, rest) = self.bytes.split_first().ok_or(DecodeError::BadVarint)?;
+            self.bytes = rest;
+            if shift < T::BITS {
+                result |= (u64::from(byte) & 0x7f) << shift;
+            }
+            shift += 7;
+            if byte & 0x80 == 0 {
+                break;
+            }
+        }
+        self.value = self.value.wrapping_add_zigzag(result);
+        Ok(self.value)
     }
 }
 
-impl IntegerTrait for i64 {
-    type Unsigned = u64;
-    fn to_unsigned(self) -> u64 {
-        self as u64
+/// Decodes an [`encode7int`] byte string.
+pub fn decode7int<T: Int7>(encoded: &[u8]) -> Result<Vec<T>, DecodeError> {
+    let mut out = Vec::with_capacity(encoded.len() / 8);
+    let mut d = Int7Decoder::<T>::new(encoded);
+    while !d.is_empty() {
+        out.push(d.pop()?);
     }
-    fn from_bits(unsigned: u64) -> i64 {
-        unsigned as i64
-    }
-    fn bit_width() -> u32 {
-        64
-    }
-    fn wrapping_add(self, other: Self) -> Self {
-        i64::wrapping_add(self, other)
-    }
-    fn wrapping_sub(self, other: Self) -> Self {
-        i64::wrapping_sub(self, other)
-    }
-    fn max_value() -> Self {
-        i64::MAX
-    }
-    fn max_value_u() -> Self::Unsigned {
-        u64::MAX
-    }
-    fn all_ones() -> Self::Unsigned {
-        !0u64
-    }
-    fn unsigned_from_u32(val: u32) -> Self::Unsigned {
-        val as u64
-    }
-    fn unsigned_to_u32(val: Self::Unsigned) -> u32 {
-        val as u32
-    }
-    fn unsigned_to_u64(val: Self::Unsigned) -> u64 {
-        val
-    }
-    fn unsigned_shr(val: Self::Unsigned, shift: u32) -> Self::Unsigned {
-        val >> shift
-    }
-    fn unsigned_or(a: Self::Unsigned, b: Self::Unsigned) -> Self::Unsigned {
-        a | b
-    }
-    fn unsigned_and(a: Self::Unsigned, b: Self::Unsigned) -> Self::Unsigned {
-        a & b
-    }
+    Ok(out)
 }
 
-trait SignedInt {
-    type Unsigned: std::ops::BitAnd<Output = Self::Unsigned>
-        + std::ops::Not<Output = Self::Unsigned>
-        + std::ops::Shl<u32, Output = Self::Unsigned>
-        + std::ops::Shr<u32, Output = Self::Unsigned>
-        + std::ops::BitOr<Output = Self::Unsigned>
-        + std::ops::BitXor<Output = Self::Unsigned>
-        + std::cmp::PartialOrd
-        + Copy;
-    fn to_unsigned(self) -> Self::Unsigned;
-    fn bit_width() -> u32;
-    fn max_value_u() -> Self::Unsigned;
-}
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-impl SignedInt for i32 {
-    type Unsigned = u32;
-    fn to_unsigned(self) -> u32 {
-        self as u32
+    #[test]
+    fn shape7_round_trip() {
+        let pts = vec![PointLL::new(-76.3002, 40.0433), PointLL::new(-76.3036, 40.043)];
+        let enc = encode7(&pts, ENCODE_PRECISION);
+        let dec = decode7(&enc, DECODE_PRECISION).unwrap();
+        assert_eq!(dec.len(), 2);
+        for (a, b) in pts.iter().zip(&dec) {
+            assert!((a.lng() - b.lng()).abs() < 1e-6 && (a.lat() - b.lat()).abs() < 1e-6);
+        }
     }
-    fn bit_width() -> u32 {
-        32
-    }
-    fn max_value_u() -> u32 {
-        u32::MAX
-    }
-}
 
-impl SignedInt for i64 {
-    type Unsigned = u64;
-    fn to_unsigned(self) -> u64 {
-        self as u64
+    #[test]
+    fn shape5_known_polyline() {
+        // polyline6 for (lon, lat) [(-120.2, 38.5), (-120.95, 40.7)]
+        let pts = vec![PointLL::new(-120.2, 38.5), PointLL::new(-120.95, 40.7)];
+        let enc = encode(&pts, 100_000);
+        assert_eq!(enc, "_p~iF~ps|U_ulLnnqC");
+        let dec = decode(enc.as_bytes(), 1e-5).unwrap();
+        assert!((dec[1].lng() + 120.95).abs() < 1e-9);
     }
-    fn bit_width() -> u32 {
-        64
+
+    #[test]
+    fn int7_round_trip() {
+        let ids: Vec<u64> = vec![987_653, 987_654, 987_655, 1, u64::MAX];
+        assert_eq!(decode7int::<u64>(&encode7int(&ids)).unwrap(), ids);
+        let small: Vec<i32> = vec![5, -10, 100];
+        assert_eq!(decode7int::<i32>(&encode7int(&small)).unwrap(), small);
     }
-    fn max_value_u() -> u64 {
-        u64::MAX
+
+    #[test]
+    fn truncated_is_error() {
+        assert_eq!(decode7(&[0x80], DECODE_PRECISION), Err(DecodeError::BadPolyline));
     }
 }
