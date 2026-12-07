@@ -17,3 +17,8 @@ errors = { path = "../errors" }
 serde_json = { workspace = true, features = ["preserve_order"] }
 regex.workspace = true
 tracing.workspace = true
+
+[dev-dependencies]
+prost.workspace = true
+protox = "0.10"
+prost-types = "0.14"
