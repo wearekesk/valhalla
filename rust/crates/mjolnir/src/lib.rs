@@ -36,6 +36,7 @@ pub mod directededgebuilder;
 pub mod edgeinfobuilder;
 pub mod graphtilebuilder;
 pub mod restrictionbuilder;
+pub mod elevationbuilder;
 pub mod seq;
 
 pub mod tags;
