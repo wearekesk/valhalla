@@ -1,5 +1,11 @@
 //! Port of `test/gurka/test_phonemes.cc`.
 
+#![allow(
+    clippy::similar_names,
+    clippy::cast_possible_truncation,
+    clippy::too_many_lines
+)]
+
 use std::collections::HashMap;
 
 use baldr::graph_tile::LinguisticMap;
