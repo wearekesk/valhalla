@@ -56,7 +56,7 @@ Initial status is `missing`; Gemini-era Rust files are re-triaged by each crate 
 | `src/baldr/edgetracker.cc` | 36 | `baldr/src/edge_tracker.rs` | ported |  |  |
 | `src/baldr/graphid.cc` | 145 | `baldr/src/graph_id.rs` | verified | graphid.rs, graphtile.rs (graphtile_id_from_string) |  |
 | `src/baldr/graphreader.cc` | 1171 | `crates/graph-reader/src/reader.rs`, `tile-store/src/cache.rs` | verified | graph-reader/tests/graphreader.rs 33/34 (ConnectTimeout ignored: slow), reader_graph.rs 17, tar_index.rs | One `Send + Sync` reader per process over any `TileSource`; traffic attached from every source; `GetTileSet`/`DoesTileExist` backend-aware; Flat cache keeps the first tile put (single-flight); LRU accounts the size passed to `Put` on eviction (C++ subtracts `end_offset`, mismatching the 1024 B mmap put size); thrown errors are `try_get_graph_tile` errors, `get_graph_tile` keeps them for `take_last_error` |
-| `src/baldr/graphtile.cc` | 1215 | `baldr/src/graph_tile.rs` | partial | graphtile.rs, real_tiles.rs | Initialize and DecompressTile ported; CacheTileURL/download in tile-store; GetSpeed in graph_tile.rs (graph-reader/tests/reader_graph.rs get_speed_*) |
+| `src/baldr/graphtile.cc` | 1215 | `baldr/src/graph_tile.rs` | partial | graphtile.rs, real_tiles.rs | Initialize and DecompressTile ported; CacheTileURL/download in tile-store; GetSpeed in graph_tile.rs (graph-reader/tests/reader_graph.rs get_speed_*); AssociateOneStopIds is the lazily built `one_stops()` |
 | `src/baldr/graphtileheader.cc` | 84 | `baldr/src/graph_tile_header.rs` | verified | graphtileheader.rs |  |
 | `src/baldr/incident_singleton.h` | 385 | `crates/graph-reader/src/incidents.rs` | verified | graph-reader/tests/incident_loading.rs 8/8 (6 ported + GetIncidents + watcher shutdown) | Watcher owned by its reader (not a process static) and stopped on drop; log mode maps `incident_log` with memmap2 |
 | `src/baldr/laneconnectivity.cc` | 91 | `baldr/src/lane_connectivity.rs` | verified | laneconnectivity.rs |  |
@@ -152,14 +152,14 @@ Initial status is `missing`; Gemini-era Rust files are re-triaged by each crate 
 | `src/sif/motorscootercost.cc` | 846 | `sif/src/motorscootercost.rs` | verified | motorscootercost::tests (INLINE_TEST), tests/parse_request.rs |  |
 | `src/sif/nocost.cc` | 232 | `sif/src/nocost.rs` | ported | nocost::tests | no C++ tests |
 | `src/sif/pedestriancost.cc` | 1245 | `sif/src/pedestriancost.rs` | verified | pedestriancost::tests (INLINE_TEST), tests/parse_request.rs | foot/wheelchair/blind, ladder, elevator levels; CreateBikeShareCost is declared but never defined in C++ |
-| `src/sif/recost.cc` | 154 | `sif/src/recost.rs` | ported | recost::tests | TimeInfo::forward injected (tz db not in baldr yet); covered by gurka test_recost later |
-| `src/sif/transitcost.cc` | 800 | `sif/src/transitcost.rs` | verified | transitcost::tests (INLINE_TEST), tests/parse_request.rs | onestop-id association ported privately; time-based EdgeCost logs and returns kImpossibleCost where C++ throws |
+| `src/sif/recost.cc` | 154 | `sif/src/recost.rs` | ported |  | takes a `LimitedGraphReader` (sif cannot depend on graph-reader/tile-store), `GraphReader` implements it; covered by gurka test_recost later |
+| `src/sif/transitcost.cc` | 800 | `sif/src/transitcost.rs` | verified | transitcost::tests (INLINE_TEST), tests/parse_request.rs | onestop ids from baldr `GraphTile::one_stops`; time-based EdgeCost logs and returns kImpossibleCost where C++ throws |
 | `src/sif/truckcost.cc` | 966 | `sif/src/truckcost.rs` | verified | truckcost::tests (INLINE_TEST), tests/parse_request.rs |  |
 | `valhalla/sif/autocost.h` | 72 | `sif/src/autocost.rs` | ported |  |  |
 | `valhalla/sif/bicyclecost.h` | 32 | `sif/src/bicyclecost.rs` | ported |  |  |
 | `valhalla/sif/costconstants.h` | 189 | `sif/src/cost_constants.rs` | ported | tests/dynamic_cost.rs |  |
-| `valhalla/sif/costfactory.h` | 141 | `sif/src/costing.rs` | verified | tests/factory.rs, tests/parse_request.rs (TestDisableHierarchy) | `Costing` enum dispatch + `CostFactory` (takes the ConditionalEvaluator) |
-| `valhalla/sif/dynamiccost.h` | 1804 | `sif/src/dynamic_cost.rs`, `sif/src/parse.rs`, `sif/src/speed.rs` | ported | tests/dynamic_cost.rs, tests/parse_request.rs | SpeedPenalty + private GetSpeed port (speed.rs); JSON_PBF_* macros as parse.rs helpers; edge_cost_transit returns Result |
+| `valhalla/sif/costfactory.h` | 141 | `sif/src/costing.rs` | verified | tests/factory.rs, tests/parse_request.rs (TestDisableHierarchy) | `Costing` enum dispatch + `CostFactory` (takes the ConditionalEvaluator; `Default` uses `TzConditionalEvaluator`) |
+| `valhalla/sif/dynamiccost.h` | 1804 | `sif/src/dynamic_cost.rs`, `sif/src/parse.rs` | ported | tests/dynamic_cost.rs, tests/parse_request.rs | SpeedPenalty uses baldr `GraphTile::get_speed`; JSON_PBF_* macros as parse.rs helpers; edge_cost_transit returns Result |
 | `valhalla/sif/edgelabel.h` | 1061 | `sif/src/edge_label.rs` | verified | tests/edge_label.rs | C++ bitfield packing and truncation kept |
 | `valhalla/sif/hierarchylimits.h` | 79 | `sif/src/hierarchy_limits.rs` | ported | tests/hierarchylimits.rs (from_request) | StandAlone clamp/warning cases need worker.cc check_hierarchy_limits + gurka |
 | `valhalla/sif/motorcyclecost.h` | 34 | `sif/src/motorcyclecost.rs` | ported |  |  |

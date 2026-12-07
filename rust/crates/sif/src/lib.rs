@@ -34,7 +34,6 @@ pub mod osrm_car_duration;
 pub mod parse;
 pub mod pedestriancost;
 pub mod recost;
-pub mod speed;
 pub mod transitcost;
 pub mod truckcost;
 
