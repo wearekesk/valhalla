@@ -20,4 +20,8 @@
 
 pub mod geo;
 pub mod graph;
+pub mod node_search;
+pub mod pbf;
+pub mod reach;
+pub mod search;
 pub mod street_name;
