@@ -795,3 +795,341 @@ impl GraphTile {
         if is_truck && de.truck_speed() > 0 { de.truck_speed().min(speed) } else { speed }
     }
 }
+
+/// `name index -> (language, phonetic alphabet, pronunciation)`, the `index_linguistic_map` of
+/// `GetSigns`.
+pub type LinguisticMap = HashMap<u8, (u8, u8, Vec<u8>)>;
+
+/// NUL terminated bytes of a text list starting at `offset` (a C string read).
+fn c_str_at(textlist: &[u8], offset: usize) -> &[u8] {
+    let rest = &textlist[offset.min(textlist.len())..];
+    let end = rest.iter().position(|&b| b == 0).unwrap_or(rest.len());
+    &rest[..end]
+}
+
+/// The first index in a slice sorted by `key` whose key is `idx`, else the slice length: the
+/// binary search of `GetSigns`/`GetLaneConnectivity`.
+#[allow(clippy::comparison_chain)]
+fn lower_index<T>(items: &[T], idx: u32, key: impl Fn(&T) -> u32) -> usize {
+    let count = items.len() as i32;
+    let mut low = 0i32;
+    let mut high = count - 1;
+    let mut found = count;
+    while low <= high {
+        let mid = (low + high) / 2;
+        let k = key(&items[mid as usize]);
+        if idx == k {
+            found = mid;
+            high = mid - 1;
+        } else if idx < k {
+            high = mid - 1;
+        } else {
+            low = mid + 1;
+        }
+    }
+    found as usize
+}
+
+/// The first departure along `lineid` usable at `current_time`, else the departure count:
+/// the binary search of `GetNextDeparture`/`GetTransitDeparture`.
+fn first_departure(departures: &[TransitDeparture], lineid: u32, current_time: u32) -> usize {
+    use crate::transit::{K_FIXED_SCHEDULE, K_FREQUENCY_SCHEDULE};
+    let count = departures.len() as i32;
+    let mut low = 0i32;
+    let mut high = count - 1;
+    let mut found = count;
+    while low <= high {
+        let mid = (low + high) / 2;
+        let dep = &departures[mid as usize];
+        if lineid == dep.lineid()
+            && ((current_time <= dep.departure_time() && dep.departure_type() == K_FIXED_SCHEDULE)
+                || (current_time <= dep.end_time() && dep.departure_type() == K_FREQUENCY_SCHEDULE))
+        {
+            found = mid;
+            high = mid - 1;
+        } else if lineid < dep.lineid() {
+            high = mid - 1;
+        } else {
+            low = mid + 1;
+        }
+    }
+    found as usize
+}
+
+/// A copy of a frequency based departure leaving at `departure_time`.
+fn frequency_departure(d: &TransitDeparture, departure_time: u32) -> Result<TransitDeparture> {
+    TransitDeparture::new_frequency(
+        d.lineid(),
+        d.tripid(),
+        d.routeindex(),
+        d.blockid(),
+        d.headsign_offset(),
+        departure_time,
+        d.end_time(),
+        d.frequency(),
+        d.elapsed_time(),
+        d.schedule_index(),
+        d.wheelchair_accessible(),
+        d.bicycle_accessible(),
+    )
+}
+
+impl GraphTile {
+    /// `admininfo(idx)`.
+    pub fn admininfo(&self, idx: usize) -> Result<crate::AdminInfo> {
+        if idx >= self.admins().len() {
+            return Err(Error::runtime("GraphTile AdminInfo index out of bounds"));
+        }
+        let admin = &self.admins()[idx];
+        let tl = self.textlist();
+        let country = String::from_utf8_lossy(c_str_at(tl, admin.country_offset() as usize));
+        let state = String::from_utf8_lossy(c_str_at(tl, admin.state_offset() as usize));
+        Ok(crate::AdminInfo::new(&country, &state, &admin.country_iso(), &admin.state_iso()))
+    }
+
+    /// `GetSigns(idx, index_linguistic_map, signs_on_node)`: the signs of an edge (or of a node
+    /// with `signs_on_node`); linguistic records go to `linguistics`, keeping the highest
+    /// ranked phonetic alphabet per name index and language.
+    pub fn get_signs(
+        &self,
+        idx: u32,
+        linguistics: &mut LinguisticMap,
+        signs_on_node: bool,
+    ) -> Result<Vec<crate::SignInfo>> {
+        use crate::edge_info::{K_LINGUISTIC_HEADER_SIZE, LinguisticTextHeader};
+        use crate::sign::SignType;
+        let all = self.signs();
+        let mut signs = Vec::new();
+        if all.is_empty() {
+            return Ok(signs);
+        }
+        let textlist = self.textlist();
+        let mut found = lower_index(all, idx, Sign::index);
+        while found < all.len() && all[found].index() == idx {
+            let s = &all[found];
+            found += 1;
+            if (s.text_offset() as usize) >= textlist.len() {
+                return Err(Error::runtime("GetSigns: offset exceeds size of text list"));
+            }
+            let text = &textlist[s.text_offset() as usize..];
+            if s.tagged() && s.sign_type() == SignType::Linguistic {
+                // is_route_num_type marks a node phoneme
+                if s.is_route_num_type() == signs_on_node {
+                    let mut p = 0usize;
+                    while p < text.len() && text[p] != 0 {
+                        let header = LinguisticTextHeader::read(&text[p..]);
+                        let start = p + K_LINGUISTIC_HEADER_SIZE;
+                        let end = (start + usize::from(header.length())).min(text.len());
+                        let attrs = (
+                            header.language(),
+                            header.phonetic_alphabet(),
+                            text[start.min(text.len())..end].to_vec(),
+                        );
+                        p = start + usize::from(header.length());
+                        match linguistics.get_mut(&header.name_index()) {
+                            None => {
+                                linguistics.insert(header.name_index(), attrs);
+                            }
+                            Some(existing) => {
+                                if attrs.1 > existing.1
+                                    && attrs.1 != crate::PronunciationAlphabet::None.0
+                                    && attrs.0 == existing.0
+                                {
+                                    *existing = attrs;
+                                }
+                            }
+                        }
+                    }
+                }
+                continue;
+            }
+            let is_node_sign_type =
+                s.sign_type() == SignType::JunctionName || s.sign_type() == SignType::TollName;
+            if is_node_sign_type == signs_on_node {
+                let t = String::from_utf8_lossy(c_str_at(text, 0)).into_owned();
+                signs.push(crate::SignInfo::new(
+                    s.sign_type(),
+                    s.is_route_num_type(),
+                    s.tagged(),
+                    false,
+                    0,
+                    0,
+                    t,
+                ));
+            }
+        }
+        if signs.is_empty() {
+            tracing::error!("No signs found for idx = {idx}");
+        }
+        Ok(signs)
+    }
+
+    /// `GetLaneConnectivity(idx)`: the lane connections ending on edge `idx`.
+    pub fn get_lane_connectivity(&self, idx: u32) -> &[LaneConnectivity] {
+        let lc = self.lane_connectivity();
+        if lc.is_empty() {
+            tracing::error!("No lane connections found for idx = {idx}");
+            return &[];
+        }
+        let start = lower_index(lc, idx, LaneConnectivity::to);
+        let mut end = start;
+        while end < lc.len() && lc[end].to() == idx {
+            end += 1;
+        }
+        &lc[start..end]
+    }
+
+    /// `GetNextDeparture`: the next departure along `lineid` at or after `current_time`
+    /// (seconds from midnight) valid on the day. A frequency based departure comes back with
+    /// its departure time advanced to the first run at or after `current_time`.
+    ///
+    /// # Errors
+    /// An out of range schedule index, or an invalid frequency departure.
+    #[allow(clippy::too_many_arguments, clippy::fn_params_excessive_bools)]
+    pub fn get_next_departure(
+        &self,
+        lineid: u32,
+        current_time: u32,
+        day: u32,
+        dow: u32,
+        date_before_tile: bool,
+        wheelchair: bool,
+        bicycle: bool,
+    ) -> Result<Option<TransitDeparture>> {
+        use crate::transit::K_FIXED_SCHEDULE;
+        let departures = self.transit_departures();
+        if departures.is_empty() {
+            return Ok(None);
+        }
+        let mut found = first_departure(departures, lineid, current_time);
+        while found < departures.len() && departures[found].lineid() == lineid {
+            let d = &departures[found];
+            found += 1;
+            // C++ dereferences the null schedule of a tile without schedules
+            let schedule_valid = self
+                .get_transit_schedule(d.schedule_index())?
+                .is_some_and(|s| s.is_valid(day, dow, date_before_tile));
+            if (wheelchair && !d.wheelchair_accessible())
+                || (bicycle && !d.bicycle_accessible())
+                || !schedule_valid
+            {
+                continue;
+            }
+            if d.departure_type() == K_FIXED_SCHEDULE {
+                return Ok(Some(*d));
+            }
+            // only frequencies.txt exact_times=true is respected
+            let mut departure_time = d.departure_time();
+            let end_time = d.end_time();
+            let frequency = d.frequency();
+            while departure_time < current_time && departure_time < end_time {
+                departure_time += frequency;
+            }
+            if departure_time >= end_time {
+                continue;
+            }
+            return frequency_departure(d, departure_time).map(Some);
+        }
+        tracing::debug!(
+            "No more departures found for lineid = {lineid} current_time = {current_time}"
+        );
+        Ok(None)
+    }
+
+    /// `GetTransitDeparture(lineid, tripid, current_time)`.
+    ///
+    /// # Errors
+    /// An invalid frequency departure.
+    pub fn get_transit_departure(
+        &self,
+        lineid: u32,
+        tripid: u32,
+        current_time: u32,
+    ) -> Result<Option<TransitDeparture>> {
+        use crate::transit::K_FIXED_SCHEDULE;
+        let departures = self.transit_departures();
+        if departures.is_empty() {
+            return Ok(None);
+        }
+        let mut found = first_departure(departures, lineid, current_time);
+        while found < departures.len() && departures[found].lineid() == lineid {
+            let d = &departures[found];
+            found += 1;
+            if d.tripid() != tripid {
+                continue;
+            }
+            if d.departure_type() == K_FIXED_SCHEDULE {
+                return Ok(Some(*d));
+            }
+            let mut departure_time = d.departure_time();
+            let end_time = d.end_time();
+            let frequency = d.frequency();
+            while departure_time < current_time && departure_time < end_time {
+                departure_time += frequency;
+            }
+            if departure_time >= current_time && departure_time < end_time {
+                return frequency_departure(d, departure_time).map(Some);
+            }
+        }
+        tracing::info!("No departures found for lineid = {lineid} and tripid = {tripid}");
+        Ok(None)
+    }
+
+    /// `GetTransitStop(idx)`: `None` when the tile has no stops.
+    pub fn get_transit_stop(&self, idx: u32) -> Result<Option<&TransitStop>> {
+        let stops = self.transit_stops();
+        if stops.is_empty() {
+            return Ok(None);
+        }
+        stops
+            .get(idx as usize)
+            .map(Some)
+            .ok_or_else(|| Error::runtime("GraphTile Transit Stop index out of bounds"))
+    }
+
+    /// `GetTransitRoute(idx)`: `None` when the tile has no routes.
+    pub fn get_transit_route(&self, idx: u32) -> Result<Option<&TransitRoute>> {
+        let routes = self.transit_routes();
+        if routes.is_empty() {
+            return Ok(None);
+        }
+        routes
+            .get(idx as usize)
+            .map(Some)
+            .ok_or_else(|| Error::runtime("GraphTile GetTransitRoute index out of bounds"))
+    }
+
+    /// `GetTransitSchedule(idx)`: `None` when the tile has no schedules.
+    pub fn get_transit_schedule(&self, idx: u32) -> Result<Option<&TransitSchedule>> {
+        let schedules = self.transit_schedules();
+        if schedules.is_empty() {
+            return Ok(None);
+        }
+        schedules
+            .get(idx as usize)
+            .map(Some)
+            .ok_or_else(|| Error::runtime("GraphTile GetTransitSchedule index out of bounds"))
+    }
+
+    /// `GetTransitOperatorId`: a request-local id per operator onestop id (1, 2, ... in order
+    /// of first use), 0 when the route has none.
+    pub fn get_transit_operator_id(
+        &self,
+        routeid: u32,
+        operators: &mut HashMap<String, u32>,
+    ) -> Result<u32> {
+        let Some(route) = self.get_transit_route(routeid)? else {
+            return Ok(0);
+        };
+        if route.op_by_onestop_id_offset() == 0 {
+            return Ok(0);
+        }
+        let operator_name = self.get_name(route.op_by_onestop_id_offset())?;
+        if let Some(&id) = operators.get(&operator_name) {
+            return Ok(id);
+        }
+        let id = operators.len() as u32 + 1;
+        operators.insert(operator_name, id);
+        Ok(id)
+    }
+}
