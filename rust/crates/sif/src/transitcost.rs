@@ -64,52 +64,6 @@ pub const K_TRANSFER_PENALTY_RANGE: RangedDefault<f32> = RangedDefault {
     max: K_MAX_PENALTY,
 };
 
-/// The onestop id lookups `GraphTile::AssociateOneStopIds` builds for transit tiles.
-// port: baldr::GraphTile::GetStopOneStops / GetRouteOneStops / GetOperatorOneStops
-struct OneStops {
-    stops: HashMap<String, GraphId>,
-    routes: HashMap<String, Vec<GraphId>>,
-    operators: HashMap<String, Vec<GraphId>>,
-}
-
-impl OneStops {
-    fn new(tile: &GraphTile) -> Self {
-        let mut s = Self {
-            stops: HashMap::new(),
-            routes: HashMap::new(),
-            operators: HashMap::new(),
-        };
-        let graphid = tile.id();
-        // only transit tiles (level 3) carry onestop ids
-        if graphid.level() != 3 {
-            return s;
-        }
-        for (i, stop) in tile.transit_stops().iter().enumerate() {
-            if let Ok(name) = tile.get_name(stop.one_stop_offset()) {
-                s.stops.insert(
-                    name,
-                    GraphId::new(graphid.tileid(), graphid.level(), i as u32),
-                );
-            }
-        }
-        let routes = tile.transit_routes();
-        for dep in tile.transit_departures() {
-            let Some(t) = routes.get(dep.routeindex() as usize) else {
-                continue;
-            };
-            let line = GraphId::new(graphid.tileid(), graphid.level(), dep.lineid());
-            if let Ok(route_one_stop) = tile.get_name(t.one_stop_offset()) {
-                s.routes.entry(route_one_stop).or_default().push(line);
-            }
-            // operators contain all of their route's tile_line pairs
-            if let Ok(op_one_stop) = tile.get_name(t.op_by_onestop_id_offset()) {
-                s.operators.entry(op_one_stop).or_default().push(line);
-            }
-        }
-        s
-    }
-}
-
 /// `TransitCost`.
 #[derive(Clone, Debug)]
 pub struct TransitCost {
@@ -408,7 +362,7 @@ impl DynamicCost for TransitCost {
         if !(needs_stops || needs_operators || needs_routes) {
             return;
         }
-        let one_stops = OneStops::new(tile);
+        let one_stops = tile.one_stops();
 
         if needs_stops && !one_stops.stops.is_empty() {
             for e in &self.stop_exclude_onestops {

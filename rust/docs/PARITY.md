@@ -56,7 +56,7 @@ Initial status is `missing`; Gemini-era Rust files are re-triaged by each crate 
 | `src/baldr/edgetracker.cc` | 36 | `baldr/src/edge_tracker.rs` | ported |  |  |
 | `src/baldr/graphid.cc` | 145 | `baldr/src/graph_id.rs` | verified | graphid.rs, graphtile.rs (graphtile_id_from_string) |  |
 | `src/baldr/graphreader.cc` | 1171 | `crates/graph-reader/src/reader.rs`, `tile-store/src/cache.rs` | verified | graph-reader/tests/graphreader.rs 33/34 (ConnectTimeout ignored: slow), reader_graph.rs 17, tar_index.rs | One `Send + Sync` reader per process over any `TileSource`; traffic attached from every source; `GetTileSet`/`DoesTileExist` backend-aware; Flat cache keeps the first tile put (single-flight); LRU accounts the size passed to `Put` on eviction (C++ subtracts `end_offset`, mismatching the 1024 B mmap put size); thrown errors are `try_get_graph_tile` errors, `get_graph_tile` keeps them for `take_last_error` |
-| `src/baldr/graphtile.cc` | 1215 | `baldr/src/graph_tile.rs` | partial | graphtile.rs, real_tiles.rs | Initialize and DecompressTile ported; CacheTileURL/download in tile-store; GetSpeed in graph_tile.rs (graph-reader/tests/reader_graph.rs get_speed_*) |
+| `src/baldr/graphtile.cc` | 1215 | `baldr/src/graph_tile.rs` | partial | graphtile.rs, real_tiles.rs | Initialize and DecompressTile ported; CacheTileURL/download in tile-store; GetSpeed in graph_tile.rs (graph-reader/tests/reader_graph.rs get_speed_*); AssociateOneStopIds is the lazily built `one_stops()` |
 | `src/baldr/graphtileheader.cc` | 84 | `baldr/src/graph_tile_header.rs` | verified | graphtileheader.rs |  |
 | `src/baldr/incident_singleton.h` | 385 | `crates/graph-reader/src/incidents.rs` | verified | graph-reader/tests/incident_loading.rs 8/8 (6 ported + GetIncidents + watcher shutdown) | Watcher owned by its reader (not a process static) and stopped on drop; log mode maps `incident_log` with memmap2 |
 | `src/baldr/laneconnectivity.cc` | 91 | `baldr/src/lane_connectivity.rs` | verified | laneconnectivity.rs |  |
@@ -152,14 +152,14 @@ Initial status is `missing`; Gemini-era Rust files are re-triaged by each crate 
 | `src/sif/motorscootercost.cc` | 846 | `sif/src/motorscootercost.rs` | verified | motorscootercost::tests (INLINE_TEST), tests/parse_request.rs |  |
 | `src/sif/nocost.cc` | 232 | `sif/src/nocost.rs` | ported | nocost::tests | no C++ tests |
 | `src/sif/pedestriancost.cc` | 1245 | `sif/src/pedestriancost.rs` | verified | pedestriancost::tests (INLINE_TEST), tests/parse_request.rs | foot/wheelchair/blind, ladder, elevator levels; CreateBikeShareCost is declared but never defined in C++ |
-| `src/sif/recost.cc` | 154 | `sif/src/recost.rs` | ported | recost::tests | TimeInfo::forward injected (tz db not in baldr yet); covered by gurka test_recost later |
-| `src/sif/transitcost.cc` | 800 | `sif/src/transitcost.rs` | verified | transitcost::tests (INLINE_TEST), tests/parse_request.rs | onestop-id association ported privately; time-based EdgeCost logs and returns kImpossibleCost where C++ throws |
+| `src/sif/recost.cc` | 154 | `sif/src/recost.rs` | ported |  | takes a `LimitedGraphReader` (sif cannot depend on graph-reader/tile-store), `GraphReader` implements it; covered by gurka test_recost later |
+| `src/sif/transitcost.cc` | 800 | `sif/src/transitcost.rs` | verified | transitcost::tests (INLINE_TEST), tests/parse_request.rs | onestop ids from baldr `GraphTile::one_stops`; time-based EdgeCost logs and returns kImpossibleCost where C++ throws |
 | `src/sif/truckcost.cc` | 966 | `sif/src/truckcost.rs` | verified | truckcost::tests (INLINE_TEST), tests/parse_request.rs |  |
 | `valhalla/sif/autocost.h` | 72 | `sif/src/autocost.rs` | ported |  |  |
 | `valhalla/sif/bicyclecost.h` | 32 | `sif/src/bicyclecost.rs` | ported |  |  |
 | `valhalla/sif/costconstants.h` | 189 | `sif/src/cost_constants.rs` | ported | tests/dynamic_cost.rs |  |
-| `valhalla/sif/costfactory.h` | 141 | `sif/src/costing.rs` | verified | tests/factory.rs, tests/parse_request.rs (TestDisableHierarchy) | `Costing` enum dispatch + `CostFactory` (takes the ConditionalEvaluator) |
-| `valhalla/sif/dynamiccost.h` | 1804 | `sif/src/dynamic_cost.rs`, `sif/src/parse.rs`, `sif/src/speed.rs` | ported | tests/dynamic_cost.rs, tests/parse_request.rs | SpeedPenalty + private GetSpeed port (speed.rs); JSON_PBF_* macros as parse.rs helpers; edge_cost_transit returns Result |
+| `valhalla/sif/costfactory.h` | 141 | `sif/src/costing.rs` | verified | tests/factory.rs, tests/parse_request.rs (TestDisableHierarchy) | `Costing` enum dispatch + `CostFactory` (takes the ConditionalEvaluator; `Default` uses `TzConditionalEvaluator`) |
+| `valhalla/sif/dynamiccost.h` | 1804 | `sif/src/dynamic_cost.rs`, `sif/src/parse.rs` | ported | tests/dynamic_cost.rs, tests/parse_request.rs | SpeedPenalty uses baldr `GraphTile::get_speed`; JSON_PBF_* macros as parse.rs helpers; edge_cost_transit returns Result |
 | `valhalla/sif/edgelabel.h` | 1061 | `sif/src/edge_label.rs` | verified | tests/edge_label.rs | C++ bitfield packing and truncation kept |
 | `valhalla/sif/hierarchylimits.h` | 79 | `sif/src/hierarchy_limits.rs` | ported | tests/hierarchylimits.rs (from_request) | StandAlone clamp/warning cases need worker.cc check_hierarchy_limits + gurka |
 | `valhalla/sif/motorcyclecost.h` | 34 | `sif/src/motorcyclecost.rs` | ported |  |  |
@@ -301,22 +301,22 @@ Test ports: `test/factory.cc` (1/1), `test/parse_request.cc` (67/78 — the 11 w
 
 | C++ file | Lines | Rust file | Status | Tests | Notes |
 |---|---|---|---|---|---|
-| `src/loki/height_action.cc` | 92 | crates/loki/src/worker.rs | ported | loki_worker_height | `tyr::serializeHeight` renders `(heights, ranges)`; `skadi::sample` injected (`ElevationSampler`) |
+| `src/loki/height_action.cc` | 92 | crates/loki/src/worker.rs | ported | loki_worker_height | `tyr::serializeHeight` renders `(heights, ranges)`; `skadi::Sample` from `LokiDeps` |
 | `src/loki/isochrone_action.cc` | 82 | crates/loki/src/worker.rs | ported | loki_worker_matrix_and_isochrone |  |
 | `src/loki/linear_cost_factors.cc` | 184 | crates/loki/src/linear_cost_factors.rs | ported |  | `thor::RouteMatcher::FormPath` injected (`RouteMatcher`); failed lines warn 216 (53821e1) |
 | `src/loki/locate_action.cc` | 49 | crates/loki/src/worker.rs | ported | loki_worker_locate_and_trace | `tyr::serializeLocate` (incl. verbose) is D2's |
 | `src/loki/matrix_action.cc` | 163 | crates/loki/src/worker.rs | ported | loki_service_test_failure_requests, loki_worker_matrix_and_isochrone | valhalla_exception_t kept (dfd20a9) |
 | `src/loki/node_search.cc` | 469 | crates/loki/src/node_search.rs | verified | node_search.rs (4/4) |  |
 | `src/loki/polygon_search.cc` | 475 | crates/loki/src/polygon_search.rs | ported | polygon_search.rs (synthetic) | flatbush -> static_aabb2d_index; flood fill start bin depends on hash order like C++ |
-| `src/loki/reach.cc` | 252 | crates/loki/src/reach.rs | ported | reach.rs (check_all_reach ignored: utrecht) | `exact` drives `thor::Dijkstras` through the `ReachExpansion` trait; ankerl swap-erase order kept (`DenseSet`) |
-| `src/loki/route_action.cc` | 184 | crates/loki/src/worker.rs | ported | loki_service_test_failure_requests, test_hierarchy_warning | connectivity_map injected |
+| `src/loki/reach.cc` | 252 | crates/loki/src/reach.rs | ported | reach.rs (check_all_reach ignored: utrecht fixture) | `exact` drives `thor::Dijkstras` through the `ReachExpansion` trait; ankerl swap-erase order kept (`DenseSet`) |
+| `src/loki/route_action.cc` | 184 | crates/loki/src/worker.rs | ported | loki_service_test_failure_requests, test_hierarchy_warning, loki_worker_with_configured_deps | `graph_reader::ConnectivityMap` from `LokiDeps` |
 | `src/loki/search.cc` | 1214 | crates/loki/src/search.rs | ported | search.rs (synthetic, 14) | pps grouped by tile id instead of tile pointer; stable sorts |
 | `src/loki/status_action.cc` | 78 | crates/loki/src/worker.rs | ported | loki_worker_status | draining/shutting down (102) is the service's |
 | `src/loki/street_name.cc` | 290 | crates/loki/src/street_name.rs | verified | street_name_hint.rs (19/19) | utf8proc -> caseless + unicode-normalization + unicode-general-category |
 | `src/loki/tile_action.cc` | 950 | crates/loki/src/tile.rs, mvt.rs | ported | tile.rs (synthetic, 8) | vtzero-ordered writer over prost vector_tile.proto; boost line/box intersection rounds to the grid |
 | `src/loki/trace_route_action.cc` | 249 | crates/loki/src/worker.rs | ported | loki_worker_locate_and_trace |  |
 | `src/loki/transit_available_action.cc` | 48 | crates/loki/src/worker.rs | ported |  | `tyr::serializeTransitAvailable` is D2's |
-| `src/loki/worker.cc` | 656 | crates/loki/src/worker.rs | ported | loki_service.rs (10, osrm ignored) | config/limits/parse_location/parse_costing; `work`/`run_service` are D3's; CostFactory injected |
+| `src/loki/worker.cc` | 656 | crates/loki/src/worker.rs | ported | loki_service.rs (10, osrm ignored) | config/limits/parse_location/parse_costing; `work`/`run_service` are D3's; `LokiDeps::from_config` builds the sif factory, connectivity map and sampler like the constructor; `status` returns 199 when `to_geojson` fails |
 | `valhalla/loki/linear_cost_factors.h` | 35 | crates/loki/src/linear_cost_factors.rs | ported |  |  |
 | `valhalla/loki/node_search.h` | 32 | crates/loki/src/node_search.rs | verified |  |  |
 | `valhalla/loki/polygon_search.h` | 27 | crates/loki/src/polygon_search.rs | ported |  |  |
@@ -324,7 +324,7 @@ Test ports: `test/factory.cc` (1/1), `test/parse_request.cc` (67/78 — the 11 w
 | `valhalla/loki/search.h` | 54 | crates/loki/src/search.rs | ported |  |  |
 | `valhalla/loki/street_name.h` | 39 | crates/loki/src/street_name.rs | verified |  |  |
 | `valhalla/loki/tiles.h` | 1712 | crates/loki/src/tile.rs | ported |  | attribute tables, layer builders, mvt_local_path, make_temp_name |
-| `valhalla/loki/worker.h` | 141 | crates/loki/src/worker.rs | ported |  | `GraphAccess` (crates/loki/src/graph.rs) stands in for GraphReader |
+| `valhalla/loki/worker.h` | 141 | crates/loki/src/worker.rs | ported |  | uses `graph_reader::GraphReader` directly; tests build it over `graph_reader::MemorySource` |
 
 ## thor (46 files, 18145 lines)
 

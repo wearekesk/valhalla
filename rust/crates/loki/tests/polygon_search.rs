@@ -6,20 +6,20 @@ mod common;
 use std::collections::HashSet;
 
 use baldr::{GraphId, K_ALL_ACCESS};
-use loki::geo::{PointLL, ll};
-use loki::graph::TileMapReader;
+use graph_reader::GraphReader;
 use loki::pbf::latlng;
 use loki::polygon_search::edges_in_rings;
+use midgard::PointLL;
 use proto::{Levels, Options, Ring};
 
 use common::{GraphSpec, TestCost};
 
 /// A grid of 3x3 nodes 0.01 degrees apart around (5.1, 52.1).
-fn grid() -> (TileMapReader, Vec<PointLL>) {
+fn grid() -> (GraphReader, Vec<PointLL>) {
     let mut nodes = Vec::new();
     for row in 0..3 {
         for col in 0..3 {
-            nodes.push(ll(
+            nodes.push(PointLL::new(
                 5.1 + f64::from(col) * 0.01,
                 52.1 + f64::from(row) * 0.01,
             ));
@@ -45,7 +45,10 @@ fn grid() -> (TileMapReader, Vec<PointLL>) {
 
 fn ring(points: &[(f64, f64)]) -> Ring {
     Ring {
-        coords: points.iter().map(|(x, y)| latlng(&ll(*x, *y))).collect(),
+        coords: points
+            .iter()
+            .map(|(x, y)| latlng(&PointLL::new(*x, *y)))
+            .collect(),
     }
 }
 
@@ -56,10 +59,7 @@ fn options(rings: Vec<Ring>) -> Options {
     }
 }
 
-fn run(
-    reader: &TileMapReader,
-    options: &Options,
-) -> Result<HashSet<GraphId>, errors::ValhallaError> {
+fn run(reader: &GraphReader, options: &Options) -> Result<HashSet<GraphId>, errors::ValhallaError> {
     edges_in_rings(
         options,
         reader,
@@ -84,7 +84,7 @@ fn polygon_search_crossing_ring() {
     assert_eq!(edges.len(), 2, "{edges:?}");
     let mut tile = None;
     for id in &edges {
-        let e = loki::graph::GraphAccess::directededge(&reader, *id, &mut tile).unwrap();
+        let e = GraphReader::directededge(&reader, *id, &mut tile).unwrap();
         assert!(e.length() > 600);
     }
 }

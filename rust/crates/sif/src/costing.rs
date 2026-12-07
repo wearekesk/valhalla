@@ -372,6 +372,13 @@ impl std::fmt::Debug for CostFactory {
     }
 }
 
+/// The factory C++ has: timed restrictions are evaluated against the timezone database.
+impl Default for CostFactory {
+    fn default() -> Self {
+        Self::new(Arc::new(baldr::TzConditionalEvaluator))
+    }
+}
+
 impl CostFactory {
     #[must_use]
     pub fn new(evaluator: Arc<dyn ConditionalEvaluator>) -> Self {

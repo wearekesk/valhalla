@@ -11,6 +11,8 @@ workspace = true
 [dependencies]
 midgard = { path = "../midgard" }
 baldr = { path = "../baldr" }
+graph-reader = { path = "../graph-reader" }
+skadi = { path = "../skadi" }
 proto = { path = "../proto" }
 sif = { path = "../sif" }
 errors = { path = "../errors" }
@@ -32,3 +34,4 @@ protox = "0.10"
 [dev-dependencies]
 bytemuck.workspace = true
 tempfile.workspace = true
+serde_json.workspace = true
