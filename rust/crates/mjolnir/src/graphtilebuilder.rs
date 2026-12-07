@@ -90,6 +90,11 @@ pub fn tile_path(tile_dir: &Path, graphid: GraphId) -> Result<PathBuf> {
 
 /// Reads a tile from `tile_dir` (`.gph`, then `.gph.gz`), `None` if neither exists.
 pub fn read_tile(tile_dir: &Path, graphid: GraphId) -> Result<Option<GraphTile>> {
+    // GraphTile::Create logs and gives no tile for an invalid id or level
+    if !graphid.is_valid() || graphid.level() > u32::from(TileHierarchy::get_max_level()) {
+        tracing::error!("Failed to build GraphTile. Error: GraphId is invalid or its level exceeds the max level");
+        return Ok(None);
+    }
     let path = tile_path(tile_dir, graphid)?;
     match std::fs::read(&path) {
         Ok(data) => Ok(Some(GraphTile::new(graphid.tile_base(), Bytes::from(data))?)),

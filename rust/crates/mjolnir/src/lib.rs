@@ -35,6 +35,11 @@ pub mod complexrestrictionbuilder;
 pub mod directededgebuilder;
 pub mod edgeinfobuilder;
 pub mod graphtilebuilder;
+pub mod dataquality;
+pub mod ferry_connections;
+pub mod graphbuilder;
+pub mod linkclassification;
+pub mod node_expander;
 pub mod seq;
 
 pub mod tags;
