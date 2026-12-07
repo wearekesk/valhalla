@@ -3400,6 +3400,7 @@ dependencies = [
  "serde_json",
  "sif",
  "tempfile",
+ "tile-store",
  "tracing",
 ]
 

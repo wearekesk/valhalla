@@ -1,5 +1,15 @@
 //! `thor_worker_t::route` (route_action.cc) over synthetic graphs: algorithm selection,
 //! leg stitching at break/through/via locations, the relaxed second pass and warnings.
+#![allow(
+    clippy::doc_markdown,
+    clippy::unreadable_literal,
+    clippy::cast_precision_loss,
+    clippy::cast_possible_wrap,
+    clippy::map_unwrap_or,
+    clippy::many_single_char_names,
+    clippy::assert_is_empty,
+    clippy::too_many_lines
+)]
 #![allow(clippy::float_cmp, clippy::cast_possible_truncation)]
 
 mod common;
@@ -80,9 +90,14 @@ fn depart_at_two_locations_bidirectional() {
     let s = &l.spec;
     assert_eq!(
         leg_edges(&request),
-        vec![vec![(0..4).map(|k| s.edge_id(l.e[k], true)).collect::<Vec<_>>()]]
+        vec![vec![
+            (0..4).map(|k| s.edge_id(l.e[k], true)).collect::<Vec<_>>()
+        ]]
     );
-    assert_eq!(algorithms(&request), vec![vec!["bidirectional_a*".to_string()]]);
+    assert_eq!(
+        algorithms(&request),
+        vec![vec!["bidirectional_a*".to_string()]]
+    );
     // the latency statistic is recorded
     assert!(
         request.info.as_ref().unwrap().statistics[0]
@@ -175,7 +190,9 @@ fn date_time_selects_timedep_direction() {
     let s = &l.spec;
     assert_eq!(
         leg_edges(&request),
-        vec![vec![(0..4).map(|k| s.edge_id(l.e[k], true)).collect::<Vec<_>>()]]
+        vec![vec![
+            (0..4).map(|k| s.edge_id(l.e[k], true)).collect::<Vec<_>>()
+        ]]
     );
 }
 
@@ -194,7 +211,10 @@ fn max_timedep_distance_falls_back_to_bidirectional() {
     );
     request.options.as_mut().unwrap().date_time_type = DateTimeType::DepartAt as i32;
     w.route(&mut request).unwrap();
-    assert_eq!(algorithms(&request), vec![vec!["bidirectional_a*".to_string()]]);
+    assert_eq!(
+        algorithms(&request),
+        vec![vec!["bidirectional_a*".to_string()]]
+    );
     assert!(warnings(&request).contains(&402));
     w.cleanup();
 
@@ -206,7 +226,10 @@ fn max_timedep_distance_falls_back_to_bidirectional() {
     );
     request.options.as_mut().unwrap().date_time_type = DateTimeType::ArriveBy as i32;
     w.route(&mut request).unwrap();
-    assert_eq!(algorithms(&request), vec![vec!["bidirectional_a*".to_string()]]);
+    assert_eq!(
+        algorithms(&request),
+        vec![vec!["bidirectional_a*".to_string()]]
+    );
     assert!(warnings(&request).contains(&214));
 }
 
@@ -350,9 +373,14 @@ fn destination_only_needs_the_second_pass() {
     let s = &l.spec;
     assert_eq!(
         leg_edges(&request),
-        vec![vec![(0..4).map(|k| s.edge_id(l.e[k], true)).collect::<Vec<_>>()]]
+        vec![vec![
+            (0..4).map(|k| s.edge_id(l.e[k], true)).collect::<Vec<_>>()
+        ]]
     );
-    assert_eq!(algorithms(&request), vec![vec!["bidirectional_a*".to_string()]]);
+    assert_eq!(
+        algorithms(&request),
+        vec![vec!["bidirectional_a*".to_string()]]
+    );
 }
 
 #[test]
@@ -379,7 +407,12 @@ fn no_route_is_error_442() {
     assert_eq!(err.code, 442);
 }
 
-fn with_hierarchy_limit(request: &mut Api, level: u32, max_up_transitions: u32, expand_within_dist: f32) {
+fn with_hierarchy_limit(
+    request: &mut Api,
+    level: u32,
+    max_up_transitions: u32,
+    expand_within_dist: f32,
+) {
     let o = request.options.as_mut().unwrap();
     let ty = o.costing_type;
     let costing = o.costings.get_mut(&ty).unwrap();
@@ -455,8 +488,5 @@ fn filtered_candidates_are_used_when_nothing_else_is_left() {
     w.route(&mut request).unwrap();
     assert!(warnings(&request).contains(&215));
     assert_eq!(leg_edges(&request)[0][0].len(), 4);
-    assert_eq!(
-        leg_edges(&request)[0][0][0],
-        l.spec.edge_id(l.e[0], true)
-    );
+    assert_eq!(leg_edges(&request)[0][0][0], l.spec.edge_id(l.e[0], true));
 }

@@ -1,5 +1,15 @@
 //! Shared pieces of the worker level tests: tiles with an admin record (the trip leg builder
 //! needs one for every node) and requests built as `ParseApi` would.
+#![allow(
+    clippy::doc_markdown,
+    clippy::unreadable_literal,
+    clippy::cast_precision_loss,
+    clippy::cast_possible_wrap,
+    clippy::map_unwrap_or,
+    clippy::many_single_char_names,
+    clippy::assert_is_empty,
+    clippy::too_many_lines
+)]
 #![allow(dead_code, clippy::cast_possible_truncation)]
 
 use std::collections::BTreeMap;
@@ -137,53 +147,115 @@ pub fn fixture_dir(name: &str) -> std::path::PathBuf {
         .join(name)
 }
 
-/// `test::make_config(tile_dir)`: the parts of the default config the workers read.
+/// `test::make_config(tile_dir)`: the default config the workers read (as loki's tests use).
 pub fn make_config(tile_dir: &Path) -> config::Config {
-    config::Config::from_value(serde_json::json!({
-        "mjolnir": { "tile_dir": tile_dir.to_str().unwrap(), "concurrency": 1 },
-        "loki": {
-            "actions": ["locate", "route", "sources_to_targets", "optimized_route", "isochrone",
-                        "trace_route", "trace_attributes", "transit_available", "expansion",
-                        "centroid", "status"],
-            "logging": { "long_request": 100.0 },
-            "service_defaults": {
-                "minimum_reachability": 50, "radius": 0, "search_cutoff": 35000,
-                "node_snap_tolerance": 5, "street_side_tolerance": 5,
-                "street_side_max_distance": 1000, "heading_tolerance": 60
-            }
-        },
-        "thor": { "logging": { "long_request": 110.0 } },
-        "meili": {
-            "mode": "auto",
-            "customizable": ["mode", "search_radius", "turn_penalty_factor", "gps_accuracy",
-                             "interpolation_distance", "sigma_z", "beta", "max_route_distance_factor",
-                             "max_route_time_factor"],
-            "default": {
-                "sigma_z": 4.07, "gps_accuracy": 5.0, "beta": 3, "max_route_distance_factor": 5,
-                "max_route_time_factor": 5, "max_search_radius": 100, "breakage_distance": 2000,
-                "interpolation_distance": 10, "search_radius": 50, "geometry": false, "route": true,
-                "turn_penalty_factor": 0
-            }
-        },
-        "service_limits": {
-            "auto": { "max_distance": 5_000_000.0, "max_locations": 20, "max_matrix_distance": 400_000.0, "max_matrix_location_pairs": 2500 },
-            "pedestrian": { "max_distance": 250_000.0, "max_locations": 50, "max_matrix_distance": 200_000.0, "max_matrix_location_pairs": 2500, "min_transit_walking_distance": 1, "max_transit_walking_distance": 10000 },
-            "bicycle": { "max_distance": 500_000.0, "max_locations": 50, "max_matrix_distance": 200_000.0, "max_matrix_location_pairs": 2500 },
-            "max_exclude_locations": 50,
-            "max_reachability": 100,
-            "max_radius": 200,
-            "max_timedep_distance": 500_000,
-            "max_alternates": 2,
-            "max_exclude_polygons_length": 10000,
-            "max_distance_disable_hierarchy_culling": 0,
-            "trace": { "max_distance": 200_000.0, "max_gps_accuracy": 100.0, "max_search_radius": 100, "max_shape": 16000, "max_best_paths": 4, "max_best_paths_shape": 100, "max_alternates": 3, "max_alternates_shape": 100 },
-            "skadi": { "max_shape": 750_000, "min_resample": 10.0 },
-            "isochrone": { "max_contours": 4, "max_time_contour": 120, "max_distance": 25000.0, "max_locations": 1, "max_distance_contour": 200 },
-            "status": { "allow_verbose": false },
-            "centroid": { "max_locations": 5, "max_distance": 200_000.0 }
-        }
-    }))
-    .unwrap()
+    let actions: Vec<String> = [
+        "locate",
+        "route",
+        "height",
+        "sources_to_targets",
+        "optimized_route",
+        "isochrone",
+        "trace_route",
+        "trace_attributes",
+        "transit_available",
+        "expansion",
+        "centroid",
+        "status",
+        "tile",
+    ]
+    .iter()
+    .map(|a| format!("\"{a}\""))
+    .collect();
+    let mvt_cache_dir = "";
+    let json = format!(
+        r#"{{
+      "mjolnir": {{"tile_dir": "{}", "concurrency": 1}},
+      "additional_data": {{"elevation": ""}},
+      "loki": {{
+        "actions": [{}],
+        "service_defaults": {{
+          "heading_tolerance": 60,
+          "minimum_reachability": 50,
+          "node_snap_tolerance": 5,
+          "radius": 0,
+          "search_cutoff": 35000,
+          "street_side_max_distance": 1000,
+          "street_side_tolerance": 5,
+          "mvt_min_zoom_road_class": [7, 7, 8, 10, 11, 11, 13, 14],
+          "mvt_cache_min_zoom": 11,
+          "mvt_cache_dir": "{}"
+        }},
+        "use_connectivity": true
+      }},
+      "meili": {{"default": {{"breakage_distance": 2000}}}},
+      "service_limits": {{
+        "auto": {{"max_distance": 5000000.0, "max_locations": 20, "max_matrix_distance": 400000.0, "max_matrix_location_pairs": 2500}},
+        "bicycle": {{"max_distance": 500000.0, "max_locations": 50, "max_matrix_distance": 200000.0, "max_matrix_location_pairs": 2500}},
+        "bikeshare": {{"max_distance": 500000.0, "max_locations": 50, "max_matrix_distance": 200000.0, "max_matrix_location_pairs": 2500}},
+        "auto_pedestrian": {{"max_distance": 500000.0, "max_matrix_distance": 200000.0, "max_matrix_location_pairs": 2500}},
+        "bus": {{"max_distance": 5000000.0, "max_locations": 50, "max_matrix_distance": 400000.0, "max_matrix_location_pairs": 2500}},
+        "centroid": {{"max_distance": 200000.0, "max_locations": 5}},
+        "hierarchy_limits": {{"allow_modification": false}},
+        "isochrone": {{"max_contours": 4, "max_distance": 25000.0, "max_locations": 1, "max_time_contour": 120, "max_distance_contour": 200}},
+        "max_alternates": 2,
+        "max_exclude_locations": 0,
+        "max_exclude_polygons_length": 10000,
+        "min_linear_cost_factor": 1,
+        "max_linear_cost_edges": 50000,
+        "max_radius": 200,
+        "max_reachability": 100,
+        "max_timedep_distance": 500000,
+        "max_distance_disable_hierarchy_culling": 0,
+        "motor_scooter": {{"max_distance": 500000.0, "max_locations": 50, "max_matrix_distance": 200000.0, "max_matrix_location_pairs": 2500}},
+        "motorcycle": {{"max_distance": 500000.0, "max_locations": 50, "max_matrix_distance": 200000.0, "max_matrix_location_pairs": 2500}},
+        "multimodal": {{"max_distance": 500000.0, "max_locations": 50, "max_matrix_distance": 0.0, "max_matrix_location_pairs": 0}},
+        "pedestrian": {{"max_distance": 250000.0, "max_locations": 50, "max_matrix_distance": 200000.0, "max_matrix_location_pairs": 2500, "max_multimodal_walking_distance": 10000, "min_multimodal_walking_distance": 1}},
+        "skadi": {{"max_shape": 100, "min_resample": 10.0}},
+        "status": {{"allow_verbose": true}},
+        "tile": {{"allow_verbose": true}},
+        "taxi": {{"max_distance": 5000000.0, "max_locations": 20, "max_matrix_distance": 400000.0, "max_matrix_location_pairs": 2500}},
+        "trace": {{"max_alternates": 3, "max_alternates_shape": 100, "max_distance": 200000.0, "max_gps_accuracy": 100.0, "max_search_radius": 100.0, "max_shape": 16000}},
+        "transit": {{"max_distance": 500000.0, "max_locations": 50, "max_matrix_distance": 200000.0, "max_matrix_location_pairs": 2500}},
+        "truck": {{"max_distance": 5000000.0, "max_locations": 20, "max_matrix_distance": 400000.0, "max_matrix_location_pairs": 2500}}
+      }}
+    }}"#,
+        tile_dir.to_str().unwrap(),
+        actions.join(","),
+        mvt_cache_dir
+    );
+    config::Config::from_file_or_inline(&json).expect("config")
+}
+
+/// `route_tester` of the C++ tests: loki and thor workers over one reader (odin does not
+/// exist yet, so the trip legs are checked instead of the directions).
+pub struct RouteTester {
+    pub reader: Arc<GraphReader>,
+    pub loki: loki::worker::LokiWorker,
+    pub thor: thor::worker::ThorWorker,
+}
+
+impl RouteTester {
+    pub fn new(config: &config::Config) -> Self {
+        let reader = Arc::new(GraphReader::new(&config.get_child("mjolnir").unwrap()).unwrap());
+        let deps = loki::worker::LokiDeps::from_config(
+            config,
+            &reader,
+            Some(Arc::new(thor::route_matcher::ThorRouteMatcher)),
+        );
+        let loki = loki::worker::LokiWorker::new(config, Arc::clone(&reader), deps).unwrap();
+        let thor = thor::worker::ThorWorker::new(config, Some(Arc::clone(&reader))).unwrap();
+        Self { reader, loki, thor }
+    }
+
+    /// loki route, thor route and cleanup.
+    pub fn test(&mut self, mut request: Api) -> Result<Api, errors::ValhallaError> {
+        self.loki.route(&mut request)?;
+        let r = self.thor.route(&mut request);
+        self.loki.cleanup();
+        self.thor.cleanup();
+        r.map(|()| request)
+    }
 }
 
 /// A route request for lat/lon locations as `ParseApi` builds it for `{"costing": ...}`.
@@ -207,5 +279,21 @@ pub fn route_request(locations: &[(f64, f64)], costing: Type, alternates: Option
     Api {
         options: Some(options),
         ..Default::default()
+    }
+}
+
+/// `"date_time":{"type":ty,"value":value}` as `ParseApi` applies it: the type is shifted by
+/// one into `Options::DateTimeType`, depart_at times the first location and arrive_by the last.
+pub fn set_date_time(api: &mut Api, ty: u32, value: &str) {
+    let o = api.options.as_mut().unwrap();
+    o.date_time_type = ty as i32 + 1;
+    o.has_date_time = Some(proto::options::HasDateTime::DateTime(value.to_string()));
+    let n = o.locations.len();
+    match proto::options::DateTimeType::try_from(o.date_time_type) {
+        Ok(proto::options::DateTimeType::DepartAt) => o.locations[0].date_time = value.to_string(),
+        Ok(proto::options::DateTimeType::ArriveBy) => {
+            o.locations[n - 1].date_time = value.to_string();
+        }
+        _ => {}
     }
 }

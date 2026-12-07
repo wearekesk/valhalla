@@ -2,6 +2,16 @@
 //! recovery (`shortcut_recovery_t`, `GetShortcut`); all four of its TESTs are ported in
 //! `crates/graph-reader/tests/recover_shortcut.rs`. Here: a bidirectional A* path that takes a
 //! shortcut comes back as the recovered base edges.
+#![allow(
+    clippy::doc_markdown,
+    clippy::unreadable_literal,
+    clippy::cast_precision_loss,
+    clippy::cast_possible_wrap,
+    clippy::map_unwrap_or,
+    clippy::many_single_char_names,
+    clippy::assert_is_empty,
+    clippy::too_many_lines
+)]
 #![allow(clippy::float_cmp, clippy::cast_possible_truncation)]
 
 mod common;
@@ -10,8 +20,8 @@ use std::sync::Arc;
 
 use baldr::{DirectedEdge, K_AUTO_ACCESS, RoadClass};
 use common::{GraphSpec, spec_path_edge};
-use proto::{HierarchyLimits, Options};
 use proto::costing::Type;
+use proto::{HierarchyLimits, Options};
 use sif::{CostFactory, ModeCosting, TravelMode, parse_costing_options};
 use thor::bidirectional_astar::BidirectionalAStar;
 use thor::pathalgorithm::PathAlgorithm;
@@ -107,8 +117,13 @@ fn auto_costing(limit_level_2: bool) -> (ModeCosting, TravelMode, Options) {
         ..Default::default()
     };
     let mut warnings = Vec::new();
-    parse_costing_options(&serde_json::Value::Null, "/costing_options", &mut options, &mut warnings)
-        .unwrap();
+    parse_costing_options(
+        &serde_json::Value::Null,
+        "/costing_options",
+        &mut options,
+        &mut warnings,
+    )
+    .unwrap();
     let (mut mc, mode) = CostFactory::new(Arc::new(baldr::TzConditionalEvaluator))
         .create_mode_costing(&options)
         .unwrap();
@@ -178,9 +193,5 @@ fn without_hierarchy_limits_shortcuts_are_skipped() {
     // unlimited hierarchy limits: the base edges are expanded directly, none recovered
     let path = &paths[0];
     assert!(path.iter().all(|p| !p.start_node_is_recovered));
-    assert!(
-        !path
-            .iter()
-            .any(|p| p.edgeid == s.edge_id(g.shortcut, true))
-    );
+    assert!(!path.iter().any(|p| p.edgeid == s.edge_id(g.shortcut, true)));
 }
