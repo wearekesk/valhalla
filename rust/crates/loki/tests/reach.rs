@@ -6,10 +6,10 @@ mod common;
 
 use std::sync::{Arc, Mutex};
 
-use baldr::{GraphId, K_ALL_ACCESS, K_AUTO_ACCESS, LimitedGraphReader};
-use loki::geo::{PointLL, ll};
-use loki::graph::{GraphAccess, TileMapReader};
+use baldr::{GraphId, K_ALL_ACCESS, K_AUTO_ACCESS};
+use graph_reader::GraphReader;
 use loki::reach::{DirectedReach, K_INBOUND, K_OUTBOUND, Reach, ReachExpansion, ReachVisitor};
+use midgard::PointLL;
 use proto::Location;
 use sif::CostPtr;
 
@@ -19,7 +19,7 @@ fn costing() -> CostPtr {
     TestCost::ptr(u32::from(K_AUTO_ACCESS))
 }
 
-fn edge_between(reader: &TileMapReader, a: PointLL, b: PointLL) -> (GraphId, baldr::DirectedEdge) {
+fn edge_between(reader: &GraphReader, a: PointLL, b: PointLL) -> (GraphId, baldr::DirectedEdge) {
     let from = common::node_id(reader, &a);
     let to = common::node_id(reader, &b);
     let tile = reader.get_graph_tile(from).unwrap();
@@ -37,8 +37,10 @@ fn edge_between(reader: &TileMapReader, a: PointLL, b: PointLL) -> (GraphId, bal
 }
 
 /// A chain of `n` nodes.
-fn chain(n: usize) -> (TileMapReader, Vec<PointLL>) {
-    let nodes: Vec<PointLL> = (0..n).map(|i| ll(5.1 + i as f64 * 0.001, 52.1)).collect();
+fn chain(n: usize) -> (GraphReader, Vec<PointLL>) {
+    let nodes: Vec<PointLL> = (0..n)
+        .map(|i| PointLL::new(5.1 + i as f64 * 0.001, 52.1))
+        .collect();
     let mut spec = GraphSpec {
         nodes: nodes.clone(),
         edges: Vec::new(),
@@ -79,7 +81,11 @@ fn reach_chain() {
 #[test]
 fn reach_one_way_dead_end() {
     // a -> b is one way into a dead end b: no way out of b
-    let nodes = vec![ll(5.1, 52.1), ll(5.101, 52.1), ll(5.102, 52.1)];
+    let nodes = vec![
+        PointLL::new(5.1, 52.1),
+        PointLL::new(5.101, 52.1),
+        PointLL::new(5.102, 52.1),
+    ];
     let mut spec = GraphSpec {
         nodes: nodes.clone(),
         edges: Vec::new(),
@@ -118,7 +124,7 @@ impl ReachExpansion for FakeDijkstras {
     fn compute(
         &mut self,
         locations: &[Location],
-        reader: &dyn GraphAccess,
+        reader: &GraphReader,
         _costing: &CostPtr,
         forward: bool,
         visitor: &mut dyn ReachVisitor,
@@ -158,12 +164,14 @@ fn reach_exact_retries_short_directions() {
 }
 
 #[test]
-#[ignore = "needs utrecht fixture (xtask fixtures) and sif auto costing (B1)"]
+#[ignore = "needs utrecht fixture (xtask fixtures)"]
 fn reach_check_all_reach() {
     // every edge of utrecht: non zero reach needs auto access, inbound-only reach means a dead
     // end begin node and outbound-only reach a dead end end node
     let reader = common::utrecht_reader();
-    let costing = costing();
+    let costing = sif::CostFactory::default()
+        .create_type(proto::costing::Type::Auto)
+        .unwrap();
     let mut reach_finder = Reach::new();
     for tile_id in reader.get_tile_set() {
         let tile = reader.get_graph_tile(tile_id).unwrap();

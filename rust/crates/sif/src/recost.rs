@@ -11,9 +11,6 @@ use crate::dynamic_cost::{DynamicCost, K_DISALLOW_NONE};
 use crate::edge_label::PathEdgeLabel;
 use crate::error::{Error, Result};
 
-/// `TimeInfo::forward(seconds_offset, next_tz_index)` as recosting needs it.
-pub type TimeForward<'a> = &'a dyn Fn(&TimeInfo, f32, i32) -> TimeInfo;
-
 /// `GraphReader::directededge(edgeid, tile)`: the tile and the index of the edge in it.
 fn directededge(reader: &dyn LimitedGraphReader, edge_id: GraphId) -> Result<Option<GraphTilePtr>> {
     let Some(tile) = reader.get_graph_tile(edge_id) else {
@@ -24,9 +21,9 @@ fn directededge(reader: &dyn LimitedGraphReader, edge_id: GraphId) -> Result<Opt
 }
 
 /// `recost_forward`: walks the edges `edge_cb` yields (until an invalid id) and hands the label
-/// of each to `label_cb`. `source_pct`/`target_pct` trim the first and last edge; `time_forward`
-/// is `TimeInfo::forward`. With `invariant` the time does
-/// not advance along the path; with `ignore_access` access restrictions do not fail the path.
+/// of each to `label_cb`. `source_pct`/`target_pct` trim the first and last edge. With
+/// `invariant` the time does not advance along the path; with `ignore_access` access
+/// restrictions do not fail the path.
 #[allow(clippy::too_many_arguments, clippy::too_many_lines, clippy::float_cmp)]
 pub fn recost_forward(
     reader: &dyn LimitedGraphReader,
@@ -36,7 +33,6 @@ pub fn recost_forward(
     mut source_pct: f32,
     target_pct: f32,
     time_info: &TimeInfo,
-    time_forward: TimeForward<'_>,
     invariant: bool,
     ignore_access: bool,
 ) -> Result<()> {
@@ -119,7 +115,7 @@ pub fn recost_forward(
         // Update the time information even if time is invariant to account for timezones
         let seconds_offset = if invariant { 0.0 } else { cost.secs };
         let offset_time = match &node {
-            Some(n) => time_forward(time_info, seconds_offset, n.timezone() as i32),
+            Some(n) => time_info.forward(seconds_offset, n.timezone() as i32, None),
             None => *time_info,
         };
 
@@ -220,4 +216,3 @@ pub fn recost_forward(
     }
     Ok(())
 }
-

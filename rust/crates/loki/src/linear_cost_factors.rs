@@ -6,7 +6,7 @@ use errors::ValhallaError;
 use proto::{CostFactorEdge, LinearFeatureCost, Options, costing};
 use sif::{ModeCosting, TravelMode};
 
-use crate::graph::GraphAccess;
+use graph_reader::GraphReader;
 
 /// First and last edges of a cost factor line covering less than this are dropped (meters).
 const K_MIN_COST_FACTOR_EDGE_LENGTH: f64 = 1.0;
@@ -25,7 +25,7 @@ pub trait RouteMatcher: Send + Sync {
         &self,
         mode_costing: &ModeCosting,
         mode: TravelMode,
-        reader: &dyn GraphAccess,
+        reader: &GraphReader,
         line: &LinearFeatureCost,
         use_timestamps: bool,
         use_shortcuts: bool,
@@ -45,13 +45,13 @@ fn costing_options(options: &mut Options) -> &mut costing::Options {
     }
 }
 
-fn directededge_length(reader: &dyn GraphAccess, id: GraphId) -> Option<u32> {
+fn directededge_length(reader: &GraphReader, id: GraphId) -> Option<u32> {
     reader.directededge(id, &mut None).map(|e| e.length())
 }
 
 /// `add_shortcut`: adds the shortcut containing `cost_factor`'s edge.
 fn add_shortcut(
-    reader: &dyn GraphAccess,
+    reader: &GraphReader,
     shortcut: GraphId,
     out: &mut Vec<CostFactorEdge>,
     cost_factor: &CostFactorEdge,
@@ -104,7 +104,7 @@ pub fn add_cost_factor_edges(
     matcher: &dyn RouteMatcher,
     mode_costing: &ModeCosting,
     mode: TravelMode,
-    reader: &dyn GraphAccess,
+    reader: &GraphReader,
     options: &mut Options,
     min_allowed_factor: f64,
     max_allowed_edges: u64,

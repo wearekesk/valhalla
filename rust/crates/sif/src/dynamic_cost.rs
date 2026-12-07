@@ -957,13 +957,12 @@ impl DynamicCostBase {
             && (flow_sources & K_CURRENT_FLOW_MASK) != 0
         {
             let mut tmp = 0u8;
-            average_edge_speed = crate::speed::get_speed(
-                tile,
+            average_edge_speed = tile.get_speed(
                 edge,
                 self.flow_mask & !K_CURRENT_FLOW_MASK,
-                u64::from(time_info.second_of_week),
+                time_info.second_of_week,
                 false,
-                &mut tmp,
+                Some(&mut tmp),
                 0,
             ) as f32;
         }
@@ -985,13 +984,12 @@ impl DynamicCostBase {
         is_truck: bool,
         flow_sources: &mut u8,
     ) -> u32 {
-        crate::speed::get_speed(
-            tile,
+        tile.get_speed(
             edge,
             self.flow_mask,
-            u64::from(time_info.second_of_week),
+            time_info.second_of_week,
             is_truck,
-            flow_sources,
+            Some(flow_sources),
             time_info.seconds_from_now,
         )
     }

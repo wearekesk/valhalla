@@ -594,13 +594,12 @@ impl DynamicCost for PedestrianCost {
         let b = &self.base;
         // Ferries are a special case - they use the ferry speed (stored on the edge)
         if edge.use_type() == Use::Ferry {
-            let speed = crate::speed::get_speed(
-                tile,
+            let speed = tile.get_speed(
                 edge,
                 b.flow_mask,
-                u64::from(time_info.second_of_week),
+                time_info.second_of_week,
                 false,
-                flow_sources,
+                Some(flow_sources),
                 0,
             );
             let sec = edge.length() as f32 * (K_SEC_PER_HOUR * 0.001) / speed as f32;

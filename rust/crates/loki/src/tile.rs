@@ -8,16 +8,16 @@ use std::path::PathBuf;
 use baldr::attributes_controller::{AttributesController, FilterAction};
 use baldr::{AccessType, DirectedEdge, EdgeInfo, GraphId, NodeInfo, TrafficSpeed};
 use errors::ValhallaError;
+use proto::Api;
 use proto::incidents_tile::Metadata;
-use proto::{Api, IncidentsTile};
 
-use crate::geo::{
-    BBox, K_PI_D, Point2d, PointLL, distance, generalize_planar, length, ll, point_along_segment,
-};
-use crate::graph::{GraphAccess, TilePtr};
 use crate::mvt::{self, FeatureBuilder, GeomType, LayerBuilder, Point, TileBuilder, Value};
 use crate::pbf::OptionsExt;
 use crate::worker::{LokiWorker, ZoomConfig};
+use graph_reader::{GraphReader, GraphTilePtr};
+use midgard::constants::K_PI_D;
+use midgard::util::length;
+use midgard::{AABB2, Point2d, PointLL, Polyline2};
 
 pub const K_EDGE_LAYER_NAME: &str = "edges";
 pub const K_SHORTCUT_LAYER_NAME: &str = "shortcuts";
@@ -43,13 +43,13 @@ fn lat_to_merc_y(lat: f64) -> f64 {
 }
 
 /// The lat/lon bounds of a web mercator tile.
-pub fn tile_to_bbox(x: u32, y: u32, z: u32) -> BBox {
+pub fn tile_to_bbox(x: u32, y: u32, z: u32) -> AABB2<PointLL> {
     let n = 2.0f64.powi(z as i32);
     let min_lon = f64::from(x) / n * 360.0 - 180.0;
     let max_lon = f64::from(x + 1) / n * 360.0 - 180.0;
     let min_lat_rad = (K_PI_D * (1.0 - 2.0 * f64::from(y + 1) / n)).sinh().atan();
     let max_lat_rad = (K_PI_D * (1.0 - 2.0 * f64::from(y) / n)).sinh().atan();
-    BBox::new(
+    AABB2::new(
         min_lon,
         min_lat_rad * 180.0 / K_PI_D,
         max_lon,
@@ -69,11 +69,11 @@ struct TileProjection {
 }
 
 impl TileProjection {
-    fn new(bbox: &BBox) -> Self {
-        let minx = lon_to_merc_x(bbox.minx);
-        let maxx = lon_to_merc_x(bbox.maxx);
-        let miny = lat_to_merc_y(bbox.miny);
-        let maxy = lat_to_merc_y(bbox.maxy);
+    fn new(bbox: &AABB2<PointLL>) -> Self {
+        let minx = lon_to_merc_x(bbox.minx());
+        let maxx = lon_to_merc_x(bbox.maxx());
+        let miny = lat_to_merc_y(bbox.miny());
+        let maxy = lat_to_merc_y(bbox.maxy());
         Self {
             minx,
             maxy,
@@ -85,8 +85,8 @@ impl TileProjection {
     }
 
     fn project(&self, merc: Point2d) -> Point {
-        let norm_x = (merc.x - self.minx) / self.width;
-        let norm_y = (self.maxy - merc.y) / self.height;
+        let norm_x = (merc.x() - self.minx) / self.width;
+        let norm_y = (self.maxy - merc.y()) / self.height;
         Point::new(
             (norm_x * f64::from(self.extent)).round() as i32,
             (norm_y * f64::from(self.extent)).round() as i32,
@@ -104,20 +104,17 @@ impl TileProjection {
 /// The point `pct_along` of the shape's length.
 fn shape_point_along(shape: &[PointLL], pct_along: f64) -> PointLL {
     if shape.len() < 2 {
-        return shape
-            .first()
-            .copied()
-            .unwrap_or_else(|| ll(crate::geo::midgard_invalid(), crate::geo::midgard_invalid()));
+        return shape.first().copied().unwrap_or_default();
     }
     let total = length(shape);
     let meters_along = total * pct_along;
     let mut acc = 0.0;
     for w in shape.windows(2) {
-        let dist = distance(&w[0], &w[1]);
+        let dist = w[0].distance(&w[1]);
         let new_acc = acc + dist;
         if new_acc / total >= pct_along {
             let remaining = meters_along - acc;
-            return point_along_segment(&w[0], &w[1], remaining / dist);
+            return w[0].point_along_segment(&w[1], remaining / dist);
         }
         acc = new_acc;
     }
@@ -136,18 +133,14 @@ fn trim_shape(start_pct: f32, end_pct: f32, shape: &mut Vec<PointLL>) {
     let mut end_vertex: Option<PointLL> = None;
     let mut accumulated = 0.0f32;
     for i in 1..shape.len() {
-        let seg_len = distance(&shape[i - 1], &shape[i]) as f32;
+        let seg_len = shape[i - 1].distance(&shape[i]) as f32;
         if start_vertex.is_none() && accumulated + seg_len >= start_dist {
             let pct = if seg_len > 0.0 {
                 (start_dist - accumulated) / seg_len
             } else {
                 0.0
             };
-            start_vertex = Some(point_along_segment(
-                &shape[i - 1],
-                &shape[i],
-                f64::from(pct),
-            ));
+            start_vertex = Some(shape[i - 1].point_along_segment(&shape[i], f64::from(pct)));
         }
         if accumulated + seg_len >= end_dist {
             let pct = if seg_len > 0.0 {
@@ -155,11 +148,7 @@ fn trim_shape(start_pct: f32, end_pct: f32, shape: &mut Vec<PointLL>) {
             } else {
                 0.0
             };
-            end_vertex = Some(point_along_segment(
-                &shape[i - 1],
-                &shape[i],
-                f64::from(pct),
-            ));
+            end_vertex = Some(shape[i - 1].point_along_segment(&shape[i], f64::from(pct)));
             break;
         }
         accumulated += seg_len;
@@ -168,7 +157,7 @@ fn trim_shape(start_pct: f32, end_pct: f32, shape: &mut Vec<PointLL>) {
     if let (Some(v), false) = (start_vertex, shape.is_empty()) {
         let mut current = 0usize;
         while current != shape.len() - 1 && along <= start_dist {
-            along = (f64::from(along) + distance(&shape[current + 1], &shape[current])) as f32;
+            along = (f64::from(along) + shape[current + 1].distance(&shape[current])) as f32;
             current += 1;
         }
         current = current.saturating_sub(1);
@@ -179,7 +168,7 @@ fn trim_shape(start_pct: f32, end_pct: f32, shape: &mut Vec<PointLL>) {
     if let (Some(v), false) = (end_vertex, shape.is_empty()) {
         let mut current = 0usize;
         while current != shape.len() - 1 && along <= end_dist {
-            along = (f64::from(along) + distance(&shape[current + 1], &shape[current])) as f32;
+            along = (f64::from(along) + shape[current + 1].distance(&shape[current])) as f32;
             current += 1;
         }
         shape[current] = v;
@@ -200,15 +189,12 @@ fn shape_to_mercator(
     let (min, max) = clip;
     let mut mercator_line: Vec<Point2d> = shape
         .iter()
-        .map(|p| Point2d {
-            x: lon_to_merc_x(p.lng()),
-            y: lat_to_merc_y(p.lat()),
-        })
+        .map(|p| Point2d::new(lon_to_merc_x(p.lng()), lat_to_merc_y(p.lat())))
         .collect();
     // scale the epsilon with the generalize query parameter
     let gen_factor = PEUCKER_EPSILONS.get(z as usize).copied().unwrap_or(0.0) * generalize;
     if generalize > 0.0 && gen_factor > 0.5 {
-        generalize_planar(&mut mercator_line, gen_factor);
+        Polyline2::generalize_points(&mut mercator_line, gen_factor, &HashSet::new(), false);
     }
     let mut out: Vec<Point> = Vec::with_capacity(mercator_line.len());
     let mut last = Point::new(i32::MIN, i32::MIN);
@@ -954,8 +940,9 @@ struct Layers {
 fn build_incidents_layer(
     tile: &mut TileBuilder,
     layers: &Layers,
-    reader: &dyn GraphAccess,
+    reader: &GraphReader,
     edge_id: GraphId,
+    graph_tile: &mut Option<GraphTilePtr>,
     shape: &[PointLL],
     clip: (Point, Point),
     generalize: f64,
@@ -963,10 +950,10 @@ fn build_incidents_layer(
     projection: &TileProjection,
     controller: &AttributesController,
 ) {
-    let Some(result) = reader.get_incidents(edge_id) else {
+    let result = reader.get_incidents(edge_id, graph_tile);
+    let Some(incidents) = result.tile.as_deref() else {
         return;
     };
-    let incidents: &IncidentsTile = &result.tile;
     for i in result.start_index..result.end_index {
         let Some(loc) = incidents.locations.get(i) else {
             continue;
@@ -987,14 +974,14 @@ fn build_incidents_layer(
                         Some(HasLat::Lat(v)) => v,
                         None => 0.0,
                     };
-                    ll(lng, lat)
+                    PointLL::new(lng, lat)
                 }
                 None => shape_point_along(shape, f64::from(loc.start_offset)),
             };
-            let c = projection.project(Point2d {
-                x: lon_to_merc_x(pt.lng()),
-                y: lat_to_merc_y(pt.lat()),
-            });
+            let c = projection.project(Point2d::new(
+                lon_to_merc_x(pt.lng()),
+                lat_to_merc_y(pt.lat()),
+            ));
             // only render nodes that are within the tile (including buffer)
             if projection.in_buffer(c) {
                 layers
@@ -1028,7 +1015,7 @@ fn build_incidents_layer(
 fn build_nodes_layer(
     tile: &mut TileBuilder,
     layers: &Layers,
-    graph_tile: &TilePtr,
+    graph_tile: &GraphTilePtr,
     node_id: GraphId,
     projection: &TileProjection,
     controller: &AttributesController,
@@ -1040,10 +1027,10 @@ fn build_nodes_layer(
     let admin = graph_tile
         .admin(node.admin_index() as usize)
         .map_or_default(|a| (a.country_iso(), a.state_iso()));
-    let c = projection.project(Point2d {
-        x: lon_to_merc_x(node_ll.lng()),
-        y: lat_to_merc_y(node_ll.lat()),
-    });
+    let c = projection.project(Point2d::new(
+        lon_to_merc_x(node_ll.lng()),
+        lat_to_merc_y(node_ll.lat()),
+    ));
     // only render nodes that are within the tile (including buffer)
     if !projection.in_buffer(c) {
         return;
@@ -1055,9 +1042,9 @@ fn build_nodes_layer(
 
 #[allow(clippy::too_many_arguments)]
 fn build_layers(
-    reader: &dyn GraphAccess,
+    reader: &GraphReader,
     tile: &mut TileBuilder,
-    bounds: &BBox,
+    bounds: &AABB2<PointLL>,
     edge_ids: &[GraphId],
     min_zoom_road_class: &ZoomConfig,
     z: u32,
@@ -1082,7 +1069,7 @@ fn build_layers(
     };
 
     let mut unique_nodes: HashSet<GraphId> = HashSet::with_capacity(edge_ids.len());
-    let mut edge_tile: Option<TilePtr> = None;
+    let mut edge_tile: Option<GraphTilePtr> = None;
     for &edge_id in edge_ids {
         let Some(edge) = reader.directededge(edge_id, &mut edge_tile) else {
             continue;
@@ -1128,6 +1115,7 @@ fn build_layers(
                 &layers,
                 reader,
                 edge_id,
+                &mut edge_tile,
                 &shape,
                 clip,
                 generalize,
@@ -1142,6 +1130,7 @@ fn build_layers(
                 &layers,
                 reader,
                 opp_edge_id,
+                &mut opp_tile,
                 &shape,
                 clip,
                 generalize,

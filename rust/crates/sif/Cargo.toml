@@ -10,6 +10,7 @@ workspace = true
 
 [dependencies]
 baldr = { path = "../baldr" }
+midgard = { path = "../midgard" }
 proto = { path = "../proto" }
 errors = { path = "../errors" }
 serde_json.workspace = true
