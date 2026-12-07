@@ -15,7 +15,6 @@
 
 mod common;
 
-use std::path::Path;
 use std::sync::Arc;
 
 use baldr::{DirectedEdge, GraphId, NodeInfo, NodeType, RoadClass, Use};
@@ -138,50 +137,41 @@ fn fixture_dir(name: &str) -> std::path::PathBuf {
         .join(name)
 }
 
-fn reader_for_dir(dir: &Path) -> GraphReader {
-    GraphReader::new(&common::dir_config(dir)).unwrap()
-}
-
-fn fixture_location(lat: f64, lon: f64) -> Location {
-    Location {
-        ll: Some(common::latlng(lon, lat)),
-        // loki.service_defaults with the test's radius of 10
-        has_radius: Some(proto::location::HasRadius::Radius(10)),
-        has_minimum_reachability: Some(
-            proto::location::HasMinimumReachability::MinimumReachability(50),
-        ),
-        has_search_cutoff: Some(proto::location::HasSearchCutoff::SearchCutoff(35000)),
-        has_node_snap_tolerance: Some(proto::location::HasNodeSnapTolerance::NodeSnapTolerance(5)),
-        ..Default::default()
-    }
-}
-
 struct FixtureRoute {
     reader: GraphReader,
     path: Vec<PathInfo>,
     origin: Location,
 }
 
-/// Correlates the request's two locations with loki and runs the multimodal A*.
-fn fixture_route(fixture: &str, request: &str) -> FixtureRoute {
-    let request: serde_json::Value = serde_json::from_str(request).unwrap();
+/// `route_tester` up to the path algorithm: `loki_worker.route` on `test::make_config` of the
+/// fixture (with the paris_bss radius of 10) and the thor worker's location adjustment. Returns
+/// a reader and the correlated request options.
+fn correlate(fixture: &str, request: &str) -> (GraphReader, Options) {
     let dir = fixture_dir(fixture);
     assert!(dir.exists(), "fixture {} is missing", dir.display());
-    let reader = reader_for_dir(&dir);
-    let options = options_for(&request);
+    let overrides: &[(&str, &str)] = if fixture == "paris_bss_tiles" {
+        &[("loki.service_defaults.radius", "10")]
+    } else {
+        &[]
+    };
+    let conf = common::test_make_config(dir.to_str().unwrap(), overrides, &[]);
+    let mjolnir = conf.get_child("mjolnir").unwrap();
+    let shared = Arc::new(GraphReader::new(&mjolnir).unwrap());
+    let deps = loki::worker::LokiDeps::from_config(&conf, &shared, None);
+    let mut loki = loki::worker::LokiWorker::new(&conf, Arc::clone(&shared), deps).unwrap();
+    let mut api = common::parse_route_request(request);
+    loki.route(&mut api).unwrap();
+    loki.cleanup();
+    thor::worker::ThorWorker::adjust_locations(&mut api);
+    (GraphReader::new(&mjolnir).unwrap(), api.options.unwrap())
+}
+
+/// `correlate`, then the multimodal A* thor picks for these costings.
+fn fixture_route(fixture: &str, request: &str) -> FixtureRoute {
+    let (reader, mut options) = correlate(fixture, request);
     let (mc, mode) = mode_costing(&options);
-    let mut locations: Vec<Location> = request["locations"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|l| fixture_location(l["lat"].as_f64().unwrap(), l["lon"].as_f64().unwrap()))
-        .collect();
-    let mut search = loki::search::Search::new(Arc::new(reader_for_dir(&dir)));
-    search
-        .search(&mut locations, mc[mode.0 as usize].as_ref())
-        .unwrap();
-    let mut dest = locations.pop().unwrap();
-    let mut origin = locations.pop().unwrap();
+    let mut dest = options.locations.pop().unwrap();
+    let mut origin = options.locations.pop().unwrap();
     let mut astar = MultimodalAStar::default();
     let paths = astar
         .get_best_path(&mut origin, &mut dest, &reader, &mc, mode, &options)
@@ -340,21 +330,10 @@ fn assert_no_bss_departure(costing: &str) {
     let request = format!(
         r#"{{"locations":[{{"lat":48.859895,"lon":2.3610976338}},{{"lat":48.86271911,"lon":2.367111146}}],"costing":"{costing}"}}"#
     );
-    let request: serde_json::Value = serde_json::from_str(&request).unwrap();
-    let dir = fixture_dir("paris_bss_tiles");
-    assert!(dir.exists(), "fixture {} is missing", dir.display());
-    let reader = reader_for_dir(&dir);
-    let options = options_for(&request);
-    let (mc, mode) = mode_costing(&options);
-    let mut locations = vec![
-        fixture_location(48.859895, 2.3610976338),
-        fixture_location(48.86271911, 2.367111146),
-    ];
-    let mut search = loki::search::Search::new(Arc::new(reader_for_dir(&dir)));
-    search
-        .search(&mut locations, mc[mode.0 as usize].as_ref())
-        .unwrap();
-    for pe in thor::pathalgorithm::correlated_edges(&locations[0]) {
+    let (reader, options) = correlate("paris_bss_tiles", &request);
+    let origin_edges = thor::pathalgorithm::correlated_edges(&options.locations[0]);
+    assert!(!origin_edges.is_empty(), "origin has no correlated edges");
+    for pe in origin_edges {
         let de = reader
             .directededge(GraphId::from_value(pe.graph_id), &mut None)
             .unwrap();

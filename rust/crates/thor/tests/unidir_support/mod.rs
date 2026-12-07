@@ -122,13 +122,6 @@ pub fn fixture_dir(name: &str) -> std::path::PathBuf {
         .join(name)
 }
 
-/// A reader over a fixture dir.
-fn tile_map(dir: &std::path::Path) -> graph_reader::GraphReader {
-    let cfg = config::Config::from_value(serde_json::json!({ "tile_dir": dir.to_str().unwrap() }))
-        .unwrap();
-    graph_reader::GraphReader::new(&cfg).unwrap()
-}
-
 /// Maximum candidate scores by costing (`kMaxDistances`).
 pub const K_MAX_DISTANCE_AUTO: f64 = 43200.0;
 /// `kDistanceScale`
@@ -157,37 +150,38 @@ pub fn adjust_scores(location: &mut proto::Location) {
     }
 }
 
-/// A route request on a fixture tileset: the two locations correlated by loki (`loki.route`),
-/// scores adjusted, and `date_time` (`type`, value) set as `ParseApi` does (depart-at on the
-/// first location, arrive-by on the last). Returns the reader, locations and auto costing.
+/// A route request on a fixture tileset as the C++ `try_path` builds it: `ParseApi` of the
+/// locations (and `date_time` type, value), `loki_worker.route` on `test::make_config` of the
+/// fixture, then the mode costing of the correlated request options. Scores are not adjusted.
 pub fn fixture_request(
     fixture: &str,
     locations: &[(f64, f64)],
     date_time: Option<(i32, &str)>,
-) -> (GraphReader, Vec<proto::Location>, (ModeCosting, TravelMode)) {
+) -> (GraphReader, proto::Api, (ModeCosting, TravelMode)) {
     let dir = fixture_dir(fixture);
     assert!(dir.is_dir(), "missing fixture {}", dir.display());
-    let costing = auto_costing(&serde_json::Value::Null);
-    let mut locs: Vec<proto::Location> = locations
-        .iter()
-        .map(|&(lat, lon)| proto::Location {
-            ll: Some(common::latlng(lon, lat)),
-            ..Default::default()
-        })
-        .collect();
+    let mut request = serde_json::json!({
+        "locations": locations
+            .iter()
+            .map(|&(lat, lon)| serde_json::json!({"lat": lat, "lon": lon}))
+            .collect::<Vec<_>>(),
+        "costing": "auto",
+    });
     if let Some((ty, value)) = date_time {
-        let n = locs.len();
-        let i = if ty == 2 { n - 1 } else { 0 };
-        value.clone_into(&mut locs[i].date_time);
+        request["date_time"] = serde_json::json!({"type": ty, "value": value});
     }
-    let mut search = loki::search::Search::new(Arc::new(tile_map(&dir)));
-    let cost = costing.0[costing.1.0 as usize].clone().unwrap();
-    search.search(&mut locs, Some(&cost)).unwrap();
-    for l in &mut locs {
-        adjust_scores(l);
-    }
-    let reader = GraphReader::new(&common::dir_config(&dir)).unwrap();
-    (reader, locs, costing)
+    let mut api = common::parse_route_request(&request.to_string());
+    let conf = common::test_make_config(dir.to_str().unwrap(), &[], &[]);
+    let reader = Arc::new(GraphReader::new(&conf.get_child("mjolnir").unwrap()).unwrap());
+    let deps = loki::worker::LokiDeps::from_config(&conf, &reader, None);
+    let mut loki = loki::worker::LokiWorker::new(&conf, Arc::clone(&reader), deps).unwrap();
+    loki.route(&mut api).unwrap();
+    loki.cleanup();
+    let costing = CostFactory::new(Arc::new(TzConditionalEvaluator))
+        .create_mode_costing(api.options.as_ref().unwrap())
+        .unwrap();
+    let reader = GraphReader::new(&conf.get_child("mjolnir").unwrap()).unwrap();
+    (reader, api, costing)
 }
 
 /// Location on directed edge (`k`, `forward`) of `spec` at `percent_along`; when the location

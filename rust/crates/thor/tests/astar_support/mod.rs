@@ -285,36 +285,30 @@ pub fn set_hierarchy_limits(mc: &mut ModeCosting, mode: TravelMode, algorithm: &
     cost.base_mut().set_hierarchy_limits(limits);
 }
 
-/// A location at a point, with the loki defaults of the C++ test config.
-pub fn location_at(ll: PointLL) -> Location {
-    Location {
-        ll: Some(common::latlng(ll.lng(), ll.lat())),
-        has_radius: Some(proto::location::HasRadius::Radius(0)),
-        has_minimum_reachability: Some(
-            proto::location::HasMinimumReachability::MinimumReachability(0),
-        ),
-        has_search_cutoff: Some(proto::location::HasSearchCutoff::SearchCutoff(35000)),
-        has_node_snap_tolerance: Some(proto::location::HasNodeSnapTolerance::NodeSnapTolerance(5)),
+/// `locations_from_ll` + `loki_worker.locate(request)` on `test::make_config` with the
+/// reader's tile dir, for a request carrying `options`' costing.
+pub fn locate(reader: &GraphReader, points: &[PointLL], options: &Options) -> Vec<Location> {
+    let mut conf = common::test_make_config("", &[], &[]);
+    conf.put("mjolnir.tile_dir", reader.tile_dir()).unwrap();
+    conf.put("mjolnir.id_table_size", "1000").unwrap();
+    let shared = Arc::new(GraphReader::new(&conf.get_child("mjolnir").unwrap()).unwrap());
+    let deps = loki::worker::LokiDeps::from_config(&conf, &shared, None);
+    let mut loki = loki::worker::LokiWorker::new(&conf, shared, deps).unwrap();
+    let mut options = options.clone();
+    options.locations = points
+        .iter()
+        .map(|p| Location {
+            ll: Some(common::latlng(p.lng(), p.lat())),
+            ..Default::default()
+        })
+        .collect();
+    let mut api = Api {
+        options: Some(options),
         ..Default::default()
-    }
-}
-
-/// `loki_worker.locate(request)` for points: loki's candidate search over `reader`.
-pub fn locate(
-    reader: &GraphReader,
-    points: &[PointLL],
-    mc: &ModeCosting,
-    mode: TravelMode,
-) -> Vec<Location> {
-    let dir = reader.tile_dir().to_string();
-    let search_reader =
-        Arc::new(GraphReader::new(&common::dir_config(std::path::Path::new(&dir))).unwrap());
-    let mut locations: Vec<Location> = points.iter().map(|&p| location_at(p)).collect();
-    let mut search = loki::search::Search::new(search_reader);
-    search
-        .search(&mut locations, mc[mode.0 as usize].as_ref())
-        .unwrap();
-    locations
+    };
+    loki.locate(&mut api).unwrap();
+    loki.cleanup();
+    api.options.unwrap().locations
 }
 
 /// `loki_worker.locate(request)` on a synthetic graph: the synthetic tiles carry no edge bins
@@ -366,126 +360,9 @@ pub fn fixture_dir(name: &str) -> std::path::PathBuf {
         .join(name)
 }
 
-/// `test::make_config(tile_dir)` (the keys the loki and thor workers read).
+/// `test::make_config(tile_dir)`.
 pub fn make_config(tile_dir: &std::path::Path) -> config::Config {
-    let json = serde_json::json!({
-      "mjolnir": {"tile_dir": tile_dir.to_str().unwrap(), "concurrency": 1},
-      "loki": {
-        "actions": ["locate", "route", "sources_to_targets", "optimized_route", "isochrone",
-                    "trace_route", "trace_attributes", "transit_available", "expansion",
-                    "centroid", "status"],
-        "service_defaults": {
-          "heading_tolerance": 60, "minimum_reachability": 50, "node_snap_tolerance": 5,
-          "radius": 0, "search_cutoff": 35000, "street_side_max_distance": 1000,
-          "street_side_tolerance": 5
-        },
-        "use_connectivity": true
-      },
-      "thor": {},
-      "meili": {"default": {"breakage_distance": 2000}},
-      "service_limits": {
-        "auto": {"max_distance": 5_000_000.0, "max_locations": 20, "max_matrix_distance": 400_000.0, "max_matrix_location_pairs": 2500},
-        "bicycle": {"max_distance": 500_000.0, "max_locations": 50, "max_matrix_distance": 200_000.0, "max_matrix_location_pairs": 2500},
-        "bikeshare": {"max_distance": 500_000.0, "max_locations": 50, "max_matrix_distance": 200_000.0, "max_matrix_location_pairs": 2500},
-        "auto_pedestrian": {"max_distance": 500_000.0, "max_matrix_distance": 200_000.0, "max_matrix_location_pairs": 2500},
-        "bus": {"max_distance": 5_000_000.0, "max_locations": 50, "max_matrix_distance": 400_000.0, "max_matrix_location_pairs": 2500},
-        "centroid": {"max_distance": 200_000.0, "max_locations": 5},
-        "hierarchy_limits": {"allow_modification": false},
-        "isochrone": {"max_contours": 4, "max_distance": 25000.0, "max_locations": 1, "max_time_contour": 120, "max_distance_contour": 200},
-        "max_alternates": 2,
-        "max_exclude_locations": 0,
-        "max_exclude_polygons_length": 10000,
-        "min_linear_cost_factor": 1,
-        "max_linear_cost_edges": 50000,
-        "max_radius": 200,
-        "max_reachability": 100,
-        "max_timedep_distance": 500_000,
-        "max_distance_disable_hierarchy_culling": 0,
-        "motor_scooter": {"max_distance": 500_000.0, "max_locations": 50, "max_matrix_distance": 200_000.0, "max_matrix_location_pairs": 2500},
-        "motorcycle": {"max_distance": 500_000.0, "max_locations": 50, "max_matrix_distance": 200_000.0, "max_matrix_location_pairs": 2500},
-        "multimodal": {"max_distance": 500_000.0, "max_locations": 50, "max_matrix_distance": 0.0, "max_matrix_location_pairs": 0},
-        "pedestrian": {"max_distance": 250_000.0, "max_locations": 50, "max_matrix_distance": 200_000.0, "max_matrix_location_pairs": 2500, "max_multimodal_walking_distance": 10000, "min_multimodal_walking_distance": 1},
-        "skadi": {"max_shape": 100, "min_resample": 10.0},
-        "status": {"allow_verbose": true},
-        "tile": {"allow_verbose": true},
-        "taxi": {"max_distance": 5_000_000.0, "max_locations": 20, "max_matrix_distance": 400_000.0, "max_matrix_location_pairs": 2500},
-        "trace": {"max_alternates": 3, "max_alternates_shape": 100, "max_distance": 200_000.0, "max_gps_accuracy": 100.0, "max_search_radius": 100.0, "max_shape": 16000},
-        "transit": {"max_distance": 500_000.0, "max_locations": 50, "max_matrix_distance": 200_000.0, "max_matrix_location_pairs": 2500},
-        "truck": {"max_distance": 5_000_000.0, "max_locations": 20, "max_matrix_distance": 400_000.0, "max_matrix_location_pairs": 2500}
-      }
-    });
-    config::Config::from_value(json).unwrap()
-}
-
-/// The part of `ParseApi(json, Options::route, api)` these tests use: locations (lat, lon,
-/// street, `minimum_reachability`), costing and `costing_options`, `date_time` and
-/// `reverse_time_tracking`.
-pub fn parse_route_request(request: &str) -> Api {
-    use proto::options::{Action, DateTimeType, ReverseTimeTracking};
-    let doc: serde_json::Value = serde_json::from_str(request).unwrap();
-    let costing = doc["costing"].as_str().unwrap();
-    let mut options = Options {
-        action: Action::Route as i32,
-        costing_type: sif::costing_enum_parse(costing).unwrap() as i32,
-        ..Default::default()
-    };
-    let mut warnings = Vec::new();
-    parse_costing_options(&doc, "/costing_options", &mut options, &mut warnings).unwrap();
-    for l in doc["locations"].as_array().unwrap() {
-        let mut loc = Location {
-            ll: Some(common::latlng(
-                l["lon"].as_f64().unwrap(),
-                l["lat"].as_f64().unwrap(),
-            )),
-            ..Default::default()
-        };
-        if let Some(s) = l["street"].as_str() {
-            s.clone_into(&mut loc.street);
-        }
-        if let Some(r) = l["minimum_reachability"].as_u64() {
-            loc.has_minimum_reachability =
-                Some(proto::location::HasMinimumReachability::MinimumReachability(r as u32));
-        }
-        options.locations.push(loc);
-    }
-    for (i, loc) in options.locations.iter_mut().enumerate() {
-        loc.correlation = Some(proto::Correlation {
-            original_index: i as u32,
-            ..Default::default()
-        });
-    }
-    if let Some(dt) = doc.get("date_time") {
-        let ty = dt["type"].as_i64().unwrap();
-        let value = dt["value"].as_str().unwrap_or("current").to_string();
-        let n = options.locations.len();
-        match ty {
-            0 => {
-                options.date_time_type = DateTimeType::Current as i32;
-                options.locations[0].date_time = "current".to_string();
-            }
-            1 => {
-                options.date_time_type = DateTimeType::DepartAt as i32;
-                options.locations[0].date_time = value;
-            }
-            2 => {
-                options.date_time_type = DateTimeType::ArriveBy as i32;
-                options.locations[n - 1].date_time = value;
-            }
-            _ => {
-                options.date_time_type = DateTimeType::Invariant as i32;
-                for l in &mut options.locations {
-                    l.date_time.clone_from(&value);
-                }
-            }
-        }
-    }
-    if doc["reverse_time_tracking"].as_str() == Some("disabled") {
-        options.reverse_time_tracking = ReverseTimeTracking::RttDisabled as i32;
-    }
-    Api {
-        options: Some(options),
-        ..Default::default()
-    }
+    common::test_make_config(tile_dir.to_str().unwrap(), &[], &[])
 }
 
 /// `route_tester`: loki route + thor route on a config (odin narration has no Rust port yet).
@@ -509,7 +386,7 @@ impl RouteTester {
     }
 
     pub fn test(&mut self, request: &str) -> Result<Api, errors::ValhallaError> {
-        let mut api = parse_route_request(request);
+        let mut api = common::parse_route_request(request);
         self.loki.route(&mut api)?;
         let r = self.thor.route(&mut api);
         self.loki.cleanup();
@@ -519,11 +396,15 @@ impl RouteTester {
 }
 
 /// The street names of the edges of a trip leg, consecutive duplicates collapsed (an
-/// approximation of the odin maneuver street names).
+/// approximation of the odin maneuver street names). Turn channel edges are skipped: odin's
+/// `CombineTurnChannelManeuver` folds them into the maneuver of the street they lead to.
 pub fn leg_street_names(leg: &proto::TripLeg) -> Vec<String> {
     let mut names: Vec<String> = Vec::new();
     for node in &leg.node {
         if let Some(edge) = &node.edge {
+            if edge.r#use == proto::trip_leg::Use::KTurnChannelUse as i32 {
+                continue;
+            }
             let name = edge
                 .name
                 .iter()
