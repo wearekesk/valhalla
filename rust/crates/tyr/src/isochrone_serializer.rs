@@ -277,6 +277,7 @@ mod tiff {
     const SHORT: u16 = 3;
     const LONG: u16 = 4;
     const ASCII: u16 = 2;
+    const RATIONAL: u16 = 5;
     const DOUBLE: u16 = 12;
     /// `STRIPSIZE_DEFAULT` of `TIFFDefaultStripSize`
     const STRIP_SIZE_DEFAULT: u32 = 8192;
@@ -332,6 +333,17 @@ mod tiff {
             tag,
             field_type: ASCII,
             count: data.len() as u32,
+            data,
+        }
+    }
+
+    fn rational(tag: u16, numerator: u32, denominator: u32) -> Entry {
+        let mut data = numerator.to_le_bytes().to_vec();
+        data.extend_from_slice(&denominator.to_le_bytes());
+        Entry {
+            tag,
+            field_type: RATIONAL,
+            count: 1,
             data,
         }
     }
@@ -460,10 +472,14 @@ mod tiff {
                 1, 1, 0, 3, 1024, 0, 1, 2, 2048, 0, 1, 4326, 2054, 0, 1, 9102,
             ];
 
-            // in libtiff's write order: the fixed fields, then the custom ones as they were set
-            let entries = vec![
+            // in libtiff's write order: the fixed fields, then the custom ones as they were set.
+            // TIFF 6.0 requires the resolution fields for grayscale images and ExtraSamples for
+            // samples beyond the photometric's one channel; C++ leaves all four out.
+            let mut entries = vec![
                 short_long(256, self.width),
                 short_long(257, self.height),
+                rational(282, 1, 1),
+                rational(283, 1, 1),
                 shorts(258, &vec![16; bands as usize]),
                 shorts(259, &[32773]),
                 shorts(262, &[1]),
@@ -471,8 +487,15 @@ mod tiff {
                 shorts(277, &[bands as u16]),
                 short_long(278, rows_per_strip),
                 shorts(284, &[2]),
+                shorts(296, &[1]),
                 longs(279, &byte_counts),
                 longs(273, &offsets),
+            ];
+            if bands > 1 {
+                // EXTRASAMPLE_UNSPECIFIED
+                entries.push(shorts(338, &vec![0; bands as usize - 1]));
+            }
+            entries.extend([
                 shorts(339, &vec![1; bands as usize]),
                 ascii(42112, self.gdal_metadata),
                 ascii(42113, self.gdal_nodata),
@@ -480,7 +503,7 @@ mod tiff {
                 shorts(34735, &geo_keys),
                 doubles(33550, &self.pixel_scale),
                 doubles(33922, &self.tiepoint),
-            ];
+            ]);
 
             let dir_offset = (out.len() + 1) & !1;
             out.resize(dir_offset, 0);
