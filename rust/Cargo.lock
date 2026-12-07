@@ -604,6 +604,7 @@ dependencies = [
  "rustls",
  "serde_json",
  "tempfile",
+ "tile-store",
  "tracing",
  "tracing-subscriber",
 ]

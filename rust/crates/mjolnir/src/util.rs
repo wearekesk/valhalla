@@ -609,6 +609,31 @@ impl TileManifest {
     }
 }
 
+/// `SCOPED_TIMER()`: logs `<file>::<func> took Ns` and records the
+/// `mjolnir.timing.<file stem>.<func>` timing when dropped.
+pub struct ScopedTimer {
+    start: std::time::Instant,
+    file: &'static str,
+    func: &'static str,
+}
+
+impl ScopedTimer {
+    /// `file` is the source path relative to the repository (e.g. `src/mjolnir/util.cc`).
+    pub fn new(file: &'static str, func: &'static str) -> Self {
+        Self { start: std::time::Instant::now(), file, func }
+    }
+}
+
+impl Drop for ScopedTimer {
+    fn drop(&mut self) {
+        let secs = self.start.elapsed().as_secs();
+        tracing::info!("[TIMING] {}::{} took {secs}s", self.file, self.func);
+        let name = self.file.rsplit('/').next().unwrap_or(self.file);
+        let stem = name.rsplit_once('.').map_or(name, |(s, _)| s);
+        BuildStats::get().record_timing(&format!("mjolnir.timing.{stem}.{}", self.func), secs);
+    }
+}
+
 /// Calls `f` for every `.gph` file below `tile_dir` (`for_each_tile`), in sorted path order.
 pub fn for_each_tile(tile_dir: &Path, f: &mut dyn FnMut(&Path) -> Result<()>) -> Result<()> {
     fn walk(dir: &Path, out: &mut Vec<std::path::PathBuf>) -> Result<()> {

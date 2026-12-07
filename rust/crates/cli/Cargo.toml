@@ -13,6 +13,7 @@ workspace = true
 baldr = { path = "../baldr" }
 config = { path = "../config" }
 mjolnir = { path = "../mjolnir" }
+tile-store = { path = "../tile-store" }
 clap = { version = "4.6", features = ["derive"] }
 serde_json.workspace = true
 tracing.workspace = true
