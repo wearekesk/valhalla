@@ -1278,12 +1278,14 @@ version = "0.1.0"
 dependencies = [
  "baldr",
  "config",
+ "errors",
  "flate2",
  "graph-reader",
  "json",
  "loki",
  "midgard",
  "mjolnir",
+ "odin",
  "osmpbf",
  "prost",
  "prost-build",
@@ -1292,10 +1294,12 @@ dependencies = [
  "serde",
  "serde_json",
  "sif",
+ "skadi",
  "test-utils",
  "thor",
  "tyr",
  "valhalla",
+ "worker",
 ]
 
 [[package]]
