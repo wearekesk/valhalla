@@ -1278,6 +1278,7 @@ version = "0.1.0"
 dependencies = [
  "baldr",
  "config",
+ "errors",
  "flate2",
  "graph-reader",
  "json",
@@ -1296,6 +1297,7 @@ dependencies = [
  "thor",
  "tyr",
  "valhalla",
+ "worker",
 ]
 
 [[package]]

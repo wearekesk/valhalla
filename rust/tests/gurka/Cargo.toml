@@ -34,3 +34,5 @@ osmpbf = { version = "0.3", default-features = false, features = ["rust-zlib"] }
 loki = { path = "../../crates/loki" }
 sif = { path = "../../crates/sif" }
 thor = { path = "../../crates/thor" }
+worker = { path = "../../crates/worker" }
+errors = { path = "../../crates/errors" }
