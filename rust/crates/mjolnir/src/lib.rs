@@ -64,4 +64,9 @@ pub mod sqlite;
 
 pub mod pbfgraphparser;
 
+pub mod convert_transit;
+pub mod transitbuilder;
+pub mod validatetransit;
+pub mod query_transit;
+
 pub use error::{MjolnirError, Result};
