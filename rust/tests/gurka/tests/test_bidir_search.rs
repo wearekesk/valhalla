@@ -18,7 +18,7 @@ fn lock() -> MutexGuard<'static, ()> {
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-/// Builds the tiles and marks the edges between each pair of `not_thru` nodes not_thru in both
+/// Builds the tiles and marks the edges between each pair of `not_thru` nodes `not_thru` in both
 /// directions.
 fn build_with_not_thru(ascii_map: &str, ways: &Ways, not_thru: &[(&str, &str)]) -> Map {
     let layout: NodeLayout = map_to_coordinates_default(ascii_map, 100.0);

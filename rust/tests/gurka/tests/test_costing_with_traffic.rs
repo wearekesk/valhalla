@@ -1,5 +1,7 @@
 //! Port of `test/gurka/test_costing_with_traffic.cc`.
 
+#![allow(clippy::too_many_lines)]
+
 use baldr::GraphId;
 use baldr::traffic_tile::TrafficSpeed;
 use gurka::detail::map_to_coordinates;
