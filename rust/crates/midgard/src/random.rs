@@ -66,6 +66,36 @@ pub fn generate_canonical_f32(g: &mut Mt19937) -> f32 {
     if ret >= 1.0 { 1.0f32.next_down() } else { ret }
 }
 
+/// `std::generate_canonical<double, 53>(mt19937)`: two draws (libstdc++).
+pub fn generate_canonical_f64(g: &mut Mt19937) -> f64 {
+    let r = 4_294_967_296.0f64;
+    let mut sum = 0.0f64;
+    let mut tmp = 1.0f64;
+    for _ in 0..2 {
+        sum += f64::from(g.next_u32()) * tmp;
+        tmp *= r;
+    }
+    let ret = sum / tmp;
+    if ret >= 1.0 { 1.0f64.next_down() } else { ret }
+}
+
+/// `std::uniform_real_distribution<double>`.
+#[derive(Debug, Clone, Copy)]
+pub struct UniformRealDistributionF64 {
+    a: f64,
+    b: f64,
+}
+
+impl UniformRealDistributionF64 {
+    pub fn new(a: f64, b: f64) -> Self {
+        Self { a, b }
+    }
+
+    pub fn sample(&self, g: &mut Mt19937) -> f64 {
+        generate_canonical_f64(g) * (self.b - self.a) + self.a
+    }
+}
+
 /// `std::uniform_real_distribution<float>`.
 #[derive(Debug, Clone, Copy)]
 pub struct UniformRealDistributionF32 {
