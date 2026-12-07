@@ -1,4 +1,5 @@
 //! Port of test/edgestatus.cc.
+#![allow(clippy::float_cmp)]
 
 mod common;
 
