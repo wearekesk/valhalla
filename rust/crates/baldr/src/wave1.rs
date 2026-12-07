@@ -27,3 +27,4 @@ pub mod landmark;
 pub mod merge;
 pub mod signinfo;
 pub mod turn;
+pub mod predictedspeeds;
