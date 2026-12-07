@@ -35,3 +35,5 @@ protox = "0.10"
 
 [dev-dependencies]
 osmpbf = { version = "0.3", default-features = false, features = ["rust-zlib"] }
+loki = { path = "../../crates/loki" }
+sif = { path = "../../crates/sif" }

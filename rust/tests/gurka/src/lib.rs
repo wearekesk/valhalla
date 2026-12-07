@@ -29,7 +29,7 @@ use std::path::Path;
 
 use baldr::{DirectedEdge, GraphId, K_VEHICULAR_ACCESS};
 use config::Config;
-use graph_reader::GraphReader;
+use graph_reader::{GraphReader, GraphTilePtr};
 use midgard::coord::Coord;
 use midgard::pointll::PointLL;
 use mjolnir::osmdata::OSMWayNode;
@@ -639,16 +639,48 @@ pub fn try_buildtiles_config(
     Ok(result)
 }
 
+/// A directed edge inside its tile, the `const DirectedEdge*` the C++ helpers return: it derefs to
+/// the tile's own record, so tile lookups keyed by the edge's address (`IsClosed`,
+/// `trafficspeed`, `GetSpeed`) work on it.
+#[derive(Clone)]
+pub struct TileEdge {
+    tile: GraphTilePtr,
+    index: usize,
+}
+
+impl TileEdge {
+    fn new(tile: GraphTilePtr, index: usize) -> Option<Self> {
+        (index < tile.directed_edges().len()).then_some(Self { tile, index })
+    }
+
+    /// The tile holding the edge.
+    pub fn tile(&self) -> &GraphTilePtr {
+        &self.tile
+    }
+}
+
+impl std::ops::Deref for TileEdge {
+    type Target = DirectedEdge;
+
+    fn deref(&self) -> &DirectedEdge {
+        &self.tile.directed_edges()[self.index]
+    }
+}
+
+impl std::fmt::Debug for TileEdge {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        (**self).fmt(f)
+    }
+}
+
 /// The edge, its id, its opposing edge and that edge's id, as `findEdge` returns them; the edges
 /// are `None` when nothing matched.
-pub type FoundEdge = (GraphId, Option<DirectedEdge>, GraphId, Option<DirectedEdge>);
+pub type FoundEdge = (GraphId, Option<TileEdge>, GraphId, Option<TileEdge>);
 
-fn opposing(reader: &GraphReader, forward_edge_id: GraphId, forward: DirectedEdge) -> FoundEdge {
+fn opposing(reader: &GraphReader, forward_edge_id: GraphId, forward: TileEdge) -> FoundEdge {
     let mut reverse_tile = None;
     let reverse_edge_id = reader.get_opposing_edge_id(forward_edge_id, &mut reverse_tile);
-    let reverse = reverse_tile
-        .as_ref()
-        .and_then(|t| t.directededge(reverse_edge_id.id() as usize).ok().copied());
+    let reverse = reverse_tile.and_then(|t| TileEdge::new(t, reverse_edge_id.id() as usize));
     (forward_edge_id, Some(forward), reverse_edge_id, reverse)
 }
 
@@ -723,7 +755,7 @@ pub fn find_edge_with(
                     if forward_directed_edge.forwardaccess() & u32::from(K_VEHICULAR_ACCESS) == 0 {
                         continue;
                     }
-                    return opposing(reader, forward_edge_id, *forward_directed_edge);
+                    return opposing(reader, forward_edge_id, TileEdge { tile: tile.clone(), index: i });
                 }
             } else if tile
                 .get_names(forward_directed_edge)
@@ -731,7 +763,7 @@ pub fn find_edge_with(
                 .iter()
                 .any(|name| name == way_name)
             {
-                return opposing(reader, forward_edge_id, *forward_directed_edge);
+                return opposing(reader, forward_edge_id, TileEdge { tile: tile.clone(), index: i });
             }
         }
     }
@@ -744,7 +776,7 @@ pub fn find_edge_by_nodes(
     nodes: &NodeLayout,
     begin_node_name: &str,
     end_node_name: &str,
-) -> (GraphId, DirectedEdge) {
+) -> (GraphId, TileEdge) {
     let end_ll = detail::to_ll(nodes, end_node_name);
     let begin_ll = detail::to_ll(nodes, begin_node_name);
     for tile_id in reader.get_tile_set() {
@@ -765,7 +797,7 @@ pub fn find_edge_by_nodes(
             if !ll.is_some_and(|ll| ll.approximately_equal(&begin_ll)) {
                 continue;
             }
-            return (edge_id, *e);
+            return (edge_id, TileEdge { tile: tile.clone(), index: i });
         }
     }
     panic!("Couldnt not find edge for nodes {begin_node_name}, {end_node_name}");
