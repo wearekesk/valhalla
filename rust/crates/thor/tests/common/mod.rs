@@ -18,8 +18,8 @@ use baldr::graph_tile::SUFFIX_NON_COMPRESSED;
 use baldr::graph_tile_header::VALHALLA_VERSION;
 use baldr::predicted_speeds::{K_BUCKETS_PER_WEEK, compress_speed_buckets};
 use baldr::{
-    DirectedEdge, EdgeInfoInner, GraphId, GraphTile, GraphTileHeader, NameInfo, NodeInfo,
-    NodeTransition, TileHierarchy,
+    AccessRestriction, ComplexRestriction, DirectedEdge, EdgeInfoInner, GraphId, GraphTile,
+    GraphTileHeader, NameInfo, NodeInfo, NodeTransition, TileHierarchy,
 };
 use midgard::PointLL;
 
@@ -32,6 +32,19 @@ pub struct NodeSpec {
     pub timezone: u32,
     /// node transitions to nodes on other levels
     pub transitions: Vec<usize>,
+    /// sets node attributes (access, type, ...)
+    pub attrs: Option<fn(&mut NodeInfo)>,
+}
+
+pub type EdgeMod = Box<dyn Fn(&mut DirectedEdge)>;
+
+/// A complex restriction: directed edges given as (edge spec, a -> b direction).
+pub struct ComplexSpec {
+    pub from: (usize, bool),
+    pub to: (usize, bool),
+    pub vias: Vec<(usize, bool)>,
+    /// sets type, modes, time domain, probability
+    pub attrs: fn(&mut ComplexRestriction),
 }
 
 pub struct EdgeSpec {
@@ -58,6 +71,11 @@ pub fn drivable(de: &mut DirectedEdge, _: bool) {
 pub struct GraphSpec {
     pub nodes: Vec<NodeSpec>,
     pub edges: Vec<EdgeSpec>,
+    /// per directed edge modifiers applied after `attrs`
+    pub edge_mods: Vec<((usize, bool), EdgeMod)>,
+    /// access restrictions of directed edges (the edge index is filled in)
+    pub access: Vec<((usize, bool), AccessRestriction)>,
+    pub complex: Vec<ComplexSpec>,
 }
 
 /// One directed edge before serialization.
@@ -76,8 +94,27 @@ impl GraphSpec {
             density: 0,
             timezone: 0,
             transitions: Vec::new(),
+            attrs: None,
         });
         self.nodes.len() - 1
+    }
+
+    /// Modifies the directed edge of spec `k` in direction a -> b (`forward`) or back.
+    pub fn modify(&mut self, k: usize, forward: bool, f: impl Fn(&mut DirectedEdge) + 'static) {
+        self.edge_mods.push(((k, forward), Box::new(f)));
+    }
+
+    /// A one-directional edge a -> b.
+    pub fn oneway(&mut self, a: usize, b: usize, length: u32, attrs: EdgeFn) -> usize {
+        self.edges.push(EdgeSpec {
+            a,
+            b,
+            length,
+            attrs,
+            both: false,
+            predicted: None,
+        });
+        self.edges.len() - 1
     }
 
     pub fn edge(&mut self, a: usize, b: usize, length: u32) -> usize {
@@ -176,6 +213,7 @@ impl GraphSpec {
         let mut edgeinfo: Vec<u8> = Vec::new();
         let mut textlist: Vec<u8> = vec![0];
         let mut predicted: Vec<(usize, [i16; 200])> = Vec::new();
+        let mut access: Vec<AccessRestriction> = Vec::new();
 
         for (n, spec) in self.nodes.iter().enumerate() {
             if spec.tile != tile {
@@ -189,6 +227,9 @@ impl GraphSpec {
             ni.set_timezone(spec.timezone).unwrap();
             ni.set_transition_index(transitions.len() as u32);
             ni.set_transition_count(spec.transitions.len() as u32);
+            if let Some(f) = spec.attrs {
+                f(&mut ni);
+            }
             for &t in &spec.transitions {
                 let other = self.node_id(t);
                 transitions.push(NodeTransition::new(other, other.level() < tile.level()));
@@ -210,6 +251,19 @@ impl GraphSpec {
                 de.set_forward(true);
                 de.set_edgeinfo_offset(edgeinfo.len() as u32).unwrap();
                 (e.attrs)(&mut de, d.forward_dir);
+                for ((k, fwd), f) in &self.edge_mods {
+                    if *k == d.spec && *fwd == d.forward_dir {
+                        f(&mut de);
+                    }
+                }
+                for ((k, fwd), r) in &self.access {
+                    if *k == d.spec && *fwd == d.forward_dir {
+                        let mut r = *r;
+                        r.set_edgeindex(edges.len() as u32);
+                        access.push(r);
+                        de.set_access_restriction(de.access_restriction() as u32 | r.modes());
+                    }
+                }
                 if let Some(p) = e.predicted {
                     de.set_has_predicted_speed(true);
                     predicted.push((
@@ -255,10 +309,19 @@ impl GraphSpec {
         h.set_nodecount(nodes.len() as u32);
         h.set_directededgecount(edges.len() as u32);
         h.set_transitioncount(transitions.len() as u32);
-        let body_start = 272 + nodes.len() * 32 + transitions.len() * 8 + edges.len() * 48;
-        let ei = body_start as u32;
-        h.set_complex_restriction_forward_offset(ei);
-        h.set_complex_restriction_reverse_offset(ei);
+        access.sort_by_key(AccessRestriction::edgeindex);
+        h.set_access_restriction_count(access.len() as u32);
+        let (cr_fwd, cr_rev) = self.complex_bytes(tile);
+        let body_start = 272
+            + nodes.len() * 32
+            + transitions.len() * 8
+            + edges.len() * 48
+            + access.len() * 16;
+        let crf = body_start as u32;
+        h.set_complex_restriction_forward_offset(crf);
+        let crr = crf + cr_fwd.len() as u32;
+        h.set_complex_restriction_reverse_offset(crr);
+        let ei = crr + cr_rev.len() as u32;
         h.set_edgeinfo_offset(ei);
         let tl = ei + edgeinfo.len() as u32;
         h.set_textlist_offset(tl);
@@ -284,6 +347,9 @@ impl GraphSpec {
         buf.extend_from_slice(bytemuck::cast_slice(&nodes));
         buf.extend_from_slice(bytemuck::cast_slice(&transitions));
         buf.extend_from_slice(bytemuck::cast_slice(&edges));
+        buf.extend_from_slice(bytemuck::cast_slice(&access));
+        buf.extend_from_slice(&cr_fwd);
+        buf.extend_from_slice(&cr_rev);
         buf.extend_from_slice(&edgeinfo);
         buf.extend_from_slice(&textlist);
         buf.extend_from_slice(&tail);
@@ -291,6 +357,35 @@ impl GraphSpec {
         GraphTile::new(tile, bytes::Bytes::from(buf.clone()))
             .expect("synthetic tile must be valid");
         buf
+    }
+}
+
+impl GraphSpec {
+    /// Complex restrictions of a tile: forward ones are stored with their `to` edge, reverse
+    /// ones with their `from` edge (as mjolnir does).
+    fn complex_bytes(&self, tile: GraphId) -> (Vec<u8>, Vec<u8>) {
+        let mut fwd = Vec::new();
+        let mut rev = Vec::new();
+        for c in &self.complex {
+            let from = self.edge_id(c.from.0, c.from.1);
+            let to = self.edge_id(c.to.0, c.to.1);
+            let mut cr = ComplexRestriction::default();
+            cr.set_from_id(from);
+            cr.set_to_id(to);
+            cr.set_via_count(c.vias.len() as u8);
+            (c.attrs)(&mut cr);
+            let mut bytes = bytemuck::bytes_of(&cr).to_vec();
+            for v in &c.vias {
+                bytes.extend_from_slice(bytemuck::bytes_of(&self.edge_id(v.0, v.1)));
+            }
+            if to.tile_base() == tile {
+                fwd.extend_from_slice(&bytes);
+            }
+            if from.tile_base() == tile {
+                rev.extend_from_slice(&bytes);
+            }
+        }
+        (fwd, rev)
     }
 }
 
@@ -394,4 +489,55 @@ pub fn config(v: serde_json::Value) -> config::Config {
 
 pub fn dir_config(dir: &Path) -> config::Config {
     config(serde_json::json!({ "tile_dir": dir.to_str().unwrap() }))
+}
+
+/// A reader over a fixture's tile dir.
+pub fn reader(fx: &Fixture) -> graph_reader::GraphReader {
+    graph_reader::GraphReader::new(&dir_config(&fx.tile_dir)).unwrap()
+}
+
+/// A correlated path edge at `percent_along` of a directed edge whose shape runs `a` -> `b`.
+pub fn path_edge(edge: GraphId, percent_along: f64, a: PointLL, b: PointLL) -> proto::PathEdge {
+    let lng = a.lng() + (b.lng() - a.lng()) * percent_along;
+    let lat = a.lat() + (b.lat() - a.lat()) * percent_along;
+    proto::PathEdge {
+        graph_id: edge.value,
+        percent_along,
+        ll: Some(latlng(lng, lat)),
+        begin_node: percent_along == 0.0,
+        end_node: percent_along == 1.0,
+        ..Default::default()
+    }
+}
+
+pub fn latlng(lng: f64, lat: f64) -> proto::LatLng {
+    proto::LatLng {
+        has_lat: Some(proto::lat_lng::HasLat::Lat(lat)),
+        has_lng: Some(proto::lat_lng::HasLng::Lng(lng)),
+    }
+}
+
+/// A location correlated to the given path edges.
+pub fn location(edges: Vec<proto::PathEdge>) -> proto::Location {
+    let ll = edges.first().and_then(|e| e.ll);
+    proto::Location {
+        ll,
+        correlation: Some(proto::Correlation {
+            edges,
+            ..Default::default()
+        }),
+        ..Default::default()
+    }
+}
+
+/// The path edge at `percent_along` of directed edge (`k`, `forward`) of `spec`.
+pub fn spec_path_edge(spec: &GraphSpec, k: usize, forward: bool, percent_along: f64) -> proto::PathEdge {
+    let e = &spec.edges[k];
+    let (a, b) = if forward { (e.a, e.b) } else { (e.b, e.a) };
+    path_edge(
+        spec.edge_id(k, forward),
+        percent_along,
+        spec.nodes[a].ll,
+        spec.nodes[b].ll,
+    )
 }
