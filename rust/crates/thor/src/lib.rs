@@ -25,4 +25,6 @@
 
 pub mod astarheuristic;
 pub mod edgestatus;
+pub mod multimodal;
+pub mod multimodal_astar;
 pub mod pathalgorithm;
