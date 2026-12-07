@@ -1999,6 +1999,7 @@ dependencies = [
  "flatgeobuf",
  "geo-types",
  "geozero",
+ "graph-reader",
  "json",
  "md-5 0.10.6",
  "memmap2 0.9.12",

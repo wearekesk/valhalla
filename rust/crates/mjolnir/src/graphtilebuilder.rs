@@ -429,6 +429,13 @@ impl GraphTileBuilder {
     /// `StoreTileData`: serializes all builders and writes the tile.
     pub fn store_tile_data(&mut self) -> Result<()> {
         let path = tile_path(&self.tile_dir, self.header_builder.graphid())?;
+        self.store_tile_data_to(&path)
+    }
+
+    /// `StoreTileData` writing to `path` instead of the tile's own location (used to stage
+    /// rewritten tiles until a whole stage is done, so readers only ever see the input tiles).
+    pub fn store_tile_data_to(&mut self, path: &Path) -> Result<()> {
+        let path = path.to_path_buf();
         let mut out: Vec<u8> = Vec::new();
         let h = &mut self.header_builder;
 

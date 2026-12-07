@@ -12,6 +12,7 @@ workspace = true
 [dependencies]
 midgard = { path = "../midgard" }
 baldr = { path = "../baldr" }
+graph-reader = { path = "../graph-reader" }
 config = { path = "../config" }
 json = { path = "../json" }
 proto = { path = "../proto" }
