@@ -3189,19 +3189,11 @@ dependencies = [
 name = "tile-store"
 version = "0.1.0"
 dependencies = [
- "baldr",
- "bytes",
- "flate2",
- "thiserror",
-]
-
-[[package]]
-name = "tile-store-backends"
-version = "0.1.0"
-dependencies = [
  "arc-swap",
  "axum 0.8.9",
+ "baldr",
  "base64 0.22.1",
+ "bytemuck",
  "bytes",
  "fastrand",
  "flate2",
@@ -3217,6 +3209,7 @@ dependencies = [
  "tempfile",
  "testcontainers",
  "thiserror",
+ "tile-store",
  "tokio",
  "tower 0.5.3",
  "tower-http",

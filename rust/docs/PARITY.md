@@ -49,7 +49,7 @@ Initial status is `missing`; Gemini-era Rust files are re-triaged by each crate 
 | `src/baldr/boundingcircle.cc` | 168 | `baldr/src/bounding_circle.rs` | partial |  | read side only |
 | `src/baldr/compression_utils.cc` | 125 | `baldr/src/compression_utils.rs` | verified | compression.rs |  |
 | `src/baldr/connectivity_map.cc` | 261 | | missing | | |
-| `src/baldr/curler.cc` | 275 | | missing | | |
+| `src/baldr/curler.cc` | 275 | `tile-store/src/http/client.rs` | ported | tile-store/tests/http_faults.rs, http_tiles.rs | reqwest + rustls/ring; TLS verification on; retries and total timeout added (feature `http`) |
 | `src/baldr/datetime.cc` | 981 | `baldr/src/datetime.rs` | verified | datetime.rs 14/14 | tzdata 2026f via pinned jiff-tzdb 1.0.0; link table + index map generated from tzdata/datetime.cc |
 | `src/baldr/directededge.cc` | 647 | `baldr/src/directed_edge.rs` | verified | directededge.rs, proptest_layout.rs | json() not ported |
 | `src/baldr/edgeinfo.cc` | 653 | `baldr/src/edge_info.rs` | verified | edgeinfo.rs | json() not ported |
@@ -91,8 +91,8 @@ Initial status is `missing`; Gemini-era Rust files are re-triaged by each crate 
 | `valhalla/baldr/compression_utils.h` | 31 | `baldr/src/compression_utils.rs` | verified | compression.rs 3/3 (+1) | miniz_oxide; z_stream callbacks -> closures; output not byte-identical to zlib |
 | `valhalla/baldr/conditional_speed_limit.h` | 20 | `baldr/src/conditional_speed_limit.rs` | ported | proptest_layout.rs |  |
 | `valhalla/baldr/connectivity_map.h` | 87 | | missing | | |
-| `valhalla/baldr/curl_tilegetter.h` | 83 | | missing | | |
-| `valhalla/baldr/curler.h` | 135 | | missing | | |
+| `valhalla/baldr/curl_tilegetter.h` | 83 | `tile-store/src/http/source.rs` | ported | tile-store/tests/http_tiles.rs, http_faults.rs | `HttpSource` (`{tilePath}` and remote-tar modes), feature `http` |
+| `valhalla/baldr/curler.h` | 135 | `tile-store/src/http/client.rs` | ported | tile-store/tests/http_faults.rs | feature `http` |
 | `valhalla/baldr/datetime.h` | 349 | `baldr/src/datetime.rs` | verified | datetime.rs | tz handles are `&TimeZone` (link-resolved); sys_info cache keyed by zone name |
 | `valhalla/baldr/directededge.h` | 1319 | `baldr/src/directed_edge.rs` | verified | directededge.rs, proptest_layout.rs, real_tiles.rs | json() not ported |
 | `valhalla/baldr/double_bucket_queue.h` | 270 | `baldr/src/double_bucket_queue.rs` | verified | double_bucket_queue.rs 5/6 | EdgeLabel sizeof test belongs to sif (Wave 0); labels passed as slice |
@@ -123,7 +123,7 @@ Initial status is `missing`; Gemini-era Rust files are re-triaged by each crate 
 | `valhalla/baldr/streetnames.h` | 49 | `baldr/src/street_name.rs` | verified | streetnames.rs 5/5 | proto ctor takes (value, is_route_number, pronunciation) triples |
 | `valhalla/baldr/streetnames_factory.h` | 29 | `baldr/src/street_name.rs` | verified | streetnames_factory.rs 1/1 | RTTI check -> locale tag |
 | `valhalla/baldr/streetnames_us.h` | 39 | `baldr/src/street_name.rs` | verified | streetnames_us.rs 5/5 |  |
-| `valhalla/baldr/tilegetter.h` | 92 | | missing | | |
+| `valhalla/baldr/tilegetter.h` | 92 | `tile-store/src/lib.rs` | ported | | `TileSource` / `AsyncTileSource` |
 | `valhalla/baldr/tilehierarchy.h` | 110 | `baldr/src/tile_hierarchy.rs` | verified | tilehierarchy.rs 3/3, graphtile.rs, real_tiles.rs | own exact `LevelTiles` (subset of midgard::Tiles, C++ float/double mix) until midgard::Tiles lands |
 | `valhalla/baldr/time_info.h` | 278 | `baldr/src/time_info.rs` | verified | time_tracking.rs 3/3 (graph-free part of gurka test_time_tracking) | d1a1876 local-time diff; cache passed to forward/reverse; Location/GraphReader overload is make_from_candidates |
 | `valhalla/baldr/timedomain.h` | 343 | `baldr/src/time_domain.rs` | verified | via datetime.rs | Pod 8-byte layout via `bitfield!`; validating setters return Result instead of throwing; `TzConditionalEvaluator` evaluates by tz index |
@@ -490,7 +490,7 @@ Initial status is `missing`; Gemini-era Rust files are re-triaged by each crate 
 | `errors` | `ValhallaError` mirroring `src/exceptions.cc` (codes, HTTP status, messages, OSRM error) | ported | unit tests |
 | `json` | `baldr/json.h` DOM and a rapidjson-compatible `Writer` (Grisu2 `dtoa`, `SetMaxDecimalPlaces`) | verified | `json.rs`, `rapidjson_writer.rs` (rapidjson's own dtoa/writer cases) |
 | `config` | boost ptree-style dotted access over JSON config | verified | `configuration.rs` |
-| `tile-store` | `TileSource` trait, `TileKey`, `StoreError`, `SourceInfo`, `DirSource` | ported | `dir_source.rs` |
+| `tile-store` | `TileSource`/`AsyncTileSource`, `TileKey`, `StoreError`, `DirSource`, `TarSource`, tile caches, `LayeredSource`, `mjolnir.*` resolution; remote backends behind features `http`, `s3`, `gcs`, `azure` (default build is local-only) | ported | `dir_source.rs`, `tar.rs`, `cache.rs`, `equivalence.rs`, `http_tiles.rs`, `http_faults.rs`, `object.rs` |
 
 ## Removed Gemini modules (Wave 0)
 

@@ -2,16 +2,50 @@
 name = "tile-store"
 version = "0.1.0"
 edition.workspace = true
+rust-version.workspace = true
 publish.workspace = true
-description = "Pluggable graph tile storage backends"
+description = "Pluggable graph tile storage: directory, tar, HTTP and object-store sources plus tile caches"
 
 [lints]
 workspace = true
 
+[features]
+default = []
+# `mjolnir.tile_url` (curl tile getter / remote tar over HTTP)
+http = ["dep:reqwest", "dep:rustls", "dep:fastrand", "dep:base64", "dep:httpdate"]
+# `mjolnir.tile_store` object stores; `object-store` alone only brings the shared plumbing
+object-store = ["dep:object_store", "dep:reqwest", "dep:rustls", "object_store/http-base"]
+s3 = ["object-store", "object_store/aws-base"]
+gcs = ["object-store", "object_store/gcp-base"]
+azure = ["object-store", "object_store/azure-base"]
+
 [dependencies]
 baldr = { path = "../baldr" }
+bytemuck.workspace = true
 bytes.workspace = true
 thiserror.workspace = true
+tracing.workspace = true
+serde_json.workspace = true
+memmap2.workspace = true
+flate2.workspace = true
+moka.workspace = true
+arc-swap.workspace = true
+tokio.workspace = true
+futures.workspace = true
+tar.workspace = true
+reqwest = { workspace = true, optional = true }
+rustls = { workspace = true, optional = true }
+object_store = { workspace = true, optional = true }
+fastrand = { workspace = true, optional = true }
+base64 = { workspace = true, optional = true }
+httpdate = { workspace = true, optional = true }
 
 [dev-dependencies]
-flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"] }
+# the integration tests exercise every backend
+tile-store = { path = ".", features = ["http", "s3", "gcs", "azure"] }
+tempfile.workspace = true
+wiremock.workspace = true
+axum.workspace = true
+tower-http.workspace = true
+testcontainers.workspace = true
+tower.workspace = true

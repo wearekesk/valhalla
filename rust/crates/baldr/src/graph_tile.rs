@@ -48,9 +48,15 @@ pub fn align_bytes(bytes: Bytes) -> Bytes {
     if (bytes.as_ptr() as usize).is_multiple_of(8) {
         return bytes;
     }
-    let mut words = vec![0u64; bytes.len().div_ceil(8)];
-    bytemuck::cast_slice_mut::<u64, u8>(&mut words)[..bytes.len()].copy_from_slice(&bytes);
-    Bytes::from_owner(AlignedBuf { words, len: bytes.len() })
+    aligned_copy(&bytes)
+}
+
+/// Copies `data` into a new 8-byte aligned buffer.
+#[must_use]
+pub fn aligned_copy(data: &[u8]) -> Bytes {
+    let mut words = vec![0u64; data.len().div_ceil(8)];
+    bytemuck::cast_slice_mut::<u64, u8>(&mut words)[..data.len()].copy_from_slice(data);
+    Bytes::from_owner(AlignedBuf { words, len: data.len() })
 }
 
 /// Gunzips a compressed tile (`.gph.gz`).
