@@ -25,7 +25,10 @@ impl IdTxt {
     /// a second line that is not a number.
     pub fn open(tile_dir: &Path, url: &str) -> Result<(Self, Option<u64>), StoreError> {
         let path = tile_dir.join("id.txt");
-        let me = Self { path: path.clone(), url: url.to_string() };
+        let me = Self {
+            path: path.clone(),
+            url: url.to_string(),
+        };
         match std::fs::read_to_string(&path) {
             Ok(text) => {
                 let mut lines = text.lines();
@@ -44,15 +47,20 @@ impl IdTxt {
                     None => Ok((me, None)),
                     Some(l) => {
                         let id = l.parse::<u64>().map_err(|_| {
-                            StoreError::Config(format!("invalid build id '{l}' in {}", path.display()))
+                            StoreError::Config(format!(
+                                "invalid build id '{l}' in {}",
+                                path.display()
+                            ))
                         })?;
                         Ok((me, Some(id)))
                     }
                 }
             }
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                std::fs::create_dir_all(tile_dir).map_err(|e| StoreError::io(tile_dir.display().to_string(), e))?;
-                std::fs::write(&path, format!("{url}\n")).map_err(|e| StoreError::io(path.display().to_string(), e))?;
+                std::fs::create_dir_all(tile_dir)
+                    .map_err(|e| StoreError::io(tile_dir.display().to_string(), e))?;
+                std::fs::write(&path, format!("{url}\n"))
+                    .map_err(|e| StoreError::io(path.display().to_string(), e))?;
                 Ok((me, None))
             }
             Err(e) => Err(StoreError::io(path.display().to_string(), e)),
@@ -60,7 +68,8 @@ impl IdTxt {
     }
 
     fn record(&self, build_id: u64) {
-        let res = std::fs::File::create(&self.path).and_then(|mut f| write!(f, "{}\n{build_id}\n", self.url));
+        let res = std::fs::File::create(&self.path)
+            .and_then(|mut f| write!(f, "{}\n{build_id}\n", self.url));
         if let Err(e) = res {
             warn!("failed to write {}: {e}", self.path.display());
         }
@@ -97,12 +106,18 @@ impl TilesetGuard {
 
     #[must_use]
     pub fn expected(&self) -> Option<u64> {
-        *self.expected.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+        *self
+            .expected
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     /// Sets the expected id if none is known yet (e.g. from the index probe).
     pub fn learn(&self, build_id: u16) {
-        let mut g = self.expected.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut g = self
+            .expected
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         if g.is_none() {
             *g = Some(u64::from(build_id));
         }
@@ -115,9 +130,14 @@ impl TilesetGuard {
     pub fn check(&self, tile: &[u8]) -> Result<(), StoreError> {
         let build_id = header::build_id(tile).unwrap_or(0);
         if build_id == 0 && header::tile_checksum(tile).unwrap_or(0) == 0 {
-            warn!("Remote tile is missing the checksum attribute, please update the tile building valhalla instance");
+            warn!(
+                "Remote tile is missing the checksum attribute, please update the tile building valhalla instance"
+            );
         }
-        let mut g = self.expected.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut g = self
+            .expected
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         match *g {
             None => {
                 *g = Some(u64::from(build_id));
@@ -139,9 +159,10 @@ impl TilesetGuard {
     fn record_once(&self, build_id: u16) {
         use std::sync::atomic::Ordering;
         if let Some(t) = &self.id_txt
-            && !self.id_txt_complete.swap(true, Ordering::AcqRel) {
-                t.record(u64::from(build_id));
-            }
+            && !self.id_txt_complete.swap(true, Ordering::AcqRel)
+        {
+            t.record(u64::from(build_id));
+        }
     }
 
     /// The tileset build id when known and representable.

@@ -157,20 +157,44 @@ mod tests {
 
     #[test]
     fn file_suffix_matches_cpp() {
-        assert_eq!(file_suffix(GraphId::new(756_425, 2, 0), ".gph").unwrap(), "2/000/756/425.gph");
-        assert_eq!(file_suffix(GraphId::new(2, 0, 0), ".gph").unwrap(), "0/000/002.gph");
-        assert_eq!(file_suffix(GraphId::new(64799, 1, 0), "").unwrap(), "1/064/799");
-        assert_eq!(file_suffix(GraphId::new(818_660, 3, 9), ".gph.gz").unwrap(), "3/000/818/660.gph.gz");
+        assert_eq!(
+            file_suffix(GraphId::new(756_425, 2, 0), ".gph").unwrap(),
+            "2/000/756/425.gph"
+        );
+        assert_eq!(
+            file_suffix(GraphId::new(2, 0, 0), ".gph").unwrap(),
+            "0/000/002.gph"
+        );
+        assert_eq!(
+            file_suffix(GraphId::new(64799, 1, 0), "").unwrap(),
+            "1/064/799"
+        );
+        assert_eq!(
+            file_suffix(GraphId::new(818_660, 3, 9), ".gph.gz").unwrap(),
+            "3/000/818/660.gph.gz"
+        );
         assert!(file_suffix(GraphId::new(4050, 0, 0), ".gph").is_err());
         assert!(file_suffix(GraphId::new(1, 4, 0), ".gph").is_err());
     }
 
     #[test]
     fn from_tile_path_matches_cpp() {
-        assert_eq!(from_tile_path("2/000/756/425.gph").unwrap(), GraphId::new(756_425, 2, 0));
-        assert_eq!(from_tile_path("/a/b/tiles/1/051/305.gph").unwrap(), GraphId::new(51305, 1, 0));
-        assert_eq!(from_tile_path("0/003/196.gph.gz").unwrap(), GraphId::new(3196, 0, 0));
-        assert_eq!(from_tile_path("3/000/818/660").unwrap(), GraphId::new(818_660, 3, 0));
+        assert_eq!(
+            from_tile_path("2/000/756/425.gph").unwrap(),
+            GraphId::new(756_425, 2, 0)
+        );
+        assert_eq!(
+            from_tile_path("/a/b/tiles/1/051/305.gph").unwrap(),
+            GraphId::new(51305, 1, 0)
+        );
+        assert_eq!(
+            from_tile_path("0/003/196.gph.gz").unwrap(),
+            GraphId::new(3196, 0, 0)
+        );
+        assert_eq!(
+            from_tile_path("3/000/818/660").unwrap(),
+            GraphId::new(818_660, 3, 0)
+        );
         for bad in [
             "index.bin",
             "2/000/756/425x.gph",
@@ -190,7 +214,10 @@ mod tests {
         for (level, &count) in LEVEL_TILE_COUNTS.iter().enumerate() {
             for tile in [0, 1, count / 2, count - 1] {
                 let id = GraphId::new(tile, u32::try_from(level).unwrap(), 0);
-                assert_eq!(from_tile_path(&file_suffix(id, ".gph").unwrap()).unwrap(), id);
+                assert_eq!(
+                    from_tile_path(&file_suffix(id, ".gph").unwrap()).unwrap(),
+                    id
+                );
             }
         }
     }
@@ -200,11 +227,31 @@ mod tests {
     fn single_point_url_hgt() {
         let url = "http://s3.amazonaws.com/mapzen.valhalla{tilePath}";
         let cases = [
-            (-73.512_143_f64, 40.646_556_f64, "http://s3.amazonaws.com/mapzen.valhalla/N40/N40W074.hgt"),
-            (-78.504_476, -0.212_297, "http://s3.amazonaws.com/mapzen.valhalla/S01/S01W079.hgt"),
-            (152.967_888, -27.533_658, "http://s3.amazonaws.com/mapzen.valhalla/S28/S28E152.hgt"),
-            (139.737_345, 35.628_096, "http://s3.amazonaws.com/mapzen.valhalla/N35/N35E139.hgt"),
-            (4.898_484, 52.380_697, "http://s3.amazonaws.com/mapzen.valhalla/N52/N52E004.hgt"),
+            (
+                -73.512_143_f64,
+                40.646_556_f64,
+                "http://s3.amazonaws.com/mapzen.valhalla/N40/N40W074.hgt",
+            ),
+            (
+                -78.504_476,
+                -0.212_297,
+                "http://s3.amazonaws.com/mapzen.valhalla/S01/S01W079.hgt",
+            ),
+            (
+                152.967_888,
+                -27.533_658,
+                "http://s3.amazonaws.com/mapzen.valhalla/S28/S28E152.hgt",
+            ),
+            (
+                139.737_345,
+                35.628_096,
+                "http://s3.amazonaws.com/mapzen.valhalla/N35/N35E139.hgt",
+            ),
+            (
+                4.898_484,
+                52.380_697,
+                "http://s3.amazonaws.com/mapzen.valhalla/N52/N52E004.hgt",
+            ),
         ];
         for (lon, lat, want) in cases {
             #[allow(clippy::cast_possible_truncation)]

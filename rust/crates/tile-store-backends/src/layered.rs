@@ -9,7 +9,10 @@ use tracing::warn;
 
 use crate::cache::SingleFlight;
 use crate::integrity;
-use crate::provisional::{GraphId, SUFFIX_NON_COMPRESSED, SourceInfo, SourceKind, StoreError, TileBytes, TileKey, TileSource, file_suffix};
+use crate::provisional::{
+    GraphId, SUFFIX_NON_COMPRESSED, SourceInfo, SourceKind, StoreError, TileBytes, TileKey,
+    TileSource, file_suffix,
+};
 use crate::remote_tar::save_atomic;
 
 #[derive(Debug, Clone)]
@@ -23,7 +26,11 @@ pub struct LayeredOptions {
 
 impl Default for LayeredOptions {
     fn default() -> Self {
-        Self { memory_max_bytes: 256 << 20, local_cache_dir: None, local_cache_max_bytes: 10 << 30 }
+        Self {
+            memory_max_bytes: 256 << 20,
+            local_cache_dir: None,
+            local_cache_max_bytes: 10 << 30,
+        }
     }
 }
 
@@ -46,7 +53,9 @@ impl DiskCache {
         let mut st = DiskState::default();
         let mut stack = vec![root.clone()];
         while let Some(d) = stack.pop() {
-            let Ok(rd) = std::fs::read_dir(&d) else { continue };
+            let Ok(rd) = std::fs::read_dir(&d) else {
+                continue;
+            };
             for e in rd.flatten() {
                 let p = e.path();
                 let Ok(md) = e.metadata() else { continue };
@@ -60,15 +69,25 @@ impl DiskCache {
                 }
             }
         }
-        Self { root, max, state: Mutex::new(st) }
+        Self {
+            root,
+            max,
+            state: Mutex::new(st),
+        }
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, DiskState> {
-        self.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+        self.state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     fn path(&self, dir: &str, id: GraphId) -> Option<PathBuf> {
-        Some(self.root.join(dir).join(file_suffix(id, SUFFIX_NON_COMPRESSED).ok()?))
+        Some(
+            self.root
+                .join(dir)
+                .join(file_suffix(id, SUFFIX_NON_COMPRESSED).ok()?),
+        )
     }
 
     fn read(&self, path: &Path) -> Option<TileBytes> {
@@ -85,7 +104,10 @@ impl DiskCache {
         let mut st = self.lock();
         st.tick += 1;
         let t = st.tick;
-        st.files.entry(path.to_path_buf()).or_insert((data.len() as u64, 0)).1 = t;
+        st.files
+            .entry(path.to_path_buf())
+            .or_insert((data.len() as u64, 0))
+            .1 = t;
         Some(integrity::aligned(&data))
     }
 
@@ -106,7 +128,14 @@ impl DiskCache {
         }
         st.total += len;
         while st.total > self.max {
-            let Some(victim) = st.files.iter().min_by_key(|(_, (_, t))| *t).map(|(p, _)| p.clone()) else { break };
+            let Some(victim) = st
+                .files
+                .iter()
+                .min_by_key(|(_, (_, t))| *t)
+                .map(|(p, _)| p.clone())
+            else {
+                break;
+            };
             if let Some((sz, _)) = st.files.remove(&victim) {
                 st.total -= sz;
             }
@@ -130,7 +159,9 @@ pub struct LayeredSource {
 
 impl std::fmt::Debug for LayeredSource {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("LayeredSource").field("remote", &self.remote.describe()).finish_non_exhaustive()
+        f.debug_struct("LayeredSource")
+            .field("remote", &self.remote.describe())
+            .finish_non_exhaustive()
     }
 }
 
@@ -143,8 +174,16 @@ impl LayeredSource {
                 .weigher(|_k, v: &TileBytes| u32::try_from(v.len()).unwrap_or(u32::MAX))
                 .build()
         });
-        let disk = opts.local_cache_dir.clone().map(|d| DiskCache::open(d, opts.local_cache_max_bytes));
-        Self { remote, memory, disk, flights: SingleFlight::new() }
+        let disk = opts
+            .local_cache_dir
+            .clone()
+            .map(|d| DiskCache::open(d, opts.local_cache_max_bytes));
+        Self {
+            remote,
+            memory,
+            disk,
+            flights: SingleFlight::new(),
+        }
     }
 
     /// Bytes currently in the disk cache.
@@ -154,17 +193,22 @@ impl LayeredSource {
     }
 
     fn disk_dir(&self) -> String {
-        self.remote.tileset_id().map_or_else(|| "unknown".to_string(), |b| b.to_string())
+        self.remote
+            .tileset_id()
+            .map_or_else(|| "unknown".to_string(), |b| b.to_string())
     }
 
     fn load_graph(&self, id: GraphId) -> Result<Option<TileBytes>, StoreError> {
         let dir = self.disk_dir();
         let path = self.disk.as_ref().and_then(|d| d.path(&dir, id));
         if let (Some(d), Some(p)) = (&self.disk, &path)
-            && let Some(b) = d.read(p) {
-                return Ok(Some(b));
-            }
-        let Some(tile) = self.remote.get(TileKey::Graph(id))? else { return Ok(None) };
+            && let Some(b) = d.read(p)
+        {
+            return Ok(Some(b));
+        }
+        let Some(tile) = self.remote.get(TileKey::Graph(id))? else {
+            return Ok(None);
+        };
         integrity::validate_graph_tile(&tile)?;
         if let Some(d) = &self.disk {
             // the build id may have become known with this very tile
@@ -178,7 +222,9 @@ impl LayeredSource {
 
 impl TileSource for LayeredSource {
     fn get(&self, key: TileKey) -> Result<Option<TileBytes>, StoreError> {
-        let TileKey::Graph(id) = key else { return self.remote.get(key) };
+        let TileKey::Graph(id) = key else {
+            return self.remote.get(key);
+        };
         let id = id.tile_base();
         let key = TileKey::Graph(id);
         if let Some(b) = self.memory.as_ref().and_then(|m| m.get(&key)) {
@@ -210,7 +256,12 @@ impl TileSource for LayeredSource {
 
     fn describe(&self) -> SourceInfo {
         let r = self.remote.describe();
-        SourceInfo { kind: SourceKind::Layered, location: r.location, tile_count: r.tile_count, tileset_id: r.tileset_id }
+        SourceInfo {
+            kind: SourceKind::Layered,
+            location: r.location,
+            tile_count: r.tile_count,
+            tileset_id: r.tileset_id,
+        }
     }
 }
 
@@ -222,7 +273,9 @@ pub struct ChainSource {
 
 impl std::fmt::Debug for ChainSource {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_list().entries(self.sources.iter().map(|s| s.describe())).finish()
+        f.debug_list()
+            .entries(self.sources.iter().map(|s| s.describe()))
+            .finish()
     }
 }
 
@@ -282,7 +335,12 @@ impl TileSource for ChainSource {
 
     fn describe(&self) -> SourceInfo {
         self.sources.last().map_or_else(
-            || SourceInfo { kind: SourceKind::Dir, location: String::new(), tile_count: None, tileset_id: None },
+            || SourceInfo {
+                kind: SourceKind::Dir,
+                location: String::new(),
+                tile_count: None,
+                tileset_id: None,
+            },
             |s| s.describe(),
         )
     }

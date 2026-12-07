@@ -7,7 +7,9 @@ use tracing::{info, warn};
 
 use crate::header;
 use crate::integrity;
-use crate::provisional::{GraphId, SourceInfo, SourceKind, StoreError, TileBytes, TileKey, TileSource};
+use crate::provisional::{
+    GraphId, SourceInfo, SourceKind, StoreError, TileBytes, TileKey, TileSource,
+};
 use crate::tar::reader::{LoadedTiles, TarArchive};
 
 struct Extract {
@@ -23,12 +25,21 @@ impl Extract {
             warn!("{what} extract contained no usable tiles");
             return Ok(None);
         }
-        info!("{what} extract successfully loaded with tile count: {}", loaded.tiles.len());
+        info!(
+            "{what} extract successfully loaded with tile count: {}",
+            loaded.tiles.len()
+        );
         if loaded.corrupt_blocks > 0 {
-            warn!("{what} extract had {} corrupt blocks", loaded.corrupt_blocks);
+            warn!(
+                "{what} extract had {} corrupt blocks",
+                loaded.corrupt_blocks
+            );
         }
         if loaded.bad_index_entries > 0 {
-            warn!("{what} extract index had {} entries past the end of the archive", loaded.bad_index_entries);
+            warn!(
+                "{what} extract index had {} entries past the end of the archive",
+                loaded.bad_index_entries
+            );
         }
         let tiles = std::mem::take(&mut loaded.tiles);
         Ok(Some((Self { archive, tiles }, loaded)))
@@ -66,7 +77,11 @@ impl TarSource {
     ///
     /// # Errors
     /// The tile extract cannot be opened.
-    pub fn open(tile_extract: &Path, traffic_extract: Option<&Path>, scan_tar: bool) -> Result<Option<Self>, StoreError> {
+    pub fn open(
+        tile_extract: &Path,
+        traffic_extract: Option<&Path>,
+        scan_tar: bool,
+    ) -> Result<Option<Self>, StoreError> {
         let Some((tiles, loaded)) = Extract::load(tile_extract, "Tile")? else {
             return Ok(None);
         };
@@ -108,8 +123,12 @@ impl TarSource {
         let mut sum: u64 = 0;
         let mut touch: u8 = 0;
         for &(off, size) in self.tiles.tiles.values() {
-            let Ok(start) = usize::try_from(off) else { continue };
-            let end = start.saturating_add(usize::try_from(size).unwrap_or(0)).min(data.len());
+            let Ok(start) = usize::try_from(off) else {
+                continue;
+            };
+            let end = start
+                .saturating_add(usize::try_from(size).unwrap_or(0))
+                .min(data.len());
             if start >= end {
                 continue;
             }
@@ -147,21 +166,27 @@ impl TileSource for TarSource {
     fn get(&self, key: TileKey) -> Result<Option<TileBytes>, StoreError> {
         match key {
             TileKey::Graph(id) => {
-                let Some(b) = self.tiles.get(id.tile_base()) else { return Ok(None) };
+                let Some(b) = self.tiles.get(id.tile_base()) else {
+                    return Ok(None);
+                };
                 integrity::validate_graph_tile(&b)?;
                 Ok(Some(b))
             }
-            TileKey::Traffic(id) => {
-                Ok(self.traffic.as_ref().and_then(|t| t.get(id.tile_base())))
-            }
-            TileKey::Elevation { .. } => Err(StoreError::Unsupported("elevation from a tile extract".into())),
+            TileKey::Traffic(id) => Ok(self.traffic.as_ref().and_then(|t| t.get(id.tile_base()))),
+            TileKey::Elevation { .. } => Err(StoreError::Unsupported(
+                "elevation from a tile extract".into(),
+            )),
         }
     }
 
     fn contains(&self, key: TileKey) -> Option<bool> {
         match key {
             TileKey::Graph(id) => Some(self.tiles.tiles.contains_key(&id.tile_base())),
-            TileKey::Traffic(id) => Some(self.traffic.as_ref().is_some_and(|t| t.tiles.contains_key(&id.tile_base()))),
+            TileKey::Traffic(id) => Some(
+                self.traffic
+                    .as_ref()
+                    .is_some_and(|t| t.tiles.contains_key(&id.tile_base())),
+            ),
             TileKey::Elevation { .. } => None,
         }
     }
@@ -200,7 +225,9 @@ pub struct TrafficTarSource {
 
 impl std::fmt::Debug for TrafficTarSource {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("TrafficTarSource").field("path", &self.traffic.archive.path()).finish_non_exhaustive()
+        f.debug_struct("TrafficTarSource")
+            .field("path", &self.traffic.archive.path())
+            .finish_non_exhaustive()
     }
 }
 
@@ -218,7 +245,9 @@ impl TileSource for TrafficTarSource {
     fn get(&self, key: TileKey) -> Result<Option<TileBytes>, StoreError> {
         match key {
             TileKey::Traffic(id) => Ok(self.traffic.get(id.tile_base())),
-            _ => Err(StoreError::Unsupported("a traffic extract only serves traffic tiles".into())),
+            _ => Err(StoreError::Unsupported(
+                "a traffic extract only serves traffic tiles".into(),
+            )),
         }
     }
 

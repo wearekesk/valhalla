@@ -10,7 +10,7 @@ use object_store::ObjectStore;
 
 use crate::provisional::StoreError;
 
-pub use source::{ObjectRangeFetcher, ObjectTarSource, ObjectTarOptions};
+pub use source::{ObjectRangeFetcher, ObjectTarOptions, ObjectTarSource};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StoreType {
@@ -29,7 +29,9 @@ impl StoreType {
             "r2" => Ok(Self::R2),
             "gcs" | "gcp" => Ok(Self::Gcs),
             "azure" => Ok(Self::Azure),
-            other => Err(StoreError::Config(format!("unknown mjolnir.tile_store.type '{other}'"))),
+            other => Err(StoreError::Config(format!(
+                "unknown mjolnir.tile_store.type '{other}'"
+            ))),
         }
     }
 }
@@ -43,7 +45,11 @@ pub enum Credentials {
     /// `~/.aws/credentials` (or `AWS_SHARED_CREDENTIALS_FILE`) profile; S3/R2 only
     Profile(String),
     /// explicit key pair (S3/R2: access key id + secret; Azure: account + access key)
-    Explicit { access_key_id: String, secret_access_key: String, session_token: Option<String> },
+    Explicit {
+        access_key_id: String,
+        secret_access_key: String,
+        session_token: Option<String>,
+    },
     /// GCS service account JSON file
     ServiceAccountPath(String),
     /// no credentials (public buckets)
@@ -72,11 +78,15 @@ fn os_err(e: &object_store::Error) -> StoreError {
 
 /// Reads `[profile]` keys from an AWS shared credentials file.
 fn read_aws_profile(profile: &str) -> Result<(String, String, Option<String>), StoreError> {
-    let path = std::env::var("AWS_SHARED_CREDENTIALS_FILE").map(std::path::PathBuf::from).or_else(|_| {
-        std::env::var("HOME").map(|h| std::path::Path::new(&h).join(".aws").join("credentials"))
-    });
-    let path = path.map_err(|_| StoreError::Config("cannot locate the AWS credentials file".into()))?;
-    let text = std::fs::read_to_string(&path).map_err(|e| StoreError::io(path.display().to_string(), e))?;
+    let path = std::env::var("AWS_SHARED_CREDENTIALS_FILE")
+        .map(std::path::PathBuf::from)
+        .or_else(|_| {
+            std::env::var("HOME").map(|h| std::path::Path::new(&h).join(".aws").join("credentials"))
+        });
+    let path =
+        path.map_err(|_| StoreError::Config("cannot locate the AWS credentials file".into()))?;
+    let text = std::fs::read_to_string(&path)
+        .map_err(|e| StoreError::io(path.display().to_string(), e))?;
     let mut in_section = false;
     let (mut id, mut secret, mut token) = (None, None, None);
     for line in text.lines() {
@@ -101,7 +111,10 @@ fn read_aws_profile(profile: &str) -> Result<(String, String, Option<String>), S
     }
     match (id, secret) {
         (Some(i), Some(s)) => Ok((i, s, token)),
-        _ => Err(StoreError::Config(format!("profile '{profile}' not found in {}", path.display()))),
+        _ => Err(StoreError::Config(format!(
+            "profile '{profile}' not found in {}",
+            path.display()
+        ))),
     }
 }
 
@@ -112,18 +125,23 @@ fn read_aws_profile(profile: &str) -> Result<(String, String, Option<String>), S
 /// Missing settings or builder failures.
 pub fn build_store(cfg: &ObjectStoreConfig) -> Result<Arc<dyn ObjectStore>, StoreError> {
     crate::tls::ensure_crypto_provider();
-    let st = cfg.store_type.ok_or_else(|| StoreError::Config("mjolnir.tile_store.type is required".into()))?;
+    let st = cfg
+        .store_type
+        .ok_or_else(|| StoreError::Config("mjolnir.tile_store.type is required".into()))?;
     if cfg.bucket.is_empty() {
-        return Err(StoreError::Config("mjolnir.tile_store.bucket is required".into()));
+        return Err(StoreError::Config(
+            "mjolnir.tile_store.bucket is required".into(),
+        ));
     }
     let mut opts = object_store::ClientOptions::new()
         .with_allow_http(cfg.allow_http)
         .with_connect_timeout(cfg.connect_timeout.unwrap_or(Duration::from_secs(5)))
         .with_timeout(cfg.total_timeout.unwrap_or(Duration::from_secs(30)));
     if let Some(ua) = &cfg.user_agent
-        && let Ok(v) = reqwest::header::HeaderValue::from_str(ua) {
-            opts = opts.with_user_agent(v);
-        }
+        && let Ok(v) = reqwest::header::HeaderValue::from_str(ua)
+    {
+        opts = opts.with_user_agent(v);
+    }
     let retry = object_store::RetryConfig {
         max_retries: cfg.max_retries.unwrap_or(2),
         retry_timeout: cfg.total_timeout.unwrap_or(Duration::from_secs(30)),
@@ -138,7 +156,10 @@ pub fn build_store(cfg: &ObjectStoreConfig) -> Result<Arc<dyn ObjectStore>, Stor
             .with_bucket_name(&cfg.bucket)
             .with_client_options(opts)
             .with_retry(retry);
-            let region = cfg.region.clone().or_else(|| (st == StoreType::R2).then(|| "auto".to_string()));
+            let region = cfg
+                .region
+                .clone()
+                .or_else(|| (st == StoreType::R2).then(|| "auto".to_string()));
             if let Some(r) = region {
                 b = b.with_region(r);
             }
@@ -148,8 +169,14 @@ pub fn build_store(cfg: &ObjectStoreConfig) -> Result<Arc<dyn ObjectStore>, Stor
                 return Err(StoreError::Config("r2 needs mjolnir.tile_store.endpoint (https://<account>.r2.cloudflarestorage.com)".into()));
             }
             match &cfg.credentials {
-                Credentials::Explicit { access_key_id, secret_access_key, session_token } => {
-                    b = b.with_access_key_id(access_key_id).with_secret_access_key(secret_access_key);
+                Credentials::Explicit {
+                    access_key_id,
+                    secret_access_key,
+                    session_token,
+                } => {
+                    b = b
+                        .with_access_key_id(access_key_id)
+                        .with_secret_access_key(secret_access_key);
                     if let Some(t) = session_token {
                         b = b.with_token(t);
                     }
@@ -178,7 +205,9 @@ pub fn build_store(cfg: &ObjectStoreConfig) -> Result<Arc<dyn ObjectStore>, Stor
                 Credentials::ServiceAccountPath(p) => b = b.with_service_account_path(p),
                 Credentials::Env | Credentials::Anonymous => {}
                 Credentials::Explicit { .. } | Credentials::Profile(_) => {
-                    return Err(StoreError::Config("gcs credentials must be env or a service_account_path".into()));
+                    return Err(StoreError::Config(
+                        "gcs credentials must be env or a service_account_path".into(),
+                    ));
                 }
             }
             Ok(Arc::new(b.build().map_err(|e| os_err(&e))?))
@@ -195,13 +224,21 @@ pub fn build_store(cfg: &ObjectStoreConfig) -> Result<Arc<dyn ObjectStore>, Stor
                 b = b.with_endpoint(e.clone());
             }
             match &cfg.credentials {
-                Credentials::Explicit { access_key_id, secret_access_key, .. } => {
-                    b = b.with_account(access_key_id).with_access_key(secret_access_key);
+                Credentials::Explicit {
+                    access_key_id,
+                    secret_access_key,
+                    ..
+                } => {
+                    b = b
+                        .with_account(access_key_id)
+                        .with_access_key(secret_access_key);
                 }
                 Credentials::Anonymous => b = b.with_skip_signature(true),
                 Credentials::Env => {}
                 Credentials::Profile(_) | Credentials::ServiceAccountPath(_) => {
-                    return Err(StoreError::Config("azure credentials must be env or explicit".into()));
+                    return Err(StoreError::Config(
+                        "azure credentials must be env or explicit".into(),
+                    ));
                 }
             }
             Ok(Arc::new(b.build().map_err(|e| os_err(&e))?))

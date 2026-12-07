@@ -22,10 +22,15 @@ const MAGIC: std::ops::Range<usize> = 257..262;
 /// (the C++ scan includes the byte just past the field), no digit validation, wrapping math.
 fn octal_to_int(block: &[u8], off: usize, size: usize) -> u64 {
     let window = &block[off..(off + size + 1).min(block.len())];
-    let end = window.iter().position(|&c| c == 0 || c == b' ').unwrap_or(window.len());
+    let end = window
+        .iter()
+        .position(|&c| c == 0 || c == b' ')
+        .unwrap_or(window.len());
     let mut sum: u64 = 0;
     for &c in &window[..end] {
-        sum = sum.wrapping_mul(8).wrapping_add(u64::from(c).wrapping_sub(48));
+        sum = sum
+            .wrapping_mul(8)
+            .wrapping_add(u64::from(c).wrapping_sub(48));
     }
     sum
 }
@@ -68,7 +73,11 @@ impl Header<'_> {
         let mut usum: u64 = 0;
         let mut ssum: i64 = 0;
         for (i, &b) in self.0.iter().enumerate() {
-            let b = if (CHKSUM_OFF..CHKSUM_OFF + 8).contains(&i) { b' ' } else { b };
+            let b = if (CHKSUM_OFF..CHKSUM_OFF + 8).contains(&i) {
+                b' '
+            } else {
+                b
+            };
             usum += u64::from(b);
             ssum += i64::from(b.cast_signed());
         }
@@ -85,7 +94,10 @@ pub struct TarArchive {
 
 impl std::fmt::Debug for TarArchive {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("TarArchive").field("path", &self.path).field("len", &self.data.len()).finish()
+        f.debug_struct("TarArchive")
+            .field("path", &self.path)
+            .field("len", &self.data.len())
+            .finish()
     }
 }
 
@@ -109,8 +121,12 @@ impl TarArchive {
     pub fn open(path: impl AsRef<Path>) -> Result<Self, StoreError> {
         let path = path.as_ref().to_path_buf();
         let disp = path.display().to_string();
-        let file = std::fs::File::open(&path).map_err(|e| StoreError::io(format!("(stat): {disp}"), e))?;
-        let len = file.metadata().map_err(|e| StoreError::io(format!("(stat): {disp}"), e))?.len();
+        let file =
+            std::fs::File::open(&path).map_err(|e| StoreError::io(format!("(stat): {disp}"), e))?;
+        let len = file
+            .metadata()
+            .map_err(|e| StoreError::io(format!("(stat): {disp}"), e))?
+            .len();
         if len == 0 || len % BLOCK as u64 != 0 {
             return Err(StoreError::Integrity(format!(
                 "{disp}(stat): invalid archive size {len} with header size {BLOCK}"
@@ -119,7 +135,10 @@ impl TarArchive {
         // SAFETY: the mapping is read-only; concurrent external writers can only change byte
         // values (tile files are replaced via rename, traffic is updated in place by design).
         let mmap = unsafe { memmap2::Mmap::map(&file) }.map_err(|e| StoreError::io(disp, e))?;
-        Ok(Self { path, data: Bytes::from_owner(mmap) })
+        Ok(Self {
+            path,
+            data: Bytes::from_owner(mmap),
+        })
     }
 
     /// Wraps an in-memory archive (tests, downloaded tars).
@@ -133,7 +152,10 @@ impl TarArchive {
                 data.len()
             )));
         }
-        Ok(Self { path: PathBuf::from("(memory)"), data })
+        Ok(Self {
+            path: PathBuf::from("(memory)"),
+            data,
+        })
     }
 
     #[must_use]
@@ -154,7 +176,9 @@ impl TarArchive {
         if end > self.data.len() {
             return None;
         }
-        Some(crate::integrity::ensure_aligned(self.data.slice(start..end)))
+        Some(crate::integrity::ensure_aligned(
+            self.data.slice(start..end),
+        ))
     }
 
     /// `tar::for_each`: visits regular files as `(name, data_offset, size)`; the visitor returns
@@ -200,11 +224,17 @@ impl TarArchive {
                 out.tiles.reserve(idx.len() / INDEX_ENTRY_SIZE);
                 for e in idx.as_chunks::<INDEX_ENTRY_SIZE>().0 {
                     let (offset, tile_id, size) = parse_index_entry(e);
-                    if offset.checked_add(u64::from(size)).is_none_or(|end| end > total) {
+                    if offset
+                        .checked_add(u64::from(size))
+                        .is_none_or(|end| end > total)
+                    {
                         out.bad_index_entries += 1;
                         continue;
                     }
-                    out.tiles.insert(GraphId::from_value(u64::from(tile_id)), (offset, u64::from(size)));
+                    out.tiles.insert(
+                        GraphId::from_value(u64::from(tile_id)),
+                        (offset, u64::from(size)),
+                    );
                 }
                 return false;
             }
@@ -227,14 +257,20 @@ pub fn parse_index_entry(e: &[u8]) -> (u64, u32, u32) {
     t.copy_from_slice(&e[8..12]);
     let mut s = [0u8; 4];
     s.copy_from_slice(&e[12..16]);
-    (u64::from_le_bytes(o), u32::from_le_bytes(t), u32::from_le_bytes(s))
+    (
+        u64::from_le_bytes(o),
+        u32::from_le_bytes(t),
+        u32::from_le_bytes(s),
+    )
 }
 
 /// Parses a whole `index.bin` body into `(tile id, offset, size)`; a trailing partial record is
 /// ignored like C++ (`size / sizeof(tile_index_entry)`).
 #[must_use]
 pub fn parse_index(body: &[u8]) -> Vec<(GraphId, u64, u32)> {
-    body.as_chunks::<INDEX_ENTRY_SIZE>().0.iter()
+    body.as_chunks::<INDEX_ENTRY_SIZE>()
+        .0
+        .iter()
         .map(|e| {
             let (off, id, size) = parse_index_entry(e);
             (GraphId::from_value(u64::from(id)), off, size)

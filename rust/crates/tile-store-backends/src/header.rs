@@ -79,13 +79,20 @@ pub fn directededgecount(tile: &[u8]) -> Option<u32> {
 /// Writes the fields above into a zeroed 272-byte header; used to synthesize test tiles and by
 /// writers that only need a structurally valid header.
 #[must_use]
-pub fn synth_header(graphid: u64, edge_count: u32, build_id: u16, tile_hash: u64, end_offset: u32) -> [u8; GRAPH_TILE_HEADER_SIZE] {
+pub fn synth_header(
+    graphid: u64,
+    edge_count: u32,
+    build_id: u16,
+    tile_hash: u64,
+    end_offset: u32,
+) -> [u8; GRAPH_TILE_HEADER_SIZE] {
     let mut h = [0u8; GRAPH_TILE_HEADER_SIZE];
     h[OFFSET_GRAPHID_WORD..OFFSET_GRAPHID_WORD + 8]
         .copy_from_slice(&(graphid & ((1u64 << 46) - 1)).to_le_bytes());
     h[OFFSET_COUNTS_WORD..OFFSET_COUNTS_WORD + 8]
         .copy_from_slice(&((u64::from(edge_count) & 0x1f_ffff) << 21).to_le_bytes());
-    let checksum = (u64::from(build_id) << TILE_HASH_BITS) | (tile_hash & ((1u64 << TILE_HASH_BITS) - 1));
+    let checksum =
+        (u64::from(build_id) << TILE_HASH_BITS) | (tile_hash & ((1u64 << TILE_HASH_BITS) - 1));
     h[OFFSET_CHECKSUM..OFFSET_CHECKSUM + 8].copy_from_slice(&checksum.to_le_bytes());
     h[OFFSET_END_OFFSET..OFFSET_END_OFFSET + 4].copy_from_slice(&end_offset.to_le_bytes());
     h
@@ -96,7 +103,14 @@ pub fn synth_header(graphid: u64, edge_count: u32, build_id: u16, tile_hash: u64
 pub fn synth_tile(graphid: u64, edge_count: u32, build_id: u16, body_len: usize) -> Vec<u8> {
     let total = GRAPH_TILE_HEADER_SIZE + body_len;
     let total32 = u32::try_from(total).unwrap_or(u32::MAX);
-    let mut v = synth_header(graphid, edge_count, build_id, graphid.wrapping_mul(0x9e37_79b9), total32).to_vec();
+    let mut v = synth_header(
+        graphid,
+        edge_count,
+        build_id,
+        graphid.wrapping_mul(0x9e37_79b9),
+        total32,
+    )
+    .to_vec();
     // truncation intended: filler pattern
     #[allow(clippy::cast_possible_truncation)]
     v.extend((0..body_len).map(|i| (i as u64 ^ graphid) as u8));
@@ -114,7 +128,10 @@ mod tests {
         assert_eq!(build_id(&t), Some(0xbeef));
         assert_eq!(graphid_value(&t), Some(0x1234_5678));
         assert_eq!(directededgecount(&t), Some(777));
-        assert_eq!(tile_checksum(&t), Some(0x1234_5678u64.wrapping_mul(0x9e37_79b9) & ((1 << 48) - 1)));
+        assert_eq!(
+            tile_checksum(&t),
+            Some(0x1234_5678u64.wrapping_mul(0x9e37_79b9) & ((1 << 48) - 1))
+        );
         assert_eq!(end_offset(&t[..100]), None);
     }
 }

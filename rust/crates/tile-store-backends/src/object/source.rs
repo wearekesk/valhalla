@@ -8,7 +8,10 @@ use tracing::{info, warn};
 
 use crate::failures::FailedDownloads;
 use crate::integrity;
-use crate::provisional::{AsyncTileSource, BoxFuture, GraphId, MAX_LEVEL, SourceInfo, SourceKind, StoreError, TileBytes, TileKey};
+use crate::provisional::{
+    AsyncTileSource, BoxFuture, GraphId, MAX_LEVEL, SourceInfo, SourceKind, StoreError, TileBytes,
+    TileKey,
+};
 use crate::remote_tar::{self, RangeBody, RangeFetcher, RemoteIndex};
 use crate::tileset::TilesetGuard;
 
@@ -23,14 +26,21 @@ impl ObjectRangeFetcher {
     #[must_use]
     pub fn new(store: Arc<dyn ObjectStore>, key: &str) -> Self {
         let location = format!("{store}/{key}");
-        Self { store, path: object_store::path::Path::from(key), location }
+        Self {
+            store,
+            path: object_store::path::Path::from(key),
+            location,
+        }
     }
 }
 
 fn map_err(e: object_store::Error, loc: &str) -> StoreError {
     match e {
         object_store::Error::Precondition { .. } => StoreError::TilesetChanged,
-        object_store::Error::NotFound { .. } => StoreError::Http { code: 404, url: loc.to_string() },
+        object_store::Error::NotFound { .. } => StoreError::Http {
+            code: 404,
+            url: loc.to_string(),
+        },
         other => {
             let msg = other.to_string();
             // object_store has already retried; surface the HTTP status when it is in the message
@@ -40,24 +50,37 @@ fn map_err(e: object_store::Error, loc: &str) -> StoreError {
                 .and_then(|c| c.parse().ok())
                 .unwrap_or(0);
             warn!("object store request to {loc} failed: {msg}");
-            StoreError::Http { code, url: loc.to_string() }
+            StoreError::Http {
+                code,
+                url: loc.to_string(),
+            }
         }
     }
 }
 
 impl RangeFetcher for ObjectRangeFetcher {
-    fn fetch(&self, offset: u64, size: u64, if_match: Option<String>) -> BoxFuture<'_, Result<RangeBody, StoreError>> {
+    fn fetch(
+        &self,
+        offset: u64,
+        size: u64,
+        if_match: Option<String>,
+    ) -> BoxFuture<'_, Result<RangeBody, StoreError>> {
         Box::pin(async move {
             let opts = GetOptions {
                 range: Some(GetRange::Bounded(offset..offset + size)),
                 if_match: if_match.clone(),
                 ..GetOptions::default()
             };
-            let r = self.store.get_opts(&self.path, opts).await.map_err(|e| map_err(e, &self.location))?;
+            let r = self
+                .store
+                .get_opts(&self.path, opts)
+                .await
+                .map_err(|e| map_err(e, &self.location))?;
             if let (Some(want), Some(got)) = (&if_match, &r.meta.e_tag)
-                && want != got {
-                    return Err(StoreError::TilesetChanged);
-                }
+                && want != got
+            {
+                return Err(StoreError::TilesetChanged);
+            }
             let etag = r.meta.e_tag.clone();
             let total = Some(r.meta.size);
             let range = r.range.clone();
@@ -102,7 +125,9 @@ pub struct ObjectTarSource {
 
 impl std::fmt::Debug for ObjectTarSource {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("ObjectTarSource").field("location", &self.fetcher.location).finish_non_exhaustive()
+        f.debug_struct("ObjectTarSource")
+            .field("location", &self.fetcher.location)
+            .finish_non_exhaustive()
     }
 }
 
@@ -111,12 +136,29 @@ impl ObjectTarSource {
     ///
     /// # Errors
     /// Index failures as in `HttpSource` tar mode.
-    pub async fn connect(store: Arc<dyn ObjectStore>, opts: ObjectTarOptions) -> Result<Self, StoreError> {
+    pub async fn connect(
+        store: Arc<dyn ObjectStore>,
+        opts: ObjectTarOptions,
+    ) -> Result<Self, StoreError> {
         let fetcher = ObjectRangeFetcher::new(store, &opts.key);
-        let index = remote_tar::load_index_shared(&fetcher, opts.index_cache_dir.as_deref(), opts.verify_build_id).await?;
-        info!("Remote tar index loaded from {} with {} tiles", fetcher.location, index.entries.len());
+        let index = remote_tar::load_index_shared(
+            &fetcher,
+            opts.index_cache_dir.as_deref(),
+            opts.verify_build_id,
+        )
+        .await?;
+        info!(
+            "Remote tar index loaded from {} with {} tiles",
+            fetcher.location,
+            index.entries.len()
+        );
         let guard = TilesetGuard::new(None, index.build_id.map(u64::from), opts.verify_build_id);
-        Ok(Self { fetcher, index, guard, failed: FailedDownloads::default() })
+        Ok(Self {
+            fetcher,
+            index,
+            guard,
+            failed: FailedDownloads::default(),
+        })
     }
 
     #[must_use]
@@ -135,11 +177,17 @@ impl ObjectTarSource {
 
     async fn get_graph(&self, id: GraphId) -> Result<Option<TileBytes>, StoreError> {
         let base = id.tile_base();
-        if !id.is_valid() || id.level() > u32::from(MAX_LEVEL) || !self.index.entries.contains_key(&base) {
+        if !id.is_valid()
+            || id.level() > u32::from(MAX_LEVEL)
+            || !self.index.entries.contains_key(&base)
+        {
             return Ok(None);
         }
         if let Some(code) = self.failed.get(base) {
-            return Err(StoreError::Http { code, url: self.fetcher.location.clone() });
+            return Err(StoreError::Http {
+                code,
+                url: self.fetcher.location.clone(),
+            });
         }
         let mut last = None;
         for _ in 0..2 {
@@ -170,7 +218,9 @@ impl AsyncTileSource for ObjectTarSource {
         Box::pin(async move {
             match key {
                 TileKey::Graph(id) => self.get_graph(id).await,
-                _ => Err(StoreError::Unsupported("only graph tiles are served from a tile tar".into())),
+                _ => Err(StoreError::Unsupported(
+                    "only graph tiles are served from a tile tar".into(),
+                )),
             }
         })
     }

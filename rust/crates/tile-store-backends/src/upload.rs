@@ -30,7 +30,11 @@ fn os(e: &object_store::Error) -> StoreError {
 
 fn join(prefix: &str, rest: &str) -> String {
     let p = prefix.trim_matches('/');
-    if p.is_empty() { rest.to_string() } else { format!("{p}/{rest}") }
+    if p.is_empty() {
+        rest.to_string()
+    } else {
+        format!("{p}/{rest}")
+    }
 }
 
 /// Uploads `tar_path`. The build id is read from the tar's tiles (`set_tileset_build_id` makes it
@@ -38,7 +42,11 @@ fn join(prefix: &str, rest: &str) -> String {
 ///
 /// # Errors
 /// Unreadable tar, tar without tiles, or object store failures (the multipart upload is aborted).
-pub async fn upload_tileset(store: Arc<dyn ObjectStore>, prefix: &str, tar_path: &Path) -> Result<UploadResult, StoreError> {
+pub async fn upload_tileset(
+    store: Arc<dyn ObjectStore>,
+    prefix: &str,
+    tar_path: &Path,
+) -> Result<UploadResult, StoreError> {
     let tar = TarSource::open(tar_path, None, false)?
         .ok_or_else(|| StoreError::Config(format!("{} contains no tiles", tar_path.display())))?;
     let build_id = tar.tileset_id().unwrap_or(0);
@@ -48,7 +56,8 @@ pub async fn upload_tileset(store: Arc<dyn ObjectStore>, prefix: &str, tar_path:
     let loc = ObjPath::from(key.as_str());
     let upload = store.put_multipart(&loc).await.map_err(|e| os(&e))?;
     let mut writer = WriteMultipart::new_with_chunk_size(upload, CHUNK_SIZE);
-    let mut file = std::fs::File::open(tar_path).map_err(|e| StoreError::io(tar_path.display().to_string(), e))?;
+    let mut file = std::fs::File::open(tar_path)
+        .map_err(|e| StoreError::io(tar_path.display().to_string(), e))?;
     let mut buf = vec![0u8; CHUNK_SIZE];
     let mut size = 0u64;
     loop {
@@ -78,10 +87,19 @@ pub async fn upload_tileset(store: Arc<dyn ObjectStore>, prefix: &str, tar_path:
         "etag": put.e_tag,
     });
     store
-        .put(&ObjPath::from(latest_key.as_str()), PutPayload::from(latest.to_string().into_bytes()))
+        .put(
+            &ObjPath::from(latest_key.as_str()),
+            PutPayload::from(latest.to_string().into_bytes()),
+        )
         .await
         .map_err(|e| os(&e))?;
-    Ok(UploadResult { build_id, key, size, etag: put.e_tag, latest_key })
+    Ok(UploadResult {
+        build_id,
+        key,
+        size,
+        etag: put.e_tag,
+        latest_key,
+    })
 }
 
 /// Reads `<prefix>/latest.json` and returns the tar key it points to.
@@ -90,7 +108,17 @@ pub async fn upload_tileset(store: Arc<dyn ObjectStore>, prefix: &str, tar_path:
 /// Missing or malformed pointer.
 pub async fn latest_key(store: &dyn ObjectStore, prefix: &str) -> Result<String, StoreError> {
     let loc = ObjPath::from(join(prefix, "latest.json").as_str());
-    let body = store.get(&loc).await.map_err(|e| os(&e))?.bytes().await.map_err(|e| os(&e))?;
-    let v: serde_json::Value = serde_json::from_slice(&body).map_err(|e| StoreError::Config(format!("latest.json: {e}")))?;
-    v.get("key").and_then(|k| k.as_str()).map(str::to_string).ok_or_else(|| StoreError::Config("latest.json has no key".into()))
+    let body = store
+        .get(&loc)
+        .await
+        .map_err(|e| os(&e))?
+        .bytes()
+        .await
+        .map_err(|e| os(&e))?;
+    let v: serde_json::Value = serde_json::from_slice(&body)
+        .map_err(|e| StoreError::Config(format!("latest.json: {e}")))?;
+    v.get("key")
+        .and_then(|k| k.as_str())
+        .map(str::to_string)
+        .ok_or_else(|| StoreError::Config("latest.json has no key".into()))
 }

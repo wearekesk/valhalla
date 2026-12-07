@@ -31,15 +31,23 @@ fn bytemuck_cast(words: &[u64]) -> &[u8] {
 pub fn aligned(data: &[u8]) -> TileBytes {
     let mut words = vec![0u64; data.len().div_ceil(8)];
     // SAFETY: same reinterpretation as `bytemuck_cast`, mutable.
-    let dst = unsafe { std::slice::from_raw_parts_mut(words.as_mut_ptr().cast::<u8>(), words.len() * 8) };
+    let dst =
+        unsafe { std::slice::from_raw_parts_mut(words.as_mut_ptr().cast::<u8>(), words.len() * 8) };
     dst[..data.len()].copy_from_slice(data);
-    Bytes::from_owner(AlignedBuf { words, len: data.len() })
+    Bytes::from_owner(AlignedBuf {
+        words,
+        len: data.len(),
+    })
 }
 
 /// Returns `b` unchanged when it is 8-byte aligned, otherwise an aligned copy.
 #[must_use]
 pub fn ensure_aligned(b: TileBytes) -> TileBytes {
-    if b.as_ptr().align_offset(8) == 0 { b } else { aligned(&b) }
+    if b.as_ptr().align_offset(8) == 0 {
+        b
+    } else {
+        aligned(&b)
+    }
 }
 
 #[must_use]
@@ -89,7 +97,11 @@ pub fn validate_graph_tile(tile: &[u8]) -> Result<(), StoreError> {
 /// # Errors
 /// `Integrity` when inflation or validation fails.
 pub fn decode_graph_tile(body: TileBytes) -> Result<TileBytes, StoreError> {
-    let tile = if is_gzip(&body) { gunzip(&body)? } else { ensure_aligned(body) };
+    let tile = if is_gzip(&body) {
+        gunzip(&body)?
+    } else {
+        ensure_aligned(body)
+    };
     validate_graph_tile(&tile)?;
     Ok(tile)
 }

@@ -5,7 +5,9 @@
 use std::future::Future;
 use std::sync::{Arc, OnceLock};
 
-use crate::provisional::{AsyncTileSource, GraphId, SourceInfo, StoreError, TileBytes, TileKey, TileSource};
+use crate::provisional::{
+    AsyncTileSource, GraphId, SourceInfo, StoreError, TileBytes, TileKey, TileSource,
+};
 
 /// A dedicated multi-threaded tokio runtime for tile IO.
 #[derive(Debug)]
@@ -33,7 +35,8 @@ impl IoRuntime {
     #[must_use]
     pub fn shared() -> Arc<Self> {
         static RT: OnceLock<Arc<IoRuntime>> = OnceLock::new();
-        RT.get_or_init(|| Arc::new(Self::new(4).expect("failed to start the tile-io runtime"))).clone()
+        RT.get_or_init(|| Arc::new(Self::new(4).expect("failed to start the tile-io runtime")))
+            .clone()
     }
 
     #[must_use]
@@ -65,7 +68,9 @@ pub struct BlockingAdapter<S: AsyncTileSource> {
 
 impl<S: AsyncTileSource> std::fmt::Debug for BlockingAdapter<S> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("BlockingAdapter").field("source", &self.inner.describe()).finish_non_exhaustive()
+        f.debug_struct("BlockingAdapter")
+            .field("source", &self.inner.describe())
+            .finish_non_exhaustive()
     }
 }
 

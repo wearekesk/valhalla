@@ -39,7 +39,11 @@ pub struct CacheConfig {
 
 impl Default for CacheConfig {
     fn default() -> Self {
-        Self { kind: CacheKind::Flat, max_cache_size: DEFAULT_MAX_CACHE_SIZE, global_synchronized: false }
+        Self {
+            kind: CacheKind::Flat,
+            max_cache_size: DEFAULT_MAX_CACHE_SIZE,
+            global_synchronized: false,
+        }
     }
 }
 
@@ -47,16 +51,30 @@ impl CacheConfig {
     /// `TileCacheFactory::createTileCache` precedence: LRU, then simple, then flat.
     #[must_use]
     #[allow(clippy::fn_params_excessive_bools)] // mirrors the five mjolnir keys one to one
-    pub fn from_flags(max_cache_size: usize, use_lru: bool, lru_hard: bool, use_simple: bool, global: bool) -> Self {
+    pub fn from_flags(
+        max_cache_size: usize,
+        use_lru: bool,
+        lru_hard: bool,
+        use_simple: bool,
+        global: bool,
+    ) -> Self {
         let kind = if use_lru {
-            CacheKind::Lru(if lru_hard { LruControl::Hard } else { LruControl::Soft })
+            CacheKind::Lru(if lru_hard {
+                LruControl::Hard
+            } else {
+                LruControl::Soft
+            })
         } else if use_simple && !global {
             // the C++ global cache ignores use_simple_mem_cache and uses the flat cache
             CacheKind::Simple
         } else {
             CacheKind::Flat
         };
-        Self { kind, max_cache_size, global_synchronized: global }
+        Self {
+            kind,
+            max_cache_size,
+            global_synchronized: global,
+        }
     }
 }
 
@@ -89,7 +107,11 @@ struct FlatSlots<V> {
 impl<V> FlatSlots<V> {
     fn new() -> Self {
         let total = flat_offsets()[4];
-        Self { chunks: (0..total.div_ceil(CHUNK)).map(|_| OnceLock::new()).collect() }
+        Self {
+            chunks: (0..total.div_ceil(CHUNK))
+                .map(|_| OnceLock::new())
+                .collect(),
+        }
     }
 
     fn get(&self, i: usize) -> Option<&V> {
@@ -97,7 +119,8 @@ impl<V> FlatSlots<V> {
     }
 
     fn slot(&self, i: usize) -> &OnceLock<V> {
-        &self.chunks[i / CHUNK].get_or_init(|| (0..CHUNK).map(|_| OnceLock::new()).collect())[i % CHUNK]
+        &self.chunks[i / CHUNK].get_or_init(|| (0..CHUNK).map(|_| OnceLock::new()).collect())
+            [i % CHUNK]
     }
 }
 
@@ -121,18 +144,32 @@ impl<V: Clone> Default for SingleFlight<V> {
 impl<V: Clone> SingleFlight<V> {
     #[must_use]
     pub fn new() -> Self {
-        Self { inflight: Mutex::new(HashMap::new()) }
+        Self {
+            inflight: Mutex::new(HashMap::new()),
+        }
     }
 
     /// Runs `load` unless a load of `id` is already in flight, in which case its result is shared.
     ///
     /// # Errors
     /// The loader's error.
-    pub fn run(&self, id: GraphId, load: impl FnOnce() -> Result<Option<V>, StoreError>) -> Result<Option<V>, StoreError> {
+    pub fn run(
+        &self,
+        id: GraphId,
+        load: impl FnOnce() -> Result<Option<V>, StoreError>,
+    ) -> Result<Option<V>, StoreError> {
         let (flight, leader) = {
-            let mut m = self.inflight.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-            if let Some(f) = m.get(&id) { (f.clone(), false) } else {
-                let f = Arc::new(Flight { done: Mutex::new(None), cv: Condvar::new() });
+            let mut m = self
+                .inflight
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            if let Some(f) = m.get(&id) {
+                (f.clone(), false)
+            } else {
+                let f = Arc::new(Flight {
+                    done: Mutex::new(None),
+                    cv: Condvar::new(),
+                });
                 m.insert(id, f.clone());
                 (f, true)
             }
@@ -145,19 +182,32 @@ impl<V: Clone> SingleFlight<V> {
             }
             impl<V> Drop for Cleanup<'_, V> {
                 fn drop(&mut self) {
-                    self.sf.inflight.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(&self.id);
+                    self.sf
+                        .inflight
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner)
+                        .remove(&self.id);
                 }
             }
             let cleanup = Cleanup { sf: self, id };
             let res = load();
-            *flight.done.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(res.clone());
+            *flight
+                .done
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(res.clone());
             drop(cleanup);
             flight.cv.notify_all();
             res
         } else {
-            let mut g = flight.done.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            let mut g = flight
+                .done
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
             while g.is_none() {
-                g = flight.cv.wait(g).unwrap_or_else(std::sync::PoisonError::into_inner);
+                g = flight
+                    .cv
+                    .wait(g)
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
             }
             g.clone().unwrap_or(Ok(None))
         }
@@ -167,7 +217,10 @@ impl<V: Clone> SingleFlight<V> {
 enum Store<V: Clone + Send + Sync + 'static> {
     Flat(ArcSwap<FlatSlots<V>>),
     Simple(RwLock<HashMap<GraphId, V>>),
-    Lru { cache: moka::sync::Cache<GraphId, (V, u32)>, control: LruControl },
+    Lru {
+        cache: moka::sync::Cache<GraphId, (V, u32)>,
+        control: LruControl,
+    },
 }
 
 /// A shared tile cache. `V` is whatever the reader stores (e.g. `Arc<GraphTile>` or raw bytes);
@@ -181,7 +234,10 @@ pub struct TileCache<V: Clone + Send + Sync + 'static> {
 
 impl<V: Clone + Send + Sync + 'static> std::fmt::Debug for TileCache<V> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("TileCache").field("size", &self.size()).field("max", &self.max).finish_non_exhaustive()
+        f.debug_struct("TileCache")
+            .field("size", &self.size())
+            .field("max", &self.max)
+            .finish_non_exhaustive()
     }
 }
 
@@ -200,7 +256,12 @@ impl<V: Clone + Send + Sync + 'static> TileCache<V> {
                 control,
             },
         };
-        Self { store, size: AtomicUsize::new(0), max: cfg.max_cache_size, flights: SingleFlight::new() }
+        Self {
+            store,
+            size: AtomicUsize::new(0),
+            max: cfg.max_cache_size,
+            flights: SingleFlight::new(),
+        }
     }
 
     #[must_use]
@@ -216,7 +277,11 @@ impl<V: Clone + Send + Sync + 'static> TileCache<V> {
     pub fn get(&self, id: GraphId) -> Option<V> {
         match &self.store {
             Store::Flat(s) => s.load().get(flat_index(id)?).cloned(),
-            Store::Simple(m) => m.read().unwrap_or_else(std::sync::PoisonError::into_inner).get(&id).cloned(),
+            Store::Simple(m) => m
+                .read()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .get(&id)
+                .cloned(),
             Store::Lru { cache, .. } => cache.get(&id).map(|(v, _)| v),
         }
     }
@@ -236,7 +301,9 @@ impl<V: Clone + Send + Sync + 'static> TileCache<V> {
     pub fn put(&self, id: GraphId, value: V, size: usize) -> Result<V, StoreError> {
         match &self.store {
             Store::Flat(s) => {
-                let Some(i) = flat_index(id) else { return Ok(value) };
+                let Some(i) = flat_index(id) else {
+                    return Ok(value);
+                };
                 let slots = s.load();
                 let slot = slots.slot(i);
                 let mut inserted = false;
@@ -257,7 +324,9 @@ impl<V: Clone + Send + Sync + 'static> TileCache<V> {
             }
             Store::Lru { cache, control } => {
                 if size > self.max {
-                    return Err(StoreError::Config("TileCacheLRU: tile size is bigger than max cache size".into()));
+                    return Err(StoreError::Config(
+                        "TileCacheLRU: tile size is bigger than max cache size".into(),
+                    ));
                 }
                 let w = u32::try_from(size).unwrap_or(u32::MAX);
                 cache.insert(id, (value.clone(), w));
@@ -326,7 +395,10 @@ impl<V: Clone + Send + Sync + 'static> TileCache<V> {
     pub fn clear(&self) {
         match &self.store {
             Store::Flat(s) => s.store(Arc::new(FlatSlots::new())),
-            Store::Simple(m) => m.write().unwrap_or_else(std::sync::PoisonError::into_inner).clear(),
+            Store::Simple(m) => m
+                .write()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .clear(),
             Store::Lru { cache, .. } => {
                 cache.invalidate_all();
                 cache.run_pending_tasks();
@@ -351,10 +423,17 @@ impl<V: Clone + Send + Sync + 'static> TileCache<V> {
                 cache.run_pending_tasks();
                 cache.entry_count()
             }
-            Store::Simple(m) => m.read().unwrap_or_else(std::sync::PoisonError::into_inner).len() as u64,
+            Store::Simple(m) => m
+                .read()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .len() as u64,
             Store::Flat(s) => {
                 let s = s.load();
-                s.chunks.iter().filter_map(|c| c.get()).map(|c| c.iter().filter(|x| x.get().is_some()).count() as u64).sum()
+                s.chunks
+                    .iter()
+                    .filter_map(|c| c.get())
+                    .map(|c| c.iter().filter(|x| x.get().is_some()).count() as u64)
+                    .sum()
             }
         }
     }

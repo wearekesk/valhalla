@@ -8,7 +8,10 @@ use std::time::{Duration, Instant};
 use base64::Engine;
 use bytes::Bytes;
 use reqwest::StatusCode;
-use reqwest::header::{ACCEPT_ENCODING, AUTHORIZATION, CONTENT_ENCODING, CONTENT_RANGE, ETAG, HeaderMap, HeaderValue, IF_MATCH, RANGE, RETRY_AFTER, USER_AGENT};
+use reqwest::header::{
+    ACCEPT_ENCODING, AUTHORIZATION, CONTENT_ENCODING, CONTENT_RANGE, ETAG, HeaderMap, HeaderValue,
+    IF_MATCH, RANGE, RETRY_AFTER, USER_AGENT,
+};
 use tokio::sync::Semaphore;
 
 use crate::failures::is_retryable;
@@ -77,7 +80,9 @@ pub struct HttpClient {
 
 impl std::fmt::Debug for HttpClient {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("HttpClient").field("cfg", &self.cfg).finish_non_exhaustive()
+        f.debug_struct("HttpClient")
+            .field("cfg", &self.cfg)
+            .finish_non_exhaustive()
     }
 }
 
@@ -104,7 +109,9 @@ impl HttpClient {
             h.insert(USER_AGENT, ua);
             b = b.default_headers(h);
         }
-        let client = b.build().map_err(|e| StoreError::Config(format!("HTTP client: {e}")))?;
+        let client = b
+            .build()
+            .map_err(|e| StoreError::Config(format!("HTTP client: {e}")))?;
         let auth = if cfg.user_pw.is_empty() {
             None
         } else {
@@ -115,7 +122,13 @@ impl HttpClient {
             )
         };
         let permits = Semaphore::new(cfg.max_concurrent.max(1));
-        Ok(Self { client, cfg, auth, permits, interrupt: std::sync::RwLock::new(None) })
+        Ok(Self {
+            client,
+            cfg,
+            auth,
+            permits,
+            interrupt: std::sync::RwLock::new(None),
+        })
     }
 
     #[must_use]
@@ -125,15 +138,24 @@ impl HttpClient {
 
     /// `tile_getter_t::set_interrupt`.
     pub fn set_interrupt(&self, interrupt: Option<Interrupt>) {
-        *self.interrupt.write().unwrap_or_else(std::sync::PoisonError::into_inner) = interrupt;
+        *self
+            .interrupt
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = interrupt;
     }
 
     fn interrupt(&self) -> Option<Interrupt> {
-        self.interrupt.read().unwrap_or_else(std::sync::PoisonError::into_inner).clone()
+        self.interrupt
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
     }
 
     fn backoff(&self, attempt: u32) -> Duration {
-        let exp = self.cfg.backoff_base.saturating_mul(1u32 << attempt.min(16));
+        let exp = self
+            .cfg
+            .backoff_base
+            .saturating_mul(1u32 << attempt.min(16));
         let cap = exp.min(self.cfg.backoff_cap);
         // full jitter
         cap.mul_f64(fastrand::f64())
@@ -145,9 +167,16 @@ impl HttpClient {
     /// # Errors
     /// Non-2xx status, transport failure, deadline exceeded or interrupt.
     pub async fn get(&self, req: &HttpRequest<'_>) -> Result<HttpResponse, StoreError> {
-        let _permit = self.permits.acquire().await.map_err(|_| StoreError::Config("HTTP client closed".into()))?;
+        let _permit = self
+            .permits
+            .acquire()
+            .await
+            .map_err(|_| StoreError::Config("HTTP client closed".into()))?;
         let deadline = Instant::now() + self.cfg.total_timeout;
-        let fail = |code: u16| StoreError::Http { code, url: req.url.to_string() };
+        let fail = |code: u16| StoreError::Http {
+            code,
+            url: req.url.to_string(),
+        };
         let mut attempt = 0u32;
         loop {
             let remaining = deadline.saturating_duration_since(Instant::now());
@@ -212,20 +241,36 @@ impl HttpClient {
         let status = resp.status();
         let code = status.as_u16();
         if !status.is_success() {
-            let after = if status == StatusCode::TOO_MANY_REQUESTS || status == StatusCode::SERVICE_UNAVAILABLE {
+            let after = if status == StatusCode::TOO_MANY_REQUESTS
+                || status == StatusCode::SERVICE_UNAVAILABLE
+            {
                 resp.headers().get(RETRY_AFTER).and_then(parse_retry_after)
             } else {
                 None
             };
-            return if is_retryable(code) { Attempt::Retry(code, after) } else { Attempt::Status(code) };
+            return if is_retryable(code) {
+                Attempt::Retry(code, after)
+            } else {
+                Attempt::Status(code)
+            };
         }
         let h = resp.headers();
-        let text = |k| h.get(k).and_then(|v: &HeaderValue| v.to_str().ok()).map(str::to_string);
+        let text = |k| {
+            h.get(k)
+                .and_then(|v: &HeaderValue| v.to_str().ok())
+                .map(str::to_string)
+        };
         let etag = text(ETAG);
         let content_range = text(CONTENT_RANGE);
         let content_encoding = text(CONTENT_ENCODING);
         match resp.bytes().await {
-            Ok(body) => Attempt::Done(HttpResponse { status: code, body, etag, content_range, content_encoding }),
+            Ok(body) => Attempt::Done(HttpResponse {
+                status: code,
+                body,
+                etag,
+                content_range,
+                content_encoding,
+            }),
             // truncated body (connection closed before Content-Length) is a transport error
             Err(e) => {
                 tracing::debug!("reading body of {} failed: {e}", req.url);
@@ -251,7 +296,10 @@ fn parse_retry_after(v: &HeaderValue) -> Option<Duration> {
         return Some(Duration::from_secs(secs));
     }
     let when = httpdate::parse_http_date(s).ok()?;
-    Some(when.duration_since(std::time::SystemTime::now()).unwrap_or(Duration::ZERO))
+    Some(
+        when.duration_since(std::time::SystemTime::now())
+            .unwrap_or(Duration::ZERO),
+    )
 }
 
 /// Parses `bytes start-end/total` (`total` may be `*`).
@@ -260,7 +308,11 @@ pub fn parse_content_range(v: &str) -> Option<(u64, u64, Option<u64>)> {
     let rest = v.trim().strip_prefix("bytes")?.trim_start();
     let (range, total) = rest.split_once('/')?;
     let (a, b) = range.split_once('-')?;
-    let total = if total.trim() == "*" { None } else { Some(total.trim().parse().ok()?) };
+    let total = if total.trim() == "*" {
+        None
+    } else {
+        Some(total.trim().parse().ok()?)
+    };
     Some((a.trim().parse().ok()?, b.trim().parse().ok()?, total))
 }
 
@@ -270,16 +322,30 @@ mod tests {
 
     #[test]
     fn content_range_parsing() {
-        assert_eq!(parse_content_range("bytes 0-511/2048"), Some((0, 511, Some(2048))));
+        assert_eq!(
+            parse_content_range("bytes 0-511/2048"),
+            Some((0, 511, Some(2048)))
+        );
         assert_eq!(parse_content_range("bytes 10-19/*"), Some((10, 19, None)));
         assert_eq!(parse_content_range("items 0-1/2"), None);
-        assert_eq!(parse_retry_after(&HeaderValue::from_static("3")), Some(Duration::from_secs(3)));
-        assert_eq!(parse_retry_after(&HeaderValue::from_static("Wed, 21 Oct 2015 07:28:00 GMT")), Some(Duration::ZERO));
+        assert_eq!(
+            parse_retry_after(&HeaderValue::from_static("3")),
+            Some(Duration::from_secs(3))
+        );
+        assert_eq!(
+            parse_retry_after(&HeaderValue::from_static("Wed, 21 Oct 2015 07:28:00 GMT")),
+            Some(Duration::ZERO)
+        );
     }
 
     #[test]
     fn client_builds_with_ring_provider() {
-        HttpClient::new(HttpConfig { user_agent: "x".into(), user_pw: "a:b".into(), ..HttpConfig::default() }).unwrap();
+        HttpClient::new(HttpConfig {
+            user_agent: "x".into(),
+            user_pw: "a:b".into(),
+            ..HttpConfig::default()
+        })
+        .unwrap();
         assert!(rustls::crypto::CryptoProvider::get_default().is_some());
     }
 }

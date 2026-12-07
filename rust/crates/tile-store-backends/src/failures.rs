@@ -42,7 +42,9 @@ impl FailedDownloads {
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<GraphId, u16>> {
-        self.inner.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+        self.inner
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 }
 
@@ -53,7 +55,10 @@ mod tests {
     #[test]
     fn clear_retryable_keeps_permanent_failures() {
         let f = FailedDownloads::default();
-        for (i, code) in [0u16, 404, 408, 429, 500, 501, 502, 503, 504, 401].into_iter().enumerate() {
+        for (i, code) in [0u16, 404, 408, 429, 500, 501, 502, 503, 504, 401]
+            .into_iter()
+            .enumerate()
+        {
             f.record(GraphId::new(u32::try_from(i).unwrap(), 2, 0), code);
         }
         f.clear_retryable();

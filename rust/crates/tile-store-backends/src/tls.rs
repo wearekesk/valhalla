@@ -13,7 +13,9 @@ pub fn ensure_crypto_provider() {
         if rustls::crypto::CryptoProvider::get_default().is_none() {
             // ring lacks post-quantum key exchange; it is still the one C crypto dep we allow
             #[allow(deprecated)]
-            let _ = rustls::crypto::CryptoProvider::install_default(rustls::crypto::ring::default_provider());
+            let _ = rustls::crypto::CryptoProvider::install_default(
+                rustls::crypto::ring::default_provider(),
+            );
         }
     });
 }

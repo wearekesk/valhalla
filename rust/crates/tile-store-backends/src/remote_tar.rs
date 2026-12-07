@@ -27,7 +27,12 @@ pub struct RangeBody {
 /// (checking `Content-Range` where available), map a failed `If-Match` precondition or a changed
 /// `ETag` to `TilesetChanged`, and report 404s as `Http { code: 404 }`.
 pub trait RangeFetcher: Send + Sync + 'static {
-    fn fetch(&self, offset: u64, size: u64, if_match: Option<String>) -> BoxFuture<'_, Result<RangeBody, StoreError>>;
+    fn fetch(
+        &self,
+        offset: u64,
+        size: u64,
+        if_match: Option<String>,
+    ) -> BoxFuture<'_, Result<RangeBody, StoreError>>;
     fn location(&self) -> String;
 }
 
@@ -63,11 +68,22 @@ fn registry() -> &'static Mutex<HashMap<String, Arc<RemoteIndex>>> {
 
 /// Drops the process-wide cached index for `location` (config reload to a new tileset object).
 pub fn forget_index(location: &str) {
-    registry().lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(location);
+    registry()
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .remove(location);
 }
 
 fn sanitize_etag(etag: &str) -> String {
-    etag.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' }).collect()
+    etag.chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect()
 }
 
 fn index_cache_path(dir: &Path, etag: &str) -> PathBuf {
@@ -92,13 +108,23 @@ pub(crate) fn save_atomic(path: &Path, data: &[u8]) -> std::io::Result<()> {
 /// # Errors
 /// Transport failures, an invalid first header, a first entry that is not `index.bin`, or an
 /// empty index (same messages as C++).
-pub async fn load_index_shared(fetcher: &dyn RangeFetcher, cache_dir: Option<&Path>, probe_build_id: bool) -> Result<Arc<RemoteIndex>, StoreError> {
+pub async fn load_index_shared(
+    fetcher: &dyn RangeFetcher,
+    cache_dir: Option<&Path>,
+    probe_build_id: bool,
+) -> Result<Arc<RemoteIndex>, StoreError> {
     let loc = fetcher.location();
-    if let Some(ix) = registry().lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(&loc) {
+    if let Some(ix) = registry()
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .get(&loc)
+    {
         return Ok(ix.clone());
     }
     let ix = Arc::new(load_index(fetcher, cache_dir, probe_build_id).await?);
-    let mut reg = registry().lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut reg = registry()
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     Ok(reg.entry(loc).or_insert(ix).clone())
 }
 
@@ -106,12 +132,18 @@ pub async fn load_index_shared(fetcher: &dyn RangeFetcher, cache_dir: Option<&Pa
 ///
 /// # Errors
 /// See [`load_index_shared`].
-pub async fn load_index(fetcher: &dyn RangeFetcher, cache_dir: Option<&Path>, probe_build_id: bool) -> Result<RemoteIndex, StoreError> {
+pub async fn load_index(
+    fetcher: &dyn RangeFetcher,
+    cache_dir: Option<&Path>,
+    probe_build_id: bool,
+) -> Result<RemoteIndex, StoreError> {
     let url = fetcher.location();
     let first = fetcher.fetch(0, BLOCK as u64, None).await?;
     let h = Header(&first.body);
     if first.body.len() != BLOCK || !h.verify() {
-        return Err(StoreError::Integrity(format!("The first file's tar header is not valid at {url}")));
+        return Err(StoreError::Integrity(format!(
+            "The first file's tar header is not valid at {url}"
+        )));
     }
     if h.name() != INDEX_FILE {
         return Err(StoreError::Integrity(format!(
@@ -122,7 +154,9 @@ pub async fn load_index(fetcher: &dyn RangeFetcher, cache_dir: Option<&Path>, pr
     let etag = first.etag.clone();
 
     let cached = match (cache_dir, &etag) {
-        (Some(dir), Some(tag)) => std::fs::read(index_cache_path(dir, tag)).ok().filter(|b| b.len() as u64 == size),
+        (Some(dir), Some(tag)) => std::fs::read(index_cache_path(dir, tag))
+            .ok()
+            .filter(|b| b.len() as u64 == size),
         _ => None,
     };
     let body = if let Some(b) = cached {
@@ -131,16 +165,20 @@ pub async fn load_index(fetcher: &dyn RangeFetcher, cache_dir: Option<&Path>, pr
     } else {
         let resp = fetcher.fetch(BLOCK as u64, size, etag.clone()).await?;
         if let (Some(dir), Some(tag)) = (cache_dir, &etag)
-            && let Err(e) = save_atomic(&index_cache_path(dir, tag), &resp.body) {
-                warn!("failed to persist the remote tar index: {e}");
-            }
+            && let Err(e) = save_atomic(&index_cache_path(dir, tag), &resp.body)
+        {
+            warn!("failed to persist the remote tar index: {e}");
+        }
         resp.body
     };
 
     let mut entries = HashMap::new();
     let mut dropped = 0;
     for (id, off, sz) in parse_index(&body) {
-        if first.total.is_some_and(|t| off.saturating_add(u64::from(sz)) > t) {
+        if first
+            .total
+            .is_some_and(|t| off.saturating_add(u64::from(sz)) > t)
+        {
             dropped += 1;
             continue;
         }
@@ -150,19 +188,32 @@ pub async fn load_index(fetcher: &dyn RangeFetcher, cache_dir: Option<&Path>, pr
         warn!("{dropped} index entries point past the end of {url}");
     }
     if entries.is_empty() {
-        return Err(StoreError::Integrity(format!("The 'index.bin' doesn't contain any data at {url}")));
+        return Err(StoreError::Integrity(format!(
+            "The 'index.bin' doesn't contain any data at {url}"
+        )));
     }
 
-    let mut index = RemoteIndex { entries, etag, total: first.total, build_id: None, dropped_entries: dropped };
+    let mut index = RemoteIndex {
+        entries,
+        etag,
+        total: first.total,
+        build_id: None,
+        dropped_entries: dropped,
+    };
     if probe_build_id
-        && let Some(&(off, sz)) = index.entries.iter().min_by_key(|(id, _)| **id).map(|(_, v)| v) {
-            let n = u64::from(sz).min(header::GRAPH_TILE_HEADER_SIZE as u64);
-            match fetcher.fetch(off, n, index.etag.clone()).await {
-                Ok(r) => index.build_id = header::build_id(&r.body),
-                Err(StoreError::TilesetChanged) => return Err(StoreError::TilesetChanged),
-                Err(e) => warn!("could not probe the tileset build id at {url}: {e}"),
-            }
+        && let Some(&(off, sz)) = index
+            .entries
+            .iter()
+            .min_by_key(|(id, _)| **id)
+            .map(|(_, v)| v)
+    {
+        let n = u64::from(sz).min(header::GRAPH_TILE_HEADER_SIZE as u64);
+        match fetcher.fetch(off, n, index.etag.clone()).await {
+            Ok(r) => index.build_id = header::build_id(&r.body),
+            Err(StoreError::TilesetChanged) => return Err(StoreError::TilesetChanged),
+            Err(e) => warn!("could not probe the tileset build id at {url}: {e}"),
         }
+    }
     Ok(index)
 }
 
@@ -170,10 +221,16 @@ pub async fn load_index(fetcher: &dyn RangeFetcher, cache_dir: Option<&Path>, pr
 ///
 /// # Errors
 /// Whatever the fetcher reports.
-pub async fn fetch_tile(fetcher: &dyn RangeFetcher, index: &RemoteIndex, id: GraphId) -> Result<Option<TileBytes>, StoreError> {
+pub async fn fetch_tile(
+    fetcher: &dyn RangeFetcher,
+    index: &RemoteIndex,
+    id: GraphId,
+) -> Result<Option<TileBytes>, StoreError> {
     let Some(&(off, size)) = index.entries.get(&id.tile_base()) else {
         return Ok(None);
     };
-    let r = fetcher.fetch(off, u64::from(size), index.etag.clone()).await?;
+    let r = fetcher
+        .fetch(off, u64::from(size), index.etag.clone())
+        .await?;
     Ok(Some(r.body))
 }

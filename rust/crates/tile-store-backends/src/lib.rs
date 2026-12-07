@@ -23,5 +23,6 @@ pub mod tls;
 pub mod upload;
 
 pub use provisional::{
-    AsyncTileSource, DirSource, GraphId, SourceInfo, SourceKind, StoreError, TileBytes, TileKey, TileSource,
+    AsyncTileSource, DirSource, GraphId, SourceInfo, SourceKind, StoreError, TileBytes, TileKey,
+    TileSource,
 };

@@ -40,18 +40,28 @@ fn get_bool(v: &Value, path: &str) -> Result<Option<bool>, StoreError> {
         Some(Value::String(s)) => match s.trim() {
             "true" | "1" => Ok(Some(true)),
             "false" | "0" => Ok(Some(false)),
-            other => Err(StoreError::Config(format!("mjolnir.{path}: '{other}' is not a bool"))),
+            other => Err(StoreError::Config(format!(
+                "mjolnir.{path}: '{other}' is not a bool"
+            ))),
         },
-        Some(other) => Err(StoreError::Config(format!("mjolnir.{path}: {other} is not a bool"))),
+        Some(other) => Err(StoreError::Config(format!(
+            "mjolnir.{path}: {other} is not a bool"
+        ))),
     }
 }
 
 fn get_u64(v: &Value, path: &str) -> Result<Option<u64>, StoreError> {
     match lookup(v, path) {
         None | Some(Value::Null) => Ok(None),
-        Some(Value::Number(n)) => n.as_u64().map(Some).ok_or_else(|| StoreError::Config(format!("mjolnir.{path}: {n} is not an unsigned integer"))),
-        Some(Value::String(s)) => s.trim().parse().map(Some).map_err(|_| StoreError::Config(format!("mjolnir.{path}: '{s}' is not an unsigned integer"))),
-        Some(other) => Err(StoreError::Config(format!("mjolnir.{path}: {other} is not an unsigned integer"))),
+        Some(Value::Number(n)) => n.as_u64().map(Some).ok_or_else(|| {
+            StoreError::Config(format!("mjolnir.{path}: {n} is not an unsigned integer"))
+        }),
+        Some(Value::String(s)) => s.trim().parse().map(Some).map_err(|_| {
+            StoreError::Config(format!("mjolnir.{path}: '{s}' is not an unsigned integer"))
+        }),
+        Some(other) => Err(StoreError::Config(format!(
+            "mjolnir.{path}: {other} is not an unsigned integer"
+        ))),
     }
 }
 
@@ -74,27 +84,56 @@ pub struct TileStoreConfig {
 impl TileStoreConfig {
     fn parse(v: &Value) -> Result<Self, StoreError> {
         let p = |k: &str| format!("tile_store.{k}");
-        let store_type = StoreType::parse(&get_str(v, &p("type")).ok_or_else(|| StoreError::Config("mjolnir.tile_store.type is required".into()))?)?;
+        let store_type =
+            StoreType::parse(&get_str(v, &p("type")).ok_or_else(|| {
+                StoreError::Config("mjolnir.tile_store.type is required".into())
+            })?)?;
         let credentials = match lookup(v, &p("credentials")) {
             None | Some(Value::Null) => Credentials::Env,
             Some(Value::String(s)) => match s.as_str() {
                 "env" => Credentials::Env,
-                "profile" => Credentials::Profile(non_empty(get_str(v, &p("profile"))).or_else(|| std::env::var("AWS_PROFILE").ok()).unwrap_or_else(|| "default".into())),
+                "profile" => Credentials::Profile(
+                    non_empty(get_str(v, &p("profile")))
+                        .or_else(|| std::env::var("AWS_PROFILE").ok())
+                        .unwrap_or_else(|| "default".into()),
+                ),
                 "anonymous" | "none" => Credentials::Anonymous,
-                other => return Err(StoreError::Config(format!("mjolnir.tile_store.credentials: unknown '{other}'"))),
+                other => {
+                    return Err(StoreError::Config(format!(
+                        "mjolnir.tile_store.credentials: unknown '{other}'"
+                    )));
+                }
             },
             Some(obj @ Value::Object(_)) => {
                 if let Some(sa) = get_str(obj, "service_account_path") {
                     Credentials::ServiceAccountPath(sa)
                 } else {
                     Credentials::Explicit {
-                        access_key_id: get_str(obj, "access_key_id").or_else(|| get_str(obj, "account")).ok_or_else(|| StoreError::Config("mjolnir.tile_store.credentials.access_key_id is required".into()))?,
-                        secret_access_key: get_str(obj, "secret_access_key").or_else(|| get_str(obj, "access_key")).ok_or_else(|| StoreError::Config("mjolnir.tile_store.credentials.secret_access_key is required".into()))?,
+                        access_key_id: get_str(obj, "access_key_id")
+                            .or_else(|| get_str(obj, "account"))
+                            .ok_or_else(|| {
+                                StoreError::Config(
+                                    "mjolnir.tile_store.credentials.access_key_id is required"
+                                        .into(),
+                                )
+                            })?,
+                        secret_access_key: get_str(obj, "secret_access_key")
+                            .or_else(|| get_str(obj, "access_key"))
+                            .ok_or_else(|| {
+                                StoreError::Config(
+                                    "mjolnir.tile_store.credentials.secret_access_key is required"
+                                        .into(),
+                                )
+                            })?,
                         session_token: get_str(obj, "session_token"),
                     }
                 }
             }
-            Some(other) => return Err(StoreError::Config(format!("mjolnir.tile_store.credentials: unexpected {other}"))),
+            Some(other) => {
+                return Err(StoreError::Config(format!(
+                    "mjolnir.tile_store.credentials: unexpected {other}"
+                )));
+            }
         };
         let total_timeout = get_u64(v, &p("total_timeout_ms"))?.map(Duration::from_millis);
         Ok(Self {
@@ -110,7 +149,8 @@ impl TileStoreConfig {
                 max_retries: get_u64(v, &p("max_retries"))?.and_then(|n| usize::try_from(n).ok()),
                 user_agent: non_empty(get_str(v, "user_agent")),
             },
-            key: get_str(v, &p("key")).ok_or_else(|| StoreError::Config("mjolnir.tile_store.key is required".into()))?,
+            key: get_str(v, &p("key"))
+                .ok_or_else(|| StoreError::Config("mjolnir.tile_store.key is required".into()))?,
             local_cache_dir: non_empty(get_str(v, &p("local_cache_dir"))).map(PathBuf::from),
             local_cache_max_bytes: get_u64(v, &p("local_cache_max_bytes"))?.unwrap_or(10 << 30),
             memory_cache_max_bytes: get_u64(v, &p("memory_cache_max_bytes"))?.unwrap_or(256 << 20),
@@ -201,7 +241,10 @@ pub struct ResolvedStore {
 
 impl std::fmt::Debug for ResolvedStore {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("ResolvedStore").field("resolved", &self.resolved).field("source", &self.source.describe()).finish_non_exhaustive()
+        f.debug_struct("ResolvedStore")
+            .field("resolved", &self.resolved)
+            .field("source", &self.source.describe())
+            .finish_non_exhaustive()
     }
 }
 
@@ -218,7 +261,9 @@ impl ResolvedStore {
 }
 
 fn with_traffic(cfg: &MjolnirStorageConfig, graph: Arc<dyn TileSource>) -> Arc<dyn TileSource> {
-    let Some(p) = &cfg.traffic_extract else { return graph };
+    let Some(p) = &cfg.traffic_extract else {
+        return graph;
+    };
     match TrafficTarSource::open(p) {
         Ok(Some(t)) => Arc::new(ChainSource::new(vec![graph, Arc::new(t)])),
         Ok(None) => graph,
@@ -234,8 +279,17 @@ fn with_traffic(cfg: &MjolnirStorageConfig, graph: Arc<dyn TileSource>) -> Arc<d
 ///
 /// # Errors
 /// Remote setup failures (index load, `id.txt` URL mismatch, bad `tile_store`).
-pub fn resolve(cfg: &MjolnirStorageConfig, rt: &Arc<IoRuntime>) -> Result<ResolvedStore, StoreError> {
-    let done = |source, resolved| ResolvedStore { source, resolved, cache: cfg.cache, http: None, object: None };
+pub fn resolve(
+    cfg: &MjolnirStorageConfig,
+    rt: &Arc<IoRuntime>,
+) -> Result<ResolvedStore, StoreError> {
+    let done = |source, resolved| ResolvedStore {
+        source,
+        resolved,
+        cache: cfg.cache,
+        http: None,
+        object: None,
+    };
 
     if let Some(extract) = &cfg.tile_extract {
         match TarSource::open(extract, cfg.traffic_extract.as_deref(), cfg.scan_tar) {
@@ -270,11 +324,19 @@ pub fn resolve(cfg: &MjolnirStorageConfig, rt: &Arc<IoRuntime>) -> Result<Resolv
         return Ok(r);
     }
 
-    let dir = cfg.tile_dir.as_ref().map(|d| Arc::new(DirSource::new(d.clone())) as Arc<dyn TileSource>);
+    let dir = cfg
+        .tile_dir
+        .as_ref()
+        .map(|d| Arc::new(DirSource::new(d.clone())) as Arc<dyn TileSource>);
     let Some(url) = &cfg.tile_url else {
-        return Ok(if let Some(d) = dir { done(with_traffic(cfg, d), Resolved::Dir) } else {
+        return Ok(if let Some(d) = dir {
+            done(with_traffic(cfg, d), Resolved::Dir)
+        } else {
             warn!("no tile_extract, tile_store, tile_dir or tile_url configured");
-            done(with_traffic(cfg, Arc::new(ChainSource::new(Vec::new()))), Resolved::Nothing)
+            done(
+                with_traffic(cfg, Arc::new(ChainSource::new(Vec::new()))),
+                Resolved::Nothing,
+            )
         });
     };
     let opts = HttpSourceOptions {
@@ -288,7 +350,10 @@ pub fn resolve(cfg: &MjolnirStorageConfig, rt: &Arc<IoRuntime>) -> Result<Resolv
     let http = Arc::new(rt.run(HttpSource::connect(opts))?);
     let remote: Arc<dyn TileSource> = Arc::new(BlockingAdapter::new(http.clone(), rt.clone()));
     let (graph, resolved) = match dir {
-        Some(d) => (Arc::new(ChainSource::new(vec![d, remote])) as Arc<dyn TileSource>, Resolved::DirAndUrl),
+        Some(d) => (
+            Arc::new(ChainSource::new(vec![d, remote])) as Arc<dyn TileSource>,
+            Resolved::DirAndUrl,
+        ),
         None => (remote, Resolved::Url),
     };
     let mut r = done(with_traffic(cfg, graph), resolved);
@@ -330,9 +395,13 @@ mod tests {
         let d = MjolnirStorageConfig::from_json(&json!({})).unwrap();
         assert_eq!(d.cache.kind, CacheKind::Flat);
         assert_eq!(d.cache.max_cache_size, DEFAULT_MAX_CACHE_SIZE);
-        let simple = MjolnirStorageConfig::from_json(&json!({"use_simple_mem_cache": true})).unwrap();
+        let simple =
+            MjolnirStorageConfig::from_json(&json!({"use_simple_mem_cache": true})).unwrap();
         assert_eq!(simple.cache.kind, CacheKind::Simple);
-        let global = MjolnirStorageConfig::from_json(&json!({"use_simple_mem_cache": true, "global_synchronized_cache": true})).unwrap();
+        let global = MjolnirStorageConfig::from_json(
+            &json!({"use_simple_mem_cache": true, "global_synchronized_cache": true}),
+        )
+        .unwrap();
         assert_eq!(global.cache.kind, CacheKind::Flat);
         assert!(MjolnirStorageConfig::from_json(&json!({"use_lru_mem_cache": "maybe"})).is_err());
         assert!(MjolnirStorageConfig::from_json(&json!({"tile_store": {"type": "ftp"}})).is_err());

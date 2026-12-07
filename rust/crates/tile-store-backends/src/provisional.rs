@@ -29,7 +29,9 @@ pub struct GraphId {
 
 impl Default for GraphId {
     fn default() -> Self {
-        Self { value: K_INVALID_GRAPH_ID }
+        Self {
+            value: K_INVALID_GRAPH_ID,
+        }
     }
 }
 
@@ -66,7 +68,9 @@ impl GraphId {
 
     #[must_use]
     pub const fn tile_base(self) -> Self {
-        Self { value: self.value & 0x1ff_ffff }
+        Self {
+            value: self.value & 0x1ff_ffff,
+        }
     }
 
     #[must_use]
@@ -132,7 +136,10 @@ impl Clone for StoreError {
                 path: path.clone(),
                 source: std::io::Error::new(source.kind(), source.to_string()),
             },
-            Self::Http { code, url } => Self::Http { code: *code, url: url.clone() },
+            Self::Http { code, url } => Self::Http {
+                code: *code,
+                url: url.clone(),
+            },
             Self::Integrity(s) => Self::Integrity(s.clone()),
             Self::TilesetChanged => Self::TilesetChanged,
             Self::Config(s) => Self::Config(s.clone()),
@@ -149,7 +156,10 @@ impl StoreError {
     }
 
     pub(crate) fn io(path: impl Into<String>, source: std::io::Error) -> Self {
-        Self::Io { path: path.into(), source }
+        Self::Io {
+            path: path.into(),
+            source,
+        }
     }
 }
 
@@ -237,11 +247,15 @@ impl TileSource for DirSource {
                 if !id.is_valid() || id.level() > u32::from(MAX_LEVEL) {
                     return Ok(None);
                 }
-                let path = self.root.join(file_suffix(id.tile_base(), SUFFIX_NON_COMPRESSED)?);
+                let path = self
+                    .root
+                    .join(file_suffix(id.tile_base(), SUFFIX_NON_COMPRESSED)?);
                 if let Some(b) = Self::read_opt(&path)? {
                     return Ok(Some(crate::integrity::aligned(&b)));
                 }
-                let gz = self.root.join(file_suffix(id.tile_base(), SUFFIX_COMPRESSED)?);
+                let gz = self
+                    .root
+                    .join(file_suffix(id.tile_base(), SUFFIX_COMPRESSED)?);
                 match Self::read_opt(&gz)? {
                     Some(b) => crate::integrity::gunzip(&b).map(Some),
                     None => Ok(None),
@@ -258,8 +272,12 @@ impl TileSource for DirSource {
 
     fn contains(&self, key: TileKey) -> Option<bool> {
         let TileKey::Graph(id) = key else { return None };
-        let a = self.root.join(file_suffix(id.tile_base(), SUFFIX_NON_COMPRESSED).ok()?);
-        let b = self.root.join(file_suffix(id.tile_base(), SUFFIX_COMPRESSED).ok()?);
+        let a = self
+            .root
+            .join(file_suffix(id.tile_base(), SUFFIX_NON_COMPRESSED).ok()?);
+        let b = self
+            .root
+            .join(file_suffix(id.tile_base(), SUFFIX_COMPRESSED).ok()?);
         Some(a.exists() || b.exists())
     }
 
@@ -294,7 +312,9 @@ impl TileSource for DirSource {
 }
 
 fn walk(dir: &std::path::Path, root: &std::path::Path, out: &mut Vec<GraphId>) {
-    let Ok(rd) = std::fs::read_dir(dir) else { return };
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return;
+    };
     for entry in rd.flatten() {
         let p = entry.path();
         if p.is_dir() {
