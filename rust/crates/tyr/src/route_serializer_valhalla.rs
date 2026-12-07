@@ -17,7 +17,7 @@ use proto::trip_leg::PathCost;
 use proto::turn_lane::State as TurnLaneState;
 use proto::{Api, Costing, Options, TripLeg, TripSignElement, costing, location};
 
-use crate::conversions::{
+use worker::conversions::{
     location_side_of_street_enum_name, location_type_enum_name, options_units_enum_name,
 };
 use crate::etp;

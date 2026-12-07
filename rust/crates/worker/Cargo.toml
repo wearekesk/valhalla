@@ -14,6 +14,7 @@ baldr = { path = "../baldr" }
 config = { path = "../config" }
 errors = { path = "../errors" }
 midgard = { path = "../midgard" }
+odin = { path = "../odin" }
 proto = { path = "../proto" }
 sif = { path = "../sif" }
 prost.workspace = true
@@ -22,6 +23,3 @@ tracing.workspace = true
 
 [dev-dependencies]
 thor = { path = "../thor" }
-
-[build-dependencies]
-serde_json.workspace = true

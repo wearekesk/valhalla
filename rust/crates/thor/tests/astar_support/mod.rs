@@ -365,11 +365,12 @@ pub fn make_config(tile_dir: &std::path::Path) -> config::Config {
     common::test_make_config(tile_dir.to_str().unwrap(), &[], &[])
 }
 
-/// `route_tester`: loki route + thor route on a config (odin narration has no Rust port yet).
+/// `route_tester`: `ParseApi`, loki route, thor route and odin narrate on a config.
 pub struct RouteTester {
     pub reader: Arc<GraphReader>,
     pub loki: loki::worker::LokiWorker,
     pub thor: ThorWorker,
+    pub odin: odin::OdinWorker,
 }
 
 impl RouteTester {
@@ -382,39 +383,49 @@ impl RouteTester {
         );
         let loki = loki::worker::LokiWorker::new(conf, Arc::clone(&reader), deps).unwrap();
         let thor = ThorWorker::new(conf, Some(Arc::clone(&reader))).unwrap();
-        Self { reader, loki, thor }
+        let odin = odin::OdinWorker::new(conf);
+        Self {
+            reader,
+            loki,
+            thor,
+            odin,
+        }
     }
 
     pub fn test(&mut self, request: &str) -> Result<Api, errors::ValhallaError> {
-        let mut api = common::parse_route_request(request);
-        self.loki.route(&mut api)?;
-        let r = self.thor.route(&mut api);
+        let mut api = Api::default();
+        if let Err(e) = worker::parse_api(request, proto::options::Action::Route, &mut api) {
+            panic!("{e}");
+        }
+        let r = self
+            .loki
+            .route(&mut api)
+            .and_then(|()| self.thor.route(&mut api))
+            .and_then(|()| self.odin.narrate(&mut api));
         self.loki.cleanup();
         self.thor.cleanup();
         r.map(|()| api)
     }
 }
 
-/// The street names of the edges of a trip leg, consecutive duplicates collapsed (an
-/// approximation of the odin maneuver street names). Turn channel edges are skipped: odin's
-/// `CombineTurnChannelManeuver` folds them into the maneuver of the street they lead to.
-pub fn leg_street_names(leg: &proto::TripLeg) -> Vec<String> {
-    let mut names: Vec<String> = Vec::new();
-    for node in &leg.node {
-        if let Some(edge) = &node.edge {
-            if edge.r#use == proto::trip_leg::Use::KTurnChannelUse as i32 {
-                continue;
-            }
-            let name = edge
-                .name
+/// The street names of every maneuver of the first route, each maneuver's names joined by
+/// spaces, as the C++ tests collect them.
+pub fn maneuver_names(api: &Api) -> Vec<String> {
+    api.directions.as_ref().unwrap().routes[0]
+        .legs
+        .iter()
+        .flat_map(|leg| &leg.maneuver)
+        .map(|m| {
+            m.street_name
                 .iter()
-                .map(|n| n.value.clone())
+                .map(|n| n.value.as_str())
                 .collect::<Vec<_>>()
-                .join(" ");
-            if names.last() != Some(&name) {
-                names.push(name);
-            }
-        }
-    }
-    names
+                .join(" ")
+        })
+        .collect()
+}
+
+/// The number of maneuvers of the first leg of the first route.
+pub fn maneuver_count(api: &Api) -> usize {
+    api.directions.as_ref().unwrap().routes[0].legs[0].maneuver.len()
 }

@@ -1441,30 +1441,23 @@ fn voice_instructions(
             > SECONDS_BEFORE_VERBAL_TRANSITION_ALERT_INSTRUCTION
                 + APPROXIMATE_VERBAL_PRERANSITION_SECONDS
     {
-        // the alert phrase with its distance is built by odin's narrative builder; without it
-        // the alert instruction is left out
-        #[cfg(feature = "odin-narrative")]
+        if maneuver_index == 1
+            && f64::from(distance_before_verbal_transition_alert_instruction) == distance
         {
-            if maneuver_index == 1
-                && f64::from(distance_before_verbal_transition_alert_instruction) == distance
-            {
-                // the depart maneuver plays both even when it is short
-                distance_before_verbal_transition_alert_instruction = (distance / 2.0) as f32;
-            }
-            let distance_km = distance_before_verbal_transition_alert_instruction / 1000.0;
-            let instruction = odin::form_verbal_alert_approach_instruction(
-                options,
-                distance_km,
-                &maneuver.verbal_transition_alert_instruction,
-            );
-            add_voice_instruction(
-                &instruction,
-                f64::from(distance_before_verbal_transition_alert_instruction),
-                &mut voice_instructions,
-            );
+            // the depart maneuver plays both even when it is short
+            distance_before_verbal_transition_alert_instruction = (distance / 2.0) as f32;
         }
-        #[cfg(not(feature = "odin-narrative"))]
-        let _ = options;
+        let distance_km = distance_before_verbal_transition_alert_instruction / 1000.0;
+        let instruction = odin::form_verbal_alert_approach_instruction(
+            options,
+            distance_km,
+            &maneuver.verbal_transition_alert_instruction,
+        );
+        add_voice_instruction(
+            &instruction,
+            f64::from(distance_before_verbal_transition_alert_instruction),
+            &mut voice_instructions,
+        );
     }
 
     if !maneuver.verbal_pre_transition_instruction.is_empty() {
@@ -1780,7 +1773,7 @@ fn serialize_legs(
                     guidance_view.emplace("data_id", gv.data_id.as_str());
                     guidance_view.emplace(
                         "type",
-                        crate::conversions::guidance_view_type_to_string(gv.r#type),
+                        worker::conversions::guidance_view_type_to_string(gv.r#type),
                     );
                     guidance_view.emplace("base_id", gv.base_id.as_str());
                     let overlay_ids: Array = gv.overlay_ids.iter().map(String::as_str).collect();
@@ -2231,6 +2224,13 @@ mod tests {
         }
     }
 
+    fn en_us() -> Options {
+        Options {
+            has_language: Some(HasLanguage::Language("en-US".into())),
+            ..Default::default()
+        }
+    }
+
     #[test]
     fn voice_instructions_distances_along_the_step() {
         let leg = voice_leg();
@@ -2240,7 +2240,7 @@ mod tests {
         assert!((distance_along_geometry(&prev, &leg, 3000.0, 10) - 277.777_8).abs() < 1e-3);
         assert!((distance_along_geometry(&prev, &leg, 3000.0, 35) - 972.222_2).abs() < 1e-3);
 
-        let v = voice_instructions(&prev, &next, 3000.0, 2, &leg, &Options::default());
+        let v = voice_instructions(&prev, &next, 3000.0, 2, &leg, &en_us());
         let s = v.to_string();
         assert!(s.starts_with(
             r#"[{"distanceAlongGeometry":2990.0,"announcement":"Continue for 2 kilometers.","ssmlAnnouncement":"<speak>Continue for 2 kilometers.<\/speak>"}"#
@@ -2252,13 +2252,16 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "needs odin (D1)"]
     fn voice_instructions_alert_approach() {
         let leg = voice_leg();
         let prev = maneuver_with(108.0, "Drive east.", "", 0, 3);
         let next = maneuver_with(0.0, "Turn left.", "Turn left.", 3, 3);
-        let v = voice_instructions(&prev, &next, 3000.0, 2, &leg, &Options::default());
-        assert_eq!(v.len(), 3);
+        let v = voice_instructions(&prev, &next, 3000.0, 2, &leg, &en_us());
+        assert_eq!(v.len(), 3, "{v}");
+        assert!(
+            v.to_string().contains(r#"{"distanceAlongGeometry":972.2,"announcement":"In 1 kilometer, Turn left.""#),
+            "{v}"
+        );
     }
 
     #[test]

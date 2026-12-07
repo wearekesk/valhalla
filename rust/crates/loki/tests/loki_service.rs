@@ -1,9 +1,8 @@
 //! Port of `test/loki_service.cc`.
 //!
 //! The HTTP round trips (`test_failure_requests`, `test_osrm_failure_requests`,
-//! `test_actions_whitelist`) go through `ParseApi`, `loki_worker_t::work` and the error
-//! serializers of the service crate (Wave 4, D3); they are written here against the worker for
-//! every request whose error is raised by loki, and the remaining ones are ignored.
+//! `test_actions_whitelist`) are ported in `service/tests/loki_service.rs`; here the requests
+//! whose error is raised by loki run against the worker directly.
 
 mod common;
 
@@ -235,15 +234,6 @@ fn loki_service_test_failure_requests() {
         153,
         "Too many shape points: (102). The best paths shape limit is 100",
     );
-}
-
-#[test]
-#[ignore = "needs ParseApi, loki_worker_t::work and the error serializers (service crate, D3)"]
-fn loki_service_test_osrm_failure_requests() {
-    // the same requests as test_failure_requests with "format": "osrm" map the errors to their
-    // osrm_error codes, which is the serializer's job; the codes themselves are covered above
-    let e = ValhallaError::new(154, "250000 meters");
-    assert_eq!(e.osrm_error, "DistanceExceeded");
 }
 
 #[test]

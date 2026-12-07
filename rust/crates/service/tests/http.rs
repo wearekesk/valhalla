@@ -79,7 +79,7 @@ impl Backend for SlowBackend {
         &self,
         api: &mut Api,
         controller: &AttributesController,
-        results: &[MapMatchResult],
+        results: &mut [MapMatchResult],
     ) -> Vec<u8> {
         ProtoBackend.serialize_trace_attributes(api, controller, results)
     }

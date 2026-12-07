@@ -43,7 +43,6 @@ fn edge_names(api: &Api) -> Vec<String> {
 }
 
 /// `Actor.Basic` as the C++ checks it, on the json of odin and tyr.
-#[cfg(feature = "full")]
 #[test]
 fn basic_json() {
     let conf = pine_grove_config();

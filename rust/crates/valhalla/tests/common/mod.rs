@@ -104,7 +104,7 @@ impl Backend for ProtoBackend {
         &self,
         api: &mut Api,
         _controller: &AttributesController,
-        _results: &[MapMatchResult],
+        _results: &mut [MapMatchResult],
     ) -> Vec<u8> {
         pbf(api)
     }

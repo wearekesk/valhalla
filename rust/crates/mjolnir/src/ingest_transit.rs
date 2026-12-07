@@ -1225,7 +1225,7 @@ pub fn stitch_transit(config: &Config, dangling_tiles: &[GraphId]) -> Result<()>
 pub fn read_pbf(file_name: &Path) -> Result<Transit> {
     let buffer = std::fs::read(file_name)
         .map_err(|_| MjolnirError::Runtime(format!("Couldn't load {}", file_name.display())))?;
-    Transit::decode(buffer.as_slice())
+    proto::lenient::decode::<Transit>(&buffer)
         .map_err(|_| MjolnirError::Runtime(format!("Couldn't load {}", file_name.display())))
 }
 

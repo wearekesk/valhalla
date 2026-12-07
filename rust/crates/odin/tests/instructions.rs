@@ -1,5 +1,5 @@
 //! Port of test/instructions.cc. The four `validate_osrm_*` tests serialize through
-//! `tyr::serializeDirections`; tyr depends on odin, so they belong with tyr's tests.
+//! `tyr::serializeDirections` and are in `tyr/tests/instructions.rs`.
 
 mod common;
 

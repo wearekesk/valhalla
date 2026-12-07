@@ -2475,10 +2475,8 @@ dependencies = [
  "config",
  "errors",
  "midgard",
- "prost 0.14.6",
- "prost-types",
+ "prost",
  "proto",
- "protox",
  "regex",
  "serde_json",
  "tracing",
@@ -2755,6 +2753,7 @@ dependencies = [
  "bytes",
  "prost",
  "prost-build",
+ "prost-types",
  "protox",
  "serde",
  "serde_json",
@@ -3794,6 +3793,7 @@ dependencies = [
  "loki",
  "meili",
  "midgard",
+ "odin",
  "prost",
  "proto",
  "serde_json",
@@ -3801,6 +3801,8 @@ dependencies = [
  "tempfile",
  "tile-store",
  "tracing",
+ "tyr",
+ "worker",
 ]
 
 [[package]]
@@ -4235,6 +4237,7 @@ dependencies = [
  "thor",
  "tiff",
  "tracing",
+ "worker",
 ]
 
 [[package]]
@@ -4345,6 +4348,7 @@ dependencies = [
  "serde_json",
  "sif",
  "skadi",
+ "test-utils",
  "thor",
  "tracing",
  "tyr",
@@ -4724,6 +4728,7 @@ dependencies = [
  "config",
  "errors",
  "midgard",
+ "odin",
  "prost",
  "proto",
  "serde_json",

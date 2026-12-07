@@ -2,9 +2,8 @@
 //!
 //! The `make_tile` graph (three ASCII maps built with mjolnir upstream) is rebuilt with the
 //! synthetic tile builder of `tests/common`, so durations are checked against the costing of
-//! that graph rather than the C++ literals. Tests on fixture tilesets go through loki and the
-//! thor worker; odin has no port yet, so maneuver/street-name expectations are checked on the
-//! trip leg edges (the C++ expectations are kept in comments).
+//! that graph rather than the C++ literals. Tests on fixture tilesets go through `ParseApi`,
+//! loki, thor and odin like the C++ `route_tester`.
 #![allow(
     clippy::float_cmp,
     clippy::cast_possible_truncation,
@@ -21,8 +20,8 @@ use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
 
 use astar_support::{
-    AstarTile, RouteTester, astar_tile, fixture_dir, leg_street_names, locate, locate_spec,
-    make_config, make_tile, mode_costing, set_hierarchy_limits, tile_id,
+    AstarTile, RouteTester, astar_tile, fixture_dir, locate, locate_spec, make_config, make_tile,
+    maneuver_count, maneuver_names, mode_costing, set_hierarchy_limits, tile_id,
 };
 use baldr::{
     DirectedEdge, GraphId, GraphTile, K_AUTO_ACCESS, K_INVALID_LABEL, NodeInfo, RoadClass, Surface,
@@ -1275,13 +1274,8 @@ fn astar_test_oneway() {
     let api = t
         .test(r#"{"locations":[{"lat":51.455768530466514,"lon":-2.5954368710517883},{"lat":51.456082740244824,"lon":-2.595050632953644}],"costing":"auto"}"#)
         .unwrap();
-    let trip = api.trip.unwrap();
-    assert_eq!(trip.routes[0].legs.len(), 1);
-    // upstream maneuver street names: {"Quay Street", ""}
-    assert_eq!(
-        leg_street_names(&trip.routes[0].legs[0]),
-        vec!["Quay Street"]
-    );
+    assert_eq!(api.trip.as_ref().unwrap().routes[0].legs.len(), 1);
+    assert_eq!(maneuver_names(&api), ["Quay Street", ""]);
 }
 
 #[test]
@@ -1297,21 +1291,40 @@ fn astar_test_oneway_wrong_way() {
 
 const DEADEND_REQUEST: &str = r#"{"locations":[{"lat":51.45562646682483,"lon":-2.5952598452568054},{"lat":51.455143447135974,"lon":-2.5958767533302307}],"costing":"auto""#;
 
-/// The dead end route: Bell Lane, Small Street, Quay Street (with a u-turn on Quay Street).
-fn check_deadend(api: Api) {
-    let trip = api.trip.unwrap();
-    assert_eq!(trip.routes[0].legs.len(), 1);
-    // upstream maneuver street names: {"Bell Lane", "Small Street", "Quay Street", "", ""}
-    // with the u-turn on Quay Street
-    let names = leg_street_names(&trip.routes[0].legs[0]);
-    assert_eq!(&names[..3], ["Bell Lane", "Small Street", "Quay Street"]);
+/// The dead end route: Bell Lane, Small Street, Quay Street (the u-turn on Quay Street is
+/// optimized away).
+fn check_deadend_names(api: &Api) {
+    assert_eq!(api.trip.as_ref().unwrap().routes[0].legs.len(), 1);
+    assert_eq!(
+        maneuver_names(api),
+        ["Bell Lane", "Small Street", "Quay Street", "", ""]
+    );
+}
+
+/// [`check_deadend_names`] and the u-turn maneuver on Quay Street.
+fn check_deadend(api: &Api) {
+    use proto::directions_leg::maneuver::Type as ManeuverType;
+    check_deadend_names(api);
+    let leg = &api.directions.as_ref().unwrap().routes[0].legs[0];
+    let uturn_street = leg
+        .maneuver
+        .iter()
+        .zip(maneuver_names(api))
+        .filter(|(m, _)| {
+            m.r#type == ManeuverType::KUturnRight as i32
+                || m.r#type == ManeuverType::KUturnLeft as i32
+        })
+        .map(|(_, name)| name)
+        .last()
+        .unwrap_or_default();
+    assert_eq!(uturn_street, "Quay Street", "We did not find the expected u-turn");
 }
 
 #[test]
 #[ignore = "needs whitelion fixture (xtask fixtures)"]
 fn astar_test_deadend() {
     let mut t = tester("whitelion_tiles");
-    check_deadend(t.test(&format!("{DEADEND_REQUEST}}}")).unwrap());
+    check_deadend(&t.test(&format!("{DEADEND_REQUEST}}}")).unwrap());
 }
 
 #[test]
@@ -1321,10 +1334,7 @@ fn astar_test_time_dep_forward_with_current_time() {
     let api = t
         .test(&format!(r#"{DEADEND_REQUEST},"date_time":{{"type":0}}}}"#))
         .unwrap();
-    let trip = api.trip.unwrap();
-    assert_eq!(trip.routes[0].legs.len(), 1, "Should have 1 leg");
-    let names = leg_street_names(&trip.routes[0].legs[0]);
-    assert_eq!(&names[..3], ["Bell Lane", "Small Street", "Quay Street"]);
+    check_deadend_names(&api);
 }
 
 #[test]
@@ -1332,7 +1342,7 @@ fn astar_test_time_dep_forward_with_current_time() {
 fn astar_test_deadend_timedep_forward() {
     let mut t = tester("whitelion_tiles_reverse");
     check_deadend(
-        t.test(&format!(
+        &t.test(&format!(
             r#"{DEADEND_REQUEST},"date_time":{{"type":1,"value":"2019-11-21T11:05"}}}}"#
         ))
         .unwrap(),
@@ -1344,7 +1354,7 @@ fn astar_test_deadend_timedep_forward() {
 fn astar_test_deadend_timedep_reverse() {
     let mut t = tester("whitelion_tiles");
     check_deadend(
-        t.test(&format!(
+        &t.test(&format!(
             r#"{DEADEND_REQUEST},"date_time":{{"type":2,"value":"2019-11-21T11:05"}}}}"#
         ))
         .unwrap(),
@@ -1360,18 +1370,27 @@ fn astar_test_time_restricted_road_bidirectional() {
     let api = t
         .test(r#"{"locations":[{"lat":41.90550,"lon":12.50090},{"lat":41.90477,"lon":12.49914}],"costing":"auto"}"#)
         .unwrap();
-    let trip = api.trip.unwrap();
+    let trip = api.trip.as_ref().unwrap();
     let leg = &trip.routes[0].legs[0];
     assert_eq!(trip.routes[0].legs.len(), 1);
-    // upstream maneuver street names: {"Via Goito", "Via Montebello", ""}
-    assert_eq!(leg_street_names(leg), vec!["Via Goito", "Via Montebello"]);
+    assert_eq!(maneuver_names(&api), ["Via Goito", "Via Montebello", ""]);
     assert!(
         leg.node[1].edge.as_ref().unwrap().has_time_restrictions,
         "Expected leg to have time_restriction"
     );
-    // upstream also checks the serialized JSON: maneuver 0 not time restricted, maneuver 1,
-    // the leg summary and the trip summary time restricted
-    assert!(!leg.node[0].edge.as_ref().unwrap().has_time_restrictions);
+
+    // the json payload
+    let mut api = api;
+    let json: serde_json::Value =
+        serde_json::from_slice(&tyr::serialize_directions(&mut api)).unwrap();
+    let restricted = |key: &str| json.pointer(key) == Some(&serde_json::Value::Bool(true));
+    assert!(
+        !restricted("/trip/legs/0/maneuvers/0/has_time_restrictions"),
+        "Via Goito is marked as time-restricted which is incorrect"
+    );
+    assert!(restricted("/trip/legs/0/maneuvers/1/has_time_restrictions"));
+    assert!(restricted("/trip/legs/0/summary/has_time_restrictions"));
+    assert!(restricted("/trip/summary/has_time_restrictions"));
 }
 
 fn route_on_timerestricted(costing: &str, hour: i16) -> Result<Api, ValhallaError> {
@@ -1440,8 +1459,7 @@ fn test_backtrack_complex_restriction(date_time_type: i32) {
         }
     };
     let api = t.test(request).unwrap();
-    let trip = api.trip.unwrap();
-    let leg = &trip.routes[0].legs[0];
+    let leg = &api.trip.as_ref().unwrap().routes[0].legs[0];
     let correct_shape = match date_time_type {
         0 | 1 => {
             "kggmA_{abeEyDbIaBtCp@Z|d@pYfGdCp]xRnCzArDlB{C`FqDyBwC_BsYmP}KoGsAw@wJmGcUcLo@[qFaDz@aB"
@@ -1455,12 +1473,16 @@ fn test_backtrack_complex_restriction(date_time_type: i32) {
         "Did not find expected shape. Found \n{}\nbut expected \n{correct_shape}",
         leg.shape
     );
-    // upstream maneuver street names: {"Sheares Link", "Bayfront Avenue", "Bayfront Avenue",
-    // "Sheares Link", ""}
-    let names = leg_street_names(leg);
-    assert_eq!(names.first().map(String::as_str), Some("Sheares Link"));
-    assert_eq!(names.last().map(String::as_str), Some("Sheares Link"));
-    assert!(names.iter().any(|n| n == "Bayfront Avenue"));
+    assert_eq!(
+        maneuver_names(&api),
+        [
+            "Sheares Link",
+            "Bayfront Avenue",
+            "Bayfront Avenue",
+            "Sheares Link",
+            ""
+        ]
+    );
 }
 
 /// `test::encoded_shape_equality`: both polyline6 shapes decode to approximately equal points.
@@ -1498,13 +1520,10 @@ fn timed_access_restriction_ny(mode: &str, datetime: &str) -> Api {
     .unwrap()
 }
 
-/// Upstream counts maneuvers: 3 is start (Orchard St), the turn onto the destination street
-/// and the destination; here the distinct street names along the leg are counted instead, as
-/// for the pa routes (3 maneuvers = 2 street names).
 fn three_maneuvers(api: &Api) -> bool {
     let trip = api.trip.as_ref().unwrap();
     assert_eq!(trip.routes[0].legs.len(), 1, "Should have 1 leg");
-    leg_street_names(&trip.routes[0].legs[0]).len() == 2
+    maneuver_count(api) == 3
 }
 
 #[test]
@@ -1575,53 +1594,37 @@ fn timed_conditional_restriction_nh(mode: &str, datetime: &str) -> Result<Api, V
 #[test]
 #[ignore = "needs pa_ar fixture (xtask fixtures)"]
 fn astar_test_timed_no_conditional_restriction_1() {
-    // upstream: 3 maneuvers, "This route should turn R onto Dickinson Ave."
     let api = timed_conditional_restriction_pa("auto", "2018-11-01T06:30");
-    assert_eq!(
-        leg_street_names(&api.trip.unwrap().routes[0].legs[0]).len(),
-        2
-    );
+    assert!(three_maneuvers(&api), "This route should turn R onto Dickinson Ave.");
 }
 
 #[test]
 #[ignore = "needs pa_ar fixture (xtask fixtures)"]
 fn astar_test_timed_no_conditional_restriction_2() {
-    // upstream: 3 maneuvers, "This route should turn R onto Dickinson Ave."
     let api = timed_conditional_restriction_pa("auto", "2018-11-01T10:00");
-    assert_eq!(
-        leg_street_names(&api.trip.unwrap().routes[0].legs[0]).len(),
-        2
-    );
+    assert!(three_maneuvers(&api), "This route should turn R onto Dickinson Ave.");
 }
 
 #[test]
 #[ignore = "needs nh_ar fixture (xtask fixtures)"]
 fn astar_test_timed_no_conditional_restriction_3() {
-    // upstream: at most 3 maneuvers, "This route should turn R onto Old Derry Rd."
     let api = timed_conditional_restriction_nh("truck", "2018-05-02T18:00").unwrap();
-    assert!(leg_street_names(&api.trip.unwrap().routes[0].legs[0]).len() <= 2);
+    assert_eq!(api.trip.as_ref().unwrap().routes[0].legs.len(), 1, "Should have 1 leg");
+    assert!(maneuver_count(&api) <= 3, "This route should turn R onto Old Derry Rd.");
 }
 
 #[test]
 #[ignore = "needs pa_ar fixture (xtask fixtures)"]
 fn astar_test_timed_conditional_restriction_1() {
-    // upstream: not 3 maneuvers, "This route should turn L onto Dickinson Ave."
     let api = timed_conditional_restriction_pa("auto", "2018-11-01T07:00");
-    assert_ne!(
-        leg_street_names(&api.trip.unwrap().routes[0].legs[0]).len(),
-        2
-    );
+    assert!(!three_maneuvers(&api), "This route should turn L onto Dickinson Ave.");
 }
 
 #[test]
 #[ignore = "needs pa_ar fixture (xtask fixtures)"]
 fn astar_test_timed_conditional_restriction_2() {
-    // upstream: not 3 maneuvers, "This route should turn L onto Dickinson Ave."
     let api = timed_conditional_restriction_pa("auto", "2018-11-01T09:00");
-    assert_ne!(
-        leg_street_names(&api.trip.unwrap().routes[0].legs[0]).len(),
-        2
-    );
+    assert!(!three_maneuvers(&api), "This route should turn L onto Dickinson Ave.");
 }
 
 #[test]

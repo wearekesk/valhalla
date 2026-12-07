@@ -2,8 +2,8 @@
 //! every action from a json request (or an already parsed [`Api`]) with loki, thor and odin
 //! workers over one graph reader, cleaning them up between calls.
 //!
-//! The narrative (odin) and the serializers (tyr) are reached through [`Backend`]; with the
-//! `full` feature [`Actor::new`] wires odin's `OdinWorker` and tyr's serializers.
+//! The narrative (odin) and the serializers (tyr) are reached through [`Backend`];
+//! [`Actor::new`] wires odin's `OdinWorker` and tyr's serializers.
 
 use std::sync::Arc;
 
@@ -50,7 +50,7 @@ pub trait Backend: Send {
         &self,
         api: &mut Api,
         controller: &AttributesController,
-        results: &[MapMatchResult],
+        results: &mut [MapMatchResult],
     ) -> Vec<u8>;
     fn serialize_locate(&self, api: &Api, reader: &GraphReader) -> String;
     fn serialize_height(&self, api: &Api, heights: &[f64], ranges: &[f64]) -> String;
@@ -229,10 +229,10 @@ impl Actor {
             }
             Ok(Action::TraceAttributes) => {
                 self.loki.trace(api)?;
-                let results = self.thor.trace_attributes(api)?;
+                let mut results = self.thor.trace_attributes(api)?;
                 Ok(self
                     .backend
-                    .serialize_trace_attributes(api, &self.thor.controller, &results))
+                    .serialize_trace_attributes(api, &self.thor.controller, &mut results))
             }
             Ok(Action::Height) => {
                 let (heights, ranges) = self.loki.height(api)?;
@@ -360,7 +360,6 @@ actions! {
     tile => Tile;
 }
 
-#[cfg(feature = "full")]
 mod full {
     use super::{
         Api, AttributesController, Backend, ContourInterval, GraphReader, GriddedData,
@@ -409,7 +408,7 @@ mod full {
             &self,
             api: &mut Api,
             controller: &AttributesController,
-            results: &[MapMatchResult],
+            results: &mut [MapMatchResult],
         ) -> Vec<u8> {
             tyr::serialize_trace_attributes(api, controller, results)
         }
@@ -441,5 +440,4 @@ mod full {
     }
 }
 
-#[cfg(feature = "full")]
 pub use full::OdinTyr;

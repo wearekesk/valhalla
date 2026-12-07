@@ -1,7 +1,6 @@
 //! Port of `test/thor_worker.cc`: the actor's json of `trace_attributes`, `trace_route` and `route`
-//! on utrecht. It needs odin and tyr (the `full` feature) and the utrecht fixture; the parts
-//! without serialization are in `thor/tests/thor_worker.rs`.
-#![cfg(feature = "full")]
+//! on utrecht. It needs the utrecht fixture; the parts without serialization are in
+//! `thor/tests/thor_worker.rs`.
 
 mod common;
 

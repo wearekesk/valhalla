@@ -18,7 +18,6 @@
 )]
 
 pub mod conversions;
-pub mod locales;
 pub mod parse;
 pub mod pbf;
 pub mod service;
