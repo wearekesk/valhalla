@@ -14,6 +14,8 @@ midgard = { path = "../midgard" }
 baldr = { path = "../baldr" }
 config = { path = "../config" }
 json = { path = "../json" }
+proto = { path = "../proto" }
+prost.workspace = true
 bytemuck = { workspace = true, features = ["derive"] }
 memmap2.workspace = true
 rayon = "1.12"
@@ -28,4 +30,5 @@ flatgeobuf = { version = "7", default-features = false }
 geozero = { version = "0.15", default-features = false, features = ["with-geo"] }
 
 [dev-dependencies]
+rayon = "1.12"
 tempfile.workspace = true

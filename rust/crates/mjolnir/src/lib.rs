@@ -20,7 +20,13 @@
     clippy::similar_names,
     clippy::unreadable_literal,
     clippy::too_many_lines,
-    clippy::module_name_repetitions
+    clippy::module_name_repetitions,
+    // the parser mirrors the C++ state machine: many flags, short loop names, exact float compares
+    clippy::struct_excessive_bools,
+    clippy::many_single_char_names,
+    clippy::float_cmp,
+    clippy::type_complexity,
+    clippy::manual_midpoint
 )]
 
 pub mod error;
