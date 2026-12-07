@@ -1,47 +1,74 @@
-// Valhalla midgard — Geometry primitives for the routing engine.
-//
-// This is the foundation crate: every other midgard module and most
-// baldr/sif/thor modules depend on these types.
-//
-// Migrated from the C++ `valhalla/midgard/` module (~18 headers).
+//! Port of Valhalla's `midgard` module: geometry primitives, tiling, polyline encodings,
+//! file backed sequences and logging.
+//!
+//! Floating point code mirrors the C++ precision of every intermediate (see
+//! [`precision::Precision`]) so results match bit for bit where the C++ is deterministic.
 
-// --- Public modules ---
+#![allow(
+    clippy::approx_constant,
+    clippy::excessive_precision,
+    clippy::float_cmp,
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_sign_loss,
+    clippy::cast_precision_loss,
+    clippy::cast_lossless,
+    clippy::many_single_char_names,
+    clippy::similar_names,
+    clippy::module_name_repetitions,
+    clippy::must_use_candidate,
+    clippy::missing_panics_doc,
+    clippy::missing_errors_doc,
+    clippy::too_many_lines,
+    clippy::too_many_arguments,
+    clippy::return_self_not_must_use,
+    clippy::needless_range_loop,
+    clippy::neg_cmp_op_on_partial_ord,
+    clippy::nonminimal_bool,
+    clippy::upper_case_acronyms,
+    clippy::doc_markdown,
+    clippy::type_complexity
+)]
+
+pub mod aabb2;
+pub mod bg;
 pub mod constants;
-pub mod distance;
+pub mod coord;
+pub mod distanceapproximator;
 pub mod elevation_encoding;
-pub mod encoding;
-pub mod geometry;
+pub mod ellipse;
+pub mod encoded;
+pub mod error;
 pub mod gridded_data;
+pub mod linesegment2;
 pub mod logging;
+pub mod obb2;
+pub mod point2;
+pub mod point_tile_index;
+pub mod pointll;
+pub mod polyline2;
+pub mod precision;
+pub mod random;
 pub mod sequence;
-pub mod tiling;
+pub mod tiles;
 pub mod util;
+pub mod util_core;
+pub mod vector2;
 
-// --- Re-export key types at crate root for convenience ---
-//
-// These mirror the C++ `using` aliases so consumers can write
-// `valhalla_midgard::Point2` instead of `valhalla_midgard::geometry::point2::Point2`.
-
-pub use geometry::aabb2::AABB2;
-pub use geometry::point2::{Point2, Point2d, PointXY, Vector2};
-pub use geometry::pointll::{GeoPoint, PointLL};
-pub use geometry::{Ellipse, IntersectCase, LineSegment2, Polyline2, OBB2};
-pub use sequence::Sequence;
-
-// --- Re-export commonly used sub-modules ---
-pub use distance::DistanceApproximator;
-pub use encoding::{
-    decode_shape5, decode_shape7, encode_shape5, encode_shape7, zigzag_decode_i32,
-    zigzag_encode_i32, ShapeDecoder,
-};
-pub use tiling::{PointTileIndex, TileCoord, Tiles};
-
-// --- Re-export sub-modules for direct path access (C++ style) ---
-pub use encoding as encoded;
-pub use geometry::aabb2;
-pub use geometry::pointll;
-pub use util::{clamp, equal, get_time, get_turn_degree, normalize_degrees, similar};
-
-// --- Logging convenience ---
-#[doc(hidden)]
-pub use logging::{debug, error, info, trace, warn};
+pub use aabb2::AABB2;
+pub use coord::Coord;
+pub use distanceapproximator::DistanceApproximator;
+pub use ellipse::{Ellipse, IntersectCase};
+pub use error::MidgardError;
+pub use gridded_data::GriddedData;
+pub use linesegment2::LineSegment2;
+pub use obb2::OBB2;
+pub use point_tile_index::PointTileIndex;
+pub use point2::{Point2, Point2d, PointXY};
+pub use pointll::{GeoPoint, INVALID_LL, PointLL};
+pub use polyline2::Polyline2;
+pub use precision::Precision;
+pub use sequence::{MemMap, Sequence};
+pub use tiles::{Neighbor, Tiles};
+pub use util_core::{equal, similar};
+pub use vector2::{Vector2, Vector2d, VectorXY};
