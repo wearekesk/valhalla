@@ -755,7 +755,14 @@ pub fn find_edge_with(
                     if forward_directed_edge.forwardaccess() & u32::from(K_VEHICULAR_ACCESS) == 0 {
                         continue;
                     }
-                    return opposing(reader, forward_edge_id, TileEdge { tile: tile.clone(), index: i });
+                    return opposing(
+                        reader,
+                        forward_edge_id,
+                        TileEdge {
+                            tile: tile.clone(),
+                            index: i,
+                        },
+                    );
                 }
             } else if tile
                 .get_names(forward_directed_edge)
@@ -763,7 +770,14 @@ pub fn find_edge_with(
                 .iter()
                 .any(|name| name == way_name)
             {
-                return opposing(reader, forward_edge_id, TileEdge { tile: tile.clone(), index: i });
+                return opposing(
+                    reader,
+                    forward_edge_id,
+                    TileEdge {
+                        tile: tile.clone(),
+                        index: i,
+                    },
+                );
             }
         }
     }
@@ -797,7 +811,13 @@ pub fn find_edge_by_nodes(
             if !ll.is_some_and(|ll| ll.approximately_equal(&begin_ll)) {
                 continue;
             }
-            return (edge_id, TileEdge { tile: tile.clone(), index: i });
+            return (
+                edge_id,
+                TileEdge {
+                    tile: tile.clone(),
+                    index: i,
+                },
+            );
         }
     }
     panic!("Couldnt not find edge for nodes {begin_node_name}, {end_node_name}");

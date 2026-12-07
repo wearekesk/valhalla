@@ -160,7 +160,10 @@ fn parse_nodes_two_phase_way_nodes_fill() {
             assert!(!way_node.node.latlng().is_valid());
             assert_ne!(way_node.node.type_(), NodeType::Gate);
             // endpoint of BD but interior shape point of ABC
-            assert_eq!(way_node.node.intersection(), way_node.way_shape_node_index == 0);
+            assert_eq!(
+                way_node.node.intersection(),
+                way_node.way_shape_node_index == 0
+            );
         }
     }
 

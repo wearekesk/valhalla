@@ -9,8 +9,10 @@ use gurka::detail::map_to_coordinates;
 use gurka::{Map, Relations, buildtiles, find_edge, find_edge_by_nodes};
 use loki::reach::Reach;
 use midgard::pointll::PointLL;
-use proto::costing::{HasFilterClosures, HasOptions, Options as CostingOptions, Type as CostingType};
 use proto::costing::options::HasFlowMask;
+use proto::costing::{
+    HasFilterClosures, HasOptions, Options as CostingOptions, Type as CostingType,
+};
 use sif::costing::CostFactory;
 
 const DEFAULT_SPEED: u32 = 36;
@@ -53,8 +55,24 @@ fn close_bidir_edge(
 ) {
     let start_node = &edge_name[..1];
     let end_node = &edge_name[edge_name.len() - 1..];
-    close_dir_edge(reader, header, index, current, edge_name, start_node, closure_map);
-    close_dir_edge(reader, header, index, current, edge_name, end_node, closure_map);
+    close_dir_edge(
+        reader,
+        header,
+        index,
+        current,
+        edge_name,
+        start_node,
+        closure_map,
+    );
+    close_dir_edge(
+        reader,
+        header,
+        index,
+        current,
+        edge_name,
+        end_node,
+        closure_map,
+    );
 }
 
 /// `SetUpTestSuite` once; the returned guard serializes the tests sharing the traffic tar and
@@ -76,23 +94,45 @@ fn fixture() -> FixtureGuard {
         let speed = DEFAULT_SPEED.to_string();
         let mut ways = gurka::Ways::new();
         for name in [
-            "AB", "BC", "AD", "BE", "CF", "DE", "EF", "DG", "EH", "FI", "GH", "HI", "KL", "LM", "MN", "NO",
+            "AB", "BC", "AD", "BE", "CF", "DE", "EF", "DG", "EH", "FI", "GH", "HI", "KL", "LM",
+            "MN", "NO",
         ] {
-            ways.insert(name.into(), gurka::tags! {"highway" => "primary", "maxspeed" => speed});
+            ways.insert(
+                name.into(),
+                gurka::tags! {"highway" => "primary", "maxspeed" => speed},
+            );
         }
         let layout = map_to_coordinates(
             ascii_map,
             10.0,
             PointLL::new(f64::from(0.05f32), f64::from(0.2f32)),
         );
-        let mut closure_map = buildtiles(&layout, &ways, &gurka::Nodes::new(), &Relations::new(), TILE_DIR);
+        let mut closure_map = buildtiles(
+            &layout,
+            &ways,
+            &gurka::Nodes::new(),
+            &Relations::new(),
+            TILE_DIR,
+        );
         let tile_dir: String = closure_map.config.get("mjolnir.tile_dir").unwrap();
-        closure_map.config.put("mjolnir.traffic_extract", &format!("{tile_dir}/traffic.tar")).unwrap();
+        closure_map
+            .config
+            .put(
+                "mjolnir.traffic_extract",
+                &format!("{tile_dir}/traffic.tar"),
+            )
+            .unwrap();
         test_utils::build_live_traffic_data_default(&closure_map.config);
-        let reader = test_utils::make_clean_graphreader(&closure_map.config.get_child("mjolnir").unwrap());
-        Mutex::new(TestReach { closure_map, reader })
+        let reader =
+            test_utils::make_clean_graphreader(&closure_map.config.get_child("mjolnir").unwrap());
+        Mutex::new(TestReach {
+            closure_map,
+            reader,
+        })
     });
-    let guard = suite.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let guard = suite
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     set_default_speed_on_all_edges(&guard.closure_map);
     FixtureGuard(guard)
 }
@@ -194,4 +234,3 @@ fn test_reach_disabled_reach_with_closures2() {
     assert_eq!(inbound, 3);
     assert_eq!(outbound, 3);
 }
-

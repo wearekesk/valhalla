@@ -5,7 +5,13 @@ use gurka::detail::map_to_coordinates_default;
 use gurka::{NodeLayout, Relations, buildtiles, find_edge_by_nodes};
 
 /// The stop impact of the transition `from_node -> via_node -> to_node`.
-fn get_stop_impact(reader: &GraphReader, nodes: &NodeLayout, from_node: &str, via_node: &str, to_node: &str) -> u32 {
+fn get_stop_impact(
+    reader: &GraphReader,
+    nodes: &NodeLayout,
+    from_node: &str,
+    via_node: &str,
+    to_node: &str,
+) -> u32 {
     let (_, inbound_edge) = find_edge_by_nodes(reader, nodes, from_node, via_node);
     let (_, outbound_edge) = find_edge_by_nodes(reader, nodes, via_node, to_node);
     outbound_edge.stopimpact(inbound_edge.opp_local_idx())
@@ -13,7 +19,13 @@ fn get_stop_impact(reader: &GraphReader, nodes: &NodeLayout, from_node: &str, vi
 
 fn build(ascii_map: &str, ways: &gurka::Ways, workdir: &str) -> (gurka::Map, GraphReader) {
     let layout = map_to_coordinates_default(ascii_map, 100.0);
-    let map = buildtiles(&layout, ways, &gurka::Nodes::new(), &Relations::new(), workdir);
+    let map = buildtiles(
+        &layout,
+        ways,
+        &gurka::Nodes::new(),
+        &Relations::new(),
+        workdir,
+    );
     let reader = GraphReader::new(&map.config.get_child("mjolnir").unwrap()).unwrap();
     (map, reader)
 }
@@ -83,7 +95,11 @@ fn stop_impact_real_intersection_same_road_class() {
         "BD" => {"highway" => "residential"},
         "BE" => {"highway" => "residential"},
     };
-    let (map, reader) = build(ascii_map, &ways, "test/data/gurka_stopimpact_intersection_same_roadclass");
+    let (map, reader) = build(
+        ascii_map,
+        &ways,
+        "test/data/gurka_stopimpact_intersection_same_roadclass",
+    );
     assert!(get_stop_impact(&reader, &map.nodes, "A", "B", "C") > 0);
     assert!(get_stop_impact(&reader, &map.nodes, "D", "B", "E") > 0);
 }

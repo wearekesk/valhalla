@@ -17,7 +17,9 @@ fn find_ids(reader: &GraphReader, mut osm_way_ids: BTreeMap<u64, usize>) {
                 continue;
             }
             let id = tile.edgeinfo(edge).unwrap().wayid();
-            let count = osm_way_ids.get_mut(&id).unwrap_or_else(|| panic!(" couldnt find {id}"));
+            let count = osm_way_ids
+                .get_mut(&id)
+                .unwrap_or_else(|| panic!(" couldnt find {id}"));
             *count -= 1;
             if *count == 0 {
                 osm_way_ids.remove(&id);
@@ -25,7 +27,10 @@ fn find_ids(reader: &GraphReader, mut osm_way_ids: BTreeMap<u64, usize>) {
         }
     }
     // and because we found them all there should be none left
-    assert!(osm_way_ids.is_empty(), " some expected osm way ids were not found: {osm_way_ids:?}");
+    assert!(
+        osm_way_ids.is_empty(),
+        " some expected osm way ids were not found: {osm_way_ids:?}"
+    );
 }
 
 #[test]
@@ -44,7 +49,10 @@ fn way_ids_way_ids() {
             // we'll see the ids twice, one for each direction of the edge
             *osm_way_ids.entry(osm_id).or_default() += 2;
             // add the way
-            ways.insert(name.to_owned(), gurka::tags! {"highway" => highway, "osm_id" => osm_id});
+            ways.insert(
+                name.to_owned(),
+                gurka::tags! {"highway" => highway, "osm_id" => osm_id},
+            );
         }
     }
     assert_eq!(osm_way_ids.values().sum::<usize>(), 48);
