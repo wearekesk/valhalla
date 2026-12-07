@@ -388,6 +388,14 @@ Execution:
 - The `Config` wrapper.
 - The JSON writer.
 
+Wave 0 placement decisions (the crate map in §2.1 gains these):
+- `errors`: `ValhallaError { code, message, http_code, http_message, osrm_error, statsd_key }` and the warning table, generated from `src/exceptions.cc`. No dependencies, so every crate can use it.
+- `json`: the `baldr/json.h` DOM plus a rapidjson-compatible streaming `Writer` (`WriterWrapper` = `writer_wrapper_t`) with rapidjson's Grisu2 `dtoa` ported verbatim from the pinned submodule commit. No runtime dependencies.
+- `config`: `Config` over `serde_json::Value` (with `preserve_order`) and ptree-style `get::<T>("a.b.c")` coercion.
+- Bit layouts: `baldr::bitfield!` declares each storage word's fields in C++ order and fails to compile unless their widths fill the word; `baldr::c_enum!` declares `#[repr(transparent)]` newtypes with associated consts, so values read from tiles that have no enum name stay representable as in C++.
+- Timed restrictions in sif go through `baldr::ConditionalEvaluator`, held by `DynamicCostBase`; Wave 1 implements it on the tz database.
+- `TileSource` returns uncompressed bytes; `DirSource` gunzips `.gph.gz`. `GraphTile::new` validates and aligns.
+
 **Wave 1 (4 agents):**
 
 | Agent | Scope | Must-handle |

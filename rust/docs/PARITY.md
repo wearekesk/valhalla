@@ -24,7 +24,7 @@ Initial status is `missing`; Gemini-era Rust files are re-triaged by each crate 
 | `valhalla/midgard/distanceapproximator.h` | 139 | | missing | | |
 | `valhalla/midgard/elevation_encoding.h` | 135 | | missing | | |
 | `valhalla/midgard/ellipse.h` | 88 | | missing | | |
-| `valhalla/midgard/encoded.h` | 357 | | missing | | |
+| `valhalla/midgard/encoded.h` | 357 | `midgard/src/encoding.rs` | ported | midgard encoding::tests | byte-based shape5/shape7/int7 codecs |
 | `valhalla/midgard/gridded_data.h` | 462 | | missing | | |
 | `valhalla/midgard/linesegment2.h` | 122 | | missing | | |
 | `valhalla/midgard/logging.h` | 222 | | missing | | |
@@ -43,25 +43,25 @@ Initial status is `missing`; Gemini-era Rust files are re-triaged by each crate 
 
 | C++ file | Lines | Rust file | Status | Tests | Notes |
 |---|---|---|---|---|---|
-| `src/baldr/accessrestriction.cc` | 123 | | missing | | |
-| `src/baldr/admin.cc` | 116 | | missing | | |
+| `src/baldr/accessrestriction.cc` | 123 | `baldr/src/access_restriction.rs` | verified | access_restriction.rs | json() not ported |
+| `src/baldr/admin.cc` | 116 | `baldr/src/admin.rs` | ported |  |  |
 | `src/baldr/attributes_controller.cc` | 300 | | missing | | |
-| `src/baldr/boundingcircle.cc` | 168 | | missing | | |
+| `src/baldr/boundingcircle.cc` | 168 | `baldr/src/bounding_circle.rs` | partial |  | read side only |
 | `src/baldr/compression_utils.cc` | 125 | | missing | | |
 | `src/baldr/connectivity_map.cc` | 261 | | missing | | |
 | `src/baldr/curler.cc` | 275 | | missing | | |
 | `src/baldr/datetime.cc` | 981 | | missing | | |
-| `src/baldr/directededge.cc` | 647 | | missing | | |
-| `src/baldr/edgeinfo.cc` | 653 | | missing | | |
+| `src/baldr/directededge.cc` | 647 | `baldr/src/directed_edge.rs` | verified | directededge.rs, proptest_layout.rs | json() not ported |
+| `src/baldr/edgeinfo.cc` | 653 | `baldr/src/edge_info.rs` | verified | edgeinfo.rs | json() not ported |
 | `src/baldr/edgetracker.cc` | 36 | | missing | | |
-| `src/baldr/graphid.cc` | 145 | | missing | | |
+| `src/baldr/graphid.cc` | 145 | `baldr/src/graph_id.rs` | verified | graphid.rs, graphtile.rs (graphtile_id_from_string) |  |
 | `src/baldr/graphreader.cc` | 1171 | | missing | | |
-| `src/baldr/graphtile.cc` | 1215 | | missing | | |
-| `src/baldr/graphtileheader.cc` | 84 | | missing | | |
+| `src/baldr/graphtile.cc` | 1215 | `baldr/src/graph_tile.rs` | partial | graphtile.rs, real_tiles.rs | Initialize and DecompressTile ported; CacheTileURL/download in tile-store (Wave 1) |
+| `src/baldr/graphtileheader.cc` | 84 | `baldr/src/graph_tile_header.rs` | verified | graphtileheader.rs |  |
 | `src/baldr/incident_singleton.h` | 385 | | missing | | |
-| `src/baldr/laneconnectivity.cc` | 91 | | missing | | |
+| `src/baldr/laneconnectivity.cc` | 91 | `baldr/src/lane_connectivity.rs` | verified | laneconnectivity.rs |  |
 | `src/baldr/merge.cc` | 284 | | missing | | |
-| `src/baldr/nodeinfo.cc` | 281 | | missing | | |
+| `src/baldr/nodeinfo.cc` | 281 | `baldr/src/node_info.rs` | verified | nodeinfo.rs, proptest_layout.rs | json() not ported |
 | `src/baldr/predictedspeeds.cc` | 118 | | missing | | |
 | `src/baldr/shortcut_recovery.h` | 241 | | missing | | |
 | `src/baldr/streetname.cc` | 66 | | missing | | |
@@ -69,54 +69,54 @@ Initial status is `missing`; Gemini-era Rust files are re-triaged by each crate 
 | `src/baldr/streetnames.cc` | 172 | | missing | | |
 | `src/baldr/streetnames_factory.cc` | 33 | | missing | | |
 | `src/baldr/streetnames_us.cc` | 123 | | missing | | |
-| `src/baldr/tilehierarchy.cc` | 141 | | missing | | |
+| `src/baldr/tilehierarchy.cc` | 141 | `baldr/src/tile_hierarchy.rs` | partial |  |  |
 | `src/baldr/timedomain.cc` | 160 | | missing | | |
-| `src/baldr/transitdeparture.cc` | 164 | | missing | | |
-| `src/baldr/transitroute.cc` | 62 | | missing | | |
-| `src/baldr/transitschedule.cc` | 37 | | missing | | |
-| `src/baldr/transittransfer.cc` | 53 | | missing | | |
-| `src/baldr/turn.cc` | 55 | | missing | | |
+| `src/baldr/transitdeparture.cc` | 164 | `baldr/src/transit.rs` | verified | transitdeparture.rs |  |
+| `src/baldr/transitroute.cc` | 62 | `baldr/src/transit.rs` | verified | transitroute.rs |  |
+| `src/baldr/transitschedule.cc` | 37 | `baldr/src/transit.rs` | verified | transitschedule.rs |  |
+| `src/baldr/transittransfer.cc` | 53 | `baldr/src/transit.rs` | ported |  |  |
+| `src/baldr/turn.cc` | 55 | `baldr/src/turn.rs` | verified | turn.rs |  |
 | `src/baldr/tz_alt.cpp` | 4153 | | missing | | |
 | `src/baldr/verbal_text_formatter.cc` | 95 | | missing | | |
 | `src/baldr/verbal_text_formatter_factory.cc` | 25 | | missing | | |
 | `src/baldr/verbal_text_formatter_us.cc` | 262 | | missing | | |
 | `src/baldr/verbal_text_formatter_us_co.cc` | 26 | | missing | | |
 | `src/baldr/verbal_text_formatter_us_tx.cc` | 31 | | missing | | |
-| `valhalla/baldr/accessrestriction.h` | 96 | | missing | | |
-| `valhalla/baldr/admin.h` | 74 | | missing | | |
+| `valhalla/baldr/accessrestriction.h` | 96 | `baldr/src/access_restriction.rs` | verified | access_restriction.rs, proptest_layout.rs | json() not ported |
+| `valhalla/baldr/admin.h` | 74 | `baldr/src/admin.rs` | ported | real_tiles.rs |  |
 | `valhalla/baldr/admininfo.h` | 90 | | missing | | |
 | `valhalla/baldr/attributes_controller.h` | 288 | | missing | | |
-| `valhalla/baldr/boundingcircle.h` | 91 | | missing | | |
-| `valhalla/baldr/complexrestriction.h` | 246 | | missing | | |
+| `valhalla/baldr/boundingcircle.h` | 91 | `baldr/src/bounding_circle.rs` | partial |  | layout, radii and get(); the builder constructor needs DistanceApproximator (Wave 1) |
+| `valhalla/baldr/complexrestriction.h` | 246 | `baldr/src/complex_restriction.rs` | verified | complexrestriction.rs, graphtile.rs (view tests), proptest_layout.rs |  |
 | `valhalla/baldr/compression_utils.h` | 31 | | missing | | |
-| `valhalla/baldr/conditional_speed_limit.h` | 20 | | missing | | |
+| `valhalla/baldr/conditional_speed_limit.h` | 20 | `baldr/src/conditional_speed_limit.rs` | ported | proptest_layout.rs |  |
 | `valhalla/baldr/connectivity_map.h` | 87 | | missing | | |
 | `valhalla/baldr/curl_tilegetter.h` | 83 | | missing | | |
 | `valhalla/baldr/curler.h` | 135 | | missing | | |
 | `valhalla/baldr/datetime.h` | 349 | | missing | | |
-| `valhalla/baldr/directededge.h` | 1319 | | missing | | |
-| `valhalla/baldr/double_bucket_queue.h` | 270 | | missing | | |
-| `valhalla/baldr/edgeinfo.h` | 383 | | missing | | |
+| `valhalla/baldr/directededge.h` | 1319 | `baldr/src/directed_edge.rs` | verified | directededge.rs, proptest_layout.rs, real_tiles.rs | json() not ported |
+| `valhalla/baldr/double_bucket_queue.h` | 270 |  | missing |  | Gemini stub removed; Wave 1 |
+| `valhalla/baldr/edgeinfo.h` | 383 | `baldr/src/edge_info.rs` | verified | edgeinfo.rs, real_tiles.rs | json() not ported |
 | `valhalla/baldr/edgetracker.h` | 84 | | missing | | |
-| `valhalla/baldr/graphconstants.h` | 894 | | missing | | |
-| `valhalla/baldr/graphid.h` | 286 | | missing | | |
+| `valhalla/baldr/graphconstants.h` | 894 | `baldr/src/graphconstants.rs` | ported | graphconstants unit tests | enums are C-like newtypes that keep out-of-range values |
+| `valhalla/baldr/graphid.h` | 286 | `baldr/src/graph_id.rs` | verified | graphid.rs, graphtile.rs | json() not ported |
 | `valhalla/baldr/graphmemory.h` | 21 | | missing | | |
-| `valhalla/baldr/graphreader.h` | 1056 | | missing | | |
-| `valhalla/baldr/graphtile.h` | 1126 | | missing | | |
-| `valhalla/baldr/graphtileheader.h` | 763 | | missing | | |
+| `valhalla/baldr/graphreader.h` | 1056 | `baldr/src/graph_reader.rs` | partial |  | LimitedGraphReader trait and GraphTilePtr only; GraphReader is Wave 1 (A3) |
+| `valhalla/baldr/graphtile.h` | 1126 | `baldr/src/graph_tile.rs` | partial | graphtile.rs, real_tiles.rs | view, sections, FileSuffix, bins, edgeinfo, complex restrictions, access restrictions, IsClosed; signs, speeds, transit lookups are Wave 1 |
+| `valhalla/baldr/graphtileheader.h` | 763 | `baldr/src/graph_tile_header.rs` | verified | graphtileheader.rs, proptest_layout.rs |  |
 | `valhalla/baldr/graphtileptr.h` | 20 | | missing | | |
-| `valhalla/baldr/json.h` | 238 | | missing | | |
+| `valhalla/baldr/json.h` | 238 | `json/src/value.rs, json/src/fmt.rs` | verified | json/tests/json.rs |  |
 | `valhalla/baldr/landmark.h` | 155 | | missing | | |
-| `valhalla/baldr/laneconnectivity.h` | 111 | | missing | | |
+| `valhalla/baldr/laneconnectivity.h` | 111 | `baldr/src/lane_connectivity.rs` | verified | laneconnectivity.rs |  |
 | `valhalla/baldr/location.h` | 73 | | missing | | |
 | `valhalla/baldr/merge.h` | 144 | | missing | | |
-| `valhalla/baldr/nodeinfo.h` | 552 | | missing | | |
-| `valhalla/baldr/nodetransition.h` | 57 | | missing | | |
+| `valhalla/baldr/nodeinfo.h` | 552 | `baldr/src/node_info.rs` | verified | nodeinfo.rs, proptest_layout.rs, real_tiles.rs | json() not ported |
+| `valhalla/baldr/nodetransition.h` | 57 | `baldr/src/node_transition.rs` | verified | nodetransition.rs |  |
 | `valhalla/baldr/openlr.h` | 453 | | missing | | |
 | `valhalla/baldr/predictedspeeds.h` | 103 | | missing | | |
 | `valhalla/baldr/rapidjson_fwd.h` | 22 | | missing | | |
-| `valhalla/baldr/rapidjson_utils.h` | 391 | | missing | | |
-| `valhalla/baldr/sign.h` | 121 | | missing | | |
+| `valhalla/baldr/rapidjson_utils.h` | 391 | `json/src/writer.rs, config` | partial | json/tests/rapidjson_writer.rs | writer + ptree loading; JSON-pointer helpers and PrettyWriter serialize not ported |
+| `valhalla/baldr/sign.h` | 121 | `baldr/src/sign.rs` | ported |  |  |
 | `valhalla/baldr/signinfo.h` | 115 | | missing | | |
 | `valhalla/baldr/streetname.h` | 70 | | missing | | |
 | `valhalla/baldr/streetname_us.h` | 44 | | missing | | |
@@ -124,17 +124,17 @@ Initial status is `missing`; Gemini-era Rust files are re-triaged by each crate 
 | `valhalla/baldr/streetnames_factory.h` | 29 | | missing | | |
 | `valhalla/baldr/streetnames_us.h` | 39 | | missing | | |
 | `valhalla/baldr/tilegetter.h` | 92 | | missing | | |
-| `valhalla/baldr/tilehierarchy.h` | 110 | | missing | | |
-| `valhalla/baldr/time_info.h` | 278 | | missing | | |
-| `valhalla/baldr/timedomain.h` | 343 | | missing | | |
-| `valhalla/baldr/traffictile.h` | 228 | | missing | | |
-| `valhalla/baldr/transitdeparture.h` | 226 | | missing | | |
-| `valhalla/baldr/transitroute.h` | 140 | | missing | | |
-| `valhalla/baldr/transitschedule.h` | 93 | | missing | | |
-| `valhalla/baldr/transitstop.h` | 83 | | missing | | |
-| `valhalla/baldr/transittransfer.h` | 65 | | missing | | |
-| `valhalla/baldr/turn.h` | 51 | | missing | | |
-| `valhalla/baldr/turnlanes.h` | 212 | | missing | | |
+| `valhalla/baldr/tilehierarchy.h` | 110 | `baldr/src/tile_hierarchy.rs` | partial | graphtile.rs | levels, transit level, get_level, base; GetGraphId/GetGraphIds/parent need midgard Tiles (Wave 1) |
+| `valhalla/baldr/time_info.h` | 278 | `baldr/src/time_info.rs` | partial |  | data fields and invalid(); make/forward/reverse need the tz database |
+| `valhalla/baldr/timedomain.h` | 343 | `baldr/src/time_domain.rs` | partial |  | 64-bit layout and getters; validating setters and to_string are Wave 1 |
+| `valhalla/baldr/traffictile.h` | 228 | `baldr/src/traffic_tile.rs` | verified | traffictile.rs | speeds read with AtomicU64 relaxed loads |
+| `valhalla/baldr/transitdeparture.h` | 226 | `baldr/src/transit.rs` | verified | transitdeparture.rs |  |
+| `valhalla/baldr/transitroute.h` | 140 | `baldr/src/transit.rs` | verified | transitroute.rs |  |
+| `valhalla/baldr/transitschedule.h` | 93 | `baldr/src/transit.rs` | verified | transitschedule.rs |  |
+| `valhalla/baldr/transitstop.h` | 83 | `baldr/src/transit.rs` | verified | transitstop.rs |  |
+| `valhalla/baldr/transittransfer.h` | 65 | `baldr/src/transit.rs` | ported |  |  |
+| `valhalla/baldr/turn.h` | 51 | `baldr/src/turn.rs` | verified | turn.rs |  |
+| `valhalla/baldr/turnlanes.h` | 212 | `baldr/src/turn_lanes.rs` | ported | proptest_layout.rs |  |
 | `valhalla/baldr/verbal_text_formatter.h` | 69 | | missing | | |
 | `valhalla/baldr/verbal_text_formatter_factory.h` | 37 | | missing | | |
 | `valhalla/baldr/verbal_text_formatter_us.h` | 72 | | missing | | |
@@ -147,7 +147,7 @@ Initial status is `missing`; Gemini-era Rust files are re-triaged by each crate 
 |---|---|---|---|---|---|
 | `src/sif/autocost.cc` | 1366 | | missing | | |
 | `src/sif/bicyclecost.cc` | 1116 | | missing | | |
-| `src/sif/dynamiccost.cc` | 743 | | missing | | |
+| `src/sif/dynamiccost.cc` | 743 | `sif/src/dynamic_cost.rs` | partial | sif/tests/dynamic_cost.rs | constructor, get_base_costs, SetCostFactorEdges, set_use_*; option parsing is Wave 2 |
 | `src/sif/motorcyclecost.cc` | 857 | | missing | | |
 | `src/sif/motorscootercost.cc` | 846 | | missing | | |
 | `src/sif/nocost.cc` | 232 | | missing | | |
@@ -157,11 +157,11 @@ Initial status is `missing`; Gemini-era Rust files are re-triaged by each crate 
 | `src/sif/truckcost.cc` | 966 | | missing | | |
 | `valhalla/sif/autocost.h` | 72 | | missing | | |
 | `valhalla/sif/bicyclecost.h` | 32 | | missing | | |
-| `valhalla/sif/costconstants.h` | 189 | | missing | | |
+| `valhalla/sif/costconstants.h` | 189 | `sif/src/cost_constants.rs` | ported | sif/tests/dynamic_cost.rs |  |
 | `valhalla/sif/costfactory.h` | 141 | | missing | | |
-| `valhalla/sif/dynamiccost.h` | 1804 | | missing | | |
-| `valhalla/sif/edgelabel.h` | 1061 | | missing | | |
-| `valhalla/sif/hierarchylimits.h` | 79 | | missing | | |
+| `valhalla/sif/dynamiccost.h` | 1804 | `sif/src/dynamic_cost.rs` | partial | sif/tests/dynamic_cost.rs | interface, base state and logic; SpeedPenalty (needs GetSpeed), ParseBaseCostOptions/ParseCosting/JSON_PBF macros are Wave 2 |
+| `valhalla/sif/edgelabel.h` | 1061 | `sif/src/edge_label.rs` | verified | sif/tests/edge_label.rs | C++ bitfield packing and truncation kept |
+| `valhalla/sif/hierarchylimits.h` | 79 | `sif/src/hierarchy_limits.rs` | ported | sif/tests/dynamic_cost.rs |  |
 | `valhalla/sif/motorcyclecost.h` | 34 | | missing | | |
 | `valhalla/sif/motorscootercost.h` | 34 | | missing | | |
 | `valhalla/sif/nocost.h` | 33 | | missing | | |
@@ -464,8 +464,8 @@ Initial status is `missing`; Gemini-era Rust files are re-triaged by each crate 
 | C++ file | Lines | Rust file | Status | Tests | Notes |
 |---|---|---|---|---|---|
 | `src/argparse_utils.h` | 77 | | missing | | |
-| `src/config.cc` | 52 | | missing | | |
-| `src/exceptions.cc` | 194 | | missing | | |
+| `src/config.cc` | 52 | `config/src/lib.rs` | verified | config/tests/configuration*.rs |  |
+| `src/exceptions.cc` | 194 | `errors/src/lib.rs, errors/src/tables.rs` | ported | errors unit tests | add_warning maps to errors::warning |
 | `src/filesystem_utils.cc` | 68 | | missing | | |
 | `src/proto_conversions.cc` | 478 | | missing | | |
 | `src/valhalla_expand_bounding_box.cc` | 76 | | missing | | |
@@ -475,10 +475,24 @@ Initial status is `missing`; Gemini-era Rust files are re-triaged by each crate 
 | `src/valhalla_service.cc` | 260 | | missing | | |
 | `src/valhalla_thor_worker.cc` | 24 | | missing | | |
 | `src/worker.cc` | 1780 | | missing | | |
-| `valhalla/config.h` | 48 | | missing | | |
-| `valhalla/exceptions.h` | 51 | | missing | | |
+| `valhalla/config.h` | 48 | `config/src/lib.rs` | verified | config/tests/configuration*.rs | version macros not ported |
+| `valhalla/exceptions.h` | 51 | `errors/src/lib.rs` | ported | errors unit tests |  |
 | `valhalla/filesystem_utils.h` | 113 | | missing | | |
 | `valhalla/macro.h` | 9 | | missing | | |
 | `valhalla/proto_conversions.h` | 596 | | missing | | |
 | `valhalla/valhalla.h` | 5 | | missing | | |
 | `valhalla/worker.h` | 181 | | missing | | |
+
+## New Rust-only crates (Wave 0)
+
+| Crate | Purpose | Status | Tests |
+|---|---|---|---|
+| `errors` | `ValhallaError` mirroring `src/exceptions.cc` (codes, HTTP status, messages, OSRM error) | ported | unit tests |
+| `json` | `baldr/json.h` DOM and a rapidjson-compatible `Writer` (Grisu2 `dtoa`, `SetMaxDecimalPlaces`) | verified | `json.rs`, `rapidjson_writer.rs` (rapidjson's own dtoa/writer cases) |
+| `config` | boost ptree-style dotted access over JSON config | verified | `configuration.rs` |
+| `tile-store` | `TileSource` trait, `TileKey`, `StoreError`, `SourceInfo`, `DirSource` | ported | `dir_source.rs` |
+
+## Removed Gemini modules (Wave 0)
+
+`baldr::{reader, double_bucket_queue, tile_header, constants}`, `sif::{auto,bicycle,pedestrian}_costing`, `sif::cost_factory`, and all of `loki/src/*` and `thor/src/*` were stubs built on the old 8-byte `DirectedEdge` and `CostModel(&EdgeLabel)` shapes. They are deleted; the matching C++ rows stay `missing`.
+
