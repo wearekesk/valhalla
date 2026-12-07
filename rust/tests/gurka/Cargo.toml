@@ -35,3 +35,4 @@ loki = { path = "../../crates/loki" }
 sif = { path = "../../crates/sif" }
 thor = { path = "../../crates/thor" }
 worker = { path = "../../crates/worker" }
+skadi = { path = "../../crates/skadi" }

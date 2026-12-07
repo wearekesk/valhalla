@@ -1292,6 +1292,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sif",
+ "skadi",
  "test-utils",
  "thor",
  "tyr",
