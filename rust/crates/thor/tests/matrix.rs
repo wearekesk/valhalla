@@ -5,7 +5,16 @@
 //! of the JSON of `tyr::serializeMatrix` (tyr's). The `StandAlone` reservation cases and the
 //! algorithm checks run on a synthetic grid.
 
-#![allow(clippy::cast_precision_loss, clippy::cast_possible_truncation, clippy::float_cmp)]
+#![allow(
+    clippy::cast_precision_loss,
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    clippy::float_cmp,
+    clippy::unreadable_literal,
+    clippy::doc_markdown,
+    clippy::needless_pass_by_value,
+    clippy::needless_range_loop
+)]
 
 mod common;
 
@@ -268,7 +277,7 @@ fn matrix_costmatrix_shape_and_verbose() {
     cm.source_to_target(&mut request, &reader, &mode_costing, TravelMode::Drive, 400_000.0)
         .unwrap();
     let m = request.matrix.unwrap();
-    assert!(!m.shapes[0].is_empty());
+    assert_ne!(m.shapes[0], "");
     let pts: Vec<PointLL> = midgard::encoded::decode(m.shapes[0].as_bytes(), 1e-6).unwrap();
     // the shape starts and ends at the snapped locations
     assert!((pts[0].lng() - 5.1005).abs() < 1e-5 && (pts[0].lat() - 52.1).abs() < 1e-5);
@@ -292,7 +301,7 @@ fn matrix_abort_on_max_matrix_distance() {
     assert!(!all);
     let m = request.matrix.unwrap();
     let found = m.distances.iter().filter(|&&d| (d as f32) < K_MAX_COST).count();
-    assert!(found >= 1 && found < 12, "{found}");
+    assert!((1..12).contains(&found), "{found}");
     // failed connections are marked for a second pass
     assert!(m.second_pass.iter().any(|&b| b));
 }

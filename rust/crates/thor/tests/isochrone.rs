@@ -5,7 +5,15 @@
 //! properties and geometry types of the expected GeoJSON (the GeoJSON writer is tyr's); the
 //! GeoTIFF cases belong with the GeoTIFF serializer in tyr.
 
-#![allow(clippy::cast_precision_loss, clippy::cast_possible_truncation, clippy::float_cmp)]
+#![allow(
+    clippy::cast_precision_loss,
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    clippy::float_cmp,
+    clippy::unreadable_literal,
+    clippy::doc_markdown,
+    clippy::needless_pass_by_value
+)]
 
 mod common;
 

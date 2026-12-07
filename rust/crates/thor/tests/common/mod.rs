@@ -254,8 +254,8 @@ pub fn build(spec: &GraphSpec) -> GraphReader {
             .iter()
             .position(|&j| j == k)
             .expect("local index") as u32;
-        let _ = de.set_localedgeidx(local);
-        let _ = de.set_opp_local_idx(opp_local);
+        let () = de.set_localedgeidx(local);
+        let () = de.set_opp_local_idx(opp_local);
         de.set_forward(forward);
         de.set_leaves_tile(a.tile_base() != b.tile_base());
         de.set_length(len.max(1.0)).expect("length");
@@ -717,6 +717,6 @@ impl DynamicCost for SimpleCost {
         };
         let accessible = (edge.forwardaccess() & access_mask) != 0
             || (self.base.ignore_oneways && (edge.reverseaccess() & access_mask) != 0);
-        !(edge.is_shortcut() || !accessible)
+        !edge.is_shortcut() && accessible
     }
 }
