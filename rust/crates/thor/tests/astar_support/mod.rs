@@ -285,36 +285,30 @@ pub fn set_hierarchy_limits(mc: &mut ModeCosting, mode: TravelMode, algorithm: &
     cost.base_mut().set_hierarchy_limits(limits);
 }
 
-/// A location at a point, with the loki defaults of the C++ test config.
-pub fn location_at(ll: PointLL) -> Location {
-    Location {
-        ll: Some(common::latlng(ll.lng(), ll.lat())),
-        has_radius: Some(proto::location::HasRadius::Radius(0)),
-        has_minimum_reachability: Some(
-            proto::location::HasMinimumReachability::MinimumReachability(0),
-        ),
-        has_search_cutoff: Some(proto::location::HasSearchCutoff::SearchCutoff(35000)),
-        has_node_snap_tolerance: Some(proto::location::HasNodeSnapTolerance::NodeSnapTolerance(5)),
+/// `locations_from_ll` + `loki_worker.locate(request)` on `test::make_config` with the
+/// reader's tile dir, for a request carrying `options`' costing.
+pub fn locate(reader: &GraphReader, points: &[PointLL], options: &Options) -> Vec<Location> {
+    let mut conf = common::test_make_config("", &[], &[]);
+    conf.put("mjolnir.tile_dir", reader.tile_dir()).unwrap();
+    conf.put("mjolnir.id_table_size", "1000").unwrap();
+    let shared = Arc::new(GraphReader::new(&conf.get_child("mjolnir").unwrap()).unwrap());
+    let deps = loki::worker::LokiDeps::from_config(&conf, &shared, None);
+    let mut loki = loki::worker::LokiWorker::new(&conf, shared, deps).unwrap();
+    let mut options = options.clone();
+    options.locations = points
+        .iter()
+        .map(|p| Location {
+            ll: Some(common::latlng(p.lng(), p.lat())),
+            ..Default::default()
+        })
+        .collect();
+    let mut api = Api {
+        options: Some(options),
         ..Default::default()
-    }
-}
-
-/// `loki_worker.locate(request)` for points: loki's candidate search over `reader`.
-pub fn locate(
-    reader: &GraphReader,
-    points: &[PointLL],
-    mc: &ModeCosting,
-    mode: TravelMode,
-) -> Vec<Location> {
-    let dir = reader.tile_dir().to_string();
-    let search_reader =
-        Arc::new(GraphReader::new(&common::dir_config(std::path::Path::new(&dir))).unwrap());
-    let mut locations: Vec<Location> = points.iter().map(|&p| location_at(p)).collect();
-    let mut search = loki::search::Search::new(search_reader);
-    search
-        .search(&mut locations, mc[mode.0 as usize].as_ref())
-        .unwrap();
-    locations
+    };
+    loki.locate(&mut api).unwrap();
+    loki.cleanup();
+    api.options.unwrap().locations
 }
 
 /// `loki_worker.locate(request)` on a synthetic graph: the synthetic tiles carry no edge bins

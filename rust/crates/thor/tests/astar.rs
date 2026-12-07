@@ -1659,7 +1659,7 @@ fn astar_bi_dir_trivial() {
     // destination
     let dir = fixture_dir("utrecht_tiles");
     let reader = graph_reader::GraphReader::new(&common::dir_config(&dir)).unwrap();
-    let (_, mut mc, mode) = mode_costing(Type::Auto, &serde_json::Value::Null);
+    let (options, mut mc, mode) = mode_costing(Type::Auto, &serde_json::Value::Null);
     set_hierarchy_limits(&mut mc, mode, "bidirectional_astar");
     let mut locs = locate(
         &reader,
@@ -1667,8 +1667,7 @@ fn astar_bi_dir_trivial() {
             PointLL::new(5.12696, 52.09701),
             PointLL::new(5.12700, 52.09709),
         ],
-        &mc,
-        mode,
+        &options,
     );
     let (o, d) = locs.split_at_mut(1);
     let mut astar = BidirectionalAStar::default();
