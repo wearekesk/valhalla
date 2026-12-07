@@ -13,13 +13,17 @@ midgard = { path = "../midgard" }
 baldr = { path = "../baldr" }
 sif = { path = "../sif" }
 proto = { path = "../proto" }
-loki = { path = "../loki" }
 graph-reader = { path = "../graph-reader" }
+loki = { path = "../loki" }
+meili = { path = "../meili" }
 errors = { path = "../errors" }
 config = { path = "../config" }
+prost.workspace = true
+serde_json.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
 bytemuck.workspace = true
 bytes.workspace = true
-serde_json.workspace = true
+tempfile.workspace = true
+tile-store = { path = "../tile-store" }

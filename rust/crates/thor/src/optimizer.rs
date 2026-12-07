@@ -7,7 +7,7 @@
 
 use midgard::random::Mt19937;
 
-use crate::search_support::{Interrupt, Result};
+use crate::pathalgorithm::{InterruptFn, Result};
 
 /// `kCoolingRate`
 pub const K_COOLING_RATE: f32 = 0.93;
@@ -202,7 +202,7 @@ pub struct Optimizer {
     best_cost: f32,
     tour: Vec<u32>,
     best_tour: Vec<u32>,
-    interrupt: Option<Interrupt>,
+    interrupt: Option<InterruptFn>,
     /// the `std::random_device` seed of the initial shuffle; random when `None`
     shuffle_seed: Option<u32>,
 }
@@ -234,7 +234,7 @@ impl Optimizer {
     }
 
     /// `set_interrupt`
-    pub fn set_interrupt(&mut self, interrupt: Option<Interrupt>) {
+    pub fn set_interrupt(&mut self, interrupt: Option<InterruptFn>) {
         self.interrupt = interrupt;
     }
 

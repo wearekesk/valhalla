@@ -6,12 +6,14 @@ use std::sync::{Arc, Mutex};
 
 use baldr::GraphId;
 use graph_reader::GraphReader;
+use loki::pbf::OptionsExt;
 use midgard::{PointLL, Polyline2};
 use proto::expansion::{EdgeStatus as ExpansionEdgeStatus, Geometry};
+use proto::options::Action;
 use proto::options::ExpansionProperties;
 use proto::{Api, Expansion};
 
-use crate::search_support::{ExpansionCallback, ExpansionEvent, opt_generalize};
+use crate::pathalgorithm::{ExpansionCallback, ExpansionEvent};
 
 /// `expansion_properties_t`
 #[derive(Debug, Clone)]
@@ -112,7 +114,11 @@ impl ExpansionRecorder {
             exp_props: options.expansion_properties.iter().copied().collect(),
             skip_opps: options.skip_opposites,
             dedupe: options.dedupe,
-            gen_factor: opt_generalize(&options).unwrap_or(10.0),
+            gen_factor: if options.has_generalize_case() {
+                options.generalize()
+            } else {
+                10.0
+            },
             ..Default::default()
         }
     }
@@ -235,7 +241,7 @@ impl ExpansionRecorder {
 /// `tyr::serializeExpansion`; the edges are written to `request.expansion`.
 pub fn expansion(
     request: &mut Api,
-    run: &mut dyn FnMut(&mut Api, &ExpansionCallback) -> crate::search_support::Result<()>,
+    run: &mut dyn FnMut(&mut Api, &ExpansionCallback) -> crate::pathalgorithm::Result<()>,
 ) -> String {
     let recorder = Arc::new(Mutex::new(ExpansionRecorder::new(request)));
     let rec = Arc::clone(&recorder);
@@ -275,4 +281,32 @@ pub fn expansion(
     target.travel_modes.extend(exp.travel_modes);
     target.expansion_index.extend(exp.expansion_index);
     algo
+}
+
+impl crate::worker::ThorWorker {
+    /// `expansion` up to serialization: tracks the expansion of the `expansion_action` (route,
+    /// isochrone or matrix) into `request.expansion`. Returns the algorithm name for
+    /// `tyr::serializeExpansion`.
+    pub fn expansion(&mut self, request: &mut Api) -> String {
+        // upstream binds no variable to the scope timer, so it records right away
+        Self::record_latency(request, std::time::Instant::now());
+        let exp_action = request.options.as_ref().map_or(0, loki::pbf::OptionsExt::expansion_action);
+        
+        expansion(request, &mut |api: &mut Api, cb: &ExpansionCallback| {
+            // tell all the algorithms how to track expansion
+            self.set_track_expansion(Some(cb));
+            let r = if exp_action == Action::Route as i32 {
+                self.route(api)
+            } else if exp_action == Action::Isochrone as i32 {
+                self.isochrones(api).map(|_| ())
+            } else if exp_action == Action::SourcesToTargets as i32 {
+                self.matrix(api)
+            } else {
+                Ok(())
+            };
+            // and to stop tracking it
+            self.set_track_expansion(None);
+            r
+        })
+    }
 }

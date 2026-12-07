@@ -80,6 +80,8 @@ oneof_accessors!(OptionsExt for Options {
     has_alternates: options::HasAlternates::Alternates => alternates, set_alternates, has_alternates_case: u32 = 0;
     has_encoded_polyline: options::HasEncodedPolyline::EncodedPolyline => encoded_polyline, set_encoded_polyline, has_encoded_polyline_case: String = String::new();
     has_expansion_action: options::HasExpansionAction::ExpansionAction => expansion_action, set_expansion_action, has_expansion_action_case: i32 = 0;
+    has_matrix_locations: options::HasMatrixLocations::MatrixLocations => matrix_locations, set_matrix_locations, has_matrix_locations_case: u32 = 0;
+    has_denoise: options::HasDenoise::Denoise => denoise, set_denoise, has_denoise_case: f32 = 0.0;
 });
 
 /// `PointLL::new()` of a location, the default instance when unset.

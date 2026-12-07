@@ -31,12 +31,11 @@ use sif::hierarchy_limits::{K_DEFAULT_EXPANSION_WITHIN_DIST_BIDIR, K_DEFAULT_MAX
 use sif::{CostPtr, ModeCosting, TravelMode};
 use thor::costmatrix::CostMatrix;
 use thor::dijkstras::DijkstrasReach;
-use thor::matrix_action::MatrixWorker;
 use thor::matrixalgorithm::K_MAX_COST;
-use thor::search_support::adjust_locations;
 use thor::timedistancematrix::TimeDistanceMatrix;
 
 use common::{ALL_ACTIONS, GraphSpec, SimpleCost, make_config};
+use thor::worker::ThorWorker;
 
 const K_THRESHOLD: u32 = 1;
 
@@ -92,7 +91,7 @@ fn matrix_request(sources: &[(f64, f64)], targets: &[(f64, f64)]) -> Api {
 /// Correlates the request like `loki_worker.matrix(request); thor_worker_t::adjust_locations`.
 fn correlate(reader: &Arc<GraphReader>, request: &mut Api) {
     loki(reader.clone()).matrix(request).expect("loki matrix");
-    adjust_locations(request);
+    ThorWorker::adjust_locations(request);
 }
 
 /// `set_hierarchy_limits`: `check_hierarchy_limits` with the costmatrix defaults and no user
@@ -128,10 +127,7 @@ fn grid() -> (Arc<GraphReader>, Vec<PointLL>) {
             ));
         }
     }
-    let mut spec = GraphSpec {
-        nodes: nodes.clone(),
-        edges: Vec::new(),
-    };
+    let mut spec = GraphSpec::from_points(&nodes);
     for row in 0..3 {
         for col in 0..4 {
             let i = row * 4 + col;
@@ -143,7 +139,7 @@ fn grid() -> (Arc<GraphReader>, Vec<PointLL>) {
             }
         }
     }
-    (Arc::new(common::build(&spec)), nodes)
+    (Arc::new(spec.reader()), nodes)
 }
 
 const GRID_SOURCES: [(f64, f64); 3] = [(5.1005, 52.1000), (5.1020, 52.1015), (5.1030, 52.1006)];
@@ -404,23 +400,16 @@ fn matrix_action_select_optimal() {
         "service_limits": {"auto": {"max_matrix_distance": 400000.0}, "max_radius": 200}
     }))
     .unwrap();
-    let mut worker = MatrixWorker::new(&config).unwrap();
+    let mut worker = ThorWorker::new(&config, Some(reader.clone())).unwrap();
     assert_eq!(worker.max_matrix_distance.get("auto"), Some(&400_000.0));
     assert_eq!(worker.max_matrix_distance.len(), 1);
 
     let mut request = matrix_request(&GRID_SOURCES, &GRID_TARGETS);
     loki(reader.clone()).matrix(&mut request).unwrap();
-    let mut mode_costing = simple_mode_costing();
-    let mut no_check = |_: &mut dyn sif::DynamicCost, _: &Options| None;
-    worker
-        .matrix(
-            &mut request,
-            &reader,
-            &mut mode_costing,
-            TravelMode::Drive,
-            &mut no_check,
-        )
-        .unwrap();
+    ThorWorker::adjust_locations(&mut request);
+    worker.mode_costing = simple_mode_costing();
+    worker.mode = TravelMode::Drive;
+    worker.matrix_with_costing(&mut request, "auto").unwrap();
     let m = request.matrix.as_ref().unwrap();
     assert_eq!(m.algorithm, proto::matrix::Algorithm::CostMatrix as i32);
     assert_eq!(m.times.len(), 12);
@@ -766,29 +755,9 @@ fn auto_matrix(sources: &[(f64, f64)], targets: &[(f64, f64)]) -> proto::Matrix 
     let mut request = matrix_request(sources, targets);
     loki(reader.clone()).matrix(&mut request).unwrap();
     let config = make_config(&ALL_ACTIONS);
-    let mut worker = MatrixWorker::new(&config).unwrap();
-    let factory = sif::CostFactory::default();
-    let (mut mode_costing, mode) = factory
-        .create_mode_costing(request.options.as_ref().unwrap())
-        .unwrap();
-    let mut check = |cost: &mut dyn sif::DynamicCost, _: &Options| {
-        let use_hl = cost.base().use_hierarchy_limits();
-        for (i, l) in cost
-            .base_mut()
-            .hierarchy_limits_mut()
-            .iter_mut()
-            .enumerate()
-        {
-            if use_hl {
-                l.max_up_transitions = K_DEFAULT_MAX_UP_TRANSITIONS[i];
-                l.expand_within_dist = K_DEFAULT_EXPANSION_WITHIN_DIST_BIDIR[i];
-            }
-        }
-        None
-    };
-    worker
-        .matrix(&mut request, &reader, &mut mode_costing, mode, &mut check)
-        .unwrap();
+    let mut worker = ThorWorker::new(&config, Some(reader)).unwrap();
+    // parse_costing creates the real auto costing; check_hierarchy_limits sets its defaults
+    worker.matrix(&mut request).unwrap();
     request.matrix.unwrap()
 }
 

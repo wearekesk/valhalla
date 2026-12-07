@@ -30,11 +30,11 @@ use proto::{Api, Location, Options};
 use sif::{ModeCosting, TravelMode};
 use thor::dijkstras::DijkstrasReach;
 use thor::matrixalgorithm::K_MAX_COST;
-use thor::search_support::adjust_locations;
 use thor::timedistancebssmatrix::TimeDistanceBSSMatrix;
 use thor::timedistancematrix::TimeDistanceMatrix;
 
 use common::{ALL_ACTIONS, GraphSpec, make_config};
+use thor::worker::ThorWorker;
 
 /// `kDistancePercentThreshold`
 const K_DISTANCE_PERCENT_THRESHOLD: f32 = 0.04;
@@ -93,7 +93,7 @@ fn correlate(reader: &Arc<GraphReader>, request: &mut Api, radius: Option<u32>) 
         .reach_mut()
         .set_exact_expansion(Some(Box::new(DijkstrasReach::default())));
     worker.matrix(request).expect("loki matrix");
-    adjust_locations(request);
+    ThorWorker::adjust_locations(request);
 }
 
 fn mode_costing(request: &Api) -> ModeCosting {
@@ -117,10 +117,7 @@ fn matrix_bss_walking_only_matches_pedestrian() {
             ));
         }
     }
-    let mut spec = GraphSpec {
-        nodes,
-        edges: Vec::new(),
-    };
+    let mut spec = GraphSpec::from_points(&nodes);
     for row in 0..3 {
         for col in 0..3 {
             let i = row * 3 + col;
@@ -132,7 +129,7 @@ fn matrix_bss_walking_only_matches_pedestrian() {
             }
         }
     }
-    let reader = Arc::new(common::build(&spec));
+    let reader = Arc::new(spec.reader());
     let sources = [(48.8600, 2.3605)];
     let targets = [(48.8615, 2.3620), (48.8620, 2.3605), (48.8608, 2.3610)];
 
@@ -199,12 +196,8 @@ const TARGETS: [(f64, f64); 4] = [
 ];
 
 fn paris() -> Arc<GraphReader> {
-    let dir = std::env::var_os("VALHALLA_FIXTURES_DIR")
-        .map_or_else(
-            || std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/fixtures"),
-            std::path::PathBuf::from,
-        )
-        .join("test/data/paris_bss_tiles");
+    let dir =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../test/data/paris_bss_tiles");
     assert!(dir.is_dir(), "missing fixture {}", dir.display());
     Arc::new(common::dir_reader(&dir))
 }

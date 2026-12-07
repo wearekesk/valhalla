@@ -1,26 +1,34 @@
-//! Copied from `crates/loki/tests/common`, plus the `SimpleCost` of `test/matrix.cc`.
+//! Synthetic multi-tile graphs for thor tests, plus the test costings and the loki config of
+//! `test::make_config`.
 //!
-//! A small synthetic tile writer for loki tests: nodes and directed edges on the local level,
-//! written like `GraphTileBuilder` + `GraphValidator` (opposing indices, shared edge infos,
-//! `BinEdges` binning without bounding circles).
-
+//! Nodes and undirected edges are declared per graph; both directions are generated with
+//! consistent `opp_index`, `localedgeidx`/`opp_local_idx`, `leaves_tile`, one edge info per
+//! edge and tile (shape, names, way id) and optional predicted speeds, access and complex
+//! restrictions, node transitions and admins. Edges are binned like `GraphTileBuilder::BinEdges`
+//! + `AddBins` (no bounding circles) so loki can correlate locations on the tiles.
 #![allow(
     dead_code,
     clippy::cast_possible_truncation,
     clippy::cast_sign_loss,
-    clippy::cast_possible_wrap,
     clippy::cast_precision_loss,
+    clippy::cast_possible_wrap,
     clippy::too_many_lines,
+    clippy::similar_names,
+    clippy::float_cmp,
     clippy::doc_markdown
 )]
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashSet};
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use baldr::graph_tile::SUFFIX_NON_COMPRESSED;
 use baldr::graph_tile_header::{K_BIN_COUNT, VALHALLA_VERSION};
+use baldr::predicted_speeds::{K_BUCKETS_PER_WEEK, compress_speed_buckets};
 use baldr::{
-    DirectedEdge, EdgeInfoInner, GraphId, GraphTile, GraphTileHeader, K_ALL_ACCESS, NameInfo,
-    NodeInfo, RoadClass, Use,
+    AccessRestriction, Admin, ComplexRestriction, DirectedEdge, EdgeInfoInner, GraphId, GraphTile,
+    GraphTileHeader, K_ALL_ACCESS, NameInfo, NodeInfo, NodeTransition, RoadClass, TileHierarchy,
+    Use,
 };
 use bytes::Bytes;
 use config::Config;
@@ -33,263 +41,541 @@ use sif::ModeCosting;
 use sif::dynamic_cost::{DynamicCost, DynamicCostBase};
 use sif::{Cost, CostPtr, EdgeLabel, TravelMode};
 
+/// The local level.
 pub const LEVEL: u32 = 2;
 
-#[derive(Clone, Debug)]
+pub type EdgeFn = fn(&mut DirectedEdge, bool);
+
+pub struct NodeSpec {
+    pub tile: GraphId,
+    pub ll: PointLL,
+    pub density: u32,
+    pub timezone: u32,
+    pub drive_on_right: bool,
+    /// node transitions to nodes on other levels
+    pub transitions: Vec<usize>,
+    /// sets node attributes (access, type, ...)
+    pub attrs: Option<fn(&mut NodeInfo)>,
+}
+
+pub type EdgeMod = Box<dyn Fn(&mut DirectedEdge)>;
+
+/// A complex restriction: directed edges given as (edge spec, a -> b direction).
+pub struct ComplexSpec {
+    pub from: (usize, bool),
+    pub to: (usize, bool),
+    pub vias: Vec<(usize, bool)>,
+    /// sets type, modes, time domain, probability
+    pub attrs: fn(&mut ComplexRestriction),
+}
+
 pub struct EdgeSpec {
-    pub from: usize,
-    pub to: usize,
-    pub names: Vec<String>,
-    pub classification: RoadClass,
-    pub use_: Use,
-    pub access: u32,
-    /// intermediate shape points in the direction from -> to
+    pub a: usize,
+    pub b: usize,
+    pub length: f64,
+    /// sets attributes; the flag is true for the a -> b direction
+    pub attrs: EdgeFn,
+    /// generate b -> a too
+    pub both: bool,
+    /// a constant predicted speed (kph) for both directions
+    pub predicted: Option<f32>,
+    /// `None` names the edge "e<spec>"
+    pub names: Option<Vec<String>>,
+    /// intermediate shape points in the direction a -> b
     pub via: Vec<PointLL>,
 }
 
-impl EdgeSpec {
-    pub fn new(from: usize, to: usize) -> Self {
-        Self {
-            from,
-            to,
-            names: Vec::new(),
-            classification: RoadClass::Residential,
-            use_: Use::Road,
-            access: u32::from(K_ALL_ACCESS),
-            via: Vec::new(),
-        }
-    }
+pub fn plain(_: &mut DirectedEdge, _: bool) {}
 
-    pub fn named(mut self, name: &str) -> Self {
-        self.names.push(name.to_string());
-        self
-    }
-
-    pub fn access(mut self, access: u32) -> Self {
-        self.access = access;
-        self
-    }
+pub fn drivable(de: &mut DirectedEdge, _: bool) {
+    de.set_forwardaccess(u32::from(K_ALL_ACCESS));
+    de.set_reverseaccess(u32::from(K_ALL_ACCESS));
+    de.set_speed(50);
 }
 
-#[derive(Clone, Debug, Default)]
+/// A two-way residential road open to every mode.
+pub fn residential(de: &mut DirectedEdge, _: bool) {
+    de.set_forwardaccess(u32::from(K_ALL_ACCESS));
+    de.set_reverseaccess(u32::from(K_ALL_ACCESS));
+    de.set_classification(RoadClass::Residential);
+    de.set_use(Use::Road);
+}
+
+#[derive(Default)]
 pub struct GraphSpec {
-    pub nodes: Vec<PointLL>,
+    pub nodes: Vec<NodeSpec>,
     pub edges: Vec<EdgeSpec>,
+    /// per directed edge modifiers applied after `attrs`
+    pub edge_mods: Vec<((usize, bool), EdgeMod)>,
+    /// access restrictions of directed edges (the edge index is filled in)
+    pub access: Vec<((usize, bool), AccessRestriction)>,
+    pub complex: Vec<ComplexSpec>,
+}
+
+/// Admin records (country text, state text, country iso, state iso) of a tile.
+pub type AdminList<'a> = (GraphId, Vec<(&'a str, &'a str, &'a str, &'a str)>);
+
+/// One directed edge before serialization.
+struct DirEdge {
+    from: usize,
+    to: usize,
+    spec: usize,
+    forward_dir: bool,
+}
+
+#[derive(Default)]
+struct TileData {
+    base: PointLL,
+    nodes: Vec<NodeInfo>,
+    transitions: Vec<NodeTransition>,
+    edges: Vec<DirectedEdge>,
+    /// the stored shape of each directed edge, in edge info order
+    shapes: Vec<Vec<PointLL>>,
+    edgeinfo: Vec<u8>,
+    textlist: Vec<u8>,
+    predicted: Vec<(usize, [i16; 200])>,
+    access: Vec<AccessRestriction>,
+    admins: Vec<Admin>,
+    bins: Vec<Vec<GraphId>>,
+}
+
+fn shape_length(shape: &[PointLL]) -> f64 {
+    shape.windows(2).map(|w| w[0].distance(&w[1])).sum()
 }
 
 impl GraphSpec {
-    /// Adds both directions of a road between two nodes.
-    pub fn road(&mut self, a: usize, b: usize, name: &str) {
-        let mut ab = EdgeSpec::new(a, b);
-        let mut ba = EdgeSpec::new(b, a);
-        if !name.is_empty() {
-            ab = ab.named(name);
-            ba = ba.named(name);
+    pub fn node(&mut self, tile: GraphId, lng: f64, lat: f64) -> usize {
+        self.nodes.push(NodeSpec {
+            tile: tile.tile_base(),
+            ll: PointLL::new(lng, lat),
+            density: 0,
+            timezone: 0,
+            drive_on_right: false,
+            transitions: Vec::new(),
+            attrs: None,
+        });
+        self.nodes.len() - 1
+    }
+
+    /// A right-hand traffic node in the local tile containing `ll`.
+    pub fn point(&mut self, ll: PointLL) -> usize {
+        let n = self.node(tile_at(ll.lng(), ll.lat(), LEVEL as u8), ll.lng(), ll.lat());
+        self.nodes[n].drive_on_right = true;
+        n
+    }
+
+    /// A graph of right-hand traffic local nodes.
+    pub fn from_points(points: &[PointLL]) -> Self {
+        let mut spec = Self::default();
+        for p in points {
+            spec.point(*p);
         }
-        self.edges.push(ab);
-        self.edges.push(ba);
+        spec
+    }
+
+    /// Modifies the directed edge of spec `k` in direction a -> b (`forward`) or back.
+    pub fn modify(&mut self, k: usize, forward: bool, f: impl Fn(&mut DirectedEdge) + 'static) {
+        self.edge_mods.push(((k, forward), Box::new(f)));
+    }
+
+    /// A one-directional edge a -> b.
+    pub fn oneway(&mut self, a: usize, b: usize, length: u32, attrs: EdgeFn) -> usize {
+        self.push_edge(a, b, f64::from(length), attrs, false)
+    }
+
+    pub fn edge(&mut self, a: usize, b: usize, length: u32) -> usize {
+        self.edge_with(a, b, length, drivable)
+    }
+
+    pub fn edge_with(&mut self, a: usize, b: usize, length: u32, attrs: EdgeFn) -> usize {
+        self.push_edge(a, b, f64::from(length), attrs, true)
+    }
+
+    /// Both directions of a `residential` road as long as its shape; an empty name leaves the
+    /// edge unnamed.
+    pub fn road(&mut self, a: usize, b: usize, name: &str) -> usize {
+        let length = shape_length(&[self.nodes[a].ll, self.nodes[b].ll]);
+        let k = self.push_edge(a, b, length, residential, true);
+        self.edges[k].names = Some(if name.is_empty() {
+            Vec::new()
+        } else {
+            vec![name.to_string()]
+        });
+        k
+    }
+
+    fn push_edge(&mut self, a: usize, b: usize, length: f64, attrs: EdgeFn, both: bool) -> usize {
+        self.edges.push(EdgeSpec {
+            a,
+            b,
+            length,
+            attrs,
+            both,
+            predicted: None,
+            names: None,
+            via: Vec::new(),
+        });
+        self.edges.len() - 1
+    }
+
+    /// The `GraphId` of node `n`.
+    pub fn node_id(&self, n: usize) -> GraphId {
+        let tile = self.nodes[n].tile;
+        let idx = self.nodes[..n].iter().filter(|x| x.tile == tile).count();
+        GraphId::new(tile.tileid(), tile.level(), idx as u32)
+    }
+
+    fn directed(&self) -> Vec<DirEdge> {
+        let mut out = Vec::new();
+        for (k, e) in self.edges.iter().enumerate() {
+            out.push(DirEdge {
+                from: e.a,
+                to: e.b,
+                spec: k,
+                forward_dir: true,
+            });
+            if e.both {
+                out.push(DirEdge {
+                    from: e.b,
+                    to: e.a,
+                    spec: k,
+                    forward_dir: false,
+                });
+            }
+        }
+        out
+    }
+
+    /// Outbound directed edges of each node, in declaration order.
+    fn outbound(&self) -> Vec<Vec<DirEdge>> {
+        let mut per: Vec<Vec<DirEdge>> = (0..self.nodes.len()).map(|_| Vec::new()).collect();
+        for d in self.directed() {
+            per[d.from].push(d);
+        }
+        per
+    }
+
+    /// The `GraphId` of the directed edge of spec `k` in direction a -> b (`forward`) or back.
+    pub fn edge_id(&self, k: usize, forward: bool) -> GraphId {
+        let e = &self.edges[k];
+        let from = if forward { e.a } else { e.b };
+        let per = self.outbound();
+        let tile = self.nodes[from].tile;
+        let mut index = 0u32;
+        for (n, node) in self.nodes.iter().enumerate() {
+            if node.tile != tile {
+                continue;
+            }
+            for d in &per[n] {
+                if n == from && d.spec == k && d.forward_dir == forward {
+                    return GraphId::new(tile.tileid(), tile.level(), index);
+                }
+                index += 1;
+            }
+        }
+        panic!("no such edge")
+    }
+
+    /// The shape of spec `k` in direction a -> b.
+    fn shape(&self, k: usize) -> Vec<PointLL> {
+        let e = &self.edges[k];
+        let mut shape = vec![self.nodes[e.a].ll];
+        shape.extend(e.via.iter().copied());
+        shape.push(self.nodes[e.b].ll);
+        shape
+    }
+
+    /// Serializes every tile.
+    pub fn build(&self) -> BTreeMap<GraphId, Vec<u8>> {
+        self.build_with_admins(&[])
+    }
+
+    /// Serializes every tile, with admin records in the given tiles.
+    pub fn build_with_admins(&self, admins: &[AdminList]) -> BTreeMap<GraphId, Vec<u8>> {
+        let per = self.outbound();
+        let mut tile_ids: Vec<GraphId> = self.nodes.iter().map(|n| n.tile).collect();
+        tile_ids.sort_unstable();
+        tile_ids.dedup();
+        let mut data: BTreeMap<GraphId, TileData> = tile_ids
+            .into_iter()
+            .map(|t| (t, self.tile_data(t, &per)))
+            .collect();
+        for (tile, list) in admins {
+            let t = data.get_mut(tile).expect("admin tile");
+            for (ct, st, ci, si) in list {
+                let c = add_text(&mut t.textlist, ct);
+                let s = add_text(&mut t.textlist, st);
+                t.admins.push(Admin::new(c, s, ci, si));
+            }
+        }
+        bin_edges(&mut data);
+        data.iter()
+            .map(|(&tile, t)| (tile, self.serialize(tile, t)))
+            .collect()
+    }
+
+    /// An in-memory reader over every tile.
+    pub fn reader(&self) -> GraphReader {
+        let tiles = self
+            .build()
+            .into_iter()
+            .map(|(id, buf)| (id, Bytes::from(buf)));
+        GraphReader::in_memory(tiles).expect("in-memory reader")
+    }
+
+    fn tile_data(&self, tile: GraphId, per: &[Vec<DirEdge>]) -> TileData {
+        let bbox_base = TileHierarchy::get_graph_id_bounding_box(&tile)
+            .unwrap()
+            .minpt();
+        // the header keeps the base as floats
+        let base = PointLL::new(
+            f64::from(bbox_base.lng() as f32),
+            f64::from(bbox_base.lat() as f32),
+        );
+        let mut t = TileData {
+            base,
+            textlist: vec![0],
+            bins: vec![Vec::new(); K_BIN_COUNT],
+            ..Default::default()
+        };
+        let mut edge_infos: BTreeMap<usize, u32> = BTreeMap::new();
+
+        for (n, spec) in self.nodes.iter().enumerate() {
+            if spec.tile != tile {
+                continue;
+            }
+            let mut ni = NodeInfo::default();
+            ni.set_latlng(base, spec.ll);
+            ni.set_edge_index(t.edges.len() as u32).unwrap();
+            ni.set_edge_count(per[n].len() as u32);
+            ni.set_density(spec.density);
+            ni.set_timezone(spec.timezone).unwrap();
+            ni.set_transition_index(t.transitions.len() as u32);
+            ni.set_transition_count(spec.transitions.len() as u32);
+            ni.set_access(u32::from(K_ALL_ACCESS));
+            ni.set_drive_on_right(spec.drive_on_right);
+            if let Some(f) = spec.attrs {
+                f(&mut ni);
+            }
+            for &tr in &spec.transitions {
+                let other = self.node_id(tr);
+                t.transitions
+                    .push(NodeTransition::new(other, other.level() < tile.level()));
+            }
+            t.nodes.push(ni);
+
+            for (local, d) in per[n].iter().enumerate() {
+                let e = &self.edges[d.spec];
+                let mut de = DirectedEdge::default();
+                let end = self.node_id(d.to);
+                de.set_endnode(end);
+                de.set_leaves_tile(end.tile_base() != tile);
+                let opp = per[d.to]
+                    .iter()
+                    .position(|r| r.spec == d.spec && r.forward_dir != d.forward_dir)
+                    .unwrap_or(0);
+                de.set_opp_index(opp as u32);
+                de.set_localedgeidx(local as u32);
+                de.set_opp_local_idx(opp as u32);
+                de.set_length(e.length).unwrap();
+                // the edge info shape runs a -> b
+                de.set_forward(d.forward_dir);
+                let shape = self.shape(d.spec);
+                let offset = *edge_infos
+                    .entry(d.spec)
+                    .or_insert_with(|| self.add_edge_info(&mut t, d.spec, &shape));
+                de.set_edgeinfo_offset(offset).unwrap();
+                (e.attrs)(&mut de, d.forward_dir);
+                for ((k, fwd), f) in &self.edge_mods {
+                    if *k == d.spec && *fwd == d.forward_dir {
+                        f(&mut de);
+                    }
+                }
+                for ((k, fwd), r) in &self.access {
+                    if *k == d.spec && *fwd == d.forward_dir {
+                        let mut r = *r;
+                        r.set_edgeindex(t.edges.len() as u32);
+                        t.access.push(r);
+                        de.set_access_restriction(de.access_restriction() as u32 | r.modes());
+                    }
+                }
+                if let Some(p) = e.predicted {
+                    de.set_has_predicted_speed(true);
+                    t.predicted.push((
+                        t.edges.len(),
+                        compress_speed_buckets(&vec![p; K_BUCKETS_PER_WEEK as usize]),
+                    ));
+                }
+                t.edges.push(de);
+                t.shapes.push(shape);
+            }
+        }
+        t.access.sort_by_key(AccessRestriction::edgeindex);
+        t
+    }
+
+    /// Appends the edge info of spec `k`: way id 1000 + k, its names and shape.
+    fn add_edge_info(&self, t: &mut TileData, k: usize, shape: &[PointLL]) -> u32 {
+        let offset = t.edgeinfo.len() as u32;
+        let names = self.edges[k]
+            .names
+            .clone()
+            .unwrap_or_else(|| vec![format!("e{k}")]);
+        let encoded = midgard::encoded::encode7_default(shape);
+        let mut inner = EdgeInfoInner::default();
+        inner.set_wayid(1000 + k as u32);
+        inner.set_name_count(names.len() as u32);
+        inner.set_encoded_shape_size(encoded.len() as u32);
+        t.edgeinfo.extend_from_slice(bytemuck::bytes_of(&inner));
+        for name in &names {
+            let off = add_text(&mut t.textlist, name);
+            t.edgeinfo
+                .extend_from_slice(bytemuck::bytes_of(&NameInfo::new(off, 0, false, false)));
+        }
+        t.edgeinfo.extend_from_slice(&encoded);
+        while !t.edgeinfo.len().is_multiple_of(4) {
+            t.edgeinfo.push(0);
+        }
+        offset
+    }
+
+    fn serialize(&self, tile: GraphId, t: &TileData) -> Vec<u8> {
+        let mut edgeinfo = t.edgeinfo.clone();
+        let mut textlist = t.textlist.clone();
+        while !textlist.len().is_multiple_of(8) {
+            textlist.push(0);
+        }
+        while !edgeinfo.len().is_multiple_of(8) {
+            edgeinfo.push(0);
+        }
+        let mut offsets = [0u32; K_BIN_COUNT];
+        let mut acc = 0u32;
+        let mut bins_flat = Vec::new();
+        for (i, b) in t.bins.iter().enumerate() {
+            acc += b.len() as u32;
+            offsets[i] = acc;
+            bins_flat.extend_from_slice(b);
+        }
+
+        let mut h = GraphTileHeader::default();
+        h.set_graphid(tile);
+        h.set_base_ll(t.base);
+        h.set_version(VALHALLA_VERSION);
+        h.set_nodecount(t.nodes.len() as u32);
+        h.set_directededgecount(t.edges.len() as u32);
+        h.set_transitioncount(t.transitions.len() as u32);
+        h.set_access_restriction_count(t.access.len() as u32);
+        h.set_admincount(t.admins.len() as u32);
+        h.set_edge_bin_offsets(&offsets);
+        let (cr_fwd, cr_rev) = self.complex_bytes(tile);
+        let body_start = 272
+            + t.nodes.len() * 32
+            + t.transitions.len() * 8
+            + t.edges.len() * 48
+            + t.access.len() * 16
+            + t.admins.len() * std::mem::size_of::<Admin>()
+            + bins_flat.len() * 8;
+        let crf = body_start as u32;
+        h.set_complex_restriction_forward_offset(crf);
+        let crr = crf + cr_fwd.len() as u32;
+        h.set_complex_restriction_reverse_offset(crr);
+        let ei = crr + cr_rev.len() as u32;
+        h.set_edgeinfo_offset(ei);
+        let tl = ei + edgeinfo.len() as u32;
+        h.set_textlist_offset(tl);
+        let lc = tl + textlist.len() as u32;
+        h.set_lane_connectivity_offset(lc);
+        let mut tail: Vec<u8> = Vec::new();
+        if !t.predicted.is_empty() {
+            h.set_predictedspeeds_offset(lc);
+            h.set_predictedspeeds_count(t.predicted.len() as u32);
+            let mut offsets = vec![0u32; t.edges.len()];
+            let mut profiles: Vec<i16> = Vec::new();
+            for (k, (edge, coefs)) in t.predicted.iter().enumerate() {
+                offsets[*edge] = (k * 200) as u32;
+                profiles.extend_from_slice(coefs);
+            }
+            tail.extend_from_slice(bytemuck::cast_slice(&offsets));
+            tail.extend_from_slice(bytemuck::cast_slice(&profiles));
+        }
+        let end = lc + tail.len() as u32;
+        h.set_end_offset(end);
+
+        let mut buf = bytemuck::bytes_of(&h).to_vec();
+        buf.extend_from_slice(bytemuck::cast_slice(&t.nodes));
+        buf.extend_from_slice(bytemuck::cast_slice(&t.transitions));
+        buf.extend_from_slice(bytemuck::cast_slice(&t.edges));
+        buf.extend_from_slice(bytemuck::cast_slice(&t.access));
+        buf.extend_from_slice(bytemuck::cast_slice(&t.admins));
+        buf.extend_from_slice(bytemuck::cast_slice(&bins_flat));
+        buf.extend_from_slice(&cr_fwd);
+        buf.extend_from_slice(&cr_rev);
+        buf.extend_from_slice(&edgeinfo);
+        buf.extend_from_slice(&textlist);
+        buf.extend_from_slice(&tail);
+        assert_eq!(buf.len(), end as usize);
+        GraphTile::new(tile, Bytes::from(buf.clone())).expect("synthetic tile must be valid");
+        buf
+    }
+
+    /// Complex restrictions of a tile: forward ones are stored with their `to` edge, reverse
+    /// ones with their `from` edge (as mjolnir does).
+    fn complex_bytes(&self, tile: GraphId) -> (Vec<u8>, Vec<u8>) {
+        let mut fwd = Vec::new();
+        let mut rev = Vec::new();
+        for c in &self.complex {
+            let from = self.edge_id(c.from.0, c.from.1);
+            let to = self.edge_id(c.to.0, c.to.1);
+            let mut cr = ComplexRestriction::default();
+            cr.set_from_id(from);
+            cr.set_to_id(to);
+            cr.set_via_count(c.vias.len() as u8);
+            (c.attrs)(&mut cr);
+            let mut bytes = bytemuck::bytes_of(&cr).to_vec();
+            for v in &c.vias {
+                bytes.extend_from_slice(bytemuck::bytes_of(&self.edge_id(v.0, v.1)));
+            }
+            if to.tile_base() == tile {
+                fwd.extend_from_slice(&bytes);
+            }
+            if from.tile_base() == tile {
+                rev.extend_from_slice(&bytes);
+            }
+        }
+        (fwd, rev)
     }
 }
 
-fn round_coord(v: f64) -> i32 {
-    (v * 1e6).round() as i32
-}
-
-fn varint(out: &mut Vec<u8>, mut n: u32) {
-    while n > 0x7f {
-        out.push((0x80 | (n & 0x7f)) as u8);
-        n >>= 7;
-    }
-    out.push(n as u8);
-}
-
-fn zigzag(v: i32) -> u32 {
-    ((v << 1) ^ (v >> 31)) as u32
-}
-
-/// shape7 at 1e-6
-pub fn encode7(points: &[PointLL]) -> Vec<u8> {
-    let mut out = Vec::new();
-    let (mut last_lat, mut last_lon) = (0i32, 0i32);
-    for p in points {
-        let lat = round_coord(p.lat());
-        let lon = round_coord(p.lng());
-        varint(&mut out, zigzag(lat.wrapping_sub(last_lat)));
-        varint(&mut out, zigzag(lon.wrapping_sub(last_lon)));
-        last_lat = lat;
-        last_lon = lon;
-    }
-    out
+fn add_text(textlist: &mut Vec<u8>, s: &str) -> u32 {
+    let off = textlist.len() as u32;
+    textlist.extend_from_slice(s.as_bytes());
+    textlist.push(0);
+    off
 }
 
 /// The coordinate after a shape7 round trip.
 pub fn quantize(p: PointLL) -> PointLL {
-    PointLL::new(
-        f64::from(round_coord(p.lng())) * 1e-6,
-        f64::from(round_coord(p.lat())) * 1e-6,
-    )
+    let round = |v: f64| f64::from((v * 1e6).round() as i32) * 1e-6;
+    PointLL::new(round(p.lng()), round(p.lat()))
 }
 
-struct TileData {
-    nodes: Vec<NodeInfo>,
-    edges: Vec<DirectedEdge>,
-    edgeinfo: Vec<u8>,
-    textlist: Vec<u8>,
-    bins: Vec<Vec<GraphId>>,
-    shapes: Vec<Vec<PointLL>>,
-}
-
-pub fn build(spec: &GraphSpec) -> GraphReader {
-    let tiles = &loki::local_level().tiles;
-    // renumber nodes into tiles
-    let mut tile_nodes: BTreeMap<u32, Vec<usize>> = BTreeMap::new();
-    let mut node_ids = Vec::new();
-    for (i, n) in spec.nodes.iter().enumerate() {
-        let tile = tiles.tile_id(n) as u32;
-        let v = tile_nodes.entry(tile).or_default();
-        node_ids.push(GraphId::new(tile, LEVEL, v.len() as u32));
-        v.push(i);
-    }
-    // sort edges by begin node then end node
-    let mut edges: Vec<(GraphId, GraphId, &EdgeSpec)> = spec
-        .edges
-        .iter()
-        .map(|e| (node_ids[e.from], node_ids[e.to], e))
-        .collect();
-    edges.sort_by(|a, b| GraphId::cache_cmp(&a.0, &b.0).then(GraphId::cache_cmp(&a.1, &b.1)));
-
-    let mut data: BTreeMap<u32, TileData> = BTreeMap::new();
-    for (&tile, nodes) in &tile_nodes {
-        let base = tiles.base(tile as i32);
-        let base = PointLL::new(f64::from(base.lng() as f32), f64::from(base.lat() as f32));
-        let mut infos = Vec::new();
-        for &n in nodes {
-            let mut ni = NodeInfo::default();
-            ni.set_latlng(base, spec.nodes[n]);
-            ni.set_access(u32::from(K_ALL_ACCESS));
-            ni.set_drive_on_right(true);
-            infos.push(ni);
-        }
-        data.insert(
-            tile,
-            TileData {
-                nodes: infos,
-                edges: Vec::new(),
-                edgeinfo: Vec::new(),
-                textlist: vec![0],
-                bins: vec![Vec::new(); K_BIN_COUNT],
-                shapes: Vec::new(),
-            },
-        );
-    }
-
-    // edges leaving each node, in order
-    let mut out_edges: HashMap<GraphId, Vec<usize>> = HashMap::new();
-    for (k, e) in edges.iter().enumerate() {
-        out_edges.entry(e.0).or_default().push(k);
-    }
-    let mut edge_ids = vec![GraphId::INVALID; edges.len()];
-    let mut edge_infos: HashMap<(u32, usize), u32> = HashMap::new();
-    for (k, (a, b, e)) in edges.iter().enumerate() {
-        let t = data.get_mut(&a.tileid()).expect("tile");
-        let idx = t.edges.len() as u32;
-        edge_ids[k] = GraphId::new(a.tileid(), LEVEL, idx);
-        let node = &mut t.nodes[a.id() as usize];
-        if node.edge_count() == 0 {
-            node.set_edge_index(idx).expect("edge index");
-        }
-        node.set_edge_count(node.edge_count() + 1);
-
-        let mut shape = vec![spec.nodes[e.from]];
-        shape.extend(e.via.iter().copied());
-        shape.push(spec.nodes[e.to]);
-        let forward = a < b;
-        let mut stored = shape.clone();
-        if !forward {
-            stored.reverse();
-        }
-        let len: f64 = shape.windows(2).map(|w| w[0].distance(&w[1])).sum();
-
-        // the opposing edge: same nodes reversed, local index at the end node
-        let opp_k = out_edges[b]
-            .iter()
-            .copied()
-            .find(|&j| edges[j].1 == *a)
-            .expect("opposing edge");
-        let opp_local = out_edges[b]
-            .iter()
-            .position(|&j| j == opp_k)
-            .expect("local index") as u32;
-        let pair = (a.tileid(), k.min(opp_k));
-        let offset = if let Some(&o) = edge_infos.get(&pair) {
-            o
-        } else {
-            let o = t.edgeinfo.len() as u32;
-            let mut inner = EdgeInfoInner::default();
-            inner.set_wayid(k.min(opp_k) as u32 + 1);
-            inner.set_name_count(e.names.len() as u32);
-            let encoded = encode7(&stored);
-            inner.set_encoded_shape_size(encoded.len() as u32);
-            t.edgeinfo.extend_from_slice(bytemuck::bytes_of(&inner));
-            for name in &e.names {
-                let off = t.textlist.len() as u32;
-                t.textlist.extend_from_slice(name.as_bytes());
-                t.textlist.push(0);
-                t.edgeinfo
-                    .extend_from_slice(bytemuck::bytes_of(&NameInfo::new(off, 0, false, false)));
-            }
-            t.edgeinfo.extend_from_slice(&encoded);
-            while !t.edgeinfo.len().is_multiple_of(4) {
-                t.edgeinfo.push(0);
-            }
-            edge_infos.insert(pair, o);
-            o
-        };
-
-        let mut de = DirectedEdge::default();
-        de.set_endnode(*b);
-        de.set_opp_index(opp_local);
-        // the local indices the C++ builder sets too (needed to detect u-turns)
-        let local = out_edges[a]
-            .iter()
-            .position(|&j| j == k)
-            .expect("local index") as u32;
-        let () = de.set_localedgeidx(local);
-        let () = de.set_opp_local_idx(opp_local);
-        de.set_forward(forward);
-        de.set_leaves_tile(a.tile_base() != b.tile_base());
-        de.set_length(len.max(1.0)).expect("length");
-        de.set_edgeinfo_offset(offset).expect("edgeinfo offset");
-        de.set_forwardaccess(e.access);
-        de.set_reverseaccess(edges[opp_k].2.access);
-        de.set_classification(e.classification);
-        de.set_use(e.use_);
-        t.edges.push(de);
-        t.shapes.push(stored);
-    }
-
-    // BinEdges + AddBins (tweeners appended after the local edges)
-    let mut tweeners: BTreeMap<u32, Vec<Vec<GraphId>>> = BTreeMap::new();
-    for (&tile, t) in &mut data {
+/// `BinEdges` + `AddBins`: edges go to the bins of their start tile, and to the bins of the
+/// other tiles they cross ("tweeners") after the local ones.
+fn bin_edges(data: &mut BTreeMap<GraphId, TileData>) {
+    let mut tweeners: BTreeMap<GraphId, Vec<Vec<GraphId>>> = BTreeMap::new();
+    for (&tile, t) in data.iter_mut() {
+        let tiles = TileHierarchy::get_tiling(tile.level() as u8).expect("level");
         let mut seen = HashSet::new();
         for (idx, de) in t.edges.iter().enumerate() {
-            let shape = &t.shapes[idx];
-            let shape: Vec<PointLL> = shape.iter().map(|p| quantize(*p)).collect();
-            let start_id = tiles.tile_id(if de.forward() {
-                &shape[0]
-            } else {
-                &shape[shape.len() - 1]
-            });
-            let end_id = tiles.tile_id(if de.forward() {
-                &shape[shape.len() - 1]
-            } else {
-                &shape[0]
-            });
+            let shape: Vec<PointLL> = t.shapes[idx].iter().map(|p| quantize(*p)).collect();
+            let (first, last) = (&shape[0], &shape[shape.len() - 1]);
+            let start_id = tiles.tile_id(if de.forward() { first } else { last });
+            let end_id = tiles.tile_id(if de.forward() { last } else { first });
             let intermediate = start_id < end_id;
             if start_id == end_id && !seen.insert(de.edgeinfo_offset()) {
                 continue;
             }
-            let edge_id = GraphId::new(tile, LEVEL, idx as u32);
+            let edge_id = GraphId::new(tile.tileid(), tile.level(), idx as u32);
             let mut inter: Vec<(i32, Vec<u16>)> = tiles
                 .intersect(&shape)
                 .into_iter()
@@ -307,7 +593,7 @@ pub fn build(spec: &GraphSpec) -> GraphReader {
                             t.bins[bin as usize].push(edge_id);
                         } else {
                             tweeners
-                                .entry(tid as u32)
+                                .entry(GraphId::new(tid as u32, tile.level(), 0))
                                 .or_insert_with(|| vec![Vec::new(); K_BIN_COUNT])
                                 [bin as usize]
                                 .push(edge_id);
@@ -324,52 +610,10 @@ pub fn build(spec: &GraphSpec) -> GraphReader {
             }
         }
     }
-
-    let mut reader_tiles = Vec::new();
-    for (tile, t) in data {
-        let id = GraphId::new(tile, LEVEL, 0);
-        let mut h = GraphTileHeader::default();
-        h.set_graphid(id);
-        let base = tiles.base(tile as i32);
-        h.set_base_ll(base);
-        h.set_version(VALHALLA_VERSION);
-        h.set_nodecount(t.nodes.len() as u32);
-        h.set_directededgecount(t.edges.len() as u32);
-        let mut offsets = [0u32; K_BIN_COUNT];
-        let mut acc = 0u32;
-        let mut bins_flat = Vec::new();
-        for (i, b) in t.bins.iter().enumerate() {
-            acc += b.len() as u32;
-            offsets[i] = acc;
-            bins_flat.extend_from_slice(b);
-        }
-        h.set_edge_bin_offsets(&offsets);
-        let mut buf = vec![0u8; 272];
-        buf.extend_from_slice(bytemuck::cast_slice(&t.nodes));
-        buf.extend_from_slice(bytemuck::cast_slice(&t.edges));
-        buf.extend_from_slice(bytemuck::cast_slice(&bins_flat));
-        let restrictions = buf.len() as u32;
-        h.set_complex_restriction_forward_offset(restrictions);
-        h.set_complex_restriction_reverse_offset(restrictions);
-        h.set_edgeinfo_offset(restrictions);
-        buf.extend_from_slice(&t.edgeinfo);
-        h.set_textlist_offset(buf.len() as u32);
-        buf.extend_from_slice(&t.textlist);
-        while !buf.len().is_multiple_of(8) {
-            buf.push(0);
-        }
-        h.set_lane_connectivity_offset(buf.len() as u32);
-        h.set_end_offset(buf.len() as u32);
-        buf[..272].copy_from_slice(bytemuck::bytes_of(&h));
-        let buf = Bytes::from(buf);
-        GraphTile::new(id, buf.clone()).expect("valid tile");
-        reader_tiles.push((id, buf));
-    }
-    GraphReader::in_memory(reader_tiles).expect("in-memory reader")
 }
 
-/// The node `i` of the spec as stored (7 digit lat/lon offsets).
-pub fn node_id(reader: &GraphReader, p: &PointLL) -> GraphId {
+/// The local node at `p` in a reader.
+pub fn node_at(reader: &GraphReader, p: &PointLL) -> GraphId {
     let tile = loki::local_level().tiles.tile_id(p) as u32;
     let t = reader
         .get_graph_tile(GraphId::new(tile, LEVEL, 0))
@@ -461,6 +705,164 @@ impl DynamicCost for TestCost {
     fn a_star_cost_factor(&self) -> f32 {
         1.0
     }
+}
+
+pub fn write_tiles(dir: &Path, tiles: &BTreeMap<GraphId, Vec<u8>>) {
+    for (id, data) in tiles {
+        let p = dir.join(GraphTile::file_suffix(*id, SUFFIX_NON_COMPRESSED, None).unwrap());
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(p, data).unwrap();
+    }
+}
+
+/// The level 2 tile containing a point.
+pub fn tile_at(lng: f64, lat: f64, level: u8) -> GraphId {
+    TileHierarchy::get_graph_id(&PointLL::new(lng, lat), level)
+}
+
+/// The two-tile local graph used by most tests:
+///
+/// ```text
+///          a3
+///          |
+///   a0 --- a1 --- a2 ==|== b0 --- b1      (| = boundary between tile A and tile B)
+/// ```
+pub struct TwoTiles {
+    pub spec: GraphSpec,
+    pub tile_a: GraphId,
+    pub tile_b: GraphId,
+    pub a0: usize,
+    pub a1: usize,
+    pub a2: usize,
+    pub a3: usize,
+    pub b0: usize,
+    pub b1: usize,
+    /// edge specs
+    pub a0a1: usize,
+    pub a1a2: usize,
+    pub a1a3: usize,
+    pub a2b0: usize,
+    pub b0b1: usize,
+}
+
+pub fn two_tiles() -> TwoTiles {
+    let tile_a = tile_at(5.1, 52.1, 2);
+    let tile_b = tile_at(5.3, 52.1, 2);
+    assert_ne!(tile_a, tile_b);
+    let mut spec = GraphSpec::default();
+    let a0 = spec.node(tile_a, 5.20, 52.10);
+    let a1 = spec.node(tile_a, 5.22, 52.10);
+    let a2 = spec.node(tile_a, 5.24, 52.10);
+    let a3 = spec.node(tile_a, 5.22, 52.12);
+    let b0 = spec.node(tile_b, 5.26, 52.10);
+    let b1 = spec.node(tile_b, 5.28, 52.10);
+    spec.nodes[a0].density = 3;
+    spec.nodes[a1].density = 7;
+    spec.nodes[a2].timezone = 12;
+    spec.nodes[b0].timezone = 34;
+    let a0a1 = spec.edge(a0, a1, 1370);
+    let a1a2 = spec.edge(a1, a2, 1370);
+    let a1a3 = spec.edge(a1, a3, 2220);
+    let a2b0 = spec.edge(a2, b0, 1370);
+    let b0b1 = spec.edge(b0, b1, 1370);
+    TwoTiles {
+        spec,
+        tile_a,
+        tile_b,
+        a0,
+        a1,
+        a2,
+        a3,
+        b0,
+        b1,
+        a0a1,
+        a1a2,
+        a1a3,
+        a2b0,
+        b0b1,
+    }
+}
+
+pub struct Fixture {
+    pub tmp: tempfile::TempDir,
+    pub tile_dir: PathBuf,
+    pub tiles: BTreeMap<GraphId, Vec<u8>>,
+}
+
+pub fn write_fixture(spec: &GraphSpec) -> Fixture {
+    let tmp = tempfile::tempdir().unwrap();
+    let tile_dir = tmp.path().join("tiles");
+    let tiles = spec.build();
+    write_tiles(&tile_dir, &tiles);
+    Fixture {
+        tmp,
+        tile_dir,
+        tiles,
+    }
+}
+
+pub fn config(v: serde_json::Value) -> config::Config {
+    config::Config::from_value(v).unwrap()
+}
+
+pub fn dir_config(dir: &Path) -> config::Config {
+    config(serde_json::json!({ "tile_dir": dir.to_str().unwrap() }))
+}
+
+/// A reader over a fixture's tile dir.
+pub fn reader(fx: &Fixture) -> graph_reader::GraphReader {
+    graph_reader::GraphReader::new(&dir_config(&fx.tile_dir)).unwrap()
+}
+
+/// A correlated path edge at `percent_along` of a directed edge whose shape runs `a` -> `b`.
+pub fn path_edge(edge: GraphId, percent_along: f64, a: PointLL, b: PointLL) -> proto::PathEdge {
+    let lng = a.lng() + (b.lng() - a.lng()) * percent_along;
+    let lat = a.lat() + (b.lat() - a.lat()) * percent_along;
+    proto::PathEdge {
+        graph_id: edge.value,
+        percent_along,
+        ll: Some(latlng(lng, lat)),
+        begin_node: percent_along == 0.0,
+        end_node: percent_along == 1.0,
+        ..Default::default()
+    }
+}
+
+pub fn latlng(lng: f64, lat: f64) -> proto::LatLng {
+    proto::LatLng {
+        has_lat: Some(proto::lat_lng::HasLat::Lat(lat)),
+        has_lng: Some(proto::lat_lng::HasLng::Lng(lng)),
+    }
+}
+
+/// A location correlated to the given path edges.
+pub fn location(edges: Vec<proto::PathEdge>) -> proto::Location {
+    let ll = edges.first().and_then(|e| e.ll);
+    proto::Location {
+        ll,
+        correlation: Some(proto::Correlation {
+            edges,
+            ..Default::default()
+        }),
+        ..Default::default()
+    }
+}
+
+/// The path edge at `percent_along` of directed edge (`k`, `forward`) of `spec`.
+pub fn spec_path_edge(
+    spec: &GraphSpec,
+    k: usize,
+    forward: bool,
+    percent_along: f64,
+) -> proto::PathEdge {
+    let e = &spec.edges[k];
+    let (a, b) = if forward { (e.a, e.b) } else { (e.b, e.a) };
+    path_edge(
+        spec.edge_id(k, forward),
+        percent_along,
+        spec.nodes[a].ll,
+        spec.nodes[b].ll,
+    )
 }
 
 /// A reader over `mjolnir.tile_dir = dir`.

@@ -15,8 +15,9 @@ use sif::edge_label::K_INITIAL_EDGE_LABEL_COUNT_DIJKSTRAS;
 use sif::{EdgeLabel, ModeCosting, TravelMode};
 
 use crate::dijkstras::{Dijkstras, DijkstrasHooks, ExpandingNodeCtx, ExpansionRecommendation};
-use crate::search_support::{
-    EdgeSet, ExpansionCallback, ExpansionType, PathInfo, Result, ThorError,
+use crate::edgestatus::EdgeSet;
+use crate::pathalgorithm::{
+    ExpansionCallback, ExpansionType, PathInfo, Result, std_error, std_exception,
 };
 
 /// `1 << path_id` with `1` an `int`, as the C++ computes it: the shift count is taken modulo 32
@@ -144,16 +145,16 @@ fn make_centroid(edge_id: GraphId, reader: &GraphReader) -> Result<Location> {
     let mut tile = None;
     let edge = reader
         .directededge(edge_id, &mut tile)
-        .ok_or_else(|| ThorError::runtime("Centroid edge not found"))?;
-    let tile = tile.ok_or_else(|| ThorError::runtime("Centroid edge not found"))?;
-    let info = tile.edgeinfo(&edge)?;
-    let shape = info.shape()?;
+        .ok_or_else(|| std_exception("Centroid edge not found"))?;
+    let tile = tile.ok_or_else(|| std_exception("Centroid edge not found"))?;
+    let info = tile.edgeinfo(&edge).map_err(std_error)?;
+    let shape = info.shape().map_err(std_error)?;
     let len = length(&shape);
     let mid_point = resample_spherical_polyline(&shape, len / 2.0, false)
         .get(1)
         .copied()
-        .ok_or_else(|| ThorError::runtime("Centroid edge has no shape"))?;
-    let names = info.get_names()?;
+        .ok_or_else(|| std_exception("Centroid edge has no shape"))?;
+    let names = info.get_names().map_err(std_error)?;
 
     let ll = latlng(&mid_point);
     let path_edge = PathEdge {
@@ -213,7 +214,7 @@ impl Centroid {
     ) -> Result<Vec<Vec<PathInfo>>> {
         let location_count = api.options.as_ref().map_or(0, |o| o.locations.len());
         if location_count > usize::from(K_MAX_MULTI_PATH_ID) {
-            return Err(ThorError::runtime("Max number of locations exceeded"));
+            return Err(std_exception("Max number of locations exceeded"));
         }
 
         self.state.location_count = location_count as u8;
@@ -280,14 +281,16 @@ impl Centroid {
                 } else {
                     label.edgeid()
                 };
-                path.push(PathInfo::new(
+                path.push(PathInfo::with_all(
                     label.mode(),
                     *label.cost(),
                     path_edge_id,
                     0,
-                    label.path_distance(),
+                    label.path_distance() as f32,
                     label.restriction_idx(),
                     label.transition_cost(),
+                    false,
+                    false,
                 ));
                 l = label.predecessor();
             }

@@ -22,10 +22,8 @@ use sif::edge_label::K_INITIAL_EDGE_LABEL_COUNT_DIJKSTRAS;
 use sif::{EdgeLabel, ModeCosting, TravelMode};
 
 use crate::dijkstras::{Dijkstras, DijkstrasHooks, ExpandingNodeCtx, ExpansionRecommendation};
-use crate::search_support::{
-    ExpansionCallback, ExpansionType, Result, ThorError, adjust_locations, location_ll,
-    opt_denoise, opt_generalize,
-};
+use crate::pathalgorithm::{ExpansionCallback, ExpansionType, Result, std_error, std_exception};
+use loki::pbf::OptionsExt;
 
 const METRIC_PADDING: f32 = 10.0;
 
@@ -177,7 +175,7 @@ impl Isochrone {
             .state
             .isotile
             .take()
-            .ok_or_else(|| ThorError::runtime("No isotile"))?;
+            .ok_or_else(|| std_exception("No isotile"))?;
         r.map(|()| grid)
     }
 }
@@ -226,9 +224,9 @@ impl IsoState {
         max_distance = max_distance.max(self.max_meters);
 
         let Some(first) = options.locations.first() else {
-            return Err(ThorError::runtime("No locations for the isochrone"));
+            return Err(std_exception("No locations for the isochrone"));
         };
-        let mut center_ll = location_ll(first);
+        let mut center_ll = loki::pbf::to_ll(first);
         let mut loc_bounds = AABB2::<PointLL>::new(
             center_ll.lng(),
             center_ll.lat(),
@@ -236,12 +234,12 @@ impl IsoState {
             center_ll.lat(),
         );
         for location in &options.locations {
-            loc_bounds.expand_point(&location_ll(location));
+            loc_bounds.expand_point(&loki::pbf::to_ll(location));
         }
         let bounds_center = loc_bounds.center();
         let mut shortest_dist = center_ll.distance(&bounds_center) as f32;
         for location in &options.locations {
-            let ll = location_ll(location);
+            let ll = loki::pbf::to_ll(location);
             let current_dist = ll.distance(&bounds_center) as f32;
             if current_dist < shortest_dist {
                 shortest_dist = current_dist;
@@ -311,7 +309,7 @@ impl IsoState {
         }
 
         for location in &options.locations {
-            let tile_id = isotile.tile_id(&location_ll(location));
+            let tile_id = isotile.tile_id(&loki::pbf::to_ll(location));
             isotile.set_if_less_than(
                 tile_id,
                 &[
@@ -357,7 +355,7 @@ impl IsoState {
         &mut self,
         pred: &EdgeLabel,
         reader: &GraphReader,
-        edgestatus: &crate::search_support::EdgeStatus,
+        edgestatus: &crate::edgestatus::EdgeStatus,
         ll: &PointLL,
         secs0: f32,
         dist0: f32,
@@ -365,14 +363,16 @@ impl IsoState {
         let mut t2: Option<Arc<GraphTile>> = None;
         let opp = reader.get_opposing_edge_id(pred.edgeid(), &mut t2);
         let es = edgestatus.get(opp, 0);
-        if es.set() == crate::search_support::EdgeSet::Permanent && !pred.origin() {
+        if es.set() == crate::edgestatus::EdgeSet::Permanent && !pred.origin() {
             return Ok(());
         }
 
         let Some(tile) = reader.get_graph_tile(pred.edgeid().tile_base()) else {
             return Ok(());
         };
-        let edge = *tile.directededge(pred.edgeid().id() as usize)?;
+        let edge = *tile
+            .directededge(pred.edgeid().id() as usize)
+            .map_err(std_error)?;
 
         if edge.is_transit_line() || edge.use_type() == Use::Ferry {
             return Ok(());
@@ -388,12 +388,16 @@ impl IsoState {
         };
         if (len as f32) < self.shape_interval * 1.5 {
             let Some(t2) = t2 else {
-                return Err(ThorError::runtime("Opposing edge tile not found"));
+                return Err(std_exception("Opposing edge tile not found"));
             };
-            let opp_edge = *t2.directededge(opp.id() as usize)?;
-            let mut ll0 = tile.node_ll(opp_edge.endnode())?;
+            let opp_edge = *t2.directededge(opp.id() as usize).map_err(std_error)?;
+            let mut ll0 = tile.node_ll(opp_edge.endnode()).map_err(std_error)?;
             if pred.origin() {
-                let mut shape = tile.edgeinfo(&edge)?.shape()?;
+                let mut shape = tile
+                    .edgeinfo(&edge)
+                    .map_err(std_error)?
+                    .shape()
+                    .map_err(std_error)?;
                 if !edge.forward() {
                     shape.reverse();
                 }
@@ -406,7 +410,11 @@ impl IsoState {
             return Ok(());
         }
 
-        let shape = tile.edgeinfo(&edge)?.shape()?;
+        let shape = tile
+            .edgeinfo(&edge)
+            .map_err(std_error)?
+            .shape()
+            .map_err(std_error)?;
         let mut resampled = resample_polyline(&shape, edge.length() as f32, self.shape_interval);
         if !edge.forward() {
             resampled.reverse();
@@ -493,8 +501,8 @@ pub struct IsochroneResult {
     pub grid: GriddedData<2>,
 }
 
-/// `thor_worker_t::isochrones` up to serialization. `mode_costing`/`mode` are the request's
-/// costings (`parse_costing`). Returns `None` for an `/expansion` request.
+/// `thor_worker_t::isochrones` from `parse_costing` on: `mode_costing`/`mode` are the request's
+/// costings. Returns `None` for an `/expansion` request.
 pub fn isochrones(
     isochrone_gen: &mut Isochrone,
     request: &mut Api,
@@ -502,7 +510,7 @@ pub fn isochrones(
     mode_costing: &mut ModeCosting,
     mode: TravelMode,
 ) -> Result<Option<IsochroneResult>> {
-    adjust_locations(request);
+    crate::worker::ThorWorker::adjust_locations(request);
     let options = request.options.get_or_insert_with(Options::default);
     let costing = sif::parse::costing_enum_name_i32(options.costing_type);
 
@@ -516,7 +524,7 @@ pub fn isochrones(
         }
     }
 
-    if opt_generalize(options).is_none() {
+    if !options.has_generalize_case() {
         options.has_generalize = Some(proto::options::HasGeneralize::Generalize(
             K_OPTIMAL_GENERALIZATION,
         ));
@@ -540,6 +548,29 @@ pub fn isochrones(
     Ok(Some(IsochroneResult { intervals, grid }))
 }
 
+impl crate::worker::ThorWorker {
+    /// `isochrones` up to serialization (`tyr::serializeIsochrones` is tyr's). Returns `None`
+    /// for an `/expansion` request.
+    ///
+    /// # Errors
+    /// Costing errors and the errors of the expansion.
+    pub fn isochrones(&mut self, request: &mut Api) -> Result<Option<IsochroneResult>> {
+        let start = std::time::Instant::now();
+        let r = (|| {
+            self.parse_costing(request)?;
+            isochrones(
+                &mut self.isochrone_gen,
+                request,
+                &self.reader,
+                &mut self.mode_costing,
+                self.mode,
+            )
+        })();
+        Self::record_latency(request, start);
+        r
+    }
+}
+
 // ---------------------------------------------------------------------------------------------
 // isochrone_serializer.cc (data part)
 // ---------------------------------------------------------------------------------------------
@@ -555,8 +586,12 @@ pub fn generate_contours(
     grid.generate_contours(
         intervals,
         options.polygons,
-        opt_denoise(options),
-        opt_generalize(options).unwrap_or(0.0),
+        options.denoise(),
+        if options.has_generalize_case() {
+            options.generalize()
+        } else {
+            0.0
+        },
     )
 }
 

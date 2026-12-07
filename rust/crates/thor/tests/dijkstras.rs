@@ -14,7 +14,7 @@
 
 mod common;
 
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use baldr::{DirectedEdge, GraphId, K_AUTO_ACCESS};
 use graph_reader::GraphReader;
@@ -31,14 +31,14 @@ use thor::costmatrix::CostMatrix;
 use thor::dijkstras::DijkstrasReach;
 use thor::expansion_action::expansion;
 use thor::isochrone::{Isochrone, isochrones};
-use thor::optimized_route_action::optimized_route;
-use thor::search_support::{ExpansionType, adjust_locations};
+use thor::pathalgorithm::ExpansionType;
 
-use common::{ALL_ACTIONS, EdgeSpec, GraphSpec, SimpleCost, TestCost, TestFactory, make_config};
+use common::{ALL_ACTIONS, GraphSpec, SimpleCost, TestCost, TestFactory, make_config};
+use thor::worker::ThorWorker;
 
 fn edge_between(reader: &GraphReader, a: PointLL, b: PointLL) -> (GraphId, DirectedEdge) {
-    let from = common::node_id(reader, &a);
-    let to = common::node_id(reader, &b);
+    let from = common::node_at(reader, &a);
+    let to = common::node_at(reader, &b);
     let tile = reader.get_graph_tile(from).unwrap();
     let node = *tile.node(from.id() as usize).unwrap();
     for i in 0..node.edge_count() {
@@ -63,10 +63,7 @@ fn grid(n: u32) -> (Arc<GraphReader>, Vec<PointLL>) {
             ));
         }
     }
-    let mut spec = GraphSpec {
-        nodes: nodes.clone(),
-        edges: Vec::new(),
-    };
+    let mut spec = GraphSpec::from_points(&nodes);
     let n = n as usize;
     for row in 0..n {
         for col in 0..n {
@@ -79,7 +76,7 @@ fn grid(n: u32) -> (Arc<GraphReader>, Vec<PointLL>) {
             }
         }
     }
-    (Arc::new(common::build(&spec)), nodes)
+    (Arc::new(spec.reader()), nodes)
 }
 
 fn loki() -> impl Fn(Arc<GraphReader>) -> LokiWorker {
@@ -132,14 +129,11 @@ fn reach_exact_expansion_on_a_chain() {
     let nodes: Vec<PointLL> = (0..10)
         .map(|i| PointLL::new(5.1 + f64::from(i) * 0.001, 52.1))
         .collect();
-    let mut spec = GraphSpec {
-        nodes: nodes.clone(),
-        edges: Vec::new(),
-    };
+    let mut spec = GraphSpec::from_points(&nodes);
     for i in 1..10 {
         spec.road(i - 1, i, "");
     }
-    let reader = common::build(&spec);
+    let reader = spec.reader();
     let (id, edge) = edge_between(&reader, nodes[4], nodes[5]);
     let costing = TestCost::ptr(u32::from(K_AUTO_ACCESS));
     let mut reach = Reach::new().with_exact_expansion(Box::new(DijkstrasReach::default()));
@@ -161,14 +155,13 @@ fn reach_exact_expansion_one_way_dead_end() {
         PointLL::new(5.101, 52.1),
         PointLL::new(5.102, 52.1),
     ];
-    let mut spec = GraphSpec {
-        nodes: nodes.clone(),
-        edges: Vec::new(),
-    };
+    let mut spec = GraphSpec::from_points(&nodes);
     spec.road(0, 1, "");
-    spec.edges.push(EdgeSpec::new(1, 2));
-    spec.edges.push(EdgeSpec::new(2, 1).access(0));
-    let reader = common::build(&spec);
+    // 1 -> 2 only
+    let k = spec.road(1, 2, "");
+    spec.modify(k, true, |de| de.set_reverseaccess(0));
+    spec.modify(k, false, |de| de.set_forwardaccess(0));
+    let reader = spec.reader();
     let (id, edge) = edge_between(&reader, nodes[1], nodes[2]);
     let costing = TestCost::ptr(u32::from(K_AUTO_ACCESS));
     let mut reach = Reach::new().with_exact_expansion(Box::new(DijkstrasReach::default()));
@@ -215,7 +208,7 @@ fn centroid_meets_on_a_shared_edge() {
         ..Default::default()
     };
     loki()(reader.clone()).route(&mut request).expect("loki");
-    adjust_locations(&mut request);
+    ThorWorker::adjust_locations(&mut request);
 
     let mut mode_costing = simple_mode_costing();
     let mut centroid = Centroid::default();
@@ -290,7 +283,7 @@ fn isochrone_api(
 
 fn run_isochrone_expansion(reader: &Arc<GraphReader>, request: &mut Api) -> String {
     let mut iso = Isochrone::default();
-    let mut run = |api: &mut Api, cb: &thor::search_support::ExpansionCallback| {
+    let mut run = |api: &mut Api, cb: &thor::pathalgorithm::ExpansionCallback| {
         iso.set_inner_expansion_callback(Some(cb.clone()));
         let mut mode_costing = simple_mode_costing();
         let r = isochrones(&mut iso, api, reader, &mut mode_costing, TravelMode::Drive)
@@ -390,10 +383,10 @@ fn expansion_costmatrix_statuses_and_index() {
         ..Default::default()
     };
     loki()(reader.clone()).matrix(&mut request).expect("loki");
-    adjust_locations(&mut request);
+    ThorWorker::adjust_locations(&mut request);
 
     let mut cm = CostMatrix::default();
-    let mut run = |api: &mut Api, cb: &thor::search_support::ExpansionCallback| {
+    let mut run = |api: &mut Api, cb: &thor::pathalgorithm::ExpansionCallback| {
         cm.base.expansion_callback = Some(cb.clone());
         let mc = simple_mode_costing();
         let r = cm
@@ -438,35 +431,23 @@ fn optimized_route_reorders_locations() {
     };
     loki()(reader.clone()).matrix(&mut request).expect("loki");
 
-    let mut mode_costing = simple_mode_costing();
-    let mut cm = CostMatrix::default();
-    let routed = Arc::new(Mutex::new(Vec::new()));
-    let routed_c = routed.clone();
-    let mut route = |api: &mut Api, _: &mut ModeCosting| {
-        *routed_c.lock().unwrap() = api
-            .options
-            .as_ref()
-            .unwrap()
-            .locations
-            .iter()
-            .map(thor::search_support::location_ll)
-            .collect::<Vec<_>>();
-        Ok(())
-    };
-    let mut no_check = |_: &mut dyn sif::DynamicCost, _: &Options| None;
-    optimized_route(
-        &mut cm,
-        &mut request,
-        &reader,
-        &mut mode_costing,
-        TravelMode::Drive,
-        400_000.0,
-        None,
-        &mut no_check,
-        &mut route,
-    )
+    let config = config::Config::from_value(serde_json::json!({
+        "service_limits": {"auto": {"max_matrix_distance": 400000.0}}
+    }))
     .unwrap();
-    let order = routed.lock().unwrap().clone();
+    let mut worker = ThorWorker::new(&config, Some(reader.clone())).unwrap();
+    ThorWorker::adjust_locations(&mut request);
+    worker.mode_costing = simple_mode_costing();
+    worker.mode = TravelMode::Drive;
+    worker.optimize_locations(&mut request, "auto").unwrap();
+    let order: Vec<PointLL> = request
+        .options
+        .as_ref()
+        .unwrap()
+        .locations
+        .iter()
+        .map(loki::pbf::to_ll)
+        .collect();
     let expected = [nodes[0], nodes[1], nodes[2], nodes[3], nodes[15]];
     assert_eq!(order.len(), 5);
     for (a, b) in order.iter().zip(expected) {

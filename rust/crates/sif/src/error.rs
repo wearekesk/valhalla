@@ -30,6 +30,17 @@ impl From<ValhallaError> for Error {
     }
 }
 
+/// A sif error reaching a worker: `valhalla_exception_t` as is, the C++ `std::` exceptions as
+/// the 499 the workers turn them into.
+impl From<Error> for ValhallaError {
+    fn from(e: Error) -> Self {
+        match e {
+            Error::Valhalla(v) => v,
+            Error::Runtime(m) | Error::Logic(m) => Self::new(499, &m),
+        }
+    }
+}
+
 impl From<baldr::Error> for Error {
     fn from(e: baldr::Error) -> Self {
         match e {

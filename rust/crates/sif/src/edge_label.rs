@@ -82,6 +82,13 @@ impl Default for EdgeLabel {
     }
 }
 
+impl baldr::double_bucket_queue::SortCost for EdgeLabel {
+    #[inline]
+    fn sortcost(&self) -> f32 {
+        self.sortcost
+    }
+}
+
 impl AsRef<EdgeLabel> for EdgeLabel {
     fn as_ref(&self) -> &EdgeLabel {
         self
@@ -621,6 +628,10 @@ macro_rules! derived_label {
         }
         impl AsRef<EdgeLabel> for $t {
             fn as_ref(&self) -> &EdgeLabel { &self.base }
+        }
+        impl baldr::double_bucket_queue::SortCost for $t {
+            #[inline]
+            fn sortcost(&self) -> f32 { self.base.sortcost }
         }
     )*};
 }
