@@ -9,10 +9,10 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use baldr::{GraphId, K_MAX_LEVEL};
-use loki::geo::{BBox, PointLL, ll};
-use loki::graph::{GraphAccess, TileMapReader};
+use graph_reader::GraphReader;
 use loki::pbf::{LocationExt, SearchFilterExt, latlng};
 use loki::search::Search;
+use midgard::{AABB2, PointLL};
 use proto::location::{PreferredSide, SideOfStreet, Type as LocationType};
 use proto::{Location, PathEdge, RoadClass as PbfRoadClass, SearchFilter};
 
@@ -49,12 +49,12 @@ fn location(p: PointLL) -> Location {
 ///   D
 ///   |
 /// A-B-C
-fn town() -> (TileMapReader, Vec<PointLL>) {
+fn town() -> (GraphReader, Vec<PointLL>) {
     let nodes = vec![
-        ll(5.10, 52.10),
-        ll(5.11, 52.10),
-        ll(5.12, 52.10),
-        ll(5.11, 52.11),
+        PointLL::new(5.10, 52.10),
+        PointLL::new(5.11, 52.10),
+        PointLL::new(5.12, 52.10),
+        PointLL::new(5.11, 52.11),
     ];
     let mut spec = GraphSpec {
         nodes: nodes.clone(),
@@ -66,8 +66,8 @@ fn town() -> (TileMapReader, Vec<PointLL>) {
     (common::build(&spec), nodes)
 }
 
-fn search(reader: TileMapReader, locations: &mut [Location]) -> Arc<dyn GraphAccess> {
-    let reader: Arc<dyn GraphAccess> = Arc::new(reader);
+fn search(reader: GraphReader, locations: &mut [Location]) -> Arc<GraphReader> {
+    let reader: Arc<GraphReader> = Arc::new(reader);
     let mut s = Search::new(reader.clone());
     s.search(
         locations,
@@ -89,7 +89,7 @@ fn filtered(l: &Location) -> Vec<PathEdge> {
 fn search_requires_costing() {
     let (reader, _) = town();
     let mut s = Search::new(Arc::new(reader));
-    let mut locs = vec![location(ll(5.105, 52.1))];
+    let mut locs = vec![location(PointLL::new(5.105, 52.1))];
     assert_eq!(
         s.search(&mut locs, None).unwrap_err(),
         "No costing was provided for edge candidate search"
@@ -100,7 +100,7 @@ fn search_requires_costing() {
 fn search_along_edge() {
     let (reader, _) = town();
     // a bit north of the middle of A-B
-    let mut locs = vec![location(ll(5.105, 52.1001))];
+    let mut locs = vec![location(PointLL::new(5.105, 52.1001))];
     let reader = search(reader, &mut locs);
     let found = edges(&locs[0]);
     assert_eq!(found.len(), 2, "{found:?}");
@@ -138,7 +138,10 @@ fn search_along_edge() {
 fn search_snaps_to_node() {
     let (reader, nodes) = town();
     // within node snap tolerance of B: every edge at B, leaving at 0 and entering at 1
-    let mut locs = vec![location(ll(nodes[1].lng() + 0.00002, nodes[1].lat()))];
+    let mut locs = vec![location(PointLL::new(
+        nodes[1].lng() + 0.00002,
+        nodes[1].lat(),
+    ))];
     search(reader, &mut locs);
     let found = edges(&locs[0]);
     assert_eq!(found.len(), 6, "{found:?}");
@@ -161,7 +164,7 @@ fn search_snaps_to_node() {
 #[test]
 fn search_cutoff_is_a_hard_filter() {
     let (reader, _) = town();
-    let mut l = location(ll(5.105, 52.12));
+    let mut l = location(PointLL::new(5.105, 52.12));
     l.set_search_cutoff(100);
     let mut locs = vec![l];
     search(reader, &mut locs);
@@ -172,7 +175,7 @@ fn search_cutoff_is_a_hard_filter() {
 #[test]
 fn search_heading_filter() {
     let (reader, _) = town();
-    let mut l = location(ll(5.105, 52.1001));
+    let mut l = location(PointLL::new(5.105, 52.1001));
     l.set_heading(90);
     l.set_heading_tolerance(45);
     let mut locs = vec![l];
@@ -190,7 +193,7 @@ fn search_preferred_side() {
     let (reader, _) = town();
     // north of an east-west street, driving on the right: the westbound edge has it on the
     // same side
-    let mut l = location(ll(5.105, 52.1001));
+    let mut l = location(PointLL::new(5.105, 52.1001));
     l.preferred_side = PreferredSide::Same as i32;
     let mut locs = vec![l];
     search(reader, &mut locs);
@@ -220,7 +223,7 @@ fn search_radius_keeps_all_in_radius() {
     let (reader, _) = town();
     // near B but outside snap tolerance, north-east of it: closest is the side street, the
     // main street is also within the radius
-    let mut l = location(ll(5.1101, 52.1001));
+    let mut l = location(PointLL::new(5.1101, 52.1001));
     l.set_node_snap_tolerance(0);
     l.set_radius(30);
     let mut locs = vec![l.clone()];
@@ -240,7 +243,7 @@ fn search_radius_keeps_all_in_radius() {
 fn search_street_hint_prefers_named_street() {
     let (reader, _) = town();
     // closest to Main Street, but the hint names the side street which is within the hint radius
-    let mut l = location(ll(5.1095, 52.1002));
+    let mut l = location(PointLL::new(5.1095, 52.1002));
     l.street = "Side Str".to_string();
     let mut locs = vec![l];
     search(reader, &mut locs);
@@ -262,7 +265,7 @@ fn search_street_hint_prefers_named_street() {
 #[test]
 fn search_street_hint_below_threshold_is_ignored() {
     let (reader, _) = town();
-    let mut l = location(ll(5.1095, 52.1002));
+    let mut l = location(PointLL::new(5.1095, 52.1002));
     l.street = "Zebra Lane".to_string();
     let mut locs = vec![l];
     search(reader, &mut locs);
@@ -279,7 +282,7 @@ fn search_street_hint_below_threshold_is_ignored() {
 #[test]
 fn search_filter_road_class() {
     let (reader, _) = town();
-    let mut l = location(ll(5.105, 52.1001));
+    let mut l = location(PointLL::new(5.105, 52.1001));
     // only primary and above, nothing in town is
     let mut f = l.search_filter.unwrap();
     f.set_min_road_class(PbfRoadClass::KPrimary as i32);
@@ -297,11 +300,11 @@ fn search_minimum_reachability() {
     // the closer unreachable island is kept in front of it (unreachable candidates closer than
     // the closest reachable one are not islands to drop)
     let nodes = vec![
-        ll(5.10, 52.10),
-        ll(5.11, 52.10),
-        ll(5.12, 52.10),
-        ll(5.10, 52.1003),
-        ll(5.101, 52.1003),
+        PointLL::new(5.10, 52.10),
+        PointLL::new(5.11, 52.10),
+        PointLL::new(5.12, 52.10),
+        PointLL::new(5.10, 52.1003),
+        PointLL::new(5.101, 52.1003),
     ];
     let mut spec = GraphSpec {
         nodes,
@@ -310,7 +313,7 @@ fn search_minimum_reachability() {
     spec.road(0, 1, "Main Street");
     spec.road(1, 2, "Main Street");
     spec.road(3, 4, "Island");
-    let p = ll(5.1005, 52.10025);
+    let p = PointLL::new(5.1005, 52.10025);
 
     let mut locs = vec![location(p)];
     search(common::build(&spec), &mut locs);
@@ -350,9 +353,9 @@ fn search_minimum_reachability() {
 fn search_many_locations() {
     let (reader, nodes) = town();
     let mut locs: Vec<Location> = vec![
-        location(ll(5.105, 52.1001)),
-        location(ll(5.115, 52.0999)),
-        location(ll(5.1101, 52.105)),
+        location(PointLL::new(5.105, 52.1001)),
+        location(PointLL::new(5.115, 52.0999)),
+        location(PointLL::new(5.1101, 52.105)),
         location(nodes[0]),
     ];
     search(reader, &mut locs);
@@ -370,16 +373,16 @@ fn search_many_locations() {
 #[test]
 fn search_edges_in_bounds() {
     let (reader, _) = town();
-    let reader: Arc<dyn GraphAccess> = Arc::new(reader);
+    let reader: Arc<GraphReader> = Arc::new(reader);
     let s = Search::new(reader);
     let mut found = HashSet::new();
-    s.edges_in_bounds(&BBox::new(5.104, 52.099, 5.106, 52.101), &mut found);
+    s.edges_in_bounds(&AABB2::new(5.104, 52.099, 5.106, 52.101), &mut found);
     // the shapes of both directions of A-B, binned once
     assert_eq!(found.len(), 1);
     found.clear();
-    s.edges_in_bounds(&BBox::new(5.0, 52.0, 5.2, 52.2), &mut found);
+    s.edges_in_bounds(&AABB2::new(5.0, 52.0, 5.2, 52.2), &mut found);
     assert_eq!(found.len(), 3);
     found.clear();
-    s.edges_in_bounds(&BBox::new(6.0, 52.0, 6.2, 52.2), &mut found);
+    s.edges_in_bounds(&AABB2::new(6.0, 52.0, 6.2, 52.2), &mut found);
     assert!(found.is_empty());
 }

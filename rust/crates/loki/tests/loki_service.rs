@@ -10,18 +10,18 @@ mod common;
 use std::sync::Arc;
 
 use errors::ValhallaError;
-use loki::geo::{PointLL, ll};
-use loki::graph::{GraphAccess, TileMapReader};
+use graph_reader::GraphReader;
 use loki::pbf::{LocationExt, OptionsExt, latlng};
 use loki::worker::{LokiDeps, LokiWorker};
+use midgard::PointLL;
 use proto::costing::Type as CostingType;
 use proto::options::Action;
 use proto::{Api, Costing, Location, Options, ShapeMatch, costing};
 
-use common::{ALL_ACTIONS, TestFactory, make_config};
+use common::{ALL_ACTIONS, TestFactory, empty_reader, make_config};
 
-fn worker_with(actions: &[&str], reader: TileMapReader) -> LokiWorker {
-    let reader: Arc<dyn GraphAccess> = Arc::new(reader);
+fn worker_with(actions: &[&str], reader: GraphReader) -> LokiWorker {
+    let reader: Arc<GraphReader> = Arc::new(reader);
     let deps = LokiDeps {
         factory: Arc::new(TestFactory),
         connectivity: None,
@@ -32,12 +32,12 @@ fn worker_with(actions: &[&str], reader: TileMapReader) -> LokiWorker {
 }
 
 fn worker() -> LokiWorker {
-    worker_with(&ALL_ACTIONS, TileMapReader::default())
+    worker_with(&ALL_ACTIONS, empty_reader())
 }
 
 fn loc(lng: f64, lat: f64) -> Location {
     Location {
-        ll: Some(latlng(&ll(lng, lat))),
+        ll: Some(latlng(&PointLL::new(lng, lat))),
         ..Default::default()
     }
 }
@@ -120,6 +120,7 @@ fn loki_service_test_hierarchy_warning() {
 }
 
 #[test]
+#[allow(clippy::too_many_lines)]
 fn loki_service_test_failure_requests() {
     let mut w = worker();
     let north = || loc(0.0, 90.0);
@@ -251,10 +252,7 @@ fn loki_service_test_actions_whitelist() {
     for action in 1..=13 {
         let name = loki::worker::action_name(action);
         let wrong = if action == 13 { action - 1 } else { action + 1 };
-        let w = worker_with(
-            &[loki::worker::action_name(wrong)],
-            TileMapReader::default(),
-        );
+        let w = worker_with(&[loki::worker::action_name(wrong)], empty_reader());
         assert!(!w.action_allowed(action), "{name}");
         assert!(w.action_allowed(wrong));
         assert!(
@@ -266,7 +264,7 @@ fn loki_service_test_actions_whitelist() {
 
 #[test]
 fn loki_worker_rejects_unknown_actions() {
-    let reader: Arc<dyn GraphAccess> = Arc::new(TileMapReader::default());
+    let reader: Arc<GraphReader> = Arc::new(empty_reader());
     let deps = LokiDeps {
         factory: Arc::new(TestFactory),
         connectivity: None,
@@ -321,8 +319,12 @@ fn loki_worker_parse_location_defaults() {
 }
 
 /// A route through the synthetic town resolves both locations.
-fn town() -> (TileMapReader, Vec<PointLL>) {
-    let nodes = vec![ll(5.10, 52.10), ll(5.11, 52.10), ll(5.12, 52.10)];
+fn town() -> (GraphReader, Vec<PointLL>) {
+    let nodes = vec![
+        PointLL::new(5.10, 52.10),
+        PointLL::new(5.11, 52.10),
+        PointLL::new(5.12, 52.10),
+    ];
     let mut spec = common::GraphSpec {
         nodes: nodes.clone(),
         edges: Vec::new(),
@@ -500,7 +502,7 @@ fn loki_worker_status() {
     let (reader, _) = town();
     let w = worker_with(&ALL_ACTIONS, reader);
     let mut r = api(Action::Status, CostingType::None, vec![]);
-    w.status(&mut r);
+    w.status(&mut r).unwrap();
     let s = r.status.clone().unwrap();
     assert_eq!(s.available_actions.len(), 13);
     assert_eq!(s.available_actions[0], "route");
@@ -508,7 +510,7 @@ fn loki_worker_status() {
 
     r.options.as_mut().unwrap().set_verbose(true);
     r.status = None;
-    w.status(&mut r);
+    w.status(&mut r).unwrap();
     let s = r.status.unwrap();
     assert_eq!(
         s.has_has_tiles,
@@ -517,5 +519,39 @@ fn loki_worker_status() {
     assert_eq!(
         s.has_has_transit_tiles,
         Some(proto::status::HasHasTransitTiles::HasTransitTiles(false))
+    );
+}
+
+#[test]
+fn loki_worker_with_configured_deps() {
+    let (reader, _) = town();
+    let reader = Arc::new(reader);
+    let config = make_config(&ALL_ACTIONS);
+    let deps = LokiDeps::from_config(&config, &reader, None);
+    assert!(deps.connectivity.is_some());
+    let mut w = LokiWorker::new(&config, reader, deps).expect("worker");
+    let mut r = api(
+        Action::Route,
+        CostingType::Auto,
+        vec![loc(5.105, 52.1001), loc(5.115, 52.0999)],
+    );
+    sif::parse_costing_options(
+        &serde_json::json!({}),
+        "/costing_options",
+        r.options.as_mut().unwrap(),
+        &mut Vec::new(),
+    )
+    .unwrap();
+    w.route(&mut r).expect("route");
+    for l in &r.options.unwrap().locations {
+        assert_eq!(l.correlation.as_ref().unwrap().edges.len(), 2);
+    }
+
+    let mut r = api(Action::Status, CostingType::None, vec![]);
+    r.options.as_mut().unwrap().set_verbose(true);
+    w.status(&mut r).unwrap();
+    let s = r.status.unwrap();
+    assert!(
+        matches!(s.has_bbox, Some(proto::status::HasBbox::Bbox(ref b)) if b.contains("FeatureCollection"))
     );
 }

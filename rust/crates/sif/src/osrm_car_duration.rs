@@ -3,18 +3,13 @@
 use std::sync::OnceLock;
 
 use baldr::{DirectedEdge, NodeInfo, TurnType};
+use midgard::util::get_turn_degree;
 
 const K_TURN_PENALTY: f64 = 7.5;
 const K_U_TURN_PENALTY: f64 = 20.0;
 const K_TURN_BIAS: f64 = 1.075;
 const K_TURN_BIAS_INV: f64 = 1.0 / K_TURN_BIAS;
 const K_TRAFFIC_LIGHT_PENALTY: f64 = 2.0;
-
-/// `midgard::GetTurnDegree` (unsigned wrap-around as in C++).
-#[inline]
-fn get_turn_degree(from_heading: u32, to_heading: u32) -> u32 {
-    (to_heading.wrapping_sub(from_heading).wrapping_add(360)) % 360
-}
 
 /// `CalculateTurnDegree`.
 #[inline]

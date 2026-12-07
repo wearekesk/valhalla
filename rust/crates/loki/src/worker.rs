@@ -11,7 +11,8 @@ use std::time::Instant;
 
 use baldr::graph_tile_header::VALHALLA_VERSION;
 use baldr::{
-    GraphId, K_DEFAULT_INDOOR_SEARCH_CUTOFF, K_MAX_INDOOR_SEARCH_CUTOFF, K_MAX_LEVEL, TileHierarchy,
+    GraphId, K_DEFAULT_INDOOR_SEARCH_CUTOFF, K_MAX_INDOOR_SEARCH_CUTOFF, K_MAX_LEVEL,
+    TileHierarchy, TileLevel,
 };
 use config::Config;
 use errors::ValhallaError;
@@ -24,15 +25,16 @@ use proto::{
 use proto::{Statistic, StatisticType, status};
 use sif::{CostPtr, ModeCosting, TravelMode};
 
-use crate::geo::{
-    BBox, DistanceApproximator, K_METERS_PER_DEGREE_LAT, PointLL, Tiles, distance, encode_polyline,
-    ll,
-};
-use crate::graph::{GraphAccess, TilePtr};
 use crate::linear_cost_factors::{RouteMatcher, add_cost_factor_edges};
 use crate::pbf::{LocationExt, OptionsExt, SearchFilterExt, latlng, point_ll, to_ll};
 use crate::polygon_search::edges_in_rings;
 use crate::search::Search;
+use graph_reader::{ConnectivityMap, GraphReader, GraphTilePtr};
+use midgard::constants::K_METERS_PER_DEGREE_LAT;
+use midgard::encoded::encode;
+use midgard::util::resample_spherical_polyline;
+use midgard::{AABB2, DistanceApproximator, PointLL};
+use skadi::Sample;
 
 /// `sif::CostFactory` (B1): creates costings from request options.
 pub trait CostingFactory: Send + Sync {
@@ -42,22 +44,13 @@ pub trait CostingFactory: Send + Sync {
     fn create(&self, costing: CostingType) -> Result<CostPtr, String>;
 }
 
-/// `baldr::connectivity_map_t`.
-pub trait ConnectivityMap: Send + Sync {
-    /// `get_colors(hierarchy_level, location, radius)`.
-    fn get_colors(&self, level: u8, location: &Location, radius: u32) -> HashSet<usize>;
-    /// `get_color(id)`.
-    fn get_color(&self, id: GraphId) -> usize;
-    /// `to_geojson(hierarchy_level)`.
-    fn to_geojson(&self, level: u8) -> String;
-    /// `level_color_exists(level)`.
-    fn level_color_exists(&self, level: u8) -> bool;
-}
-
-/// `skadi::sample` (A4).
-pub trait ElevationSampler: Send + Sync {
-    /// `get_all(shape)`.
-    fn get_all(&self, shape: &[PointLL]) -> Vec<f64>;
+impl CostingFactory for sif::CostFactory {
+    fn create_mode_costing(&self, options: &Options) -> Result<(ModeCosting, TravelMode), String> {
+        sif::CostFactory::create_mode_costing(self, options).map_err(|e| e.to_string())
+    }
+    fn create(&self, costing: CostingType) -> Result<CostPtr, String> {
+        self.create_type(costing).map_err(|e| e.to_string())
+    }
 }
 
 /// What `loki_worker_t` builds from other modules.
@@ -65,10 +58,43 @@ pub trait ElevationSampler: Send + Sync {
 pub struct LokiDeps {
     pub factory: Arc<dyn CostingFactory>,
     /// `None` when `loki.use_connectivity` is false.
-    pub connectivity: Option<Arc<dyn ConnectivityMap>>,
-    pub sample: Option<Arc<dyn ElevationSampler>>,
+    pub connectivity: Option<Arc<ConnectivityMap>>,
+    /// `None` answers every height with the no data value.
+    pub sample: Option<Arc<Sample>>,
     /// `thor::RouteMatcher` for `cost_factor_lines`.
     pub route_matcher: Option<Arc<dyn RouteMatcher>>,
+}
+
+impl LokiDeps {
+    /// What the `loki_worker_t` constructor builds: the sif factory, the connectivity map over
+    /// `reader` unless `loki.use_connectivity` is false, and the sampler of
+    /// `additional_data.elevation`. `route_matcher` comes from thor.
+    pub fn from_config(
+        config: &Config,
+        reader: &GraphReader,
+        route_matcher: Option<Arc<dyn RouteMatcher>>,
+    ) -> Self {
+        Self {
+            factory: Arc::new(sif::CostFactory::default()),
+            connectivity: config
+                .get_or("loki.use_connectivity", true)
+                .then(|| Arc::new(ConnectivityMap::new(reader))),
+            sample: Some(Arc::new(Sample::from_config(config.as_value()))),
+            route_matcher,
+        }
+    }
+}
+
+/// The hierarchy level object of a level id, the transit level included.
+fn tile_level(level: u8) -> &'static TileLevel {
+    let transit = TileHierarchy::get_transit_level();
+    if level == transit.level {
+        transit
+    } else {
+        TileHierarchy::levels()
+            .get(usize::from(level))
+            .unwrap_or(transit)
+    }
 }
 
 /// `add_warning(api, code, extra)`.
@@ -179,7 +205,7 @@ pub type ZoomConfig = [u32; 8];
 
 /// `loki_worker_t`.
 pub struct LokiWorker {
-    pub(crate) reader: Arc<dyn GraphAccess>,
+    pub(crate) reader: Arc<GraphReader>,
     pub(crate) search: Search,
     deps: LokiDeps,
     pub(crate) mode_costing: ModeCosting,
@@ -231,7 +257,7 @@ pub struct LokiWorker {
     pub(crate) min_zoom_road_class: ZoomConfig,
     pub(crate) mvt_cache_dir: String,
     pub(crate) mvt_cache_min_zoom: u32,
-    status_tile: OnceLock<Option<TilePtr>>,
+    status_tile: OnceLock<Option<GraphTilePtr>>,
     status_has_transit_tiles: OnceLock<bool>,
 }
 
@@ -250,11 +276,7 @@ fn cfg<T: config::FromPtree>(config: &Config, path: &str) -> Result<T, String> {
 impl LokiWorker {
     /// `loki_worker_t(config, graph_reader)`. Errors mirror the C++ `std::runtime_error`s and
     /// ptree lookups of missing keys.
-    pub fn new(
-        config: &Config,
-        reader: Arc<dyn GraphAccess>,
-        deps: LokiDeps,
-    ) -> Result<Self, String> {
+    pub fn new(config: &Config, reader: Arc<GraphReader>, deps: LokiDeps) -> Result<Self, String> {
         let mut actions = [false; 14];
         let mut action_str = String::new();
         let action_list = config
@@ -850,9 +872,9 @@ impl LokiWorker {
         let co = costing_options(options, options.costing_type);
         if let Some(Some(costing)) = self.mode_costing.get_mut(self.mode.0 as usize) {
             if let Some(c) = Arc::get_mut(costing) {
-                c.base_mut().set_cost_factor_edges(&co)
+                c.base_mut().set_cost_factor_edges(&co);
             } else {
-                tracing::warn!("costing is shared, its cost factor edges were not updated")
+                tracing::warn!("costing is shared, its cost factor edges were not updated");
             }
         }
         if !failed_lines.is_empty() {
@@ -880,7 +902,7 @@ impl LokiWorker {
         if options.action == Action::SourcesToTargets as i32 {
             'outer: for source in &options.sources {
                 for target in &options.targets {
-                    if distance(&to_ll(source), &to_ll(target)) > f64::from(limit) {
+                    if (to_ll(source)).distance(&to_ll(target)) > f64::from(limit) {
                         exceeded = true;
                         break 'outer;
                     }
@@ -889,7 +911,7 @@ impl LokiWorker {
         } else {
             let mut arc_distance = 0.0f32;
             for w in options.locations.windows(2) {
-                arc_distance += distance(&to_ll(&w[0]), &to_ll(&w[1])) as f32;
+                arc_distance += (to_ll(&w[0])).distance(&to_ll(&w[1])) as f32;
                 if arc_distance > limit {
                     exceeded = true;
                     break;
@@ -1010,7 +1032,7 @@ impl LokiWorker {
         let mut total_path_distance = 0.0f32;
         for i in 0..locations.len() {
             for j in i + 1..locations.len() {
-                let dist = distance(&to_ll(&locations[i]), &to_ll(&locations[j])) as f32;
+                let dist = (to_ll(&locations[i])).distance(&to_ll(&locations[j])) as f32;
                 total_path_distance += if i + 1 == j { dist } else { 0.0 };
                 if (!all_pairs && total_path_distance > max_distance)
                     || (all_pairs && dist > max_distance)
@@ -1055,7 +1077,7 @@ impl LokiWorker {
     ) {
         if let Some(map) = &self.deps.connectivity {
             for l in locations {
-                for color in map.get_colors(level, l, radius) {
+                for color in map.get_colors(tile_level(level), l, radius as f32) {
                     *counts.entry(color).or_insert(0) += 1;
                 }
             }
@@ -1292,7 +1314,7 @@ impl LokiWorker {
         let (sources, targets) = (&mut options.sources, &mut options.targets);
         for source in sources.iter_mut() {
             for target in targets.iter_mut() {
-                let path_distance = distance(&to_ll(source), &to_ll(target)) as f32;
+                let path_distance = (to_ll(source)).distance(&to_ll(target)) as f32;
                 // only want to log the maximum distance between 2 locations for matrix
                 if path_distance >= max_location_distance {
                     max_location_distance = path_distance;
@@ -1410,7 +1432,7 @@ impl LokiWorker {
             let max_iso_distance = w.max_distance.get("isochrone").copied().unwrap_or(0.0);
             for (i, source) in options.locations.iter().enumerate() {
                 for target in &options.locations[i + 1..] {
-                    if distance(&to_ll(source), &to_ll(target)) as f32 > max_iso_distance {
+                    if (to_ll(source)).distance(&to_ll(target)) as f32 > max_iso_distance {
                         return Err(ValhallaError::new(
                             154,
                             &format!("{} meters", max_iso_distance as usize),
@@ -1464,7 +1486,7 @@ impl LokiWorker {
         let mut crow_distance = 0.0f32;
         for w in options.shape.windows(2) {
             // bail when the distance between two locations exceeds the threshold
-            let point_to_point_distance = distance(&to_ll(&w[0]), &to_ll(&w[1])) as f32;
+            let point_to_point_distance = (to_ll(&w[0])).distance(&to_ll(&w[1])) as f32;
             crow_distance += point_to_point_distance;
             if point_to_point_distance <= breakage_distance {
                 can_be_matched = true;
@@ -1542,7 +1564,7 @@ impl LokiWorker {
             .and_then(|t| t.edgeinfo(&de).ok())
             .and_then(|ei| ei.shape().ok())
             .unwrap_or_default();
-        let closest = crate::geo::closest_point(p, &shape);
+        let closest = p.closest_point(&shape);
         // Close to centerline - set to no side of street
         if closest.1 < 5.0 {
             return SideOfStreet::KNone as i32;
@@ -1551,7 +1573,7 @@ impl LokiWorker {
         if idx + 1 >= shape.len() {
             return SideOfStreet::KNone as i32;
         }
-        let is_left = crate::geo::is_left(&shape[idx], &shape[idx + 1], p) > 0.0;
+        let is_left = p.is_left(&shape[idx], &shape[idx + 1]) > 0.0;
         if is_left == de.forward() {
             SideOfStreet::KLeft as i32
         } else {
@@ -1638,11 +1660,7 @@ impl LokiWorker {
             if options.shape.len() > 1 {
                 // resample the shape but make sure to keep the first and last shapepoint
                 let last = *shape.last().expect("not empty");
-                shape = crate::geo::resample_spherical_polyline(
-                    &shape,
-                    options.resample_distance(),
-                    false,
-                );
+                shape = resample_spherical_polyline(&shape, options.resample_distance(), false);
                 shape.push(last);
                 // put it back
                 options.shape = shape
@@ -1659,7 +1677,7 @@ impl LokiWorker {
                     } else {
                         1_000_000
                     };
-                    options.set_encoded_polyline(encode_polyline(&shape, precision));
+                    options.set_encoded_polyline(encode(&shape, precision));
                 }
                 resampled = true;
             }
@@ -1698,7 +1716,7 @@ impl LokiWorker {
                 ranges.push(0.0);
                 for w2 in shape.windows(2) {
                     let last = *ranges.last().expect("not empty");
-                    ranges.push(last + distance(&w2[1], &w2[0]));
+                    ranges.push(last + w2[1].distance(&w2[0]));
                 }
             }
             Ok((heights, ranges))
@@ -1719,14 +1737,14 @@ impl LokiWorker {
                 // the C++ dereferences the missing map, which throws and maps to 170
                 return Err(ValhallaError::from_code(170));
             };
-            let tiles = Tiles::local();
+            let tiles = &crate::local_level().tiles;
             for location in &mut options.locations {
                 // the tiles within the radius of the point
                 let p = to_ll(location);
                 let latdeg = f64::from(location.radius()) / K_METERS_PER_DEGREE_LAT;
                 let lngdeg = f64::from(location.radius())
                     / DistanceApproximator::meters_per_lng_degree(p.lat());
-                let bbox = BBox::new(
+                let bbox = AABB2::new(
                     p.lng() - lngdeg,
                     p.lat() - latdeg,
                     p.lng() + lngdeg,
@@ -1745,7 +1763,7 @@ impl LokiWorker {
 
     // ---- status ----
 
-    fn status_tile(&self) -> Option<TilePtr> {
+    fn status_tile(&self) -> Option<GraphTilePtr> {
         self.status_tile
             .get_or_init(|| {
                 let transit_level = u32::from(TileHierarchy::get_transit_level().level);
@@ -1774,7 +1792,7 @@ impl LokiWorker {
     }
 
     /// `status`: fills `api.status`. Draining/shutting down (error 102) is the service's job.
-    pub fn status(&self, api: &mut Api) {
+    pub fn status(&self, api: &mut Api) -> Result<(), ValhallaError> {
         let verbose = api.options.as_ref().is_some_and(OptionsExt::verbose);
         let status = api.status.get_or_insert_with(Default::default);
         status.version = VALHALLA_VERSION.to_string();
@@ -1788,14 +1806,17 @@ impl LokiWorker {
         }
         // only return more info if explicitly asked for (can be very expensive)
         if !verbose || !self.allow_status_verbose {
-            return;
+            return Ok(());
         }
         let tile = self.status_tile();
         let transit_level = TileHierarchy::get_transit_level().level;
         if let Some(map) = &self.deps.connectivity {
-            status.has_bbox = Some(status::HasBbox::Bbox(map.to_geojson(2)));
+            let bbox = map
+                .to_geojson(2)
+                .map_err(|e| ValhallaError::new(199, &e.to_string()))?;
+            status.has_bbox = Some(status::HasBbox::Bbox(bbox));
             status.has_has_transit_tiles = Some(status::HasHasTransitTiles::HasTransitTiles(
-                map.level_color_exists(transit_level),
+                map.level_color_exists(u32::from(transit_level)),
             ));
         } else {
             let has = *self
@@ -1818,6 +1839,7 @@ impl LokiWorker {
         status.has_osm_changeset = Some(status::HasOsmChangeset::OsmChangeset(
             tile.as_ref().map_or(0, |t| t.header().dataset_id()),
         ));
+        Ok(())
     }
 
     /// The location a point maps to when the response needs one (`to_ll` helper for callers).
@@ -1828,7 +1850,7 @@ impl LokiWorker {
     /// The point used by tests to build a location.
     pub fn make_location(lng: f64, lat: f64) -> Location {
         Location {
-            ll: Some(latlng(&ll(lng, lat))),
+            ll: Some(latlng(&PointLL::new(lng, lat))),
             ..Default::default()
         }
     }
