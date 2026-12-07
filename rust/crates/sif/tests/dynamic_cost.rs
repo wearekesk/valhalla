@@ -1,16 +1,24 @@
 //! The base-class behaviour of `DynamicCost`, exercised through a minimal model.
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    clippy::cast_lossless,
+    clippy::cast_sign_loss,
+    clippy::unreadable_literal,
+    clippy::float_cmp
+)]
 
 use std::sync::Arc;
 
 use baldr::graph_tile_header::GraphTileHeader;
 use baldr::{
-    ComplexRestriction, ConditionalEvaluator, ConditionalTime, DirectedEdge, GraphId, GraphTile, NodeInfo, NodeType,
-    RestrictionType, TimeInfo, TransitDeparture, Use,
+    ComplexRestriction, ConditionalEvaluator, ConditionalTime, DirectedEdge, GraphId, GraphTile,
+    NodeInfo, NodeType, RestrictionType, TimeInfo, TransitDeparture, Use,
 };
 use proto::costing::{HasOptions, Options, options as opt};
 use proto::{CostFactorEdge, Costing, HierarchyLimits};
 use sif::dynamic_cost::{
-    CustomCost, CostEdge, K_CURVATURE_FACTOR, K_DENSITY_FACTOR, K_DISALLOW_SHORTCUT, K_SPEED_FACTOR,
+    CostEdge, CustomCost, K_CURVATURE_FACTOR, K_DENSITY_FACTOR, K_DISALLOW_SHORTCUT, K_SPEED_FACTOR,
 };
 use sif::{Cost, DynamicCost, DynamicCostBase, EdgeLabel, InternalTurn, TravelMode};
 
@@ -61,10 +69,22 @@ impl DynamicCost for Mock {
     ) -> bool {
         self.is_accessible(opp_edge)
     }
-    fn edge_cost_transit(&self, _edge: &DirectedEdge, _departure: Option<&TransitDeparture>, _curr_time: u32) -> sif::Result<Cost> {
+    fn edge_cost_transit(
+        &self,
+        _edge: &DirectedEdge,
+        _departure: Option<&TransitDeparture>,
+        _curr_time: u32,
+    ) -> sif::Result<Cost> {
         Ok(Cost::default())
     }
-    fn edge_cost_at(&self, edge: &DirectedEdge, _: GraphId, _: &GraphTile, _: &TimeInfo, flow_sources: &mut u8) -> Cost {
+    fn edge_cost_at(
+        &self,
+        edge: &DirectedEdge,
+        _: GraphId,
+        _: &GraphTile,
+        _: &TimeInfo,
+        flow_sources: &mut u8,
+    ) -> Cost {
         *flow_sources = 1;
         Cost::new(edge.length() as f32, edge.length() as f32 / 10.0)
     }
@@ -74,12 +94,18 @@ impl DynamicCost for Mock {
 }
 
 fn costing(options: Options) -> Costing {
-    Costing { r#type: proto::costing::Type::Auto as i32, has_options: Some(HasOptions::Options(options)), ..Default::default() }
+    Costing {
+        r#type: proto::costing::Type::Auto as i32,
+        has_options: Some(HasOptions::Options(options)),
+        ..Default::default()
+    }
 }
 
 fn mock(options: Options, active: bool) -> Mock {
     let c = costing(options);
-    let mut m = Mock { base: DynamicCostBase::new(&c, TravelMode::Drive, 1, true, Arc::new(Fixed(active))) };
+    let mut m = Mock {
+        base: DynamicCostBase::new(&c, TravelMode::Drive, 1, true, Arc::new(Fixed(active))),
+    };
     m.get_base_costs(&c);
     m
 }
@@ -129,7 +155,14 @@ fn base_costs_from_options() {
 #[test]
 fn hierarchy_limits_and_relaxing() {
     let mut o = Options::default();
-    o.hierarchy_limits.insert(1, HierarchyLimits { up_transition_count: 7, max_up_transitions: 400, expand_within_dist: 100_000.0 });
+    o.hierarchy_limits.insert(
+        1,
+        HierarchyLimits {
+            up_transition_count: 7,
+            max_up_transitions: 400,
+            expand_within_dist: 100_000.0,
+        },
+    );
     let mut m = mock(o, false);
     assert!(!m.base().default_hierarchy_limits);
     assert_eq!(m.base().hierarchy_limits()[1].up_transition_count, 0);
@@ -168,7 +201,9 @@ fn base_transition_cost_terms() {
         has_gate_penalty: Some(opt::HasGatePenalty::GatePenalty(300.0)),
         has_alley_penalty: Some(opt::HasAlleyPenalty::AlleyPenalty(5.0)),
         has_maneuver_penalty: Some(opt::HasManeuverPenalty::ManeuverPenalty(7.0)),
-        has_destination_only_penalty: Some(opt::HasDestinationOnlyPenalty::DestinationOnlyPenalty(600.0)),
+        has_destination_only_penalty: Some(opt::HasDestinationOnlyPenalty::DestinationOnlyPenalty(
+            600.0,
+        )),
         ..Default::default()
     };
     let m = mock(o, false);
@@ -179,19 +214,52 @@ fn base_transition_cost_terms() {
     edge.set_dest_only(true);
     let pred_edge = DirectedEdge::default();
     let pred = EdgeLabel::new(
-        0, GraphId::new(0, 2, 0), &pred_edge, Cost::default(), 0.0, TravelMode::Drive, 0, 0, false, false,
-        InternalTurn::NoTurn, 0, false, false, 0,
+        0,
+        GraphId::new(0, 2, 0),
+        &pred_edge,
+        Cost::default(),
+        0.0,
+        TravelMode::Drive,
+        0,
+        0,
+        false,
+        false,
+        InternalTurn::NoTurn,
+        0,
+        false,
+        false,
+        0,
     );
-    let c = m.base().base_transition_cost(&node, &edge, &pred, 0, false, false);
+    let c = m
+        .base()
+        .base_transition_cost(&node, &edge, &pred, 0, false, false);
     // gate (30 + 300, 30), dest-only 600, alley 5, name change 7
     assert_eq!(c, Cost::new(330.0 + 600.0 + 5.0 + 7.0, 30.0));
     // same terms when the predecessor is the opposing edge of a reverse search
-    assert_eq!(m.base().base_transition_cost(&node, &edge, &pred_edge, 0, false, false), c);
+    assert_eq!(
+        m.base()
+            .base_transition_cost(&node, &edge, &pred_edge, 0, false, false),
+        c
+    );
 }
 
 #[test]
 fn linear_cost_factors() {
-    let mut cc = CustomCost { ranges: vec![CostEdge { start: 0.5, end: 1.0, factor: 3.0 }, CostEdge { start: 0.0, end: 0.25, factor: 0.5 }], ..Default::default() };
+    let mut cc = CustomCost {
+        ranges: vec![
+            CostEdge {
+                start: 0.5,
+                end: 1.0,
+                factor: 3.0,
+            },
+            CostEdge {
+                start: 0.0,
+                end: 0.25,
+                factor: 0.5,
+            },
+        ],
+        ..Default::default()
+    };
     assert_eq!(cc.sort_and_find_smallest(), 0.5);
     assert_eq!(cc.ranges[0].start, 0.0);
     assert_eq!(cc.avg_factor, 0.25 * 0.5 + 0.5 * 3.0 + 0.25);
@@ -199,8 +267,20 @@ fn linear_cost_factors() {
     let id = GraphId::new(3, 2, 1);
     let o = Options {
         cost_factor_edges: vec![
-            CostFactorEdge { id: id.value, factor: 2.0, start: 0.0, end: 0.5, allow_types: 0 },
-            CostFactorEdge { id: GraphId::new(4, 2, 1).value, factor: 0.0, start: 0.25, end: 1.0, allow_types: 0 },
+            CostFactorEdge {
+                id: id.value,
+                factor: 2.0,
+                start: 0.0,
+                end: 0.5,
+                allow_types: 0,
+            },
+            CostFactorEdge {
+                id: GraphId::new(4, 2, 1).value,
+                factor: 0.0,
+                start: 0.25,
+                end: 1.0,
+                allow_types: 0,
+            },
         ],
         ..Default::default()
     };
@@ -251,7 +331,23 @@ fn restricted_walks_vias() {
 
     let plain = DirectedEdge::default();
     let label = |pred: u32, id: GraphId| {
-        EdgeLabel::new(pred, id, &plain, Cost::default(), 0.0, TravelMode::Drive, 0, 0, false, false, InternalTurn::NoTurn, 0, false, false, 0)
+        EdgeLabel::new(
+            pred,
+            id,
+            &plain,
+            Cost::default(),
+            0.0,
+            TravelMode::Drive,
+            0,
+            0,
+            false,
+            false,
+            InternalTurn::NoTurn,
+            0,
+            false,
+            false,
+            0,
+        )
     };
     let labels = vec![label(baldr::K_INVALID_LABEL, a), label(0, v)];
     let mut edge = DirectedEdge::default();
@@ -261,26 +357,68 @@ fn restricted_walks_vias() {
     let m = mock(Options::default(), false);
     let mut reset = Vec::new();
     let mut on_reset = |id: GraphId| reset.push(id);
-    assert!(m.base().restricted(&edge, &labels[1], &labels, &tile, e_id, true, Some(&mut on_reset), 0, 0));
+    assert!(m.base().restricted(
+        &edge,
+        &labels[1],
+        &labels,
+        &tile,
+        e_id,
+        true,
+        Some(&mut on_reset),
+        0,
+        0
+    ));
     assert_eq!(reset, vec![v]);
 
     // a different via does not match
-    let other = vec![label(baldr::K_INVALID_LABEL, a), label(0, GraphId::new(0, 2, 99))];
-    assert!(!m.base().restricted(&edge, &other[1], &other, &tile, e_id, true, None, 0, 0));
+    let other = vec![
+        label(baldr::K_INVALID_LABEL, a),
+        label(0, GraphId::new(0, 2, 99)),
+    ];
+    assert!(
+        !m.base()
+            .restricted(&edge, &other[1], &other, &tile, e_id, true, None, 0, 0)
+    );
     // without the end-restriction bit for this mode nothing is checked
     let mut free = edge;
     free.set_end_restriction(2);
-    assert!(!m.base().restricted(&free, &labels[1], &labels, &tile, e_id, true, None, 0, 0));
+    assert!(
+        !m.base()
+            .restricted(&free, &labels[1], &labels, &tile, e_id, true, None, 0, 0)
+    );
 
     // timed restrictions need a time and an active condition
     cr.set_dt(true);
     let mut section = bytemuck::bytes_of(&cr).to_vec();
     section.extend_from_slice(&v.value.to_le_bytes());
     let tile = GraphTile::new(GraphId::new(0, 2, 0), tile_with_section(&section)).unwrap();
-    assert!(!m.base().restricted(&edge, &labels[1], &labels, &tile, e_id, true, None, 0, 0));
-    assert!(!m.base().restricted(&edge, &labels[1], &labels, &tile, e_id, true, None, 1_700_000_000, 1));
+    assert!(
+        !m.base()
+            .restricted(&edge, &labels[1], &labels, &tile, e_id, true, None, 0, 0)
+    );
+    assert!(!m.base().restricted(
+        &edge,
+        &labels[1],
+        &labels,
+        &tile,
+        e_id,
+        true,
+        None,
+        1_700_000_000,
+        1
+    ));
     let active = mock(Options::default(), true);
-    assert!(active.base().restricted(&edge, &labels[1], &labels, &tile, e_id, true, None, 1_700_000_000, 1));
+    assert!(active.base().restricted(
+        &edge,
+        &labels[1],
+        &labels,
+        &tile,
+        e_id,
+        true,
+        None,
+        1_700_000_000,
+        1
+    ));
 }
 
 #[test]
@@ -289,10 +427,27 @@ fn default_edge_cost_uses_invalid_time() {
     let tile = GraphTile::new(GraphId::new(0, 2, 0), empty_tile()).unwrap();
     let mut e = DirectedEdge::default();
     e.set_length(100.0).unwrap();
-    assert_eq!(m.edge_cost(&e, GraphId::INVALID, &tile), Cost::new(100.0, 10.0));
+    assert_eq!(
+        m.edge_cost(&e, GraphId::INVALID, &tile),
+        Cost::new(100.0, 10.0)
+    );
     let p = m.partial_edge_cost(&e, GraphId::INVALID, &tile, 0.25, 0.75);
     assert_eq!(p, Cost::new(50.0, 5.0));
-    assert_eq!(m.transition_cost_reverse(0, &NodeInfo::default(), &e, &e, &EdgeLabel::default(), &tile, &NoTiles, false, InternalTurn::NoTurn, false), Cost::default());
+    assert_eq!(
+        m.transition_cost_reverse(
+            0,
+            &NodeInfo::default(),
+            &e,
+            &e,
+            &EdgeLabel::default(),
+            &tile,
+            &NoTiles,
+            false,
+            InternalTurn::NoTurn,
+            false
+        ),
+        Cost::default()
+    );
 }
 
 struct NoTiles;
