@@ -573,6 +573,80 @@ fn prop_flag(layer: &str, key: &str) -> Option<&'static str> {
     }
 }
 
+/// The `loki::detail` attribute tables as `(key_name, attribute_flag)` pairs, and the
+/// `kEdgePropToAttributeFlag` / `kNodePropToAttributeFlag` maps.
+pub mod detail {
+    use std::collections::HashMap;
+
+    use super::{
+        EdgeAttr, FORWARD_EDGE_ATTRIBUTES, FORWARD_LIVE_FLAG, FORWARD_LIVE_KEYS, K_EDGE_LAYER_NAME,
+        K_NODE_LAYER_NAME, NODE_ATTRIBUTES, REVERSE_EDGE_ATTRIBUTES, REVERSE_LIVE_FLAG,
+        REVERSE_LIVE_KEYS, SHARED_EDGE_ATTRIBUTES, prop_flag,
+    };
+
+    pub type Attr = (&'static str, &'static str);
+
+    fn pairs(attrs: &[EdgeAttr]) -> Vec<Attr> {
+        attrs.iter().map(|a| (a.key, a.flag)).collect()
+    }
+
+    pub fn forward_edge_attributes() -> Vec<Attr> {
+        pairs(FORWARD_EDGE_ATTRIBUTES)
+    }
+
+    pub fn reverse_edge_attributes() -> Vec<Attr> {
+        pairs(REVERSE_EDGE_ATTRIBUTES)
+    }
+
+    pub fn shared_edge_attributes() -> Vec<Attr> {
+        pairs(SHARED_EDGE_ATTRIBUTES)
+    }
+
+    pub fn forward_live_speed_attributes() -> Vec<Attr> {
+        FORWARD_LIVE_KEYS
+            .iter()
+            .map(|k| (*k, FORWARD_LIVE_FLAG))
+            .collect()
+    }
+
+    pub fn reverse_live_speed_attributes() -> Vec<Attr> {
+        REVERSE_LIVE_KEYS
+            .iter()
+            .map(|k| (*k, REVERSE_LIVE_FLAG))
+            .collect()
+    }
+
+    pub fn node_attributes() -> Vec<Attr> {
+        NODE_ATTRIBUTES.iter().map(|a| (a.0, a.1)).collect()
+    }
+
+    pub fn edge_prop_to_attribute_flag() -> HashMap<&'static str, &'static str> {
+        let mut keys: Vec<&'static str> = [
+            forward_edge_attributes(),
+            forward_live_speed_attributes(),
+            reverse_edge_attributes(),
+            reverse_live_speed_attributes(),
+            shared_edge_attributes(),
+        ]
+        .concat()
+        .into_iter()
+        .map(|a| a.0)
+        .collect();
+        keys.extend(["edge_id:fwd", "edge_id:bwd"]);
+        keys.into_iter()
+            .filter_map(|k| prop_flag(K_EDGE_LAYER_NAME, k).map(|f| (k, f)))
+            .collect()
+    }
+
+    pub fn node_prop_to_attribute_flag() -> HashMap<&'static str, &'static str> {
+        let mut keys: Vec<&'static str> = node_attributes().into_iter().map(|a| a.0).collect();
+        keys.extend(["iso_3166_1", "iso_3166_2"]);
+        keys.into_iter()
+            .filter_map(|k| prop_flag(K_NODE_LAYER_NAME, k).map(|f| (k, f)))
+            .collect()
+    }
+}
+
 /// `EdgesLayerBuilder` (also used for the shortcuts layer).
 struct EdgesLayer {
     layer: usize,
