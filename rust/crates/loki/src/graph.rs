@@ -17,6 +17,14 @@ use baldr::{DirectedEdge, GraphId, GraphTile, LimitedGraphReader, NodeInfo, Tile
 
 pub type TilePtr = Arc<GraphTile>;
 
+/// `GraphReader::IncidentResult`.
+#[derive(Debug, Clone)]
+pub struct IncidentResult {
+    pub tile: Arc<proto::IncidentsTile>,
+    pub start_index: usize,
+    pub end_index: usize,
+}
+
 /// `baldr::GraphReader` as seen by loki.
 pub trait GraphAccess: LimitedGraphReader {
     /// `std::unordered_set<GraphId> GraphReader::GetTileSet() const`: every tile id (tile base)
@@ -37,6 +45,13 @@ pub trait GraphAccess: LimitedGraphReader {
     /// `bool GraphReader::HasLiveTraffic()`.
     fn has_live_traffic(&self) -> bool {
         false
+    }
+
+    /// `IncidentResult GraphReader::GetIncidents(const GraphId& edge_id, graph_tile_ptr& tile)`:
+    /// the incident tile of the edge's tile and the `[start, end)` range of its locations on
+    /// the edge. Without incident tiles there are none.
+    fn get_incidents(&self, _edge_id: GraphId) -> Option<IncidentResult> {
+        None
     }
 
     /// `bool GraphReader::OverCommitted() const`.
