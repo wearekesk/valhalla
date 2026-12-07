@@ -49,3 +49,11 @@ pub mod maneuver;
 pub mod sign;
 pub mod signs;
 pub mod transit_route_info;
+
+pub mod narrative_builder;
+pub mod narrative_builder_factory;
+
+pub use narrative_builder::NarrativeBuilder;
+pub use narrative_builder_factory::{
+    NarrativeBuilderFactory, form_verbal_alert_approach_instruction,
+};
