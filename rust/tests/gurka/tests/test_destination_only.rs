@@ -3,8 +3,8 @@
 use graph_reader::GraphReader;
 use gurka::detail::{build_valhalla_request, map_to_coordinates_default, to_lls};
 use gurka::{
-    Map, NodeLayout, Nodes, Relations, Ways, assert, buildtiles, buildtiles_with,
-    do_action_matrix, do_action_waypoints, find_edge,
+    Map, NodeLayout, Nodes, Relations, Ways, assert, buildtiles, buildtiles_with, do_action_matrix,
+    do_action_waypoints, find_edge,
 };
 use proto::options::Action;
 

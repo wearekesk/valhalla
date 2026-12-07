@@ -80,7 +80,7 @@ fn bicycle_steps_low_steps_factor_takes_steps() {
 fn bicycle_steps_default_does_not_snap_to_steps() {
     let result = route("X", "F", "bicycle", NO_OPTS);
     let paths = get_paths(&result);
-    assert!(!paths.is_empty());
+    assert_ne!(paths.as_slice(), &[] as &[Vec<String>]);
     assert_eq!(paths[0].iter().filter(|n| *n == "BXD").count(), 0);
 }
 
@@ -110,6 +110,6 @@ fn bicycle_steps_pedestrian_exclude_steps() {
         [("/locations/0/search_filter/exclude_steps", "1")],
     );
     let paths = get_paths(&result);
-    assert!(!paths.is_empty());
+    assert_ne!(paths.as_slice(), &[] as &[Vec<String>]);
     assert_eq!(paths[0].iter().filter(|n| *n == "BXD").count(), 0);
 }

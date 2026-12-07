@@ -79,7 +79,10 @@ fn crosswalk_crosswalk_instructions() {
     assert_eq!(directions_routes(&result)[0].legs.len(), 1);
     assert::raw::expect_path(&result, &["", "", ""], "");
 
-    assert_eq!(node_edge_use(&result, 1), Use::KPedestrianCrossingUse as i32);
+    assert_eq!(
+        node_edge_use(&result, 1),
+        Use::KPedestrianCrossingUse as i32
+    );
 
     let maneuver_index = 1;
     assert::raw::expect_instructions_at_maneuver_index(
@@ -167,7 +170,10 @@ fn crosswalk_transition_from_non_footways() {
     assert_eq!(directions_routes(&result)[0].legs.len(), 1);
 
     // Ensure the first right turn edge is a crosswalk
-    assert_eq!(node_edge_use(&result, 1), Use::KPedestrianCrossingUse as i32);
+    assert_eq!(
+        node_edge_use(&result, 1),
+        Use::KPedestrianCrossingUse as i32
+    );
 
     // verify there are only three maneuvers (start, turn and end)
     assert_eq!(directions_routes(&result)[0].legs[0].maneuver.len(), 3);
