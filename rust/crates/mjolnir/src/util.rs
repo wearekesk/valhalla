@@ -685,3 +685,327 @@ pub fn set_tile_checksum(p: &Path) -> Result<()> {
         h.set_raw_checksum((u64::from(h.build_id()) << baldr::graphconstants::K_TILE_HASH_BITS) | hash);
     })
 }
+
+/// `enhancer_stats`: per-thread statistics of the graph enhancer.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct EnhancerStats {
+    /// km/km²
+    pub max_density: f32,
+    pub not_thru: u32,
+    pub no_country_found: u32,
+    pub internalcount: u32,
+    pub turnchannelcount: u32,
+    pub rampcount: u32,
+    pub pencilucount: u32,
+    pub density_counts: [u32; 16],
+}
+
+impl EnhancerStats {
+    /// `operator()`: accumulate another thread's statistics.
+    pub fn accumulate(&mut self, other: &EnhancerStats) {
+        if self.max_density < other.max_density {
+            self.max_density = other.max_density;
+        }
+        self.not_thru += other.not_thru;
+        self.no_country_found += other.no_country_found;
+        self.internalcount += other.internalcount;
+        self.turnchannelcount += other.turnchannelcount;
+        self.rampcount += other.rampcount;
+        self.pencilucount += other.pencilucount;
+        for i in 0..16 {
+            self.density_counts[i] += other.density_counts[i];
+        }
+    }
+}
+
+/// `shapes_match`: the two shapes are equal in either direction.
+pub fn shapes_match(shape1: &[midgard::PointLL], shape2: &[midgard::PointLL]) -> bool {
+    if shape1.len() != shape2.len() {
+        return false;
+    }
+    if shape1.first() == shape2.first() {
+        shape1.iter().zip(shape2.iter()).all(|(a, b)| a == b)
+    } else if shape1.first() == shape2.last() {
+        shape1.iter().zip(shape2.iter().rev()).all(|(a, b)| a == b)
+    } else {
+        tracing::warn!("Neither end of the shape matches");
+        false
+    }
+}
+
+/// `compute_curvature`: average curviness of a shape in `[0, 15]`.
+pub fn compute_curvature(shape: &[midgard::PointLL]) -> u32 {
+    if shape.len() == 2 {
+        return 0;
+    }
+    let mut n = 0u32;
+    let mut total_score = 0.0f32;
+    for w in shape.windows(3) {
+        let radius = w[0].curvature(&w[1], &w[2]) as f32;
+        if !radius.is_nan() {
+            let score = if radius > 1000.0 { 0.0 } else { 1500.0 / radius };
+            total_score += if score > 25.0 { 25.0 } else { score };
+            n += 1;
+        }
+    }
+    let average_score = if n == 0 { 0.0 } else { total_score / n as f32 };
+    if average_score > 15.0 { 15 } else { average_score as u32 }
+}
+
+fn edge_shape(tile: &baldr::GraphTile, edge: &baldr::DirectedEdge) -> Option<Vec<midgard::PointLL>> {
+    tile.edgeinfo(edge).ok()?.shape().ok()
+}
+
+/// `GetOpposingEdgeIndex`: index of the opposing edge at the end node (`kMaxEdgesPerNode` if none).
+pub fn get_opposing_edge_index(
+    endnodetile: &baldr::GraphTile,
+    startnode: GraphId,
+    tile: &baldr::GraphTile,
+    edge: &baldr::DirectedEdge,
+) -> u32 {
+    let same_tile = std::ptr::eq(endnodetile.bytes().as_ptr(), tile.bytes().as_ptr());
+    if let Ok(nodeinfo) = endnodetile.node(edge.endnode().id() as usize) {
+        let start = nodeinfo.edge_index() as usize;
+        for i in 0..nodeinfo.edge_count() {
+            let Ok(de) = endnodetile.directededge(start + i as usize) else {
+                break;
+            };
+            if de.endnode() == startnode && de.length() == edge.length() {
+                if same_tile && de.edgeinfo_offset() == edge.edgeinfo_offset() {
+                    return i;
+                }
+                if let (Some(a), Some(b)) = (edge_shape(tile, edge), edge_shape(endnodetile, de))
+                    && shapes_match(&a, &b)
+                {
+                    return i;
+                }
+            }
+        }
+    }
+    tracing::error!("Could not find opposing edge index");
+    baldr::node_info::K_MAX_EDGES_PER_NODE
+}
+
+fn turn_window(turn_degree: u32, from_len: u32, to_len: u32, dor: bool) -> bool {
+    if dor {
+        (turn_degree > 179 && turn_degree < 211)
+            || ((from_len < 50 || to_len < 50) && turn_degree > 179 && turn_degree < 226)
+    } else {
+        (turn_degree > 149 && turn_degree < 181)
+            || ((from_len < 50 || to_len < 50) && turn_degree > 134 && turn_degree < 181)
+    }
+}
+
+fn is_pencil_point_uturn(
+    from_index: u32,
+    to_index: u32,
+    directededge: &baldr::DirectedEdge,
+    edges: &[baldr::DirectedEdge],
+    node_info: &baldr::NodeInfo,
+    turn_degree: u32,
+) -> bool {
+    let auto = u32::from(baldr::graphconstants::K_AUTO_ACCESS);
+    let from = &edges[from_index as usize];
+    let dor = node_info.drive_on_right();
+    let oneways = (from.forwardaccess() & auto) == 0
+        && (from.reverseaccess() & auto) != 0
+        && (directededge.forwardaccess() & auto) != 0
+        && (directededge.reverseaccess() & auto) == 0;
+    let sides = if dor {
+        directededge.edge_to_right(from_index) && !directededge.edge_to_left(from_index)
+    } else {
+        !directededge.edge_to_right(from_index) && directededge.edge_to_left(from_index)
+    };
+    turn_window(turn_degree, from.length(), directededge.length(), dor)
+        && oneways
+        && sides
+        && edges[to_index as usize].name_consistency_at(from_index)
+}
+
+fn is_cycleway_uturn(
+    from_index: u32,
+    to_index: u32,
+    directededge: &baldr::DirectedEdge,
+    edges: &[baldr::DirectedEdge],
+    node_info: &baldr::NodeInfo,
+    turn_degree: u32,
+) -> bool {
+    use baldr::graphconstants::Use;
+    let from = &edges[from_index as usize];
+    if from.use_type() != Use::Cycleway || edges[to_index as usize].use_type() != Use::Cycleway {
+        return false;
+    }
+    turn_window(turn_degree, from.length(), directededge.length(), node_info.drive_on_right())
+        && directededge.edge_to_right(from_index)
+        && directededge.edge_to_left(from_index)
+}
+
+#[allow(clippy::too_many_arguments, clippy::if_same_then_else)]
+fn get_stop_impact(
+    from: u32,
+    to: u32,
+    directededge: &baldr::DirectedEdge,
+    edges: &[baldr::DirectedEdge],
+    count: u32,
+    nodeinfo: &baldr::NodeInfo,
+    turn_degree: u32,
+    stats: &mut EnhancerStats,
+) -> u32 {
+    use baldr::TurnType;
+    use baldr::graphconstants::{RoadClass, Use};
+    let auto = u32::from(baldr::graphconstants::K_AUTO_ACCESS);
+    let ef = &edges[from as usize];
+    let et = &edges[to as usize];
+    if ef.roundabout() && et.roundabout() {
+        return 0;
+    }
+    if is_pencil_point_uturn(from, to, directededge, edges, nodeinfo, turn_degree) {
+        stats.pencilucount += 1;
+        return 7;
+    }
+    if is_cycleway_uturn(from, to, directededge, edges, nodeinfo, turn_degree) {
+        return 7;
+    }
+    let mut all_ramps = true;
+    let mut found_other_edge = false;
+    let mut bestrc = RoadClass::Unclassified;
+    for i in 0..count {
+        let edge = &edges[i as usize];
+        if i != to && i != from && (edge.reverseaccess() & auto) != 0 {
+            if edge.roundabout() {
+                let c = u32::from(edge.classification().0) + 2;
+                if c < u32::from(bestrc.0) {
+                    bestrc = RoadClass(c as u8);
+                }
+            } else if edge.classification() < bestrc {
+                bestrc = edge.classification();
+            }
+        }
+        if i != to && i != from && ((edge.reverseaccess() | edge.forwardaccess()) & auto) != 0 {
+            found_other_edge = true;
+        }
+        if !edge.link() {
+            all_ramps = false;
+        }
+    }
+    if !found_other_edge && from != to {
+        return 0;
+    }
+    let mut from_rc = ef.classification();
+    if from_rc > RoadClass::Unclassified {
+        from_rc = RoadClass::Unclassified;
+    }
+    if ef.use_type() == Use::TurnChannel && et.use_type() == Use::TurnChannel && bestrc < RoadClass::Unclassified {
+        return 7;
+    }
+    let impact = i32::from(from_rc.0) - i32::from(bestrc.0);
+    let mut stop_impact: u32 = if impact < -3 { 0 } else { (impact + 3) as u32 };
+    let turn_type = TurnType::from_degree(turn_degree);
+    let is_sharp =
+        turn_type == TurnType::SharpLeft || turn_type == TurnType::SharpRight || turn_type == TurnType::Reverse;
+    let is_slight =
+        turn_type == TurnType::Straight || turn_type == TurnType::SlightRight || turn_type == TurnType::SlightLeft;
+    let signal = nodeinfo.traffic_signal() || ef.traffic_signal() || ef.stop_sign();
+    let rc_diff = (i32::from(from_rc.0) - i32::from(et.classification().0)).abs();
+    if all_ramps {
+        if is_sharp {
+            stop_impact += 2;
+        } else if is_slight {
+            stop_impact /= 2;
+        } else {
+            stop_impact = stop_impact.saturating_sub(1);
+        }
+    } else if ef.use_type() == Use::Ramp && et.use_type() == Use::Ramp && bestrc < RoadClass::Unclassified {
+        if signal {
+            stop_impact = 4;
+        } else if count > 3 {
+            stop_impact += 2;
+        }
+    } else if ef.use_type() == Use::Ramp && et.use_type() != Use::Ramp && !ef.internal() && !et.internal() {
+        if is_sharp {
+            stop_impact += 3;
+        } else if is_slight {
+            stop_impact += 1;
+        } else {
+            stop_impact += 2;
+        }
+    } else if ef.use_type() == Use::TurnChannel {
+        if is_sharp {
+            stop_impact += 2;
+        } else if et.use_type() == Use::Ramp {
+            stop_impact += 1;
+        } else if is_slight {
+            stop_impact /= 2;
+        } else {
+            stop_impact = stop_impact.saturating_sub(1);
+        }
+    } else if ef.use_type() == Use::ParkingAisle && et.use_type() == Use::ParkingAisle {
+        stop_impact = stop_impact.saturating_sub(1);
+    } else if nodeinfo.drive_on_right()
+        && (turn_type == TurnType::SharpLeft || turn_type == TurnType::Left)
+        && from_rc != et.classification()
+        && et.use_type() != Use::Ramp
+        && et.use_type() != Use::TurnChannel
+    {
+        if signal {
+            stop_impact += 2;
+        } else if rc_diff > 1 {
+            stop_impact += 1;
+        }
+    } else if !nodeinfo.drive_on_right()
+        && (turn_type == TurnType::SharpRight || turn_type == TurnType::Right)
+        && from_rc != et.classification()
+        && et.use_type() != Use::Ramp
+        && et.use_type() != Use::TurnChannel
+    {
+        if signal {
+            stop_impact += 2;
+        } else if rc_diff > 1 {
+            stop_impact += 1;
+        }
+    }
+    stop_impact.min(baldr::graphconstants::K_MAX_STOP_IMPACT)
+}
+
+/// `ProcessEdgeTransitions`: turn types, left/right edges and stop impacts from every inbound
+/// edge onto the outbound edge `idx`.
+pub fn process_edge_transitions(
+    idx: u32,
+    directededge: &mut baldr::DirectedEdge,
+    edges: &[baldr::DirectedEdge],
+    ntrans: u32,
+    nodeinfo: &baldr::NodeInfo,
+    stats: &mut EnhancerStats,
+) {
+    use midgard::util::get_turn_degree;
+    for i in 0..ntrans {
+        let from_heading = (nodeinfo.heading(i) + 180) % 360;
+        let turn_degree = get_turn_degree(from_heading, nodeinfo.heading(idx));
+        directededge.set_turntype(i, baldr::TurnType::from_degree(turn_degree));
+        let mut right_count = 0u32;
+        let mut left_count = 0u32;
+        if ntrans > 2 {
+            for j in 0..ntrans {
+                if j == i || j == idx || edges[j as usize].use_type() == baldr::graphconstants::Use::Construction {
+                    continue;
+                }
+                let degree = get_turn_degree(from_heading, nodeinfo.heading(j));
+                if turn_degree > 180 {
+                    if degree > turn_degree || degree < 180 {
+                        right_count += 1;
+                    } else if degree < turn_degree && degree > 180 {
+                        left_count += 1;
+                    }
+                } else if degree > turn_degree && degree < 180 {
+                    right_count += 1;
+                } else if degree < turn_degree || degree > 180 {
+                    left_count += 1;
+                }
+            }
+        }
+        directededge.set_edge_to_left(i, left_count > 0);
+        directededge.set_edge_to_right(i, right_count > 0);
+        let stopimpact = get_stop_impact(i, idx, directededge, edges, ntrans, nodeinfo, turn_degree, stats);
+        directededge.set_stopimpact(i, stopimpact);
+    }
+}
