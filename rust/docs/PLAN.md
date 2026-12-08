@@ -306,7 +306,16 @@ Runtime design:
   - `global_synchronized_cache` is accepted and becomes a no-op.
 - **Single-flight** misses via `moka::try_get_with`.
 - **Remote index:** loaded once per process, shared, and persisted to `local_cache_dir/index-<etag>.bin`.
-- **Prefetch:** on the first touch of a tile, asynchronously fetch its 8 same-level neighbors (`prefetch_neighbors`, default 1 for remote and 0 for local). Loki's candidate tiles are fetched in one `get_many`.
+- **Connection pools:** one `reqwest::Client` per process, IO runtime and client settings, and one `ObjectStore` per `tile_store` config. Reader rebuilds, sources, index loads and tile fetches therefore share one warm keep-alive pool per endpoint.
+- **Prefetch** (`crate::prefetch`): on the first touch of a tile from an indexed remote source (remote tar over `tile_url`, or `tile_store`), its same-level neighbors that the index lists are fetched in the background on the IO runtime.
+  - Config keys under `mjolnir.tile_store`, which apply to `tile_url` as well:
+    - `prefetch_neighbors`: rings of neighbors; 1 means the 8 surrounding tiles, 0 turns prefetch off. Default 1 for remote sources; local sources never prefetch.
+    - `prefetch_max_inflight`: default 16 concurrent prefetch GETs per process, separate from `max_concurrent_reader_users`.
+    - `prefetch_max_bytes`: default 64 MiB of prefetched tiles not yet taken by a request; the oldest are dropped.
+  - A request that wants a tile being prefetched awaits that fetch instead of issuing its own GET.
+  - Failed prefetches are dropped. They are never recorded in `failed_downloads` and never cached.
+  - Prefetches ignore request interrupts. An interrupted request only stops waiting.
+  - Batching Loki's candidate tiles through `get_many` measured no gain and is not done (PERFORMANCE.md §5).
 - **Latency budget:**
   - Cold R2 GETs take ~20–60 ms; with 64-way parallelism, a cold 190 km route takes ~2–4 round trips.
   - Warm requests run at memory speed.

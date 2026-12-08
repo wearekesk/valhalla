@@ -179,11 +179,16 @@ impl HttpClient {
     /// # Errors
     /// Non-2xx status, transport failure, deadline exceeded or interrupt.
     pub async fn get(&self, req: &HttpRequest<'_>) -> Result<HttpResponse, StoreError> {
-        let _permit = self
-            .permits
-            .acquire()
-            .await
-            .map_err(|_| StoreError::Config("HTTP client closed".into()))?;
+        let _permit = if crate::prefetch::in_prefetch() {
+            None
+        } else {
+            Some(
+                self.permits
+                    .acquire()
+                    .await
+                    .map_err(|_| StoreError::Config("HTTP client closed".into()))?,
+            )
+        };
         let deadline = Instant::now() + self.cfg.total_timeout;
         let fail = |code: u16| StoreError::Http {
             code,
@@ -201,7 +206,7 @@ impl HttpClient {
                 Some(int) => {
                     tokio::select! {
                         r = fut => r,
-                        () = wait_interrupt(int) => {
+                        () = crate::interrupt::wait(int) => {
                             return Err(StoreError::Io {
                                 path: req.url.to_string(),
                                 source: std::io::Error::new(std::io::ErrorKind::Interrupted, "Interrupt"),
@@ -289,15 +294,6 @@ impl HttpClient {
                 Attempt::Retry(0, None)
             }
         }
-    }
-}
-
-async fn wait_interrupt(int: Interrupt) {
-    loop {
-        if int() {
-            return;
-        }
-        tokio::time::sleep(Duration::from_millis(10)).await;
     }
 }
 

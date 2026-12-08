@@ -40,3 +40,13 @@ pub fn scope<F: Future>(interrupt: Option<Interrupt>, fut: F) -> impl Future<Out
 pub fn task_current() -> Option<Interrupt> {
     TASK.try_with(Clone::clone).unwrap_or_else(|_| current())
 }
+
+/// Resolves once `interrupt` returns true (polled every 10 ms).
+pub async fn wait(interrupt: Interrupt) {
+    loop {
+        if interrupt() {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+}

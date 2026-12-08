@@ -281,6 +281,16 @@ impl HttpSource {
             return Ok(None);
         }
         info!("Downloading tile {base} from {}", self.url);
+        self.fetch_graph(base, true).await
+    }
+
+    /// Downloads and validates `base`. A request (`real`) records failures and writes the tile
+    /// through to `tile_dir`; a prefetch does neither.
+    async fn fetch_graph(
+        &self,
+        base: GraphId,
+        real: bool,
+    ) -> Result<Option<TileBytes>, StoreError> {
         // an invalid body is evicted and fetched once more before failing
         let mut last_err = None;
         for _ in 0..2 {
@@ -288,6 +298,9 @@ impl HttpSource {
                 Ok(Some(raw)) => raw,
                 Ok(None) => return Ok(None),
                 Err(StoreError::Http { code, url }) => {
+                    if !real {
+                        return Err(StoreError::Http { code, url });
+                    }
                     warn!(
                         "Failed to download tile {base} from {} with HTTP status {code}",
                         self.url
@@ -309,7 +322,9 @@ impl HttpSource {
             match integrity::decode_graph_tile(raw.clone()) {
                 Ok(tile) => {
                     self.guard.check(&tile)?;
-                    self.store(base, &raw, &tile);
+                    if real {
+                        self.store(base, &raw, &tile);
+                    }
                     return Ok(Some(tile));
                 }
                 Err(e) => {
@@ -319,8 +334,10 @@ impl HttpSource {
             }
         }
         // C++ records the (successful) status of an invalid body, which is not retryable
-        self.failed
-            .record(base, if self.is_tar() { 206 } else { 200 });
+        if real {
+            self.failed
+                .record(base, if self.is_tar() { 206 } else { 200 });
+        }
         Err(last_err.unwrap_or_else(|| StoreError::Integrity(format!("invalid tile {base}"))))
     }
 
@@ -363,6 +380,43 @@ impl AsyncTileSource for HttpSource {
                 TileKey::Traffic(_) => Err(StoreError::Unsupported("traffic over HTTP".into())),
             }
         })
+    }
+
+    /// Remote-tar tiles only (the index says which exist), and not with a gzipped `tile_dir`
+    /// write-through, which needs the raw download.
+    fn prefetchable(&self, key: TileKey) -> bool {
+        let (TileKey::Graph(id), Mode::Tar { index, .. }) = (key, &self.mode) else {
+            return false;
+        };
+        let base = id.tile_base();
+        if !crate::valid_graph_id(id)
+            || !index.entries.contains_key(&base)
+            || self.failed.get(base).is_some()
+        {
+            return false;
+        }
+        match &self.tile_dir {
+            None => true,
+            Some(_) if self.gzipped => false,
+            Some(dir) => [SUFFIX_NON_COMPRESSED, SUFFIX_COMPRESSED]
+                .iter()
+                .all(|s| file_suffix(base, s).is_ok_and(|rel| !dir.join(rel).is_file())),
+        }
+    }
+
+    fn prefetch(&self, key: TileKey) -> BoxFuture<'_, Result<Option<TileBytes>, StoreError>> {
+        Box::pin(async move {
+            match key {
+                TileKey::Graph(id) => self.fetch_graph(id.tile_base(), false).await,
+                _ => Err(StoreError::Unsupported(format!("prefetch of {key:?}"))),
+            }
+        })
+    }
+
+    fn adopt(&self, key: TileKey, tile: &TileBytes) {
+        if let TileKey::Graph(id) = key {
+            self.store(id.tile_base(), tile, tile);
+        }
     }
 
     fn contains(&self, key: TileKey) -> Option<bool> {

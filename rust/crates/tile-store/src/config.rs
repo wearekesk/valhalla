@@ -22,6 +22,9 @@ use crate::layered::{LayeredOptions, LayeredSource};
 use crate::object::{Credentials, ObjectStoreConfig, StoreType};
 #[cfg(feature = "object-store")]
 use crate::object::{ObjectTarOptions, ObjectTarSource};
+use crate::prefetch;
+#[cfg(any(feature = "http", feature = "object-store"))]
+use crate::prefetch::{PrefetchBudget, PrefetchConfig};
 use crate::tar::{TarSource, TrafficTarSource};
 use crate::{DirSource, StoreError, TileSource};
 
@@ -181,6 +184,28 @@ pub struct MjolnirStorageConfig {
     pub cache: CacheConfig,
     pub scan_tar: bool,
     pub tile_store: Option<TileStoreConfig>,
+    pub prefetch: PrefetchSettings,
+}
+
+/// `mjolnir.tile_store.prefetch_*`, used by remote sources only.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PrefetchSettings {
+    /// rings of same-level neighbours fetched on a tile's first touch (None = 1 for remote)
+    pub neighbors: Option<u32>,
+    /// concurrent prefetch GETs per process
+    pub max_inflight: usize,
+    /// prefetched tiles not yet taken by a request, per process
+    pub max_bytes: usize,
+}
+
+impl Default for PrefetchSettings {
+    fn default() -> Self {
+        Self {
+            neighbors: None,
+            max_inflight: prefetch::DEFAULT_MAX_INFLIGHT,
+            max_bytes: prefetch::DEFAULT_MAX_BYTES,
+        }
+    }
 }
 
 impl MjolnirStorageConfig {
@@ -211,9 +236,35 @@ impl MjolnirStorageConfig {
             scan_tar: flag("data_processing.scan_tar")?,
             tile_store: match lookup(mjolnir, "tile_store") {
                 None | Some(Value::Null) => None,
+                // prefetch tuning alone also applies to `tile_url`
+                Some(Value::Object(m)) if m.keys().all(|k| k.starts_with("prefetch_")) => None,
                 Some(_) => Some(TileStoreConfig::parse(mjolnir)?),
             },
+            prefetch: PrefetchSettings {
+                neighbors: get_u64(mjolnir, "tile_store.prefetch_neighbors")?
+                    .map(|n| u32::try_from(n).unwrap_or(u32::MAX)),
+                max_inflight: size("tile_store.prefetch_max_inflight")?
+                    .unwrap_or(prefetch::DEFAULT_MAX_INFLIGHT),
+                max_bytes: size("tile_store.prefetch_max_bytes")?
+                    .unwrap_or(prefetch::DEFAULT_MAX_BYTES),
+            },
         })
+    }
+
+    /// The prefetch setup of a remote source (`indexed`: one that knows which tiles exist).
+    /// Prefetch GETs have their own concurrency limit and do not take
+    /// `max_concurrent_reader_users` slots from requests.
+    #[cfg(any(feature = "http", feature = "object-store"))]
+    fn remote_prefetch(&self, indexed: bool) -> PrefetchConfig {
+        let s = &self.prefetch;
+        PrefetchConfig {
+            radius: if indexed && s.max_inflight > 0 {
+                s.neighbors.unwrap_or(1)
+            } else {
+                0
+            },
+            budget: PrefetchBudget::shared(s.max_inflight, s.max_bytes),
+        }
     }
 
     #[cfg(feature = "http")]
@@ -398,7 +449,9 @@ pub fn resolve(
             verify_build_id: ts.verify_build_id,
         };
         let src = Arc::new(rt.run(ObjectTarSource::connect(store, opts))?);
-        let remote: Arc<dyn TileSource> = Arc::new(BlockingAdapter::new(src.clone(), rt.clone()));
+        let remote: Arc<dyn TileSource> = Arc::new(
+            BlockingAdapter::new(src.clone(), rt.clone()).with_prefetch(&cfg.remote_prefetch(true)),
+        );
         let layered: Arc<dyn TileSource> = Arc::new(LayeredSource::new(
             remote,
             &LayeredOptions {
@@ -445,7 +498,10 @@ pub fn resolve(
             verify_build_id: true,
         };
         let http = Arc::new(rt.run(HttpSource::connect(opts))?);
-        let remote: Arc<dyn TileSource> = Arc::new(BlockingAdapter::new(http.clone(), rt.clone()));
+        let remote: Arc<dyn TileSource> = Arc::new(
+            BlockingAdapter::new(http.clone(), rt.clone())
+                .with_prefetch(&cfg.remote_prefetch(http.is_tar())),
+        );
         let (graph, resolved) = match dir {
             Some(d) => (
                 Arc::new(ChainSource::new(vec![d, remote])) as Arc<dyn TileSource>,
@@ -503,5 +559,20 @@ mod tests {
         assert_eq!(global.cache.kind, CacheKind::Flat);
         assert!(MjolnirStorageConfig::from_json(&json!({"use_lru_mem_cache": "maybe"})).is_err());
         assert!(MjolnirStorageConfig::from_json(&json!({"tile_store": {"type": "ftp"}})).is_err());
+
+        assert_eq!(d.prefetch, PrefetchSettings::default());
+        // prefetch tuning alone does not ask for an object store
+        let p = MjolnirStorageConfig::from_json(&json!({"tile_store": {
+            "prefetch_neighbors": 0, "prefetch_max_inflight": "4", "prefetch_max_bytes": 1000}}))
+        .unwrap();
+        assert!(p.tile_store.is_none());
+        assert_eq!(
+            p.prefetch,
+            PrefetchSettings {
+                neighbors: Some(0),
+                max_inflight: 4,
+                max_bytes: 1000
+            }
+        );
     }
 }
