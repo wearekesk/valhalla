@@ -45,7 +45,7 @@ The port mirrors upstream commit [`UPSTREAM_SHA`](UPSTREAM_SHA) (3.9.3 plus late
 
 ## Crates
 
-Package names on the left, the library name used in `use` paths in brackets.
+Package names on the left, the library name used in `use` paths in parentheses.
 
 | Crate | Upstream module |
 |---|---|
