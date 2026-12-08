@@ -40,7 +40,6 @@ prost = "0.14"
 bytes = "1.7"
 tracing = "0.1"
 thiserror = "2.0"
-ahash = "0.8"
 memmap2 = "0.9"
 flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"] }
 lz4_flex = { version = "0.14", default-features = false, features = ["frame", "std"] }
