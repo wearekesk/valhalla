@@ -89,8 +89,9 @@ pub const K_DEFAULT_TURN_DEGREE_THRESHOLD: u32 = 40;
 
 /// The `LC_TIME` data of a POSIX locale, standing in for `std::locale`.
 ///
-/// The formats are glibc's localedata, so formatting is identical on every platform (C++ output
-/// depends on the host's C library; macOS libc differs for `en_US`, `cs_CZ` and `it_IT`).
+/// The formats are glibc 2.39's `localedata/locales` (Ubuntu 24.04, the upstream CI image), so
+/// formatting is identical on every platform (C++ output depends on the host's C library; macOS
+/// libc differs for `en_US`, `cs_CZ` and `it_IT`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Locale {
     name: String,
@@ -135,22 +136,22 @@ const AR_DAY: [&str; 7] = [
     "الثلاثاء",
     "الأربعاء",
     "الخميس",
-    "الجمعة",
+    "الجمعـة",
     "السبت",
 ];
 const AR_SA_MON: [&str; 12] = [
-    "محرم",
-    "صفر",
-    "ربيع الأول",
-    "ربيع الثاني",
-    "جمادى الأولى",
-    "جمادى الآخرة",
-    "رجب",
-    "شعبان",
-    "رمضان",
-    "شوال",
-    "ذو القعدة",
-    "ذو الحجة",
+    "يناير",
+    "فبراير",
+    "مارس",
+    "أبريل",
+    "مايو",
+    "يونيو",
+    "يوليو",
+    "أغسطس",
+    "سبتمبر",
+    "أكتوبر",
+    "نوفمبر",
+    "ديسمبر",
 ];
 const NB_ABMON: [&str; 12] = [
     "jan.", "feb.", "mars", "april", "mai", "juni", "juli", "aug.", "sep.", "okt.", "nov.", "des.",
@@ -167,23 +168,23 @@ type LcTime = (
 
 const NO_AM_PM: [&str; 2] = ["", ""];
 const TIME_LOCALES: &[LcTime] = &[
-    ("ar_SA", "%A %e %B %Y", "%k:%M:%S", "%k:%M:%S", ["ص", "م"]),
-    ("bg_BG", "%e.%m.%Y", "%k,%M,%S", "%l,%M,%S", NO_AM_PM),
-    ("ca_ES", "%d/%m/%y", "%T", "", NO_AM_PM),
-    (
-        "cs_CZ",
-        "%d.%m.%Y",
-        "%H:%M:%S",
-        "%I:%M:%S",
-        ["dop.", "odp."],
-    ),
-    ("da_DK", "%d.%m.%Y", "%T", "", NO_AM_PM),
+    ("ar_SA", "%A %e %B %Y", "%k:%M:%S", "%k:%M:%S", NO_AM_PM),
+    ("bg_BG", "%e.%m.%Y", "%k:%M:%S", "", NO_AM_PM),
+    ("ca_ES", "%-d/%-m/%y", "%T", "", ["a. m.", "p. m."]),
+    ("cs_CZ", "%-d.%-m.%Y", "%H:%M:%S", "", NO_AM_PM),
+    ("da_DK", "%d-%m-%Y", "%T", "", NO_AM_PM),
     ("de_DE", "%d.%m.%Y", "%T", "", NO_AM_PM),
-    ("el_GR", "%d/%m/%Y", "%r", "%I:%M:%S %p", ["πμ", "μμ"]),
+    ("el_GR", "%d/%m/%Y", "%T", "%I:%M:%S %p", ["πμ", "μμ"]),
     ("en_AU", "%d/%m/%y", "%T", "%I:%M:%S %p", ["AM", "PM"]),
     ("en_GB", "%d/%m/%y", "%T", "%l:%M:%S %P %Z", ["am", "pm"]),
     ("en_US", "%m/%d/%Y", "%r", "%I:%M:%S %p", ["AM", "PM"]),
-    ("es_ES", "%d/%m/%y", "%T", "", NO_AM_PM),
+    (
+        "es_ES",
+        "%d/%m/%y",
+        "%T",
+        "",
+        ["a.\u{202f}m.", "p.\u{202f}m."],
+    ),
     ("et_EE", "%d.%m.%Y", "%T", "", NO_AM_PM),
     ("fi_FI", "%d.%m.%Y", "%H.%M.%S", "", NO_AM_PM),
     ("fr_FR", "%d/%m/%Y", "%T", "", NO_AM_PM),
@@ -195,7 +196,7 @@ const TIME_LOCALES: &[LcTime] = &[
         "%I:%M:%S %p %Z",
         ["पूर्वाह्न", "अपराह्न"],
     ),
-    ("hu_HU", "%Y-%m-%d", "%H:%M:%S", "", NO_AM_PM),
+    ("hu_HU", "%Y-%m-%d", "%H:%M:%S", "%H:%M:%S", NO_AM_PM),
     ("it_IT", "%d/%m/%Y", "%T", "", NO_AM_PM),
     (
         "ja_JP",
@@ -212,19 +213,19 @@ const TIME_LOCALES: &[LcTime] = &[
         ["오전", "오후"],
     ),
     ("mn_MN", "%Y.%m.%d", "%T", "", NO_AM_PM),
-    ("nb_NO", "%d. %b %Y", "kl. %H.%M.%S %z", "", NO_AM_PM),
+    ("nb_NO", "%d. %b %Y", "kl. %H.%M %z", "", NO_AM_PM),
     ("nl_NL", "%d-%m-%y", "%T", "", NO_AM_PM),
     ("pl_PL", "%d.%m.%Y", "%T", "", NO_AM_PM),
     ("pt_BR", "%d/%m/%Y", "%T", "", NO_AM_PM),
     ("pt_PT", "%d/%m/%Y", "%T", "", NO_AM_PM),
     ("ro_RO", "%d.%m.%Y", "%T", "", NO_AM_PM),
     ("ru_RU", "%d.%m.%Y", "%T", "", NO_AM_PM),
-    ("sk_SK", "%d.%m.%Y", "%H:%M:%S", "%I:%M:%S", NO_AM_PM),
+    ("sk_SK", "%d.%m.%Y", "%H:%M:%S", "", NO_AM_PM),
     ("sl_SI", "%d. %m. %Y", "%T", "", NO_AM_PM),
     ("sv_SE", "%Y-%m-%d", "%H:%M:%S", "", NO_AM_PM),
-    ("tr_TR", "%d-%m-%Y", "%H:%M:%S", "%I:%M:%S %p", ["ÖÖ", "ÖS"]),
+    ("tr_TR", "%d-%m-%Y", "%T", "%I:%M:%S %p", ["ÖÖ", "ÖS"]),
     ("uk_UA", "%d.%m.%y", "%T", "", NO_AM_PM),
-    ("vi_VN", "%d/%m/%Y", "%T", "%I:%M %p", ["SA", "CH"]),
+    ("vi_VN", "%d/%m/%Y", "%T", "%I:%M %p", ["AM", "PM"]),
     (
         "zh_CN",
         "%Y年%m月%d日",
@@ -321,21 +322,22 @@ impl Locale {
 }
 
 /// (`decimal_point`, `thousands_sep`, `grouping`) as libstdc++ narrows glibc's `LC_NUMERIC`: a
-/// multibyte separator (U+202F / U+00A0) becomes a plain space.
+/// multibyte separator (U+202F / U+00A0) becomes a plain space, and an empty separator or a
+/// `grouping -1` turns grouping off.
 type LcNumeric = (char, Option<char>, &'static [u8]);
 
 const C_NUMERIC: LcNumeric = ('.', None, &[]);
-const DOT_COMMA: LcNumeric = ('.', Some(','), &[3, 3]);
-const COMMA_DOT: LcNumeric = (',', Some('.'), &[3, 3]);
-const COMMA_SPACE: LcNumeric = (',', Some(' '), &[3, 3]);
+const DOT_COMMA: LcNumeric = ('.', Some(','), &[3]);
+const COMMA_DOT: LcNumeric = (',', Some('.'), &[3]);
+const COMMA_SPACE: LcNumeric = (',', Some(' '), &[3]);
 const NUMERIC_LOCALES: &[(&str, LcNumeric)] = &[
-    ("ar_SA", DOT_COMMA),
-    ("bg_BG", COMMA_SPACE),
+    ("ar_SA", ('.', None, &[])),
+    ("bg_BG", (',', None, &[])),
     ("ca_ES", COMMA_DOT),
     ("cs_CZ", COMMA_SPACE),
     ("da_DK", COMMA_DOT),
     ("de_DE", COMMA_DOT),
-    ("el_GR", COMMA_DOT),
+    ("el_GR", (',', None, &[])),
     ("en_AU", DOT_COMMA),
     ("en_GB", DOT_COMMA),
     ("en_US", DOT_COMMA),
@@ -344,8 +346,8 @@ const NUMERIC_LOCALES: &[(&str, LcNumeric)] = &[
     ("fi_FI", COMMA_SPACE),
     ("fr_FR", COMMA_SPACE),
     ("he_IL", DOT_COMMA),
-    ("hi_IN", ('.', Some(','), &[3, 2])),
-    ("hu_HU", COMMA_SPACE),
+    ("hi_IN", DOT_COMMA),
+    ("hu_HU", COMMA_DOT),
     ("it_IT", COMMA_DOT),
     ("ja_JP", DOT_COMMA),
     ("ko_KR", DOT_COMMA),
@@ -354,11 +356,11 @@ const NUMERIC_LOCALES: &[(&str, LcNumeric)] = &[
     ("nl_NL", COMMA_DOT),
     ("pl_PL", COMMA_SPACE),
     ("pt_BR", COMMA_DOT),
-    ("pt_PT", COMMA_SPACE),
+    ("pt_PT", (',', None, &[])),
     ("ro_RO", COMMA_DOT),
     ("ru_RU", COMMA_SPACE),
     ("sk_SK", COMMA_SPACE),
-    ("sl_SI", COMMA_DOT),
+    ("sl_SI", (',', None, &[])),
     ("sv_SE", COMMA_SPACE),
     ("tr_TR", COMMA_DOT),
     ("uk_UA", COMMA_SPACE),
