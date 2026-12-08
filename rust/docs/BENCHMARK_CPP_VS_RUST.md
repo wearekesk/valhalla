@@ -174,9 +174,9 @@ Both toolchains produced 228 tiles; the tar extracts were 951.8 MB (C++) and 951
 system time. It finishes 26% sooner because more of that work runs in parallel. The
 Netherlands wall/user ratio is 3.8 for Rust and 2.7 for C++.
 
-The Rust extract builder holds the tiles in memory: its RSS is about the size of the extract.
-C++'s Python script streams them. On this extract that is 910 MB vs 22 MB, at similar
-wall time.
+The Rust extract builder measured here held the tiles in memory: its RSS was about the size of
+the extract, 910 MB vs 22 MB for C++'s streaming Python script, at similar wall time. It now
+streams one tile at a time (7 MB peak RSS on a 600 MB tile directory) with byte-identical output.
 
 **Native Rust (secondary, macOS, no VM).**
 
@@ -367,9 +367,10 @@ histograms. There are three sources of byte differences.
    - level 2 is identical, and the amd64 C++ build has the same values as arm64.
 
    Restrictions without a date/time ignore those fields, so routing does not change: every
-   response above is identical on C++ tiles. **It is a real tile-build byte difference**, in the
-   hierarchy/restriction copy path, to investigate separately. Rust's zeros look like the
-   intended values.
+   response above is identical on C++ tiles. The C++ values are uninitialized memory:
+   `ComplexRestriction()` does not initialize the time bitfields and `CreateComplexRestriction`
+   sets them only when there is a time domain. Rust writes zeros; see Known deviations in
+   `PARITY.md`.
 
 3. **Header checksum and build id** (bytes 88–95). They follow from 1 and 2.
 

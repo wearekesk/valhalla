@@ -6,4 +6,6 @@ pub mod writer;
 
 pub use reader::{Header, LoadedTiles, TarArchive, parse_index};
 pub use source::{TarSource, TrafficTarSource};
-pub use writer::{ExtractSummary, Member, build_extract, build_traffic_extract, write_indexed_tar};
+pub use writer::{
+    ExtractSummary, Member, MemberData, build_extract, build_traffic_extract, write_indexed_tar,
+};

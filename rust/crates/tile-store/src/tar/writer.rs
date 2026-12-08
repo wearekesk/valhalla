@@ -2,6 +2,7 @@
 //! `<QLL` records: data offset, `level | tileid << 3`, size), then the `.gph` tiles sorted by path,
 //! and optionally a `traffic.tar` skeleton of zeroed `TrafficTileHeader` + 8 bytes per edge.
 
+use std::borrow::Cow;
 use std::io::{Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
@@ -23,7 +24,43 @@ pub struct ExtractSummary {
 /// One archive member.
 pub struct Member<'a> {
     pub name: String,
-    pub data: std::borrow::Cow<'a, [u8]>,
+    pub data: MemberData<'a>,
+}
+
+/// Where a member's bytes come from; `File` and `Lazy` are loaded one member at a time while
+/// writing, so an extract never holds more than one tile in memory.
+pub enum MemberData<'a> {
+    Bytes(Cow<'a, [u8]>),
+    File(PathBuf),
+    Lazy(Box<dyn Fn() -> Vec<u8> + 'a>),
+}
+
+impl MemberData<'_> {
+    fn load(&self) -> Result<Cow<'_, [u8]>, StoreError> {
+        match self {
+            Self::Bytes(b) => Ok(Cow::Borrowed(b)),
+            Self::File(p) => std::fs::read(p).map(Cow::Owned).map_err(|e| io(p, e)),
+            Self::Lazy(f) => Ok(Cow::Owned(f())),
+        }
+    }
+}
+
+impl<'a> From<Cow<'a, [u8]>> for MemberData<'a> {
+    fn from(b: Cow<'a, [u8]>) -> Self {
+        Self::Bytes(b)
+    }
+}
+
+impl<'a> From<&'a [u8]> for MemberData<'a> {
+    fn from(b: &'a [u8]) -> Self {
+        Self::Bytes(Cow::Borrowed(b))
+    }
+}
+
+impl From<Vec<u8>> for MemberData<'_> {
+    fn from(b: Vec<u8>) -> Self {
+        Self::Bytes(Cow::Owned(b))
+    }
 }
 
 fn io(path: &Path, e: std::io::Error) -> StoreError {
@@ -87,14 +124,21 @@ pub fn write_indexed_tar(
                 m.name
             )));
         }
-        append(&mut builder, &m.name, &m.data)?;
+        let data = match m.data.load() {
+            Ok(d) => d,
+            Err(e) => {
+                let _ = std::fs::remove_file(&tmp);
+                return Err(e);
+            }
+        };
+        append(&mut builder, &m.name, &data)?;
         let data_off = pos + BLOCK as u64;
         if let Some(id) = index_tile_id(&m.name) {
-            let size = u32::try_from(m.data.len())
+            let size = u32::try_from(data.len())
                 .map_err(|_| StoreError::Integrity(format!("{} is larger than 4 GiB", m.name)))?;
             index.push((id, data_off, size));
         }
-        pos = data_off + (m.data.len() as u64).div_ceil(BLOCK as u64) * BLOCK as u64;
+        pos = data_off + (data.len() as u64).div_ceil(BLOCK as u64) * BLOCK as u64;
     }
     // into_inner writes the end-of-archive marker (two zero blocks); pad to the record size
     let mut w = builder.into_inner().map_err(|e| io(&tmp, e))?;
@@ -187,15 +231,13 @@ pub fn build_extract(
             tile_dir.display()
         )));
     }
-    let mut members = Vec::with_capacity(names.len());
-    for name in names {
-        let p = tile_dir.join(&name);
-        let data = std::fs::read(&p).map_err(|e| io(&p, e))?;
-        members.push(Member {
+    let members: Vec<Member<'_>> = names
+        .into_iter()
+        .map(|name| Member {
+            data: MemberData::File(tile_dir.join(&name)),
             name,
-            data: data.into(),
-        });
-    }
+        })
+        .collect();
     let summary = write_indexed_tar(&members, out, now_secs())?;
     if let Some(t) = traffic_out {
         build_traffic_extract(out, t)?;
@@ -218,10 +260,9 @@ pub fn build_traffic_extract(
     tar.for_each(|name, off, size| {
         if let Some(id) = index_tile_id(name) {
             let edges = header::directededgecount(&bytes[off..off + size]).unwrap_or(0);
-            let v = header::empty_traffic_tile(id, edges);
             members.push(Member {
                 name: name.to_string(),
-                data: v.into(),
+                data: MemberData::Lazy(Box::new(move || header::empty_traffic_tile(id, edges))),
             });
         }
         true

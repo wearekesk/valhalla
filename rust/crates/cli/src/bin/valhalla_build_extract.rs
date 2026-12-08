@@ -10,7 +10,7 @@ use std::process::ExitCode;
 
 use baldr::{GraphId, TileHierarchy};
 use clap::{ArgAction, Parser};
-use tile_store::tar::{Member, TarArchive, build_traffic_extract, write_indexed_tar};
+use tile_store::tar::{Member, MemberData, TarArchive, build_traffic_extract, write_indexed_tar};
 
 #[derive(Parser, Debug)]
 #[command(
@@ -142,35 +142,37 @@ fn main() -> ExitCode {
     let tile_dir = PathBuf::from(mjolnir["tile_dir"].as_str().unwrap_or("/dev/null"));
     let extract_in = mjolnir["tile_extract"].as_str().map(PathBuf::from);
 
-    // (name, bytes) of every tile, sorted by path
-    let mut tiles: Vec<(String, Vec<u8>)> = Vec::new();
+    // every tile sorted by path, borrowed from the source mmap or read from disk while writing
+    let source_tar;
+    let mut members: Vec<Member<'_>> = Vec::new();
     if let (Some(_), Some(src)) = (
         &args.extract_tar,
         extract_in.as_ref().filter(|p| p.is_file()),
     ) {
-        let tar = match TarArchive::open(src) {
+        source_tar = match TarArchive::open(src) {
             Ok(t) => t,
             Err(e) => return fail(e),
         };
-        let bytes = tar.bytes().clone();
-        tar.for_each(|name, off, size| {
+        let bytes = source_tar.bytes();
+        source_tar.for_each(|name, off, size| {
             if Path::new(name).extension().is_some_and(|e| e == "gph") {
-                tiles.push((name.to_string(), bytes[off..off + size].to_vec()));
+                members.push(Member {
+                    name: name.to_string(),
+                    data: bytes[off..off + size].into(),
+                });
             }
             true
         });
-        tiles.sort_by(|a, b| a.0.cmp(&b.0));
+        members.sort_by(|a, b| a.name.cmp(&b.name));
     } else if tile_dir.is_dir() {
         let names = match tile_store::tar::writer::list_dir_tiles(&tile_dir) {
             Ok(n) => n,
             Err(e) => return fail(e),
         };
-        for name in names {
-            match std::fs::read(tile_dir.join(&name)) {
-                Ok(d) => tiles.push((name, d)),
-                Err(e) => return fail(format!("{name}: {e}")),
-            }
-        }
+        members.extend(names.into_iter().map(|name| Member {
+            data: MemberData::File(tile_dir.join(&name)),
+            name,
+        }));
     } else {
         return fail("Can't find valid paths for 'mjolnir.tile_dir' or 'mjolnir.tile_extract'");
     }
@@ -180,18 +182,11 @@ fn main() -> ExitCode {
             Ok(b) => b,
             Err(e) => return fail(e),
         };
-        tiles.retain(|(name, _)| tile_bbox(name).is_some_and(|t| !outside(t, bbox)));
+        members.retain(|m| tile_bbox(&m.name).is_some_and(|t| !outside(t, bbox)));
     }
-    if tiles.is_empty() {
+    if members.is_empty() {
         return fail("Couldn't find usable tiles");
     }
-    let members: Vec<Member<'_>> = tiles
-        .iter()
-        .map(|(name, data)| Member {
-            name: name.clone(),
-            data: data.as_slice().into(),
-        })
-        .collect();
     let mtime = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs());
