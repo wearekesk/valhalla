@@ -26,6 +26,7 @@ pub mod header;
 #[cfg(feature = "http")]
 pub mod http;
 pub mod integrity;
+pub mod interrupt;
 pub mod layered;
 pub mod object;
 pub mod remote_tar;

@@ -394,9 +394,9 @@ fn http_tiles_test_interrupt() {
     let getter = tile_getter(&params, 2);
     let tile_uri = Arc::new(Mutex::new(String::new()));
     let (uri, canceled) = (Arc::clone(&tile_uri), canceled_uris.clone());
-    getter
-        .inner()
-        .set_interrupt(Some(Arc::new(move || canceled.contains(&*uri.lock().unwrap()))));
+    tile_store::interrupt::set_current(Some(Arc::new(move || {
+        canceled.contains(&*uri.lock().unwrap())
+    })));
 
     for tile_i in 0..params.test_tile_ids.len() {
         let test_tile_index = tile_i % params.test_tile_names.len();

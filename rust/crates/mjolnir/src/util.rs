@@ -559,12 +559,7 @@ impl TileManifest {
         for (id, node_index) in &self.tileset {
             writer.start_object();
             writer.start_object_named("graphid");
-            if id.is_valid() {
-                writer.kv("level", &u64::from(id.level()));
-                writer.kv("tile_id", &u64::from(id.tileid()));
-                writer.kv("id", &u64::from(id.id()));
-                writer.kv("value", &id.value);
-            }
+            id.json(&mut writer);
             writer.end_object();
             writer.kv("node_index", &(*node_index as u64));
             writer.end_object();

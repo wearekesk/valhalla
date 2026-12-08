@@ -226,6 +226,53 @@ fn util_odin_test_supported_locales() {
     }
 }
 
+/// glibc 2.39 `localedata/locales` fields that differ from a naive guess.
+#[test]
+fn util_odin_glibc_lc_time() {
+    // t_fmt "%k:%M:%S"
+    let l = locale("bg_BG.UTF-8");
+    try_get_formatted_time("2014-01-02T23:59+02:00", "23:59", &l);
+    try_get_formatted_time("2014-01-02T09:05+02:00", "9:05", &l);
+    // t_fmt "%T", not "%r"
+    try_get_formatted_time("2014-01-02T23:59+02:00", "23:59", &locale("el_GR.UTF-8"));
+    // t_fmt "kl. %H.%M %z": no ':', so C++ cuts before the last '0'
+    let l = locale("nb_NO.UTF-8");
+    try_get_formatted_time("2014-01-02T23:59+01:00", "kl. 23.59 +00", &l);
+    try_get_formatted_date("2014-11-13T07:01+01:00", "13. nov. 2014", &l);
+
+    // d_fmt "%-d.%-m.%Y", "%-d/%-m/%y", "%d-%m-%Y"
+    try_get_formatted_date("2015-01-05T15:00+01:00", "5.1.2015", &locale("cs_CZ.UTF-8"));
+    try_get_formatted_date("2015-01-05T15:00+01:00", "5/1/15", &locale("ca_ES.UTF-8"));
+    try_get_formatted_date(
+        "2014-11-13T07:01+01:00",
+        "13-11-2014",
+        &locale("da_DK.UTF-8"),
+    );
+
+    // d_fmt "%A %e %B %Y" with the Gregorian month names (and the tatweel in Friday)
+    let l = locale("ar_SA.UTF-8");
+    try_get_formatted_date("2014-11-13T07:01+03:00", "الخميس 13 نوفمبر 2014", &l);
+    try_get_formatted_date("2014-11-14T07:01+03:00", "الجمعـة 14 نوفمبر 2014", &l);
+}
+
+#[test]
+fn util_odin_glibc_lc_numeric() {
+    let numeric = |name: &str| {
+        let l = locale(name);
+        (l.decimal_point(), l.thousands_sep(), l.grouping().to_vec())
+    };
+    // empty thousands_sep or grouping -1: no grouping
+    for name in ["ar_SA", "bg_BG", "el_GR", "pt_PT", "sl_SI"] {
+        let (_, sep, grouping) = numeric(&format!("{name}.UTF-8"));
+        assert_eq!((sep, grouping.is_empty()), (None, true), "{name}");
+    }
+    assert_eq!(numeric("hu_HU.UTF-8"), (',', Some('.'), vec![3]));
+    assert_eq!(numeric("hi_IN.UTF-8"), ('.', Some(','), vec![3]));
+    // U+202F narrowed to a space by libstdc++
+    assert_eq!(numeric("fr_FR.UTF-8"), (',', Some(' '), vec![3]));
+    assert_eq!(numeric("en_US.UTF-8"), ('.', Some(','), vec![3]));
+}
+
 #[test]
 fn util_odin_test_streetname_string_check() {
     let street_name = "Carretera de Santa Agnès de Malanyanes al Coll";

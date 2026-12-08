@@ -26,6 +26,7 @@ tracing.workspace = true
 
 [dev-dependencies]
 serde_json.workspace = true
+test-utils = { path = "../test-utils" }
 tiff.workspace = true
 config = { path = "../config" }
 loki = { path = "../loki" }

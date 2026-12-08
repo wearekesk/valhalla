@@ -1985,10 +1985,11 @@ mod tests {
     use proto::incidents_tile::metadata::{Congestion, Impact, Type as IncidentType};
     use proto::trip_leg::{Incident, ShapeAttributes};
 
+    /// json::Jmap is an unordered_map in C++, so its key order is not part of the contract.
     fn assert_json_equality(actual: &str, expected: &str) {
         let a: serde_json::Value = serde_json::from_str(actual).expect("actual json");
         let e: serde_json::Value = serde_json::from_str(expected).expect("expected json");
-        assert_eq!(a, e, "{actual}");
+        test_utils::json_equality(&a, &e);
     }
 
     #[test]
@@ -2144,10 +2145,6 @@ mod tests {
             ..Default::default()
         };
         let annotations = serialize_annotations(&leg);
-        assert_eq!(
-            annotations.to_string(),
-            r#"{"duration":[0.001],"distance":[0.2],"speed":[0.3]}"#
-        );
         assert_json_equality(
             &annotations.to_string(),
             r#"{"duration": [0.001], "distance": [0.2], "speed": [0.3]}"#,
@@ -2242,12 +2239,27 @@ mod tests {
 
         let v = voice_instructions(&prev, &next, 3000.0, 2, &leg, &en_us());
         let s = v.to_string();
-        assert!(s.starts_with(
-            r#"[{"distanceAlongGeometry":2990.0,"announcement":"Continue for 2 kilometers.","ssmlAnnouncement":"<speak>Continue for 2 kilometers.<\/speak>"}"#
-        ), "{s}");
-        assert!(
-            s.ends_with(r#"{"distanceAlongGeometry":277.8,"announcement":"Turn left.","ssmlAnnouncement":"<speak>Turn left.<\/speak>"}]"#),
-            "{s}"
+        let parsed: serde_json::Value = serde_json::from_str(&s).expect("voice instructions");
+        let items = parsed.as_array().expect("array");
+        // 2990.0 and 277.8 are checked on the serialized text: the number formatting is part of
+        // the contract, the key order of each json::map is not
+        assert!(s.contains(r#""distanceAlongGeometry":2990.0"#), "{s}");
+        assert!(s.contains(r#""distanceAlongGeometry":277.8"#), "{s}");
+        test_utils::json_equality(
+            &items[0],
+            &serde_json::json!({
+                "distanceAlongGeometry": 2990.0,
+                "announcement": "Continue for 2 kilometers.",
+                "ssmlAnnouncement": "<speak>Continue for 2 kilometers.</speak>",
+            }),
+        );
+        test_utils::json_equality(
+            items.last().expect("last"),
+            &serde_json::json!({
+                "distanceAlongGeometry": 277.8,
+                "announcement": "Turn left.",
+                "ssmlAnnouncement": "<speak>Turn left.</speak>",
+            }),
         );
     }
 
@@ -2258,8 +2270,12 @@ mod tests {
         let next = maneuver_with(0.0, "Turn left.", "Turn left.", 3, 3);
         let v = voice_instructions(&prev, &next, 3000.0, 2, &leg, &en_us());
         assert_eq!(v.len(), 3, "{v}");
+        let parsed: serde_json::Value = serde_json::from_str(&v.to_string()).expect("json");
         assert!(
-            v.to_string().contains(r#"{"distanceAlongGeometry":972.2,"announcement":"In 1 kilometer, Turn left.""#),
+            parsed.as_array().expect("array").iter().any(|i| {
+                i["distanceAlongGeometry"] == 972.2
+                    && i["announcement"] == "In 1 kilometer, Turn left."
+            }),
             "{v}"
         );
     }

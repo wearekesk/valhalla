@@ -636,6 +636,108 @@ impl<'a> EdgeInfo<'a> {
     }
 }
 
+impl EdgeInfo<'_> {
+    /// `EdgeInfo::json`: the members of an already open object.
+    ///
+    /// # Errors
+    /// The names, shape or tagged values do not decode.
+    #[allow(clippy::float_cmp)]
+    pub fn json(&self, writer: &mut json::WriterWrapper) -> Result<()> {
+        use crate::graphconstants::{
+            K_LCN, K_MCN, K_NCN, K_NO_ELEVATION_DATA, K_RCN, K_UNLIMITED_SPEED_LIMIT,
+        };
+        use crate::time_domain::TimeDomain;
+
+        writer.kv("way_id", &self.wayid());
+
+        let mask = self.bike_network();
+        let has = |m: u8| mask & u32::from(m) != 0;
+        writer.start_object_named("bike_network");
+        writer.kv("national", &has(K_NCN));
+        writer.kv("regional", &has(K_RCN));
+        writer.kv("local", &has(K_LCN));
+        writer.kv("mountain", &has(K_MCN));
+        writer.end_object();
+
+        writer.start_array_named("names");
+        for name in self.get_names()? {
+            writer.value(&name);
+        }
+        writer.end_array();
+
+        let shape = self.shape().map_err(|e| Error::Runtime(e.to_string()))?;
+        writer.kv("shape", &midgard::encoded::encode_default(&shape));
+
+        let elev = self.mean_elevation();
+        if elev == K_NO_ELEVATION_DATA {
+            writer.kv("mean_elevation", &());
+        } else {
+            writer.kv("mean_elevation", &(elev as i64));
+        }
+
+        if self.speed_limit() == u32::from(K_UNLIMITED_SPEED_LIMIT) {
+            writer.kv("speed_limit", "unlimited");
+        } else {
+            writer.kv("speed_limit", &u64::from(self.speed_limit()));
+        }
+
+        let mut conditional_speed_limits: Vec<(String, u64)> = Vec::new();
+        for (tag, value) in self.get_tags()? {
+            match tag {
+                TaggedValue::Levels => {
+                    writer.start_array_named("levels");
+                    let (decoded, precision) = decode_levels(&value);
+                    if precision != 0 {
+                        writer.set_precision(precision as i32);
+                    }
+                    for (first, second) in decoded {
+                        if first == second {
+                            writer.value(&first);
+                        } else {
+                            writer.start_array();
+                            writer.value(&first);
+                            writer.value(&second);
+                            writer.end_array();
+                        }
+                    }
+                    writer.end_array();
+                }
+                TaggedValue::OSMNodeIds => {
+                    let mut ptr: &[u8] = &value;
+                    let size = usize::try_from(parse_varint(&mut ptr)).unwrap_or(0);
+                    let ids = midgard::encoded::decode7int::<u64>(&ptr[..size.min(ptr.len())])
+                        .map_err(|_| Error::Runtime("failed to decode osm node ids".into()))?;
+                    writer.start_array_named("osm_node_ids");
+                    for id in ids {
+                        writer.value(&id);
+                    }
+                    writer.end_array();
+                }
+                TaggedValue::ConditionalSpeedLimits => {
+                    let mut bytes = [0u8; 8];
+                    let n = value.len().min(8);
+                    bytes[..n].copy_from_slice(&value[..n]);
+                    let limit: ConditionalSpeedLimit = bytemuck::pod_read_unaligned(&bytes);
+                    conditional_speed_limits.push((
+                        TimeDomain::from_value(limit.time_domain_value()).to_string(),
+                        u64::from(limit.speed()),
+                    ));
+                }
+                _ => {}
+            }
+        }
+
+        if !conditional_speed_limits.is_empty() {
+            writer.start_object_named("conditional_speed_limits");
+            for (condition, speed) in &conditional_speed_limits {
+                writer.kv(condition, speed);
+            }
+            writer.end_object();
+        }
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -169,7 +169,9 @@ impl GraphReader {
         &self.cache
     }
 
-    /// `SetInterrupt`: checked by in-flight remote transfers, which abort when it returns true.
+    /// `SetInterrupt`: checked by in-flight remote transfers started from the calling thread,
+    /// which abort when it returns true. Scoped to the thread so that requests sharing this
+    /// reader do not cancel each other's fetches.
     pub fn set_interrupt(&self, interrupt: Option<Interrupt>) {
         self.store.set_interrupt(interrupt);
     }
@@ -448,7 +450,9 @@ impl GraphReader {
         if !self.get_graph_tile_reuse(edgeid, &mut tile) {
             return GraphId::INVALID;
         }
-        let Some(directededge) = tile.as_ref().and_then(|t| t.directededge(edgeid.id() as usize).ok())
+        let Some(directededge) = tile
+            .as_ref()
+            .and_then(|t| t.directededge(edgeid.id() as usize).ok())
         else {
             return GraphId::INVALID;
         };

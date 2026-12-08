@@ -39,6 +39,9 @@ pub enum Value {
 }
 
 /// `json::Jmap`.
+///
+/// C++ derives `Jmap` from `std::unordered_map`, so its key order is libstdc++'s hash order.
+/// This map writes keys in insertion order instead; tests compare such documents semantically.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Map {
     entries: Vec<(String, Value)>,

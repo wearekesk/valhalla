@@ -297,3 +297,15 @@ impl std::str::FromStr for GraphId {
         Self::from_string(s)
     }
 }
+
+impl GraphId {
+    /// `GraphId::json`: the members of an already open object, none when invalid.
+    pub fn json(&self, writer: &mut json::WriterWrapper) {
+        if self.is_valid() {
+            writer.kv("level", &u64::from(self.level()));
+            writer.kv("tile_id", &u64::from(self.tileid()));
+            writer.kv("id", &u64::from(self.id()));
+            writer.kv("value", &self.value);
+        }
+    }
+}

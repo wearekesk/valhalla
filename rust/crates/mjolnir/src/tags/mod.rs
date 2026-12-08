@@ -14,17 +14,17 @@ pub mod graph;
 pub mod lua;
 pub mod tables;
 
-use std::collections::BTreeMap;
-
 pub use admin::AdminTransform;
 pub use graph::DefaultTransform;
 pub use tables::{AdminTables, GraphTables};
 
 /// A tag map: the input OSM tags of one object, or the transformed output.
 ///
-/// Duplicate input keys keep the last value, as `lua_rawset` does. An empty output map means the
-/// object is filtered out (C++ clears the result when Lua returns `filter = 1`).
-pub type Tags = BTreeMap<String, String>;
+/// Duplicate input keys keep the last value at the first key's position, as `lua_rawset` does.
+/// Iteration is in insertion order (`ankerl::unordered_dense::map` in C++ is too); see
+/// [`lua::Kv`] for the order of a transformed map. An empty output map means the object is
+/// filtered out (C++ clears the result when Lua returns `filter = 1`).
+pub type Tags = indexmap::IndexMap<String, String>;
 
 /// One member of an OSM relation, as `rel_members_proc` sees it.
 #[derive(Debug, Clone, PartialEq, Eq)]

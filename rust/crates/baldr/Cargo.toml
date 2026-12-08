@@ -10,6 +10,7 @@ workspace = true
 
 [dependencies]
 midgard = { path = "../midgard" }
+json = { path = "../json" }
 bytemuck = { workspace = true, features = ["derive", "min_const_generics"] }
 bytes.workspace = true
 flate2.workspace = true

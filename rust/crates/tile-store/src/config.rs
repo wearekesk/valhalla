@@ -313,15 +313,11 @@ impl ResolvedStore {
         r
     }
 
-    /// `GraphReader::SetInterrupt`: forwarded to the HTTP client, the only backend with
-    /// interruptible transfers.
-    #[allow(clippy::needless_pass_by_value)] // consumed only with the http feature
+    /// `GraphReader::SetInterrupt` for the calling thread's request (see [`crate::interrupt`]):
+    /// remote transfers that thread starts abort once it returns true. Other requests sharing
+    /// this store are unaffected.
     pub fn set_interrupt(&self, interrupt: Option<Interrupt>) {
-        #[cfg(feature = "http")]
-        if let Some(h) = &self.http {
-            h.set_interrupt(interrupt.clone());
-        }
-        let _ = interrupt;
+        crate::interrupt::set_current(interrupt);
     }
 
     /// `GraphReader::ClearRetryableFailures` for whichever remote backend is active.

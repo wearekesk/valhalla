@@ -2,7 +2,6 @@
 //! per-request deadline across retries, exponential backoff with full jitter, `Retry-After` on
 //! 429/503, basic auth, user agent, interrupts, TLS verification on.
 
-use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use base64::Engine;
@@ -14,11 +13,10 @@ use reqwest::header::{
 };
 use tokio::sync::Semaphore;
 
-use crate::failures::is_retryable;
 use crate::StoreError;
+use crate::failures::is_retryable;
 
-/// Called while a transfer is running; returning true aborts it (curler's progress callback).
-pub type Interrupt = Arc<dyn Fn() -> bool + Send + Sync>;
+pub use crate::config::Interrupt;
 
 #[derive(Debug, Clone)]
 pub struct HttpConfig {
@@ -75,7 +73,6 @@ pub struct HttpClient {
     cfg: HttpConfig,
     auth: Option<HeaderValue>,
     permits: Semaphore,
-    interrupt: std::sync::RwLock<Option<Interrupt>>,
 }
 
 impl std::fmt::Debug for HttpClient {
@@ -127,28 +124,12 @@ impl HttpClient {
             cfg,
             auth,
             permits,
-            interrupt: std::sync::RwLock::new(None),
         })
     }
 
     #[must_use]
     pub fn config(&self) -> &HttpConfig {
         &self.cfg
-    }
-
-    /// `tile_getter_t::set_interrupt`.
-    pub fn set_interrupt(&self, interrupt: Option<Interrupt>) {
-        *self
-            .interrupt
-            .write()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = interrupt;
-    }
-
-    fn interrupt(&self) -> Option<Interrupt> {
-        self.interrupt
-            .read()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .clone()
     }
 
     fn backoff(&self, attempt: u32) -> Duration {
@@ -184,7 +165,7 @@ impl HttpClient {
                 return Err(fail(0));
             }
             let fut = tokio::time::timeout(remaining, self.attempt(req));
-            let outcome = match self.interrupt() {
+            let outcome = match crate::interrupt::task_current() {
                 None => fut.await,
                 Some(int) => {
                     tokio::select! {
