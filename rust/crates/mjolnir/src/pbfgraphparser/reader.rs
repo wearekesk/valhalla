@@ -7,8 +7,9 @@ use rayon::prelude::*;
 use crate::error::{MjolnirError, Result};
 use crate::tags::{TagTransform, Tags};
 
-/// Blobs decoded per parallel batch.
-const BATCH_BLOBS: usize = 64;
+/// Blobs decoded per parallel batch; with one batch in flight while the previous one is consumed,
+/// about twice this many are held decoded at once.
+const BATCH_BLOBS: usize = 16;
 
 /// The OSM entity kinds a pass reads (`osmium::osm_entity_bits`).
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -179,32 +180,69 @@ where
     M: Fn(Owned) -> Option<T> + Sync,
     F: FnMut(T) -> Result<()>,
 {
+    for_each_blob(file, entity, relation_transform, map, |items| {
+        for item in items {
+            f(item)?;
+        }
+        Ok(())
+    })
+}
+
+/// Calls `f` with the mapped items of every blob in file order. A producer thread reads and
+/// decodes the next batch while `f` consumes the current one.
+fn for_each_blob<T, M, F>(
+    file: &str,
+    entity: Entity,
+    relation_transform: Option<&dyn TagTransform>,
+    map: M,
+    mut f: F,
+) -> Result<()>
+where
+    T: Send,
+    M: Fn(Owned) -> Option<T> + Sync,
+    F: FnMut(Vec<T>) -> Result<()>,
+{
     let mut reader = BlobReader::from_path(file)
         .map_err(|e| MjolnirError::Runtime(format!("Failed to open PBF file {file}: {e}")))?;
-    loop {
-        let mut blobs = Vec::with_capacity(BATCH_BLOBS);
-        for _ in 0..BATCH_BLOBS {
-            match reader.next() {
-                Some(b) => blobs.push(b.map_err(pbf_err)?),
-                None => break,
+    let (tx, rx) = std::sync::mpsc::sync_channel::<Result<Vec<Result<Vec<T>>>>>(0);
+    std::thread::scope(|scope| {
+        let map = &map;
+        scope.spawn(move || {
+            loop {
+                let mut blobs = Vec::with_capacity(BATCH_BLOBS);
+                for _ in 0..BATCH_BLOBS {
+                    match reader.next() {
+                        Some(Ok(b)) => blobs.push(b),
+                        Some(Err(e)) => {
+                            let _ = tx.send(Err(pbf_err(e)));
+                            return;
+                        }
+                        None => break,
+                    }
+                }
+                if blobs.is_empty() {
+                    return;
+                }
+                let decoded: Vec<Result<Vec<T>>> = blobs
+                    .par_iter()
+                    .map(|b| {
+                        Ok(decode_blob(b, entity, relation_transform)?
+                            .into_iter()
+                            .filter_map(map)
+                            .collect())
+                    })
+                    .collect();
+                drop(blobs);
+                if tx.send(Ok(decoded)).is_err() {
+                    return;
+                }
+            }
+        });
+        for decoded in rx {
+            for items in decoded? {
+                f(items?)?;
             }
         }
-        if blobs.is_empty() {
-            return Ok(());
-        }
-        let decoded: Vec<Result<Vec<T>>> = blobs
-            .par_iter()
-            .map(|b| {
-                Ok(decode_blob(b, entity, relation_transform)?
-                    .into_iter()
-                    .filter_map(&map)
-                    .collect())
-            })
-            .collect();
-        for batch in decoded {
-            for item in batch? {
-                f(item)?;
-            }
-        }
-    }
+        Ok(())
+    })
 }
