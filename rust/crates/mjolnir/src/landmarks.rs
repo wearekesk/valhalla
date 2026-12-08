@@ -286,10 +286,10 @@ pub fn build_landmark_from_pbf(pt: &config::Config, input_files: &[String]) -> R
         reader
             .for_each(|el| match el {
                 osmpbf::Element::Node(n) => {
-                    visit(&mut n.tags(), n.decimicro_lon(), n.decimicro_lat())
+                    visit(&mut n.tags(), n.decimicro_lon(), n.decimicro_lat());
                 }
                 osmpbf::Element::DenseNode(n) => {
-                    visit(&mut n.tags(), n.decimicro_lon(), n.decimicro_lat())
+                    visit(&mut n.tags(), n.decimicro_lon(), n.decimicro_lat());
                 }
                 _ => {}
             })

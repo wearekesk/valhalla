@@ -60,6 +60,7 @@ fn check(signs: &[SignInfo], expected: &[(SignType, &str)]) {
 }
 
 #[test]
+#[allow(clippy::too_many_lines)]
 fn signinfo_exit_to_test() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir

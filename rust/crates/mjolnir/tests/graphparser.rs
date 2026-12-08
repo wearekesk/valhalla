@@ -165,6 +165,7 @@ fn bike_network_of(osmdata: &OSMData, way_id: u64, collapse_mtb: bool) -> u32 {
 }
 
 #[test]
+#[allow(clippy::too_many_lines)]
 fn graph_parser_test_bollards_gates_and_access() {
     let f = Files::new();
     let osmdata = parse(&conf(), "liechtenstein-latest.osm.pbf", &f);
@@ -637,6 +638,7 @@ fn test_import_bss_node_parse() {
 }
 
 #[test]
+#[allow(clippy::too_many_lines)]
 fn graph_parser_test_import_bss_node() {
     use baldr::graphconstants::{CycleLane, RoadClass, Surface, TaggedValue, Use};
     let f = Files::new();
