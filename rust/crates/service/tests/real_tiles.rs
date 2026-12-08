@@ -63,15 +63,16 @@ fn exchange(stream: &mut BufReader<TcpStream>, head: &str, body: &str) -> (u16, 
     (status, body)
 }
 
-#[test]
-#[ignore = "needs the utrecht_tiles fixture (xtask fixtures)"]
-fn http_route_matches_one_shot() {
+fn http_route_matches_one_shot(per_actor: &str) {
     let dir = fixture_dir("utrecht_tiles").expect("utrecht_tiles");
     let port = free_port();
     let listen = format!("tcp://127.0.0.1:{port}");
     let config = make_config(
         dir.to_str().unwrap(),
-        &[("httpd.service.listen", listen.as_str())],
+        &[
+            ("httpd.service.listen", listen.as_str()),
+            ("httpd.service.graph_reader_per_actor", per_actor),
+        ],
     );
 
     let mut actor = Actor::new(&config, None).unwrap();
@@ -95,4 +96,16 @@ fn http_route_matches_one_shot() {
     let (status, body) = exchange(&mut stream, &format!("GET /route?json={query}"), "");
     assert_eq!(status, 200, "{}", String::from_utf8_lossy(&body));
     assert_eq!(body, expected.stdout);
+}
+
+#[test]
+#[ignore = "needs the utrecht_tiles fixture (xtask fixtures)"]
+fn http_route_matches_one_shot_shared_reader() {
+    http_route_matches_one_shot("false");
+}
+
+#[test]
+#[ignore = "needs the utrecht_tiles fixture (xtask fixtures)"]
+fn http_route_matches_one_shot_reader_per_actor() {
+    http_route_matches_one_shot("true");
 }

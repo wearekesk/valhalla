@@ -1,6 +1,6 @@
 //! The http mode of `valhalla_service config.json [concurrency]`: one actor per concurrent
-//! request, each with its own graph reader as each C++ worker has (or one shared reader with
-//! `httpd.service.shared_graph_reader`), a tokio runtime for the sockets and as many blocking
+//! request over one shared graph reader (or a reader each with
+//! `httpd.service.graph_reader_per_actor`), a tokio runtime for the sockets and as many blocking
 //! threads as actors, and a graceful shutdown on SIGTERM or ctrl-c.
 
 use std::sync::Arc;
@@ -46,10 +46,7 @@ pub fn run_http(
     make_actor: impl Fn(&Config, Arc<GraphReader>) -> Result<Actor, String>,
 ) -> Result<(), String> {
     let settings = ServiceConfig::from_config(config, concurrency)?;
-    // a reader shared by concurrent requests makes every tile lookup bump refcounts all threads
-    // write to, which stops throughput from scaling past one request at a time
-    let shared = settings
-        .shared_graph_reader
+    let shared = (!settings.graph_reader_per_actor)
         .then(|| valhalla::graph_reader_from_config(config).map(Arc::new))
         .transpose()?;
     let actors = (0..settings.concurrency)
