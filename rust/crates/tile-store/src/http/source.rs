@@ -8,7 +8,7 @@ use std::sync::Arc;
 use tracing::{info, warn};
 
 use crate::failures::FailedDownloads;
-use crate::http::client::{HttpClient, HttpConfig, HttpRequest, Interrupt, parse_content_range};
+use crate::http::client::{HttpClient, HttpConfig, HttpRequest, parse_content_range};
 use crate::integrity;
 use crate::{
     AsyncTileSource, BoxFuture, GraphId, SourceInfo, SourceKind, StoreError, TileBytes, TileKey, file_suffix,
@@ -206,11 +206,6 @@ impl HttpSource {
     /// `GraphReader::ClearRetryableFailures`, to be called after each request.
     pub fn clear_retryable_failures(&self) {
         self.failed.clear_retryable();
-    }
-
-    /// `tile_getter_t::set_interrupt`.
-    pub fn set_interrupt(&self, interrupt: Option<Interrupt>) {
-        self.client.set_interrupt(interrupt);
     }
 
     #[must_use]

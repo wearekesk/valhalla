@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use common::{BUILD_ID, Fixture, fixture, missing_id, plain_url, serve, tar_url};
 use tile_store::blocking::{BlockingAdapter, IoRuntime};
 use tile_store::http::{HttpConfig, HttpSource, HttpSourceOptions};
-use tile_store::{StoreError, TileKey, TileSource};
+use tile_store::{StoreError, TileKey, TileSource, interrupt};
 
 const USER_PW: &str = "abcd:1234";
 
@@ -270,19 +270,65 @@ fn interrupt_aborts_transfer() {
     let src = connect(&plain_url(&base), None, false, "").unwrap();
     let stop = Arc::new(AtomicBool::new(true));
     let s2 = stop.clone();
-    src.inner()
-        .set_interrupt(Some(Arc::new(move || s2.load(Ordering::Relaxed))));
+    interrupt::set_current(Some(Arc::new(move || s2.load(Ordering::Relaxed))));
     let id = *f.tiles.keys().next().unwrap();
-    match src.get(TileKey::Graph(id)) {
+    assert_interrupted(src.get(TileKey::Graph(id)));
+    stop.store(false, Ordering::Relaxed);
+    assert_eq!(
+        &src.get(TileKey::Graph(id)).unwrap().unwrap()[..],
+        &f.tiles[&id][..]
+    );
+    interrupt::set_current(None);
+}
+
+fn assert_interrupted(r: Result<Option<tile_store::TileBytes>, StoreError>) {
+    match r {
         Err(StoreError::Io { source, .. }) => {
             assert_eq!(source.kind(), std::io::ErrorKind::Interrupted);
         }
         other => panic!("expected an interrupt, got {other:?}"),
     }
-    stop.store(false, Ordering::Relaxed);
+}
+
+/// Two requests share one source: the one whose interrupt fires is cancelled, the other's
+/// fetches (single and batched) complete while that interrupt is installed.
+#[test]
+fn interrupt_is_per_request() {
+    let f = fixture();
+    let base = server(&f);
+    let src = Arc::new(connect(&plain_url(&base), None, false, "").unwrap());
+    let ids: Vec<_> = f.tiles.keys().copied().collect();
+    let keys: Vec<TileKey> = ids.iter().map(|i| TileKey::Graph(*i)).collect();
+    let barrier = Arc::new(std::sync::Barrier::new(2));
+    std::thread::scope(|s| {
+        let cancelled = s.spawn(|| {
+            interrupt::set_current(Some(Arc::new(|| true)));
+            barrier.wait();
+            for _ in 0..20 {
+                assert_interrupted(src.get(keys[0]));
+                for r in src.get_many(&keys) {
+                    assert_interrupted(r);
+                }
+            }
+            barrier.wait();
+        });
+        let healthy = s.spawn(|| {
+            interrupt::set_current(Some(Arc::new(|| false)));
+            barrier.wait();
+            for _ in 0..20 {
+                for (id, r) in ids.iter().zip(src.get_many(&keys)) {
+                    assert_eq!(r.unwrap().map(|b| b.to_vec()), f.tiles.get(id).cloned());
+                }
+            }
+            barrier.wait();
+        });
+        cancelled.join().unwrap();
+        healthy.join().unwrap();
+    });
+    // a thread that installed nothing is never interrupted
     assert_eq!(
-        &src.get(TileKey::Graph(id)).unwrap().unwrap()[..],
-        &f.tiles[&id][..]
+        &src.get(keys[0]).unwrap().unwrap()[..],
+        &f.tiles[&ids[0]][..]
     );
 }
 

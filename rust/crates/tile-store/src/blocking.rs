@@ -6,7 +6,7 @@ use std::future::Future;
 use std::sync::{Arc, OnceLock};
 
 use crate::{
-    AsyncTileSource, GraphId, SourceInfo, StoreError, TileBytes, TileKey, TileSource,
+    AsyncTileSource, GraphId, SourceInfo, StoreError, TileBytes, TileKey, TileSource, interrupt,
 };
 
 /// A dedicated multi-threaded tokio runtime for tile IO.
@@ -92,22 +92,25 @@ impl<S: AsyncTileSource> BlockingAdapter<S> {
 }
 
 impl<S: AsyncTileSource> TileSource for BlockingAdapter<S> {
+    /// The fetch sees the calling thread's [`interrupt`](crate::interrupt) only.
     fn get(&self, key: TileKey) -> Result<Option<TileBytes>, StoreError> {
         let s = self.inner.clone();
-        self.rt.run(async move { s.get(key).await })
+        let fut = interrupt::scope(interrupt::current(), async move { s.get(key).await });
+        self.rt.run(fut)
     }
 
     /// All keys are fetched concurrently on the IO runtime.
     fn get_many(&self, keys: &[TileKey]) -> Vec<Result<Option<TileBytes>, StoreError>> {
         let s = self.inner.clone();
         let keys = keys.to_vec();
-        self.rt.run(async move {
+        let fut = interrupt::scope(interrupt::current(), async move {
             let futs = keys.into_iter().map(|k| {
                 let s = s.clone();
                 async move { s.get(k).await }
             });
             futures::future::join_all(futs).await
-        })
+        });
+        self.rt.run(fut)
     }
 
     fn contains(&self, key: TileKey) -> Option<bool> {
