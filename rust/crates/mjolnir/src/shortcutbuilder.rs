@@ -2,11 +2,14 @@
 //! through nodes that only join two compatible edges. Shortcuts are inserted before the regular
 //! edges of a node and supersede the base edges they replace.
 //!
-//! Like the C++ this stage is sequential: it reads tiles of a level while rewriting them, and
-//! relies on every tile being read (and kept) before it is rewritten, which [`TileCache`]
-//! reproduces.
+//! The tiles of a level read their neighbors while the level is rewritten. Rewritten tiles are
+//! staged until the whole level is done, so every read sees the tile as it was before the stage
+//! (what the sequential C++ gets while its cache keeps every tile it read).
 
 use std::collections::{BTreeMap, HashMap};
+use std::path::PathBuf;
+
+use rayon::prelude::*;
 
 use baldr::graphconstants::{
     AccessType, K_INVALID_SECONDS_OF_WEEK, K_MAX_ASSUMED_TRUCK_SPEED, K_MAX_SHORTCUTS_FROM_NODE,
@@ -20,8 +23,8 @@ use midgard::util::get_turn_degree;
 use crate::error::{MjolnirError, Result};
 use crate::graphtilebuilder::GraphTileBuilder;
 use crate::tileutil::{
-    TileCache, admininfo, edge_info_names, get_name_bytes, get_signs, list_tiles,
-    tile_dir_from_config,
+    LocalTiles, TileCache, admininfo, cache_budget, commit_staged, concurrency_from_config,
+    edge_info_names, get_name_bytes, get_signs, list_tiles, stage_path, tile_dir_from_config,
 };
 use crate::util::{BuildStats, Counter, compute_curvature};
 
@@ -79,7 +82,7 @@ struct EdgePairs {
     edge2: (GraphId, GraphId),
 }
 
-fn get_tile(reader: &mut TileCache, id: GraphId) -> Result<GraphTile> {
+fn get_tile(reader: &mut LocalTiles<'_>, id: GraphId) -> Result<GraphTile> {
     reader
         .get(id)?
         .ok_or_else(|| MjolnirError::Runtime(format!("ShortcutBuilder: missing tile for {id}")))
@@ -152,7 +155,7 @@ fn edges_match(
 }
 
 fn get_opposing_edge(
-    reader: &mut TileCache,
+    reader: &mut LocalTiles<'_>,
     node: GraphId,
     edge: &DirectedEdge,
     wayid: u64,
@@ -192,7 +195,7 @@ fn get_opposing_edge(
     Ok(GraphId::new(0, 0, 0))
 }
 
-fn end_node_iso(edge: &DirectedEdge, reader: &mut TileCache) -> Result<String> {
+fn end_node_iso(edge: &DirectedEdge, reader: &mut LocalTiles<'_>) -> Result<String> {
     let tile = get_tile(reader, edge.endnode())?;
     let nodeinfo = tile.node(edge.endnode().id() as usize)?;
     Ok(admininfo(&tile, nodeinfo.admin_index() as usize)?
@@ -202,7 +205,7 @@ fn end_node_iso(edge: &DirectedEdge, reader: &mut TileCache) -> Result<String> {
 
 /// `CanContract`: whether the node can be contracted, with its in/out edge pairs.
 fn can_contract(
-    reader: &mut TileCache,
+    reader: &mut LocalTiles<'_>,
     tile: &GraphTile,
     node: GraphId,
 ) -> Result<Option<EdgePairs>> {
@@ -294,7 +297,7 @@ struct Chain {
 
 /// `ConnectEdges`: appends the next edge of the chain.
 fn connect_edges(
-    reader: &mut TileCache,
+    reader: &mut LocalTiles<'_>,
     startnode: GraphId,
     edgeid: GraphId,
     c: &mut Chain,
@@ -340,7 +343,7 @@ fn connect_edges(
 }
 
 fn is_entering_edge_of_contracted_node(
-    reader: &mut TileCache,
+    reader: &mut LocalTiles<'_>,
     nodeid: GraphId,
     edge: GraphId,
 ) -> Result<bool> {
@@ -353,7 +356,7 @@ fn is_entering_edge_of_contracted_node(
 
 /// `AddShortcutEdges`: returns (shortcut count, superseded edge count).
 fn add_shortcut_edges(
-    reader: &mut TileCache,
+    reader: &mut LocalTiles<'_>,
     tile: &GraphTile,
     tb: &mut GraphTileBuilder,
     start_node: GraphId,
@@ -545,143 +548,190 @@ fn add_shortcut_edges(
     Ok((shortcut_count, total_edge_count))
 }
 
-/// `FormShortcuts`: returns (shortcut count, superseded edge count, nodes over the max).
-fn form_shortcuts(reader: &mut TileCache, level: &TileLevel) -> Result<(u32, u32, u32)> {
-    reader.clear();
+/// (shortcut count, superseded edge count, nodes over the max, (staged path, final path)).
+type TileShortcuts = (u32, u32, u32, (PathBuf, PathBuf));
+
+/// Shortcuts of one tile, staged.
+fn shortcut_tile(
+    shared: &TileCache,
+    tile_id: GraphId,
+    tile_level: u32,
+) -> Result<Option<TileShortcuts>> {
     let mut shortcut_count = 0u32;
     let mut total_edge_count = 0u32;
     let mut exceeded_max_count = 0u32;
-    let tile_level = u32::from(level.level);
-    let tile_dir = reader.tile_dir().to_path_buf();
-    // the C++ probes every tile id of the level in order; only existing tiles do anything
-    for tile_id in list_tiles(&tile_dir, level.level) {
-        let tileid = tile_id.tileid();
-        let Some(tile) = reader.get(tile_id)? else {
-            continue;
-        };
-        let new_tile = GraphId::new(tileid, tile_level, 0);
-        let mut tb = GraphTileBuilder::new(&tile_dir, new_tile, false, true)?;
-        for t in tile.transitions() {
-            tb.transitions().push(*t);
-        }
-        for n in 0..tile.header().nodecount() {
-            let node_id = GraphId::new(tileid, tile_level, n);
-            let mut nodeinfo = *tile.node(n as usize)?;
-            let old_edge_index = nodeinfo.edge_index();
-            let old_edge_count = nodeinfo.edge_count();
-            let admin = admininfo(&tile, nodeinfo.admin_index() as usize)?;
-            nodeinfo.set_edge_index(tb.directededges_ref().len() as u32)?;
-            let admin_index = tb.add_admin(
-                admin.country_text(),
-                admin.state_text(),
-                admin.country_iso(),
-                admin.state_iso(),
-            );
-            nodeinfo.set_admin_index(admin_index as u16);
-            let edge_count = tb.directededges_ref().len();
+    let reader = &mut LocalTiles::new(shared);
+    let tile_dir = shared.tile_dir();
+    let tileid = tile_id.tileid();
+    let Some(tile) = reader.get(tile_id)? else {
+        return Ok(None);
+    };
+    let new_tile = GraphId::new(tileid, tile_level, 0);
+    let mut tb = GraphTileBuilder::new(tile_dir, new_tile, false, true)?;
+    for t in tile.transitions() {
+        tb.transitions().push(*t);
+    }
+    for n in 0..tile.header().nodecount() {
+        let node_id = GraphId::new(tileid, tile_level, n);
+        let mut nodeinfo = *tile.node(n as usize)?;
+        let old_edge_index = nodeinfo.edge_index();
+        let old_edge_count = nodeinfo.edge_count();
+        let admin = admininfo(&tile, nodeinfo.admin_index() as usize)?;
+        nodeinfo.set_edge_index(tb.directededges_ref().len() as u32)?;
+        let admin_index = tb.add_admin(
+            admin.country_text(),
+            admin.state_text(),
+            admin.country_iso(),
+            admin.state_iso(),
+        );
+        nodeinfo.set_admin_index(admin_index as u16);
+        let edge_count = tb.directededges_ref().len();
 
-            let mut shortcuts: HashMap<u32, u32> = HashMap::new();
-            let (sc, ec) = add_shortcut_edges(
-                reader,
-                &tile,
-                &mut tb,
+        let mut shortcuts: HashMap<u32, u32> = HashMap::new();
+        let (sc, ec) = add_shortcut_edges(
+            reader,
+            &tile,
+            &mut tb,
+            node_id,
+            old_edge_index,
+            old_edge_count,
+            &mut shortcuts,
+        )?;
+        shortcut_count += sc;
+        total_edge_count += ec;
+        if sc > K_MAX_SHORTCUTS_FROM_NODE {
+            exceeded_max_count += 1;
+        }
+
+        for i in 0..old_edge_count {
+            let eidx = old_edge_index + i;
+            let directededge = *tile.directededge(eidx as usize)?;
+            let mut newedge = directededge;
+            let next = tb.directededges_ref().len() as u32;
+            if directededge.sign() {
+                let signs = get_signs(&tile, eidx, false)?;
+                if signs.is_empty() {
+                    tracing::error!("Base edge should have signs, but none found");
+                }
+                tb.add_signs_raw(next, &signs);
+            }
+            if directededge.turnlanes() {
+                let offset = tile.turnlanes_offset(eidx);
+                let text = String::from_utf8_lossy(&get_name_bytes(&tile, offset)?).into_owned();
+                tb.add_turn_lanes(next, &text);
+            }
+            if directededge.access_restriction() != 0 {
+                for res in tile.get_access_restrictions_all(eidx).0 {
+                    tb.add_access_restriction(AccessRestriction::new(
+                        next,
+                        res.access_type(),
+                        res.modes(),
+                        res.value(),
+                        res.except_destination(),
+                    ));
+                }
+            }
+            if directededge.laneconnectivity() {
+                tb.copy_lane_connectivity_from_tile(&tile, eidx);
+            }
+            let diff_names = GraphTileBuilder::opposing_edge_info_differs(&tile, &directededge);
+            let ei = tile.edgeinfo(&directededge)?;
+            let names = edge_info_names(&tile, &directededge)?;
+            let (offset, _added) = tb.add_edge_info_encoded(
+                directededge.edgeinfo_offset() as u32,
                 node_id,
-                old_edge_index,
-                old_edge_count,
-                &mut shortcuts,
-            )?;
+                directededge.endnode(),
+                ei.wayid(),
+                ei.mean_elevation(),
+                ei.bike_network(),
+                ei.speed_limit(),
+                ei.encoded_shape(),
+                &names.names,
+                &names.tagged_values,
+                &names.linguistics,
+                names.types,
+                diff_names,
+            );
+            newedge.set_edgeinfo_offset(offset)?;
+            let superseded_idx = shortcuts.get(&i).copied().unwrap_or(0);
+            if superseded_idx <= K_MAX_SHORTCUTS_FROM_NODE {
+                newedge.set_superseded(superseded_idx);
+            }
+            tb.directededges().push(newedge);
+        }
+        nodeinfo.set_edge_count((tb.directededges_ref().len() - edge_count) as u32);
+        if nodeinfo.named_intersection() {
+            let signs = get_signs(&tile, n, true)?;
+            if signs.is_empty() {
+                tracing::error!("Base node should have signs, but none found");
+            }
+            let idx = tb.nodes_ref().len() as u32;
+            tb.add_signs_raw(idx, &signs);
+        }
+        tb.nodes().push(nodeinfo);
+    }
+    let (staged, final_path) = stage_path(tile_dir, new_tile, ".shortcuts")?;
+    tb.store_tile_data_to(&staged)?;
+    tracing::debug!(
+        "ShortcutBuilder created tile {new_tile}: {} bytes",
+        tb.header_builder().end_offset()
+    );
+    Ok(Some((
+        shortcut_count,
+        total_edge_count,
+        exceeded_max_count,
+        (staged, final_path),
+    )))
+}
+
+/// `FormShortcuts`: returns (shortcut count, superseded edge count, nodes over the max).
+///
+/// Tiles are built in parallel and staged until the whole level is done, so every tile reads
+/// its neighbors as they were before the stage.
+fn form_shortcuts(
+    reader: &TileCache,
+    level: &TileLevel,
+    concurrency: usize,
+) -> Result<(u32, u32, u32)> {
+    reader.clear();
+    let tile_level = u32::from(level.level);
+    // the C++ probes every tile id of the level in order; only existing tiles do anything
+    let tiles = list_tiles(reader.tile_dir(), level.level);
+    let pool = rayon::ThreadPoolBuilder::new()
+        .num_threads(concurrency)
+        .build()
+        .map_err(|e| MjolnirError::Runtime(e.to_string()))?;
+    let results: Vec<Result<Option<_>>> = pool.install(|| {
+        tiles
+            .par_iter()
+            .with_max_len(1)
+            .map(|&t| shortcut_tile(reader, t, tile_level))
+            .collect()
+    });
+    let (mut shortcut_count, mut total_edge_count, mut exceeded_max_count) = (0u32, 0u32, 0u32);
+    let mut staged = Vec::new();
+    for r in results {
+        if let Some((sc, ec, ex, st)) = r? {
             shortcut_count += sc;
             total_edge_count += ec;
-            if sc > K_MAX_SHORTCUTS_FROM_NODE {
-                exceeded_max_count += 1;
-            }
-
-            for i in 0..old_edge_count {
-                let eidx = old_edge_index + i;
-                let directededge = *tile.directededge(eidx as usize)?;
-                let mut newedge = directededge;
-                let next = tb.directededges_ref().len() as u32;
-                if directededge.sign() {
-                    let signs = get_signs(&tile, eidx, false)?;
-                    if signs.is_empty() {
-                        tracing::error!("Base edge should have signs, but none found");
-                    }
-                    tb.add_signs_raw(next, &signs);
-                }
-                if directededge.turnlanes() {
-                    let offset = tile.turnlanes_offset(eidx);
-                    let text =
-                        String::from_utf8_lossy(&get_name_bytes(&tile, offset)?).into_owned();
-                    tb.add_turn_lanes(next, &text);
-                }
-                if directededge.access_restriction() != 0 {
-                    for res in tile.get_access_restrictions_all(eidx).0 {
-                        tb.add_access_restriction(AccessRestriction::new(
-                            next,
-                            res.access_type(),
-                            res.modes(),
-                            res.value(),
-                            res.except_destination(),
-                        ));
-                    }
-                }
-                if directededge.laneconnectivity() {
-                    tb.copy_lane_connectivity_from_tile(&tile, eidx);
-                }
-                let diff_names = GraphTileBuilder::opposing_edge_info_differs(&tile, &directededge);
-                let ei = tile.edgeinfo(&directededge)?;
-                let names = edge_info_names(&tile, &directededge)?;
-                let (offset, _added) = tb.add_edge_info_encoded(
-                    directededge.edgeinfo_offset() as u32,
-                    node_id,
-                    directededge.endnode(),
-                    ei.wayid(),
-                    ei.mean_elevation(),
-                    ei.bike_network(),
-                    ei.speed_limit(),
-                    ei.encoded_shape(),
-                    &names.names,
-                    &names.tagged_values,
-                    &names.linguistics,
-                    names.types,
-                    diff_names,
-                );
-                newedge.set_edgeinfo_offset(offset)?;
-                let superseded_idx = shortcuts.get(&i).copied().unwrap_or(0);
-                if superseded_idx <= K_MAX_SHORTCUTS_FROM_NODE {
-                    newedge.set_superseded(superseded_idx);
-                }
-                tb.directededges().push(newedge);
-            }
-            nodeinfo.set_edge_count((tb.directededges_ref().len() - edge_count) as u32);
-            if nodeinfo.named_intersection() {
-                let signs = get_signs(&tile, n, true)?;
-                if signs.is_empty() {
-                    tracing::error!("Base node should have signs, but none found");
-                }
-                let idx = tb.nodes_ref().len() as u32;
-                tb.add_signs_raw(idx, &signs);
-            }
-            tb.nodes().push(nodeinfo);
+            exceeded_max_count += ex;
+            staged.push(st);
         }
-        tb.store_tile_data()?;
-        tracing::debug!(
-            "ShortcutBuilder created tile {new_tile}: {} bytes",
-            tb.header_builder().end_offset()
-        );
     }
+    commit_staged(staged)?;
     Ok((shortcut_count, total_edge_count, exceeded_max_count))
 }
 
 /// `ShortcutBuilder::Build`: shortcuts on every level above the local level.
 pub fn build(pt: &config::Config) -> Result<()> {
     let tile_dir = tile_dir_from_config(pt)?;
-    let mut reader = TileCache::new(&tile_dir);
+    let reader = TileCache::with_budget(&tile_dir, cache_budget(pt));
+    let concurrency = concurrency_from_config(pt);
     let mut total_exceeded_max = 0u32;
     let levels = TileHierarchy::levels();
     for level in levels.iter().rev().skip(1) {
         tracing::info!("Creating shortcuts on level {}", level.level);
-        let (sc_count, edge_count, exceeded_max) = form_shortcuts(&mut reader, level)?;
+        let (sc_count, edge_count, exceeded_max) = form_shortcuts(&reader, level, concurrency)?;
         let avg = edge_count.checked_div(sc_count).unwrap_or(0);
         tracing::info!(
             "Finished with {sc_count} shortcuts superseding {edge_count} edges, average ~{avg} edges per shortcut"

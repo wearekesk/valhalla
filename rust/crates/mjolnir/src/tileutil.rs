@@ -1,9 +1,11 @@
 //! Tile reading helpers shared by the build stages: `GraphTile::GetSigns` / `admininfo` with
-//! byte-exact text, a non-evicting tile cache over a tile directory, `GetTileSet` for a
+//! byte-exact text, a shared bounded tile cache over a tile directory, `GetTileSet` for a
 //! directory, and libstdc++'s `std::hash<std::string>`.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{PoisonError, RwLock};
 
 use baldr::edge_info::{K_LINGUISTIC_HEADER_SIZE, LinguisticTextHeader};
 use baldr::sign::SignType;
@@ -185,20 +187,28 @@ pub fn concurrency_from_config(pt: &config::Config) -> usize {
     (pt.get_or::<u32>("mjolnir.concurrency", hw as u32) as usize).max(1)
 }
 
-/// Reads tiles from a tile directory and keeps them: once read, a tile is not re-read even if
-/// it is rewritten on disk. This is what the C++ `GraphReader` cache does while it is not
-/// over-committed, which the sequential stages rely on.
+/// Reads tiles from a tile directory and keeps them until more than `max_bytes` are held, then
+/// starts over. Shared by worker threads. Stages that rewrite tiles they also read must stage
+/// their output (see [`stage_path`]), so a re-read after eviction still sees the input tile.
 #[derive(Debug)]
 pub struct TileCache {
     tile_dir: PathBuf,
-    tiles: HashMap<GraphId, Option<GraphTile>>,
+    tiles: RwLock<HashMap<GraphId, Option<GraphTile>>>,
+    bytes: AtomicUsize,
+    max_bytes: usize,
 }
 
 impl TileCache {
     pub fn new(tile_dir: impl Into<PathBuf>) -> Self {
+        Self::with_budget(tile_dir, usize::MAX)
+    }
+
+    pub fn with_budget(tile_dir: impl Into<PathBuf>, max_bytes: usize) -> Self {
         Self {
             tile_dir: tile_dir.into(),
-            tiles: HashMap::new(),
+            tiles: RwLock::new(HashMap::new()),
+            bytes: AtomicUsize::new(0),
+            max_bytes,
         }
     }
 
@@ -207,9 +217,14 @@ impl TileCache {
     }
 
     /// `GraphReader::GetGraphTile(id)` (the tile containing `id`).
-    pub fn get(&mut self, id: GraphId) -> Result<Option<GraphTile>> {
+    pub fn get(&self, id: GraphId) -> Result<Option<GraphTile>> {
         let base = id.tile_base();
-        if let Some(t) = self.tiles.get(&base) {
+        if let Some(t) = self
+            .tiles
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&base)
+        {
             return Ok(t.clone());
         }
         let t = if id.is_valid() {
@@ -217,14 +232,77 @@ impl TileCache {
         } else {
             None
         };
-        self.tiles.insert(base, t.clone());
-        Ok(t)
+        if self.bytes.load(Ordering::Relaxed) > self.max_bytes {
+            self.clear();
+        }
+        let mut tiles = self.tiles.write().unwrap_or_else(PoisonError::into_inner);
+        let entry = tiles.entry(base).or_insert_with(|| {
+            let size = t.as_ref().map_or(0, |t| t.bytes().len());
+            self.bytes.fetch_add(size, Ordering::Relaxed);
+            t
+        });
+        Ok(entry.clone())
     }
 
     /// `GraphReader::Clear()`.
-    pub fn clear(&mut self) {
-        self.tiles.clear();
+    pub fn clear(&self) {
+        self.tiles
+            .write()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clear();
+        self.bytes.store(0, Ordering::Relaxed);
     }
+}
+
+/// One worker's view of a [`TileCache`]: tiles it already got are kept locally, so repeated
+/// lookups skip the shared lock.
+pub struct LocalTiles<'a> {
+    shared: &'a TileCache,
+    tiles: HashMap<GraphId, Option<GraphTile>>,
+}
+
+impl<'a> LocalTiles<'a> {
+    pub fn new(shared: &'a TileCache) -> Self {
+        Self {
+            shared,
+            tiles: HashMap::new(),
+        }
+    }
+
+    pub fn tile_dir(&self) -> &Path {
+        self.shared.tile_dir()
+    }
+
+    pub fn get(&mut self, id: GraphId) -> Result<Option<GraphTile>> {
+        let base = id.tile_base();
+        if let Some(t) = self.tiles.get(&base) {
+            return Ok(t.clone());
+        }
+        let t = self.shared.get(base)?;
+        self.tiles.insert(base, t.clone());
+        Ok(t)
+    }
+}
+
+/// `mjolnir.max_cache_size` (the C++ `GraphReader` cache budget), 1 GB by default.
+pub fn cache_budget(pt: &config::Config) -> usize {
+    pt.get_or::<usize>("mjolnir.max_cache_size", 1_000_000_000)
+}
+
+/// Where a stage that reads the tiles it rewrites writes `tile` until the whole stage is done.
+pub fn stage_path(tile_dir: &Path, tile: GraphId, suffix: &str) -> Result<(PathBuf, PathBuf)> {
+    let final_path = crate::graphtilebuilder::tile_path(tile_dir, tile)?;
+    let mut staged = final_path.clone().into_os_string();
+    staged.push(suffix);
+    Ok((PathBuf::from(staged), final_path))
+}
+
+/// Moves staged tiles to their final paths.
+pub fn commit_staged(staged: Vec<(PathBuf, PathBuf)>) -> Result<()> {
+    for (from, to) in staged {
+        std::fs::rename(&from, &to).map_err(|e| MjolnirError::io(to.display().to_string(), e))?;
+    }
+    Ok(())
 }
 
 /// libstdc++ `std::hash<std::string>` (`_Hash_bytes` with seed `0xc70f6907`).
