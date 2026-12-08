@@ -563,6 +563,9 @@ fn build_tile(
         }
     }
     tb.store_tile_data()?;
+    if reader.over_committed() {
+        reader.trim();
+    }
     stats.part_of_restriction = part_of.into_iter().collect();
     stats.part_of_restriction.sort();
     Ok(Some(stats))
@@ -587,30 +590,44 @@ fn handle_only_restriction_properties(results: &[TileResult], reader: &GraphRead
         }
     }
     let tile_dir = reader.tile_dir().to_string();
-    for (tile_id, list) in restrictions {
-        if reader.get_graph_tile(tile_id).is_none() {
-            continue;
-        }
-        let mut tb = GraphTileBuilder::new(&tile_dir, tile_id, true, true)?;
-        for r in list {
-            tb.add_forward_complex_restriction(r.clone());
-            let e = tb.directededge_builder(r.to_graphid().id() as usize)?;
-            e.set_end_restriction(e.end_restriction() | u32::from(r.modes()));
-        }
-        tb.store_tile_data()?;
-    }
-    for (tile_id, list) in part_of {
-        if reader.get_graph_tile(tile_id).is_none() {
-            continue;
-        }
-        let mut tb = GraphTileBuilder::new(&tile_dir, tile_id, true, true)?;
-        for e in list {
-            tb.directededge_builder(e.id() as usize)?
-                .set_complex_restriction(true);
-        }
-        tb.store_tile_data()?;
-    }
-    Ok(())
+    // each pass rewrites every tile at most once and only reads that tile
+    let restrictions: Vec<_> = restrictions.into_iter().collect();
+    restrictions
+        .par_iter()
+        .try_for_each(|(tile_id, list)| -> Result<()> {
+            if reader.get_graph_tile(*tile_id).is_none() {
+                return Ok(());
+            }
+            let mut tb = GraphTileBuilder::new(&tile_dir, *tile_id, true, true)?;
+            for r in list {
+                tb.add_forward_complex_restriction((*r).clone());
+                let e = tb.directededge_builder(r.to_graphid().id() as usize)?;
+                e.set_end_restriction(e.end_restriction() | u32::from(r.modes()));
+            }
+            tb.store_tile_data()?;
+            if reader.over_committed() {
+                reader.trim();
+            }
+            Ok(())
+        })?;
+    let part_of: Vec<_> = part_of.into_iter().collect();
+    part_of
+        .par_iter()
+        .try_for_each(|(tile_id, list)| -> Result<()> {
+            if reader.get_graph_tile(*tile_id).is_none() {
+                return Ok(());
+            }
+            let mut tb = GraphTileBuilder::new(&tile_dir, *tile_id, true, true)?;
+            for e in list {
+                tb.directededge_builder(e.id() as usize)?
+                    .set_complex_restriction(true);
+            }
+            tb.store_tile_data()?;
+            if reader.over_committed() {
+                reader.trim();
+            }
+            Ok(())
+        })
 }
 
 /// `RestrictionBuilder::Build`.
@@ -639,8 +656,9 @@ pub fn build(config: &config::Config, cr_from_file: &Path, cr_to_file: &Path) ->
             }
         }
         // a fresh reader: tiles were rewritten
+        drop(reader);
         let reader = GraphReader::new(&mjolnir).map_err(reader_err)?;
-        handle_only_restriction_properties(&ok, &reader)?;
+        pool.install(|| handle_only_restriction_properties(&ok, &reader))?;
         let mut fwd = 0u32;
         let mut rev = 0u32;
         for s in &ok {
