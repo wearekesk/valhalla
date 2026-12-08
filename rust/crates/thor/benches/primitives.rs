@@ -85,6 +85,7 @@ fn fixture_dir() -> PathBuf {
         .join("test/data/utrecht_tiles")
 }
 
+#[allow(clippy::too_many_lines)]
 fn tile_accessors(c: &mut Criterion) {
     let dir = fixture_dir();
     let reader =
@@ -183,7 +184,7 @@ fn tile_accessors(c: &mut Criterion) {
     let mut g = c.benchmark_group("polyline6");
     g.throughput(Throughput::Elements(shape.len() as u64));
     g.bench_function("encode", |b| {
-        b.iter(|| black_box(encode(&shape, 1_000_000)))
+        b.iter(|| black_box(encode(&shape, 1_000_000)));
     });
     g.bench_function("decode", |b| {
         b.iter(|| black_box(decode::<PointLL>(encoded.as_bytes(), 1e-6).unwrap()));

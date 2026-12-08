@@ -2163,7 +2163,7 @@ pub fn is_bridging_edge_restricted(
                     "Found no restrictions in tile even though edge-label.on_complex_rest() == true",
                 ));
             }
-            for cr in restrictions.iter() {
+            for cr in &restrictions {
                 // the end id plus vias plus the beginning, to track the full restriction
                 let mut restriction_ids: Vec<GraphId> = Vec::new();
                 restriction_ids.push(cr.to_graphid());
