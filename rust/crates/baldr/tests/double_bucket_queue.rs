@@ -235,3 +235,41 @@ fn double_bucket_queue_test_simulation() {
         );
     }
 }
+
+/// Clearing only the buckets used since the last clear leaves the queue as empty as a full sweep:
+/// labels from every bucket, the overflow and a decrease never pop again, across reuses.
+#[test]
+fn double_bucket_queue_clear_after_reuse() {
+    let mut labels: Vec<SimpleLabel> = Vec::new();
+    let mut q = DoubleBucketQueue::default();
+    for round in 0..4u32 {
+        q.reuse(0.0, 1000.0 + 500.0 * round as f32, 1 + round)
+            .unwrap();
+        labels.clear();
+        for (i, c) in [3.0, 999.0, 400.0, 5000.0, 12.0, 700.0]
+            .into_iter()
+            .enumerate()
+        {
+            labels.push(SimpleLabel { c });
+            q.add(&labels, i as u32);
+        }
+        q.decrease(&labels, 2, 1.0);
+        labels[2].c = 1.0;
+        assert_eq!(q.pop(&labels), 2);
+        assert_eq!(q.pop(&labels), 0);
+        q.clear();
+        assert_eq!(q.pop(&labels), K_INVALID_LABEL);
+        q.clear();
+        q.clear();
+        // a cleared queue pops what is added afterwards, in order, and nothing else
+        for (i, c) in [50.0, 20.0, 900.0].into_iter().enumerate() {
+            labels[i].c = c;
+            q.add(&labels, i as u32);
+        }
+        assert_eq!(q.pop(&labels), 1);
+        assert_eq!(q.pop(&labels), 0);
+        assert_eq!(q.pop(&labels), 2);
+        assert_eq!(q.pop(&labels), K_INVALID_LABEL);
+        q.clear();
+    }
+}

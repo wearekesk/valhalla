@@ -24,10 +24,11 @@ pub struct ServiceConfig {
     pub drain: Duration,
     /// `httpd.service.shutdown_seconds`: how long in-flight requests may still run after that.
     pub shutdown: Duration,
-    /// `httpd.service.graph_reader_per_actor`: a graph reader (and tile cache) for each actor,
-    /// as each C++ worker has, instead of one shared by all. Concurrent requests then touch no
-    /// shared tile state, but a `tile_dir`/`tile_url` cache is held once per actor.
-    pub graph_reader_per_actor: bool,
+    /// `httpd.service.graph_reader_per_actor`: forces a graph reader (and tile cache) for each
+    /// actor, as each C++ worker has, or one shared by all. Unset, the service picks per actor
+    /// for a memory-mapped `mjolnir.tile_extract` and shared for every other tile source (see
+    /// `run::actor_readers`).
+    pub graph_reader_per_actor: Option<bool>,
 }
 
 /// `tcp://host:port` as a socket address.
@@ -79,7 +80,7 @@ impl ServiceConfig {
                 config.get_or::<u64>("httpd.service.shutdown_seconds", 1),
             ),
             graph_reader_per_actor: config
-                .get_or::<bool>("httpd.service.graph_reader_per_actor", false),
+                .get_optional::<bool>("httpd.service.graph_reader_per_actor"),
         })
     }
 }
@@ -112,7 +113,16 @@ mod tests {
         assert_eq!(s.timeout, None);
         assert_eq!(s.drain, Duration::from_secs(28));
         assert_eq!(s.max_request_size, DEFAULT_MAX_REQUEST_SIZE);
-        assert!(!s.graph_reader_per_actor);
+        assert_eq!(s.graph_reader_per_actor, None);
+        for (value, expected) in [("true", Some(true)), ("false", Some(false))] {
+            let c: Config = format!(
+                r#"{{"httpd":{{"service":{{"listen":"tcp://127.0.0.1:8002","graph_reader_per_actor":{value}}}}}}}"#
+            )
+            .parse()
+            .unwrap();
+            let s = ServiceConfig::from_config(&c, None).unwrap();
+            assert_eq!(s.graph_reader_per_actor, expected);
+        }
         assert_eq!(
             ServiceConfig::from_config(&c, Some(5)).unwrap().concurrency,
             5

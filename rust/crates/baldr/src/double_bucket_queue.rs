@@ -36,6 +36,8 @@ pub struct DoubleBucketQueue {
     /// index into `buckets`; `buckets.len()` is the C++ `end()` iterator
     currentbucket: usize,
     overflowbucket: Vec<u32>,
+    /// every bucket at or past this index is empty, so `clear` stops there
+    used_end: usize,
 }
 
 impl Default for DoubleBucketQueue {
@@ -51,6 +53,7 @@ impl Default for DoubleBucketQueue {
             buckets: Vec::new(),
             currentbucket: 0,
             overflowbucket: Vec::new(),
+            used_end: 0,
         };
         // reuse(0.f, 1.f, 1, nullptr) cannot fail
         let _ = q.reuse(0.0, 1.0, 1);
@@ -99,10 +102,15 @@ impl DoubleBucketQueue {
     /// Clear the overflow bucket and the buckets from the current one on.
     pub fn clear(&mut self) {
         self.overflowbucket.clear();
-        while self.currentbucket != self.buckets.len() {
-            self.buckets[self.currentbucket].clear();
-            self.currentbucket += 1;
+        let end = self.used_end.min(self.buckets.len());
+        for bucket in self
+            .buckets
+            .get_mut(self.currentbucket..end)
+            .unwrap_or_default()
+        {
+            bucket.clear();
         }
+        self.used_end = 0;
         self.currentcost = self.mincost as f32;
         self.currentbucket = 0;
     }
@@ -119,7 +127,10 @@ impl DoubleBucketQueue {
 
     fn bucket_mut(&mut self, b: Bucket) -> &mut Vec<u32> {
         match b {
-            Bucket::Low(i) => &mut self.buckets[i],
+            Bucket::Low(i) => {
+                self.used_end = self.used_end.max(i + 1);
+                &mut self.buckets[i]
+            }
             Bucket::Overflow => &mut self.overflowbucket,
         }
     }
@@ -218,6 +229,7 @@ impl DoubleBucketQueue {
                 if c < self.maxcost {
                     let idx = ((f64::from(c) - self.mincost) * f64::from(self.inv)) as u32 as usize;
                     self.buckets[idx].push(label);
+                    self.used_end = self.used_end.max(idx + 1);
                 } else {
                     kept.push(label);
                 }

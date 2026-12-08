@@ -288,10 +288,54 @@ Cycles per request from `perf_requests threads` at 8 threads, 3 runs:
 
 Instructions per request are equal (51.0M). The remaining ~25% is contention on shared tile
 state. A reader per actor removes it, which matches C++, where each worker owns a
-`GraphReader`. It is opt-in (`perf(service)`) because each actor then caches a `tile_dir` or
-`tile_url` tileset separately: up to `max_cache_size` × concurrency, and each cache warms on its
-own. With a tar extract the tiles are views into the shared mmap: the warm footprint after the
-full corpus at 8 threads was 363 MB per actor against 356 MB shared.
+`GraphReader`. The service therefore picks it for a memory-mapped `mjolnir.tile_extract`, where
+the tiles are views into the shared mmap: the warm footprint after the full corpus at 8 threads
+was 363 MB per actor against 356 MB shared. `tile_dir`, `tile_url` and `tile_store` keep one
+shared reader, because each actor would cache the tileset separately (up to `max_cache_size` ×
+concurrency, each cache warming on its own) and download it separately.
+`httpd.service.graph_reader_per_actor: true`/`false` overrides the choice
+(`service::run::actor_readers`). The readers of one service share the extract mapping, the
+incident watcher and the shortcut recovery cache (`GraphReader::sibling`), as C++ workers share
+the process-wide incident and shortcut singletons.
+
+### Reader per actor by default, cheaper cleanup (`feat(service)`, `perf(baldr)`)
+
+Liechtenstein tar extract, `valhalla_service li.json 8`, the 10-request mix above, 6 s runs,
+medians of 3 alternating runs (1 client: 5 runs of 10 s), host load 13–27. "before" is the
+previous default (shared reader). "after" is the new default, which picks a reader per actor for
+the extract. "after, shared" forces `graph_reader_per_actor: false` and so shows the cleanup
+change alone. Mcyc/req is service CPU cycles per request from `/usr/bin/time -l`, startup
+included.
+
+| Clients | before | after (reader per actor) | after, shared |
+|---|---|---|---|
+| 1 | 121 req/s, p50 5.2, p99 33 ms, 20.8 Mcyc | 143 req/s, p50 4.9, p99 26 ms, 19.9 Mcyc | 115 req/s, p50 5.4, p99 42 ms, 21.7 Mcyc |
+| 4 | 449 req/s, p50 6.2, p99 31 ms, 23.5 Mcyc | 497 req/s, p50 5.0, p99 30 ms, 20.4 Mcyc | 457 req/s, p50 6.1, p99 33 ms, 23.5 Mcyc |
+| 8 | 519 req/s, p50 10.0, p99 78 ms, 28.4 Mcyc | 756 req/s, p50 7.5, p99 48 ms, 21.3 Mcyc | 508 req/s, p50 9.9, p99 91 ms, 28.3 Mcyc |
+
+The same service over the tile directory, which stays shared: 451 → 465 req/s at 8 clients,
+28.9 → 27.1 Mcyc/req (noise). At 1 client the three columns are within the run-to-run spread
+(77–172 req/s).
+
+`/status` at 1 client on a 1-actor service that has first served an auto matrix, an isochrone
+and a route expansion: p50 0.17 → 0.05 ms, p99 1.23 → 0.19 ms, 0.72 → 0.17 Mcyc/req. Without
+the priming requests `/status` was 0.05–0.06 ms p50 before and after.
+
+The cleanup cost came from `DoubleBucketQueue::clear`. It walked every bucket from the current
+one to the end, and after a clear the current bucket is the first, so every later clear of a
+queue that had once been sized for a matrix or isochrone walked all of its buckets, used or not.
+The queue now remembers the end of the buckets it pushed to since the last clear and clears only
+up to it. The buckets past it are empty, so the state after `clear` is the same. The algorithms'
+`clear`/`reset` (label reservations, `max_reserved_labels_count`, `clear_reserved_memory`) are
+unchanged. A `sample` of the primed `/status` load shows `Actor::cleanup` in 8 of ~2100 samples
+of the actor thread.
+
+Response bytes were identical between before and after, for both reader modes and for the
+tile directory, over a 24-request corpus. It covers routes for auto, bicycle, pedestrian, truck
+and motorcycle, a multi-stop route, `depart_at`, `arrive_by`, alternates, OSRM, auto, pedestrian
+and `depart_at` matrices, auto and reverse pedestrian isochrones, route and isochrone expansion,
+`trace_route`, `trace_attributes`, verbose `locate`, `optimized_route` and `status`. The corpus
+was sent twice sequentially and 3× shuffled from 8 threads.
 
 Response bytes were identical for a 20-request corpus:
 
@@ -312,7 +356,7 @@ Other suspects, measured:
 | HTTP keep-alive | `perf_requests` keeps connections alive; the `/status` floor of ~60 µs leaves nothing to gain | No change |
 | Per-request logging | One `info` line per request; not visible in `sample` | No change |
 | Tracing spans (`feat(service)`) | `/status` at 4 clients: 26.9k vs 28.7k req/s (noise); route-set instructions 11.2G either way. A disabled `trace!` on every tile-cache hit cost up to ~1%, so hits are not traced | Kept, without hit events |
-| Actor cleanup | `ThorWorker::cleanup` clears every algorithm after every request. Once an actor has served a matrix, isochrone or expansion, `CostMatrix::clear`, `TimeDistanceMatrix::reset` and `BidirectionalAStar::clear` walk their `DoubleBucketQueue` buckets on every later request, used or not. `/status` p50 goes from 0.07 to 0.32 ms, so about +0.25 ms on every request, matching C++ `clear()`. | Not fixed: the fix belongs in `baldr::DoubleBucketQueue::clear` / thor (skip queues that were not touched), outside this change's scope |
+| Actor cleanup | `ThorWorker::cleanup` clears every algorithm after every request. Once an actor has served a matrix, isochrone or expansion, `CostMatrix::clear`, `TimeDistanceMatrix::reset` and `BidirectionalAStar::clear` walk their `DoubleBucketQueue` buckets on every later request, used or not. `/status` p50 goes from 0.07 to 0.32 ms, so about +0.25 ms on every request, matching C++ `clear()`. | Fixed in `perf(baldr)`: `DoubleBucketQueue::clear` stops after the last bucket used since the previous clear (see "Reader per actor by default, cheaper cleanup") |
 | `parse_http_api`, proto round trips, serialization | Inside the 60 µs `/status` floor; serialization is part of the actor time above | No change |
 
 ## 5. Remote tile stores
@@ -521,8 +565,9 @@ them under pressure, at the cost of re-reads, and they do not need to fit in RAM
   threaded, as in C++.
 - **Shared `Arc<GraphTile>` refcounts across service threads.** Mostly addressed by
   `TileCursor` (see "Shared tile refcounts in the service"). The rest is ~25% of cycles per
-  request at 8 threads. `httpd.service.graph_reader_per_actor` removes it at the cost of a tile
-  cache per actor (see "The HTTP request path"). Several paths still clone per
+  request at 8 threads. A reader per actor removes it; the service uses one per actor for a tar
+  extract, but a shared one for `tile_dir`, `tile_url` and `tile_store` (see "The HTTP request
+  path"). Several paths still clone per
   call, because they return owning `TileEdge`s or run once per request: the multimodal searches,
   `TripLegBuilder`, loki's node `crawl`, and the `GraphReader` helpers that return `TileEdge`.
 - **Release profile.** No LTO and 16 codegen units. `lto = "thin"` / `codegen-units = 1` were not

@@ -473,14 +473,23 @@ fn graph_reader_get_incidents() {
     };
     write(&name, &itile);
 
-    let reader = GraphReader::new(&common::config(json!({
+    let config = common::config(json!({
         "tile_dir": f.tile_dir.to_str().unwrap(),
         "traffic_extract": traffic.to_str().unwrap(),
         "incident_dir": incident_dir.to_str().unwrap(),
-    })))
-    .unwrap();
+    }));
+    let reader = GraphReader::new(&config).unwrap();
     let mut tile = None;
     let r = reader.get_incidents(edge, &mut tile);
+    assert_eq!((r.start_index, r.end_index), (1, 3));
+    assert_eq!(*r.tile.unwrap(), itile);
+    // a sibling reads the same live traffic and incidents through the same watcher
+    let sibling = reader.sibling(&config).unwrap();
+    assert!(Arc::ptr_eq(
+        reader.incident_watcher().unwrap(),
+        sibling.incident_watcher().unwrap()
+    ));
+    let r = sibling.get_incidents(edge, &mut None);
     assert_eq!((r.start_index, r.end_index), (1, 3));
     assert_eq!(*r.tile.unwrap(), itile);
     assert_eq!(

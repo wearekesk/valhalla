@@ -1,7 +1,7 @@
 //! The http mode of `valhalla_service config.json [concurrency]`: one actor per concurrent
-//! request over one shared graph reader (or a reader each with
-//! `httpd.service.graph_reader_per_actor`), a tokio runtime for the sockets and as many blocking
-//! threads as actors, and a graceful shutdown on SIGTERM or ctrl-c.
+//! request, each over its own graph reader or all over a shared one (see [`actor_readers`]), a
+//! tokio runtime for the sockets and as many blocking threads as actors, and a graceful shutdown
+//! on SIGTERM or ctrl-c.
 
 use std::sync::Arc;
 
@@ -53,6 +53,52 @@ pub fn shared_reader_config(config: &Config, concurrency: usize) -> Result<Confi
     Ok(config)
 }
 
+/// The graph reader of each of `settings.concurrency` actors.
+///
+/// A memory-mapped `mjolnir.tile_extract` gets a reader per actor, as each C++ worker has: the
+/// page cache holds the tiles once, and the actors share no tile cache to contend on. Every other
+/// source (`tile_dir`, `tile_url`, `tile_store`) gets one reader shared by all, so that its tile
+/// cache and downloads are not multiplied by the actor count; it has
+/// `max_concurrent_reader_users` transfer slots per actor ([`shared_reader_config`]).
+/// `httpd.service.graph_reader_per_actor` forces either choice. Readers of one service share the
+/// incident watcher and the shortcut recovery cache ([`GraphReader::sibling`]).
+///
+/// # Errors
+/// A reader that cannot be built.
+pub fn actor_readers(
+    config: &Config,
+    settings: &ServiceConfig,
+) -> Result<Vec<Arc<GraphReader>>, String> {
+    let has_extract = || {
+        config
+            .get_optional::<String>("mjolnir.tile_extract")
+            .is_some_and(|e| !e.is_empty())
+    };
+    let first = match settings.graph_reader_per_actor {
+        Some(true) => Some(valhalla::graph_reader_from_config(config)?),
+        // an extract that does not load falls through to the next source, which is shared
+        None if has_extract() => Some(valhalla::graph_reader_from_config(config)?)
+            .filter(|r| !r.tile_extract().is_empty()),
+        Some(false) | None => None,
+    };
+    let Some(first) = first else {
+        let config = shared_reader_config(config, settings.concurrency)?;
+        let reader = Arc::new(valhalla::graph_reader_from_config(&config)?);
+        tracing::info!("{} actors share one graph reader", settings.concurrency);
+        return Ok(vec![reader; settings.concurrency]);
+    };
+    let mjolnir = config.get_child("mjolnir").map_err(|e| e.to_string())?;
+    let mut readers = Vec::with_capacity(settings.concurrency);
+    for _ in 1..settings.concurrency {
+        readers.push(Arc::new(
+            first.sibling(&mjolnir).map_err(|e| e.to_string())?,
+        ));
+    }
+    readers.push(Arc::new(first));
+    tracing::info!("{} actors with a graph reader each", settings.concurrency);
+    Ok(readers)
+}
+
 /// Runs the service until it is told to stop. `make_actor` builds each actor over its reader.
 ///
 /// # Errors
@@ -64,20 +110,9 @@ pub fn run_http(
     make_actor: impl Fn(&Config, Arc<GraphReader>) -> Result<Actor, String>,
 ) -> Result<(), String> {
     let settings = ServiceConfig::from_config(config, concurrency)?;
-    let shared = if settings.graph_reader_per_actor {
-        None
-    } else {
-        let config = shared_reader_config(config, settings.concurrency)?;
-        Some(Arc::new(valhalla::graph_reader_from_config(&config)?))
-    };
-    let actors = (0..settings.concurrency)
-        .map(|_| {
-            let reader = match &shared {
-                Some(r) => Arc::clone(r),
-                None => Arc::new(valhalla::graph_reader_from_config(config)?),
-            };
-            make_actor(config, reader)
-        })
+    let actors = actor_readers(config, &settings)?
+        .into_iter()
+        .map(|reader| make_actor(config, reader))
         .collect::<Result<Vec<_>, _>>()?;
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()

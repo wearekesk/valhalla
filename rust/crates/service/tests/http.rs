@@ -105,7 +105,7 @@ fn settings(timeout: Option<Duration>, max_request_size: usize) -> ServiceConfig
         max_request_size,
         drain: Duration::ZERO,
         shutdown: Duration::ZERO,
-        graph_reader_per_actor: false,
+        graph_reader_per_actor: None,
     }
 }
 

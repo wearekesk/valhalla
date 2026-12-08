@@ -8,7 +8,7 @@
 
 use std::cell::OnceCell;
 use std::collections::HashSet;
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 
 use baldr::edge_info::EdgeInfo;
 use baldr::edge_tracker::EdgeTracker;
@@ -46,8 +46,8 @@ pub struct GraphReader {
     tile_url: String,
     tile_extract: String,
     max_concurrent_users: usize,
-    incidents: Option<IncidentWatcher>,
-    shortcuts: OnceLock<ShortcutRecovery>,
+    incidents: Option<Arc<IncidentWatcher>>,
+    shortcuts: Option<Arc<ShortcutRecovery>>,
 }
 
 impl std::fmt::Debug for GraphReader {
@@ -113,28 +113,55 @@ impl GraphReader {
             tile_extract,
             max_concurrent_users: mjolnir.get_or("max_concurrent_reader_users", 1usize),
             incidents: None,
-            shortcuts: OnceLock::new(),
+            shortcuts: None,
         };
         let enable_incidents = !mjolnir.get_or("incident_log", String::new()).is_empty()
             || !mjolnir.get_or("incident_dir", String::new()).is_empty();
-        let reader = if enable_incidents {
+        let mut reader = if enable_incidents {
             let tileset: HashSet<GraphId> = if is_extract {
                 reader.get_tile_set().into_iter().collect()
             } else {
                 HashSet::new()
             };
             Self {
-                incidents: Some(IncidentWatcher::start(mjolnir, tileset)?),
+                incidents: Some(Arc::new(IncidentWatcher::start(mjolnir, tileset)?)),
                 ..reader
             }
         } else {
             reader
         };
         if mjolnir.get_or("shortcut_caching", false) {
-            let recovery = ShortcutRecovery::new(Some(&reader));
-            let _ = reader.shortcuts.set(recovery);
+            reader.shortcuts = Some(Arc::new(ShortcutRecovery::new(Some(&reader))));
         }
         Ok(reader)
+    }
+
+    /// A reader with a tile cache of its own over the same tiles, for one more service worker.
+    /// The incident watcher and the shortcut recovery cache are shared, as the C++ process-wide
+    /// singletons are. A tile extract or directory source is shared too; a remote source is
+    /// resolved again from `mjolnir` so that each reader has its own transfer pool, as each C++
+    /// worker does.
+    ///
+    /// # Errors
+    /// See [`GraphReader::new`].
+    pub fn sibling(&self, mjolnir: &config::Config) -> Result<Self, ReaderError> {
+        let store = match self.store.resolved {
+            Resolved::Extract | Resolved::Dir | Resolved::Nothing => self.store.clone(),
+            Resolved::ObjectStore | Resolved::Url | Resolved::DirAndUrl => {
+                let cfg = MjolnirStorageConfig::from_json(mjolnir.as_value())?;
+                tile_store::config::resolve(&cfg, &tile_store::blocking::IoRuntime::shared())?
+            }
+        };
+        Ok(Self {
+            cache: TileCache::new(store.cache),
+            store,
+            tile_dir: self.tile_dir.clone(),
+            tile_url: self.tile_url.clone(),
+            tile_extract: self.tile_extract.clone(),
+            max_concurrent_users: self.max_concurrent_users,
+            incidents: self.incidents.clone(),
+            shortcuts: self.shortcuts.clone(),
+        })
     }
 
     /// A reader over any tile source with the default cache, as tools and tests inject one.
@@ -789,7 +816,7 @@ impl GraphReader {
     /// `shortcut_caching` filled it), or just `shortcutid` if it cannot be recovered.
     #[must_use]
     pub fn recover_shortcut(&self, shortcutid: GraphId) -> Vec<GraphId> {
-        match self.shortcuts.get() {
+        match self.shortcuts.as_deref() {
             Some(cache) => cache.get(shortcutid, self),
             None => crate::shortcut_recovery::recover_shortcut(self, shortcutid),
         }
@@ -1034,6 +1061,12 @@ impl GraphReader {
             return n.timezone();
         }
         0
+    }
+
+    /// The incident watcher, when `incident_log` / `incident_dir` enables incidents.
+    #[must_use]
+    pub fn incident_watcher(&self) -> Option<&Arc<IncidentWatcher>> {
+        self.incidents.as_ref()
     }
 
     /// `GetIncidentTile`.
