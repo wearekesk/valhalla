@@ -16,12 +16,15 @@ mjolnir::elevation_builder filesystem_clear_valid_input
 mjolnir::elevation_builder filesystem_clear_invalid_input
 mjolnir::elevation_builder elevation_builder_get_coord
 mjolnir::elevation_builder elevation_builder_get_tile_ids
+mjolnir::elevation_builder elevation_builder_test_loaded_elevations
+mjolnir::elevation_builder elevation_builder_compare_applied_elevations
 
 # not registered in upstream CMake
 midgard::geometry geometry_fwd_rev_projection_tols
 
 # DISABLED_ upstream
-thor::matrix_bss matrix_bss_many_to_many_more_sources
+thor::matrix_bss matrix_bss_test_disabled_many_to_many_more_sources
+graph-reader::predictive_traffic predictive_traffic_disabled_test_predictive_traffic
 odin::narrativebuilder narrative_builder_disabled_test_build_sharp_instructions_3_miles_en_us
 gurka::test_landmarks landmark_test_disabled_error_test
 gurka::test_reach test_reach_disabled_reach_with_closures2

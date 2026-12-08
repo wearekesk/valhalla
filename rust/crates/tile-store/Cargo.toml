@@ -43,6 +43,8 @@ httpdate = { workspace = true, optional = true }
 [dev-dependencies]
 # the integration tests exercise every backend
 tile-store = { path = ".", features = ["http", "s3", "gcs", "azure"] }
+midgard = { path = "../midgard" }
+skadi = { path = "../skadi" }
 tempfile.workspace = true
 wiremock.workspace = true
 axum.workspace = true

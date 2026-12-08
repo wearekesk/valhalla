@@ -24,7 +24,7 @@ fn seconds(cost: Option<&proto::trip_leg::Cost>) -> f64 {
 
 #[test]
 #[ignore = "needs the utrecht_tiles fixture (xtask fixtures)"]
-fn test_time_summary() {
+fn summary_test_time_summary() {
     let dir = fixture_dir("utrecht_tiles").expect("utrecht_tiles");
     let conf = make_config(dir.to_str().unwrap(), &[]);
     let mut actor = Actor::new(&conf, None).unwrap();

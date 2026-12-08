@@ -15,7 +15,7 @@ fn stof(s: &str) -> f32 {
 }
 
 #[test]
-fn zero_mantissa() {
+fn lua_zero_mantissa() {
     let lua = DefaultTransform::new();
     // Check that decimals are properly parsed
     let results = lua.way(&tags(&[("highway", "primary"), ("maxheight", "2.0")]));
@@ -34,7 +34,7 @@ fn assert_height_parses(maxheight: &str, expected: f32) {
 }
 
 #[test]
-fn default_meters() {
+fn lua_default_meters() {
     // default for a number without units should be meters
     assert_height_parses("1.0", 1.0);
     assert_height_parses("1", 1.0);
@@ -42,7 +42,7 @@ fn default_meters() {
 }
 
 #[test]
-fn explicit_meters() {
+fn lua_explicit_meters() {
     // check all the common ways of writing meters
     assert_height_parses("1m", 1.0);
 
@@ -57,26 +57,26 @@ fn explicit_meters() {
 }
 
 #[test]
-fn units_case_insensitive() {
+fn lua_units_case_insensitive() {
     // case doesn't matter for units
     assert_height_parses("1 METERS", 1.0);
 }
 
 #[test]
-fn centimeters() {
+fn lua_centimeters() {
     // yes, this exists in the data...
     assert_height_parses("100cm", 1.0);
 }
 
 #[test]
-fn european_decimal() {
+fn lua_european_decimal() {
     // it's common to see numbers written using the European convention of a
     // comma as the decimal separator.
     assert_height_parses("1,1", 1.1);
 }
 
 #[test]
-fn feet_and_inches() {
+fn lua_feet_and_inches() {
     assert_height_parses("1ft1in", 0.33);
     assert_height_parses("2 feet 1 inch", 0.64);
     assert_height_parses("1 foot 6 inches", 0.46);
@@ -93,7 +93,7 @@ fn feet_and_inches() {
 }
 
 #[test]
-fn number_double_period() {
+fn lua_number_double_period() {
     // Way 25494427 version 14 has a "maxheight" tag value of 3..35 with the two
     // dots. This probably shouldn't be parsed?
     let lua = DefaultTransform::new();
@@ -107,7 +107,7 @@ fn number_double_period() {
 }
 
 #[test]
-fn test_forward_backward() {
+fn lua_test_forward_backward() {
     let lua = DefaultTransform::new();
     let results = lua.way(&tags(&[
         ("highway", "tertiary"),

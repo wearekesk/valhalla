@@ -24,7 +24,7 @@ impl ConditionalEvaluator for NeverActive {
 }
 
 #[test]
-fn register() {
+fn factory_register() {
     let mut options = Options::default();
     let doc = Value::Null;
     let mut warnings = Vec::new();

@@ -136,7 +136,7 @@ fn bike_network_of(osmdata: &OSMData, way_id: u64, collapse_mtb: bool) -> u32 {
 }
 
 #[test]
-fn test_bollards_gates_and_access() {
+fn graph_parser_test_bollards_gates_and_access() {
     let f = Files::new();
     let osmdata = parse(&conf(), "liechtenstein-latest.osm.pbf", &f);
     let mut way_nodes = way_nodes_by_id(&f);
@@ -214,7 +214,7 @@ fn test_bollards_gates_and_access() {
 }
 
 #[test]
-fn test_removable_bollards() {
+fn graph_parser_test_removable_bollards() {
     let f = Files::new();
     parse(&conf(), "rome.osm.pbf", &f);
     let mut way_nodes = way_nodes_by_id(&f);
@@ -227,7 +227,7 @@ fn test_removable_bollards() {
 }
 
 #[test]
-fn test_bicycle_traffic_signals() {
+fn graph_parser_test_bicycle_traffic_signals() {
     let f = Files::new();
     parse(&conf(), "nyc.osm.pbf", &f);
     let mut way_nodes = way_nodes_by_id(&f);
@@ -237,7 +237,7 @@ fn test_bicycle_traffic_signals() {
 }
 
 #[test]
-fn test_exits() {
+fn graph_parser_test_exits() {
     let f = Files::new();
     let osmdata = parse(&conf(), "harrisburg.osm.pbf", &f);
     let mut way_nodes = way_nodes_by_id(&f);
@@ -258,7 +258,7 @@ fn test_exits() {
 }
 
 #[test]
-fn test_baltimore_area() {
+fn graph_parser_test_baltimore_area() {
     let f = Files::new();
     let osmdata = parse(&conf(), "baltimore.osm.pbf", &f);
     let mut ways = ways_by_id(&f);
@@ -309,7 +309,7 @@ fn test_baltimore_area() {
 }
 
 #[test]
-fn test_bike() {
+fn graph_parser_test_bike() {
     let f = Files::new();
     parse(&conf(), "bike.osm.pbf", &f);
     let mut ways = ways_by_id(&f);
@@ -342,7 +342,7 @@ fn test_bike() {
 }
 
 #[test]
-fn test_bus() {
+fn graph_parser_test_bus() {
     let f = Files::new();
     parse(&conf(), "bus.osm.pbf", &f);
     let mut ways = ways_by_id(&f);
@@ -396,7 +396,7 @@ fn test_import_bss_node_parse() {
 }
 
 #[test]
-fn test_import_bss_node() {
+fn graph_parser_test_import_bss_node() {
     use baldr::graphconstants::{CycleLane, RoadClass, Surface, TaggedValue, Use};
     let f = Files::new();
     let tile_dir = tempfile::tempdir().unwrap();

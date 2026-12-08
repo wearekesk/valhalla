@@ -117,32 +117,32 @@ fn test_filter_attributes_parsing(expected: &[&str]) {
 }
 
 #[test]
-fn test_polygons() {
+fn parse_request_test_polygons() {
     test_polygons_parsing(true);
     test_polygons_parsing(false);
 }
 
 #[test]
-fn test_denoise() {
+fn parse_request_test_denoise() {
     test_denoise_parsing(0.0);
     test_denoise_parsing(0.5);
     test_denoise_parsing(1.0);
 }
 
 #[test]
-fn test_generalize() {
+fn parse_request_test_generalize() {
     test_generalize_parsing(20.0);
     test_generalize_parsing(50.0);
 }
 
 #[test]
-fn test_show_locations() {
+fn parse_request_test_show_locations() {
     test_show_locations_parsing(true);
     test_show_locations_parsing(false);
 }
 
 #[test]
-fn test_shape_match() {
+fn parse_request_test_shape_match() {
     test_shape_match_parsing(ShapeMatch::MapSnap, Action::TraceRoute);
     test_shape_match_parsing(ShapeMatch::MapSnap, Action::TraceAttributes);
     test_shape_match_parsing(ShapeMatch::EdgeWalk, Action::TraceRoute);
@@ -150,41 +150,41 @@ fn test_shape_match() {
 }
 
 #[test]
-fn test_best_paths() {
+fn parse_request_test_best_paths() {
     test_best_paths_parsing(1);
     test_best_paths_parsing(2);
     test_best_paths_parsing(4);
 }
 
 #[test]
-fn test_gps_accuracy() {
+fn parse_request_test_gps_accuracy() {
     let get = |o: &proto::Options| (o.has_gps_accuracy_case(), o.gps_accuracy());
     test_trace_option_parsing("gps_accuracy", 5.0, get);
     test_trace_option_parsing("gps_accuracy", 30.0, get);
 }
 
 #[test]
-fn test_search_radius() {
+fn parse_request_test_search_radius() {
     let get = |o: &proto::Options| (o.has_search_radius_case(), o.search_radius());
     test_trace_option_parsing("search_radius", 10.0, get);
     test_trace_option_parsing("search_radius", 40.0, get);
 }
 
 #[test]
-fn test_turn_penalty_factor() {
+fn parse_request_test_turn_penalty_factor() {
     let get = |o: &proto::Options| (o.has_turn_penalty_factor_case(), o.turn_penalty_factor());
     test_trace_option_parsing("turn_penalty_factor", 50.0, get);
     test_trace_option_parsing("turn_penalty_factor", 100.0, get);
 }
 
 #[test]
-fn test_filter_action() {
+fn parse_request_test_filter_action() {
     test_filter_action_parsing(FilterAction::Exclude);
     test_filter_action_parsing(FilterAction::Include);
 }
 
 #[test]
-fn test_filter_attributes() {
+fn parse_request_test_filter_attributes() {
     test_filter_attributes_parsing(&["edge.names", "edge.id", "edge.weighted_grade", "edge.speed"]);
 }
 

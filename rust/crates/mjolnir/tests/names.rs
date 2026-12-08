@@ -96,7 +96,7 @@ fn get_names(
 }
 
 #[test]
-fn names_test() {
+fn names_names_test() {
     let mut w1 = OSMWay::new(1234);
     let mut w2 = OSMWay::new(1234);
     let mut w3 = OSMWay::new(1234);
@@ -283,7 +283,7 @@ fn names_test() {
 }
 
 #[test]
-fn tagged_names_test() {
+fn names_tagged_names_test() {
     use PronunciationAlphabet as PA;
     let mut w1 = OSMWay::new(1234);
     let mut w2 = OSMWay::new(1234);

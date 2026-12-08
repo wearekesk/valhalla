@@ -440,7 +440,7 @@ fn astar_bss_test_max_reserved_labels_count() {
 
 #[test]
 #[ignore = "needs utrecht fixture (xtask fixtures)"]
-fn standalone_utrecht_multi_modal_astar() {
+fn standalone_utrecht_multi_modal_a_star() {
     let request = r#"{"locations": [{"lat": 52.105031, "lon": 5.077844}, {"lat": 52.0942903,
       "lon": 5.1300778}], "costing": "auto_pedestrian", "format": "pbf"}"#;
     let r = fixture_route("utrecht_tiles", request);

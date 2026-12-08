@@ -14,7 +14,7 @@ use common::{create_tiles, data_dir, path_str, tile_bytes, write_raw};
 use skadi::{Sample, get_hgt_file_name, get_no_data_value};
 
 #[test]
-fn no_data() {
+fn sample_no_data() {
     // check the no data value
     let s = Sample::new("test/data/this_is_not_a_directory");
     assert_eq!(
@@ -37,7 +37,7 @@ fn no_data() {
 }
 
 #[test]
-fn create_tile() {
+fn sample_create_tile() {
     let dir = tempfile::tempdir().unwrap();
     create_tiles(dir.path());
     let raw = fs::read(dir.path().join("sample/N40/N40W077.hgt")).unwrap();
@@ -105,17 +105,17 @@ fn check_get(location: &Path) {
 }
 
 #[test]
-fn get() {
+fn sample_get() {
     check_get(&data_dir().join("sample"));
 }
 
 #[test]
-fn getgz() {
+fn sample_getgz() {
     check_get(&data_dir().join("samplegz"));
 }
 
 #[test]
-fn getlz4() {
+fn sample_getlz4() {
     check_get(&data_dir().join("samplelz4"));
 }
 
@@ -137,7 +137,7 @@ fn testable_sample(dir: &str, blah: &Path) -> Sample {
 }
 
 #[test]
-fn edges() {
+fn sample_edges() {
     let dir = tempfile::tempdir().unwrap();
     let s = testable_sample("", &dir.path().join("blah.hgt"));
 
@@ -156,7 +156,7 @@ fn edges() {
 }
 
 #[test]
-fn lazy_load() {
+fn sample_lazy_load() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().join("sample");
     // make sure there is no data there
@@ -181,7 +181,7 @@ fn lazy_load() {
 }
 
 #[test]
-fn hgt_file_name() {
+fn sample_hgt_file_name() {
     // a mix of coordinates in each hemisphere and indices above and below 32767
     let long_island_index = Sample::get_tile_index(&midgard::PointLL::new(-73.512_143, 40.646_556));
     assert_eq!(get_hgt_file_name(long_island_index), "/N40/N40W074.hgt");
@@ -200,7 +200,7 @@ fn hgt_file_name() {
 }
 
 #[test]
-fn store() {
+fn sample_store() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().join("sample");
     // create tiles

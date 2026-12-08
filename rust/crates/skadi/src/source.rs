@@ -191,7 +191,7 @@ impl DirHgtSource {
         if usize::from(index) >= TILE_COUNT {
             return (false, None);
         }
-        if !save(&fpath, raw_data) {
+        if !midgard::filesystem_utils::save(&fpath, raw_data) {
             return (false, None);
         }
         let Some(path) = fpath.to_str() else {
@@ -258,40 +258,4 @@ fn walk(dir: &Path, files: &mut Vec<PathBuf>) {
             files.push(path);
         }
     }
-}
-
-/// Mirrors `filesystem_utils::save`: writes to a temporary sibling, then renames into place.
-fn save(fpath: &Path, data: &[u8]) -> bool {
-    if fpath.as_os_str().is_empty() {
-        return false;
-    }
-    let Some(dir) = fpath.parent() else {
-        return false;
-    };
-    if (!dir.exists() && fs::create_dir_all(dir).is_err()) || !dir.is_dir() {
-        return false;
-    }
-
-    let mut tmp = fpath.as_os_str().to_owned();
-    loop {
-        let nanos = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |d| d.as_nanos());
-        let mut candidate = tmp.clone();
-        candidate.push(format!(".tmp_{:?}_{nanos}", std::thread::current().id()));
-        if !Path::new(&candidate).exists() {
-            tmp = candidate;
-            break;
-        }
-    }
-    let tmp = PathBuf::from(tmp);
-    if fs::write(&tmp, data).is_err() {
-        let _ = fs::remove_file(&tmp);
-        return false;
-    }
-    if fs::rename(&tmp, fpath).is_err() {
-        let _ = fs::remove_file(&tmp);
-        return false;
-    }
-    true
 }

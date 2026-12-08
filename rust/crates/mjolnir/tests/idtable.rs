@@ -8,7 +8,7 @@ use mjolnir::idtable::UnorderedIdTable;
 const K_TABLE_SIZE: u64 = 40000;
 
 #[test]
-fn set_get() {
+fn unordered_id_table_set_get() {
     let mut t = UnorderedIdTable::new(K_TABLE_SIZE);
 
     // set them all and check them all
@@ -24,7 +24,7 @@ fn set_get() {
 }
 
 #[test]
-fn random() {
+fn unordered_id_table_random() {
     // randomly set and then go get some (a fixed-seed LCG stands in for rand())
     let mut seed: u64 = 1;
     let mut rand = || {
@@ -49,7 +49,7 @@ fn random() {
 }
 
 #[test]
-fn serialize_deserialize() {
+fn unordered_id_table_serialize_deserialize() {
     let node_count: u64 = 1000;
 
     let mut a = UnorderedIdTable::new(node_count);

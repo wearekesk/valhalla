@@ -252,25 +252,25 @@ fn test(sources: &[(f64, f64)], targets: &[(f64, f64)]) {
 
 #[test]
 #[ignore = "needs paris_bss_tiles fixture (xtask fixtures)"]
-fn matrix_bss_one_to_many() {
+fn matrix_bss_test_one_to_many() {
     test(&SOURCES[..1], &TARGETS);
 }
 
 #[test]
 #[ignore = "needs paris_bss_tiles fixture (xtask fixtures)"]
-fn matrix_bss_many_to_one() {
+fn matrix_bss_test_many_to_one() {
     test(&SOURCES, &TARGETS[..1]);
 }
 
 #[test]
 #[ignore = "needs paris_bss_tiles fixture (xtask fixtures)"]
-fn matrix_bss_many_to_many() {
+fn matrix_bss_test_many_to_many() {
     test(&SOURCES, &TARGETS);
 }
 
 /// Disabled upstream: the reverse matrix tree is not the same as the forward route tree.
 #[test]
 #[ignore = "DISABLED upstream; needs paris_bss_tiles fixture (xtask fixtures)"]
-fn matrix_bss_many_to_many_more_sources() {
+fn matrix_bss_test_disabled_many_to_many_more_sources() {
     test(&SOURCES, &TARGETS[..3]);
 }

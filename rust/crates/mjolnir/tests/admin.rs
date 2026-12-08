@@ -39,7 +39,7 @@ fn admin_create() {
 }
 
 #[test]
-fn admin_create_3_char_state_iso() {
+fn admin_create3_char_state_iso() {
     let ai = Admin::new(5, 6, "GB", "WLS");
     assert_eq!(ai.state_iso(), "WLS");
 }

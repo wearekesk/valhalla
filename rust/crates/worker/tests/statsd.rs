@@ -55,7 +55,7 @@ impl TestWorker {
 }
 
 #[test]
-fn errors_and_warnings() {
+fn statsd_errors_and_warnings() {
     let server = UdpSocket::bind("127.0.0.1:0").unwrap();
     server
         .set_read_timeout(Some(Duration::from_secs(10)))

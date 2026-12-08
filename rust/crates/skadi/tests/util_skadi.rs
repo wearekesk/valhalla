@@ -4,7 +4,7 @@ use skadi::{energy_weighting, get_no_data_value, weighted_grade};
 
 #[test]
 #[allow(clippy::float_cmp)]
-fn grade() {
+fn util_skadi_grade() {
     // we'll do a series of hundred percent grades up and down
     let mut down_grade = -100.0;
     let down_weight = energy_weighting(&mut down_grade);

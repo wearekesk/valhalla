@@ -113,7 +113,7 @@ fn from_request(hl_values: &[(u32, Option<f32>)], pbf: bool) {
 }
 
 #[test]
-fn from_request_pbf_request() {
+fn test_hierarchy_limits_from_request() {
     from_request(&[(12, Some(12.)), (23, Some(23.)), (24, Some(24.))], true);
     from_request(&[(12, Some(12.)), (23, Some(23.)), (24, Some(24.))], false);
     from_request(&[(7, Some(35.)), (11, Some(39.)), (20, Some(45.))], true);

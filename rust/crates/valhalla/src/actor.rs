@@ -186,8 +186,19 @@ impl Actor {
     /// service calls this after `ParseApi(http_request)`.
     ///
     /// # Errors
-    /// The workers' and serializers' errors; `106` when the request has no valid action.
+    /// The workers' and serializers' errors; `106` when the request has no valid action; a
+    /// `valhalla_exception_t` the reader raised while loading a tile (446 when the remote
+    /// tileset changed), which C++ throws out of the request.
     pub fn run(&mut self, api: &mut Api) -> Result<Vec<u8>, ValhallaError> {
+        let _ = graph_reader::take_last_error();
+        let result = self.run_action(api);
+        match graph_reader::take_last_error() {
+            Some(graph_reader::ReaderError::Valhalla(e)) => Err(e),
+            _ => result,
+        }
+    }
+
+    fn run_action(&mut self, api: &mut Api) -> Result<Vec<u8>, ValhallaError> {
         let action = api.options.as_ref().map_or(0, |o| o.action);
         match Action::try_from(action) {
             Ok(Action::Route) => {

@@ -47,3 +47,5 @@ spade = "2.15"
 [dev-dependencies]
 rayon = "1.12"
 tempfile.workspace = true
+# elevation_builder downloads its source pbf over http
+tile-store = { path = "../tile-store", features = ["http"] }

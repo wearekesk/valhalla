@@ -61,7 +61,7 @@ fn basic_json() {
 
 /// `Actor.Basic` on the protobuf instead of the json.
 #[test]
-fn basic() {
+fn actor_basic() {
     let mut actor = actor();
     let mut api = Api::default();
     actor.route(ROUTE, None, Some(&mut api)).unwrap();
@@ -115,7 +115,7 @@ fn interrupting() -> (thor::pathalgorithm::InterruptFn, Arc<AtomicUsize>) {
 }
 
 #[test]
-fn route() {
+fn actor_route() {
     let mut actor = actor();
     let (interrupt, calls) = interrupting();
     let e = actor.route(ROUTE, Some(interrupt), None).unwrap_err();
@@ -124,7 +124,7 @@ fn route() {
 }
 
 #[test]
-fn trace_attributes() {
+fn actor_trace_attributes() {
     let mut actor = actor();
     let (interrupt, calls) = interrupting();
     assert!(
@@ -137,7 +137,7 @@ fn trace_attributes() {
 
 #[test]
 #[ignore = "needs the utrecht_tiles fixture (xtask fixtures)"]
-fn tile() {
+fn actor_tile() {
     let dir = fixture_dir("utrecht_tiles").expect("utrecht_tiles");
     let conf = make_config(dir.to_str().unwrap(), &[]);
     let mut actor = Actor::with_backend(&conf, None, Box::new(ProtoBackend), false).unwrap();
@@ -163,7 +163,7 @@ fn location(lat: f64, lng: f64) -> Location {
 /// `Actor.SupportedFormats`: every action accepts every format (unsupported ones fall back
 /// to json with a warning) from a protobuf request.
 #[test]
-fn supported_formats() {
+fn actor_supported_formats() {
     let loc1 = location(40.546115, -76.385076);
     let loc2 = location(40.544232, -76.385752);
 

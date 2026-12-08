@@ -841,7 +841,7 @@ fn hierarchy_test(costing_type: Type) {
 }
 
 #[test]
-fn test_disable_hierarchy() {
+fn hierarchy_test_test_disable_hierarchy() {
     for costing in [
         Type::Auto,
         Type::Bus,
@@ -855,51 +855,51 @@ fn test_disable_hierarchy() {
 }
 
 #[test]
-fn test_default_base_auto_cost_options() {
+fn parse_request_test_default_base_auto_cost_options() {
     for costing in get_base_auto_costing_list() {
         check_default_base_auto_cost_options(costing);
     }
 }
 
 #[test]
-fn test_default_motor_scooter_cost_options() {
+fn parse_request_test_default_motor_scooter_cost_options() {
     check_default_motor_scooter_cost_options(Type::MotorScooter);
 }
 
 #[test]
-fn test_default_motorcycle_cost_options() {
+fn parse_request_test_default_motorcycle_cost_options() {
     check_default_motorcycle_cost_options(Type::Motorcycle);
 }
 
 #[test]
-fn test_default_pedestrian_cost_options() {
+fn parse_request_test_default_pedestrian_cost_options() {
     check_default_pedestrian_cost_options(Type::Pedestrian);
 }
 
 #[test]
-fn test_default_bicycle_cost_options() {
+fn parse_request_test_default_bicycle_cost_options() {
     check_default_bicycle_cost_options(Type::Bicycle);
 }
 
 #[test]
-fn test_default_truck_cost_options() {
+fn parse_request_test_default_truck_cost_options() {
     check_default_truck_cost_options(Type::Truck);
 }
 
 #[test]
-fn test_default_transit_cost_options() {
+fn parse_request_test_default_transit_cost_options() {
     check_default_transit_cost_options(Type::Transit);
 }
 
 #[test]
-fn test_default_base_cost_options() {
+fn parse_request_test_default_base_cost_options() {
     for costing in get_all_motor_costings() {
         check_default_base_cost_options(costing);
     }
 }
 
 #[test]
-fn test_transport_type() {
+fn parse_request_test_transport_type() {
     let mut transport_type_key = "type";
 
     let mut costing = Type::Pedestrian;
@@ -922,7 +922,7 @@ fn test_transport_type() {
 }
 
 #[test]
-fn test_maneuver_penalty() {
+fn parse_request_test_maneuver_penalty() {
     let mut default_value = (kDefaultAuto_ManeuverPenalty) as f32;
     for costing in get_base_auto_costing_list() {
         test_maneuver_penalty_parsing(costing, default_value, default_value);
@@ -974,7 +974,7 @@ fn test_maneuver_penalty() {
 }
 
 #[test]
-fn test_destination_only_penalty() {
+fn parse_request_test_destination_only_penalty() {
     let mut default_value = (kDefaultAuto_DestinationOnlyPenalty) as f32;
     for costing in get_base_auto_costing_list() {
         test_destination_only_penalty_parsing(costing, default_value, default_value);
@@ -1010,7 +1010,7 @@ fn test_destination_only_penalty() {
 }
 
 #[test]
-fn test_gate_cost() {
+fn parse_request_test_gate_cost() {
     let mut default_value = (kDefaultAuto_GateCost) as f32;
     for costing in get_base_auto_costing_list() {
         test_gate_cost_parsing(costing, default_value, default_value);
@@ -1054,7 +1054,7 @@ fn test_gate_cost() {
 }
 
 #[test]
-fn test_gate_penalty() {
+fn parse_request_test_gate_penalty() {
     let mut default_value = (kDefaultAuto_GatePenalty) as f32;
     for costing in get_base_auto_costing_list() {
         test_gate_penalty_parsing(costing, default_value, default_value);
@@ -1106,7 +1106,7 @@ fn test_gate_penalty() {
 }
 
 #[test]
-fn test_private_access_penalty() {
+fn parse_request_test_private_access_penalty() {
     let mut default_value = (kDefaultAuto_PrivateAccessPenalty) as f32;
     for costing in get_base_auto_costing_list() {
         test_private_access_penalty_parsing(costing, default_value, default_value);
@@ -1150,7 +1150,7 @@ fn test_private_access_penalty() {
 }
 
 #[test]
-fn test_toll_booth_cost() {
+fn parse_request_test_toll_booth_cost() {
     let mut default_value = (kDefaultAuto_TollBoothCost) as f32;
     for costing in get_base_auto_costing_list() {
         test_toll_booth_cost_parsing(costing, default_value, default_value);
@@ -1178,7 +1178,7 @@ fn test_toll_booth_cost() {
 }
 
 #[test]
-fn test_toll_booth_penalty() {
+fn parse_request_test_toll_booth_penalty() {
     let mut default_value = (kDefaultAuto_TollBoothPenalty) as f32;
     for costing in get_base_auto_costing_list() {
         test_toll_booth_penalty_parsing(costing, default_value, default_value);
@@ -1206,7 +1206,7 @@ fn test_toll_booth_penalty() {
 }
 
 #[test]
-fn test_alley_penalty() {
+fn parse_request_test_alley_penalty() {
     let mut default_value = (kDefaultAuto_AlleyPenalty) as f32;
     for costing in get_base_auto_costing_list() {
         test_alley_penalty_parsing(costing, default_value, default_value);
@@ -1250,7 +1250,7 @@ fn test_alley_penalty() {
 }
 
 #[test]
-fn test_country_crossing_cost() {
+fn parse_request_test_country_crossing_cost() {
     let mut default_value = (kDefaultAuto_CountryCrossingCost) as f32;
     for costing in get_base_auto_costing_list() {
         test_country_crossing_cost_parsing(costing, default_value, default_value);
@@ -1302,7 +1302,7 @@ fn test_country_crossing_cost() {
 }
 
 #[test]
-fn test_country_crossing_penalty() {
+fn parse_request_test_country_crossing_penalty() {
     let mut default_value = (kDefaultAuto_CountryCrossingPenalty) as f32;
     for costing in get_base_auto_costing_list() {
         test_country_crossing_penalty_parsing(costing, default_value, default_value);
@@ -1352,7 +1352,7 @@ fn test_country_crossing_penalty() {
 }
 
 #[test]
-fn test_ferry_cost() {
+fn parse_request_test_ferry_cost() {
     let mut default_value = (kDefaultAuto_FerryCost) as f32;
     for costing in get_base_auto_costing_list() {
         test_ferry_cost_parsing(costing, default_value, default_value);
@@ -1396,7 +1396,7 @@ fn test_ferry_cost() {
 }
 
 #[test]
-fn test_use_ferry() {
+fn parse_request_test_use_ferry() {
     let mut default_value = (kDefaultAuto_UseFerry) as f32;
     for costing in get_base_auto_costing_list() {
         test_use_ferry_parsing(costing, default_value, default_value);
@@ -1440,7 +1440,7 @@ fn test_use_ferry() {
 }
 
 #[test]
-fn test_use_living_streets() {
+fn parse_request_test_use_living_streets() {
     let mut costing_with_defaults: Vec<(Type, f64)> = Vec::new();
     for costing in get_base_auto_costing_list() {
         costing_with_defaults.push((costing, kDefaultAuto_UseLivingStreets as f64));
@@ -1466,7 +1466,7 @@ fn test_use_living_streets() {
 }
 
 #[test]
-fn test_service_penalty() {
+fn parse_request_test_service_penalty() {
     let mut costing_with_defaults: Vec<(Type, f64)> = Vec::new();
     for costing in get_base_auto_costing_list() {
         costing_with_defaults.push((costing, kDefaultAuto_ServicePenalty as f64));
@@ -1492,7 +1492,7 @@ fn test_service_penalty() {
 }
 
 #[test]
-fn test_service_factor() {
+fn parse_request_test_service_factor() {
     let mut costing_with_defaults: Vec<(Type, f64)> = Vec::new();
     for costing in get_base_auto_costing_list() {
         costing_with_defaults.push((costing, kDefaultAuto_ServiceFactor as f64));
@@ -1517,7 +1517,7 @@ fn test_service_factor() {
 }
 
 #[test]
-fn test_closure_factor() {
+fn parse_request_test_closure_factor() {
     for costing in get_all_motor_costings() {
         test_closure_factor_parsing(costing, 0.0f32, kDefaultClosureFactor);
         test_closure_factor_parsing(costing, 1.0f32, 1.0f32);
@@ -1529,7 +1529,7 @@ fn test_closure_factor() {
 }
 
 #[test]
-fn test_use_highways() {
+fn parse_request_test_use_highways() {
     let mut default_value = (kDefaultAuto_UseHighways) as f32;
     for costing in get_base_auto_costing_list() {
         test_use_highways_parsing(costing, default_value, default_value);
@@ -1549,7 +1549,7 @@ fn test_use_highways() {
 }
 
 #[test]
-fn test_use_tolls() {
+fn parse_request_test_use_tolls() {
     let mut default_value = (kDefaultAuto_UseTolls) as f32;
     for costing in get_base_auto_costing_list() {
         test_use_tolls_parsing(costing, default_value, default_value);
@@ -1569,7 +1569,7 @@ fn test_use_tolls() {
 }
 
 #[test]
-fn test_use_tracks() {
+fn parse_request_test_use_tracks() {
     let mut costing_with_defaults: Vec<(Type, f64)> = Vec::new();
     for costing in get_base_auto_costing_list() {
         costing_with_defaults.push((costing, kDefaultTruck_UseTracks as f64));
@@ -1588,7 +1588,7 @@ fn test_use_tracks() {
 }
 
 #[test]
-fn test_use_hills() {
+fn parse_request_test_use_hills() {
     let mut costing = Type::MotorScooter;
     let mut default_value = (kDefaultMotorScooter_UseHills) as f32;
     test_use_hills_parsing(costing, default_value, default_value);
@@ -1607,7 +1607,7 @@ fn test_use_hills() {
 }
 
 #[test]
-fn test_use_primary() {
+fn parse_request_test_use_primary() {
     let mut costing = Type::MotorScooter;
     let mut default_value = (kDefaultMotorScooter_UsePrimary) as f32;
     test_use_primary_parsing(costing, default_value, default_value);
@@ -1618,7 +1618,7 @@ fn test_use_primary() {
 }
 
 #[test]
-fn test_top_speed() {
+fn parse_request_test_top_speed() {
     let mut costing = Type::MotorScooter;
     let mut default_value = (kDefaultMotorScooter_TopSpeed) as f32;
     test_top_speed_parsing(costing, default_value, default_value);
@@ -1629,7 +1629,7 @@ fn test_top_speed() {
 }
 
 #[test]
-fn test_use_trails() {
+fn parse_request_test_use_trails() {
     let mut costing = Type::Motorcycle;
     let mut default_value = (kDefaultMotorcycle_UseTrails) as f32;
     test_use_trails_parsing(costing, default_value, default_value);
@@ -1640,7 +1640,7 @@ fn test_use_trails() {
 }
 
 #[test]
-fn test_max_distance() {
+fn parse_request_test_max_distance() {
     let mut costing = Type::Pedestrian;
 
     let mut transport_type = "foot";
@@ -1657,7 +1657,7 @@ fn test_max_distance() {
 }
 
 #[test]
-fn test_walking_speed() {
+fn parse_request_test_walking_speed() {
     let mut costing = Type::Pedestrian;
 
     let mut transport_type = "foot";
@@ -1678,7 +1678,7 @@ fn test_walking_speed() {
 }
 
 #[test]
-fn test_step_penalty() {
+fn parse_request_test_step_penalty() {
     let mut costing = Type::Pedestrian;
 
     let mut transport_type = "foot";
@@ -1699,7 +1699,7 @@ fn test_step_penalty() {
 }
 
 #[test]
-fn test_max_grade() {
+fn parse_request_test_max_grade() {
     let mut costing = Type::Pedestrian;
 
     let mut transport_type = "foot";
@@ -1717,7 +1717,7 @@ fn test_max_grade() {
 }
 
 #[test]
-fn test_max_hiking_difficulty() {
+fn parse_request_test_max_hiking_difficulty() {
     let mut costing = Type::Pedestrian;
     let mut default_value = (kDefaultPedestrian_MaxHikingDifficulty) as f32;
     test_max_hiking_difficulty_parsing(costing, default_value, default_value);
@@ -1726,7 +1726,7 @@ fn test_max_hiking_difficulty() {
 }
 
 #[test]
-fn test_mode_factor() {
+fn parse_request_test_mode_factor() {
     let mut costing = Type::Pedestrian;
     let mut default_value = (kDefaultPedestrian_ModeFactor) as f32;
     test_mode_factor_parsing(costing, default_value, default_value);
@@ -1744,7 +1744,7 @@ fn test_mode_factor() {
 }
 
 #[test]
-fn test_walkway_factor() {
+fn parse_request_test_walkway_factor() {
     let mut costing = Type::Pedestrian;
     let mut default_value = (kDefaultPedestrian_WalkwayFactor) as f32;
     test_walkway_factor_parsing(costing, default_value, default_value);
@@ -1755,7 +1755,7 @@ fn test_walkway_factor() {
 }
 
 #[test]
-fn test_sidewalk_factor() {
+fn parse_request_test_sidewalk_factor() {
     let mut costing = Type::Pedestrian;
     let mut default_value = (kDefaultPedestrian_SideWalkFactor) as f32;
     test_sidewalk_factor_parsing(costing, default_value, default_value);
@@ -1766,7 +1766,7 @@ fn test_sidewalk_factor() {
 }
 
 #[test]
-fn test_alley_factor() {
+fn parse_request_test_alley_factor() {
     let mut costing = Type::Pedestrian;
     let mut default_value = (kDefaultPedestrian_AlleyFactor) as f32;
     test_alley_factor_parsing(costing, default_value, default_value);
@@ -1777,7 +1777,7 @@ fn test_alley_factor() {
 }
 
 #[test]
-fn test_driveway_factor() {
+fn parse_request_test_driveway_factor() {
     let mut costing = Type::Pedestrian;
     let mut default_value = (kDefaultPedestrian_DrivewayFactor) as f32;
     test_driveway_factor_parsing(costing, default_value, default_value);
@@ -1788,7 +1788,7 @@ fn test_driveway_factor() {
 }
 
 #[test]
-fn test_transit_start_end_max_distance() {
+fn parse_request_test_transit_start_end_max_distance() {
     let mut costing = Type::Pedestrian;
     let mut default_value = (kDefaultPedestrian_TransitStartEndMaxDistance) as f32;
     test_transit_start_end_max_distance_parsing(costing, default_value, default_value);
@@ -1797,7 +1797,7 @@ fn test_transit_start_end_max_distance() {
 }
 
 #[test]
-fn test_transit_transfer_max_distance() {
+fn parse_request_test_transit_transfer_max_distance() {
     let mut costing = Type::Pedestrian;
     let mut default_value = (kDefaultPedestrian_TransitTransferMaxDistance) as f32;
     test_transit_transfer_max_distance_parsing(costing, default_value, default_value);
@@ -1806,7 +1806,7 @@ fn test_transit_transfer_max_distance() {
 }
 
 #[test]
-fn test_use_roads() {
+fn parse_request_test_use_roads() {
     let mut costing = Type::Bicycle;
     let mut default_value = (kDefaultBicycle_UseRoad) as f32;
     test_use_roads_parsing(costing, default_value, default_value);
@@ -1817,7 +1817,7 @@ fn test_use_roads() {
 }
 
 #[test]
-fn test_avoid_bad_surfaces() {
+fn parse_request_test_avoid_bad_surfaces() {
     let mut costing = Type::Bicycle;
     let mut default_value = (kDefaultBicycle_AvoidBadSurfaces) as f32;
     test_avoid_bad_surfaces_parsing(costing, default_value, default_value);
@@ -1828,7 +1828,7 @@ fn test_avoid_bad_surfaces() {
 }
 
 #[test]
-fn test_steps_factor() {
+fn parse_request_test_steps_factor() {
     let mut costing = Type::Bicycle;
     let mut default_value = (kDefaultBicycle_StepsFactor) as f32;
     test_steps_factor_parsing(costing, default_value, default_value);
@@ -1841,7 +1841,7 @@ fn test_steps_factor() {
 }
 
 #[test]
-fn test_cycling_speed() {
+fn parse_request_test_cycling_speed() {
     let mut costing = Type::Bicycle;
 
     let mut transport_type = "road";
@@ -1878,7 +1878,7 @@ fn test_cycling_speed() {
 }
 
 #[test]
-fn test_low_class_penalty() {
+fn parse_request_test_low_class_penalty() {
     let mut costing = Type::Truck;
     let mut default_value = (kDefaultTruck_LowClassPenalty) as f32;
     test_low_class_penalty_parsing(costing, default_value, default_value);
@@ -1889,7 +1889,7 @@ fn test_low_class_penalty() {
 }
 
 #[test]
-fn test_weight() {
+fn parse_request_test_weight() {
     let mut costing = Type::Truck;
     let mut default_value = (kDefaultTruck_TruckWeight) as f32;
     test_weight_parsing(costing, default_value, default_value);
@@ -1900,7 +1900,7 @@ fn test_weight() {
 }
 
 #[test]
-fn test_axle_load() {
+fn parse_request_test_axle_load() {
     let mut costing = Type::Truck;
     let mut default_value = (kDefaultTruck_TruckAxleLoad) as f32;
     test_axle_load_parsing(costing, default_value, default_value);
@@ -1911,7 +1911,7 @@ fn test_axle_load() {
 }
 
 #[test]
-fn test_axle_count() {
+fn parse_request_test_axle_count() {
     let mut costing = Type::Truck;
     let mut default_value = (kDefaultTruck_TruckAxles) as u32;
     test_axle_count_parsing(costing, default_value, default_value);
@@ -1921,7 +1921,7 @@ fn test_axle_count() {
 }
 
 #[test]
-fn test_height() {
+fn parse_request_test_height() {
     let mut costing = Type::Truck;
     let mut default_value = (kDefaultTruck_TruckHeight) as f32;
     test_height_parsing(costing, default_value, default_value);
@@ -1932,7 +1932,7 @@ fn test_height() {
 }
 
 #[test]
-fn test_width() {
+fn parse_request_test_width() {
     let mut costing = Type::Truck;
     let mut default_value = (kDefaultTruck_TruckWidth) as f32;
     test_width_parsing(costing, default_value, default_value);
@@ -1943,7 +1943,7 @@ fn test_width() {
 }
 
 #[test]
-fn test_length() {
+fn parse_request_test_length() {
     let mut costing = Type::Truck;
     let mut default_value = (kDefaultTruck_TruckLength) as f32;
     test_length_parsing(costing, default_value, default_value);
@@ -1954,7 +1954,7 @@ fn test_length() {
 }
 
 #[test]
-fn test_hazmat() {
+fn parse_request_test_hazmat() {
     let mut costing = Type::Truck;
     let default_value = false;
     test_hazmat_parsing(costing, default_value, default_value);
@@ -1963,7 +1963,7 @@ fn test_hazmat() {
 }
 
 #[test]
-fn test_wheelchair() {
+fn parse_request_test_wheelchair() {
     let mut costing = Type::Transit;
     let default_value = false;
     test_wheelchair_parsing(costing, default_value, default_value);
@@ -1972,7 +1972,7 @@ fn test_wheelchair() {
 }
 
 #[test]
-fn test_bicycle() {
+fn parse_request_test_bicycle() {
     let mut costing = Type::Transit;
     let default_value = false;
     test_bicycle_parsing(costing, default_value, default_value);
@@ -1981,7 +1981,7 @@ fn test_bicycle() {
 }
 
 #[test]
-fn test_use_bus() {
+fn parse_request_test_use_bus() {
     let mut costing = Type::Transit;
     let mut default_value = (kDefaultTransit_UseBus) as f32;
     test_use_bus_parsing(costing, default_value, default_value);
@@ -1992,7 +1992,7 @@ fn test_use_bus() {
 }
 
 #[test]
-fn test_use_rail() {
+fn parse_request_test_use_rail() {
     let mut costing = Type::Transit;
     let mut default_value = (kDefaultTransit_UseRail) as f32;
     test_use_rail_parsing(costing, default_value, default_value);
@@ -2003,7 +2003,7 @@ fn test_use_rail() {
 }
 
 #[test]
-fn test_use_transfers() {
+fn parse_request_test_use_transfers() {
     let mut costing = Type::Transit;
     let mut default_value = (kDefaultTransit_UseTransfers) as f32;
     test_use_transfers_parsing(costing, default_value, default_value);
@@ -2014,7 +2014,7 @@ fn test_use_transfers() {
 }
 
 #[test]
-fn test_transfer_cost() {
+fn parse_request_test_transfer_cost() {
     let mut costing = Type::Transit;
     let mut default_value = (kDefaultTransit_TransferCost) as f32;
     test_transfer_cost_parsing(costing, default_value, default_value);
@@ -2025,7 +2025,7 @@ fn test_transfer_cost() {
 }
 
 #[test]
-fn test_transfer_penalty() {
+fn parse_request_test_transfer_penalty() {
     let mut costing = Type::Transit;
     let mut default_value = (kDefaultTransit_TransferPenalty) as f32;
     test_transfer_penalty_parsing(costing, default_value, default_value);
@@ -2036,7 +2036,7 @@ fn test_transfer_penalty() {
 }
 
 #[test]
-fn test_stops_transit_filter() {
+fn parse_request_test_stops_transit_filter() {
     let mut costing = Type::Transit;
 
     let mut filter_action = FilterAction::Exclude;
@@ -2049,7 +2049,7 @@ fn test_stops_transit_filter() {
 }
 
 #[test]
-fn test_routes_transit_filter() {
+fn parse_request_test_routes_transit_filter() {
     let mut costing = Type::Transit;
 
     let mut filter_action = FilterAction::Exclude;
@@ -2062,7 +2062,7 @@ fn test_routes_transit_filter() {
 }
 
 #[test]
-fn test_operators_transit_filter() {
+fn parse_request_test_operators_transit_filter() {
     let mut costing = Type::Transit;
 
     let mut filter_action = FilterAction::Exclude;

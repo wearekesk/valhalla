@@ -964,7 +964,7 @@ mod tests {
 
     #[test]
     #[allow(clippy::too_many_lines)]
-    fn test_bicycle_cost_params() {
+    fn bicycle_cost_test_bicycle_cost_params() {
         let defaults = base_cost_opts_config();
 
         // maneuver_penalty

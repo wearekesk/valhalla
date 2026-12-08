@@ -55,7 +55,7 @@ fn assert_near(a: f64, b: f64, tol: f64) {
 }
 
 #[test]
-fn openlr_road_class_to_fow() {
+fn open_lr_road_class_to_fow() {
     let mut leg = create_leg(&[PointLL::new(0.0, 0.0), PointLL::new(1.0, 1.0)]);
     let edge = leg.node[0].edge.as_mut().unwrap();
     edge.roundabout = true;
@@ -79,7 +79,7 @@ fn check_two_points(points: &[PointLL]) {
 }
 
 #[test]
-fn openlr_openlr_edges() {
+fn open_lr_openlr_edges() {
     check_two_points(&[
         PointLL::new(5.085_312_21, 52.093_856_3),
         PointLL::new(5.086_586_7, 52.093_021_1),
@@ -87,7 +87,7 @@ fn openlr_openlr_edges() {
 }
 
 #[test]
-fn openlr_openlr_edges_duplicate() {
+fn open_lr_openlr_edges_duplicate() {
     check_two_points(&[
         PointLL::new(5.085_312_21, 52.093_856_3),
         PointLL::new(5.085_312_21, 52.093_856_3),

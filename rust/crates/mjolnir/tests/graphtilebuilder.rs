@@ -200,14 +200,12 @@ fn add_bin_test(build_bounding_circles: bool) {
     }
 }
 
+// INSTANTIATE_TEST_SUITE_P(With_Without_BoundingCircles, AddBinTest, Values(false, true))
 #[test]
-fn with_without_bounding_circles_add_bin_test_test_add_bins_false() {
-    add_bin_test(false);
-}
-
-#[test]
-fn with_without_bounding_circles_add_bin_test_test_add_bins_true() {
-    add_bin_test(true);
+fn add_bin_test_test_add_bins() {
+    for build_bounding_circles in [false, true] {
+        add_bin_test(build_bounding_circles);
+    }
 }
 
 fn base_tile_with_edges(dir: &Path, count: u32, names: impl Fn(u32) -> (u64, f32, u32, u32, Vec<PointLL>, String)) {

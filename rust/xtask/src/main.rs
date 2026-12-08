@@ -2,6 +2,8 @@
 //!
 //! `gurka-inventory [--summary] [--check]` lists the C++ gurka tests without a Rust port.
 //!
+//! `unit-inventory [--summary] [--check]` does the same for the C++ unit tests.
+//!
 //! `fixtures [name...]` reproduces the fixture targets of `test/CMakeLists.txt` with the Rust
 //! tools. The output root plays the role of `CMAKE_BINARY_DIR` (default `rust/target/fixtures`,
 //! override with `VALHALLA_FIXTURES_DIR`), so tiles land in `<root>/test/data/<name>_tiles`.
@@ -19,6 +21,7 @@
 mod ci;
 mod determinism;
 mod gurka_inventory;
+mod unit_inventory;
 mod upstream_drift;
 
 use std::path::{Path, PathBuf};
@@ -307,12 +310,17 @@ fn main() -> std::process::ExitCode {
             .canonicalize()
             .map_err(|e| e.to_string())
             .and_then(|source| gurka_inventory::run(&source, &args[1..])),
+        Some("unit-inventory") => Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../..")
+            .canonicalize()
+            .map_err(|e| e.to_string())
+            .and_then(|source| unit_inventory::run(&source, &args[1..])),
         Some("determinism") => determinism::run(&args[1..]),
         Some("no-sys") => rust_dir().and_then(|r| ci::no_sys(&r)),
         Some("stub-gate") => rust_dir().and_then(|r| ci::stub_gate(&r)),
         Some("ignored-filter") => rust_dir().and_then(|r| ci::ignored_filter(&r)),
         Some("upstream-drift") => rust_dir().and_then(|r| upstream_drift::run(&r.join(".."), &args[1..])),
-        _ => Err("usage: cargo xtask fixtures [fixture...] | gurka-inventory [--summary] [--check] \
+        _ => Err("usage: cargo xtask fixtures [fixture...] | gurka-inventory | unit-inventory [--summary] [--check] \
                   | determinism [--threads N] | no-sys | stub-gate | ignored-filter \
                   | upstream-drift [--against <ref>] [--base <rev>]"
             .into()),

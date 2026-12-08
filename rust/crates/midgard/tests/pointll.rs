@@ -40,7 +40,7 @@ fn assert_pointll_equal(a: PointLL, b: PointLL) {
 }
 
 #[test]
-fn pointll_test_invalid() {
+fn point_ll_test_invalid() {
     let mut p = PointLL::default();
     assert!(
         !p.is_valid(),
@@ -53,7 +53,7 @@ fn pointll_test_invalid() {
 }
 
 #[test]
-fn pointll_test_constructor() {
+fn point_ll_test_constructor() {
     let p = ll(1.0, 2.0);
     assert_eq!(p.x(), 1.0);
     assert_eq!(p.y(), 2.0);
@@ -76,7 +76,7 @@ fn pts(v: &[(f64, f64)]) -> Vec<PointLL> {
 }
 
 #[test]
-fn pointll_test_heading_along_polyline() {
+fn point_ll_test_heading_along_polyline() {
     let empty: Vec<PointLL> = Vec::new();
     expect_near(PointLL::heading_along_polyline(&empty, 30.0), 0.0, 1.0);
 
@@ -172,7 +172,7 @@ fn pointll_test_heading_along_polyline() {
 }
 
 #[test]
-fn pointll_test_heading_at_end_of_polyline() {
+fn point_ll_test_heading_at_end_of_polyline() {
     let empty: Vec<PointLL> = Vec::new();
     expect_near(PointLL::heading_at_end_of_polyline(&empty, 30.0), 0.0, 1.0);
 
@@ -268,7 +268,7 @@ fn pointll_test_heading_at_end_of_polyline() {
 }
 
 #[test]
-fn pointll_test_heading_precision() {
+fn point_ll_test_heading_precision() {
     let actual = ll(11.6057196, 48.1032867).heading(&ll(11.6056538, 48.1035118));
     let expected = 348.954542;
     expect_near(actual, expected, 0.000001);
@@ -331,7 +331,7 @@ fn try_closest_point_no_distance(
 }
 
 #[test]
-fn pointll_test_closest_point() {
+fn point_ll_test_closest_point() {
     // Test no points
     try_closest_point(
         Vec::new(),
@@ -468,7 +468,7 @@ fn pointll_test_closest_point() {
 }
 
 #[test]
-fn pointll_test_within_convex_polygon() {
+fn point_ll_test_within_convex_polygon() {
     let poly = vec![
         ll(2.0, 2.0),
         ll(0.0, 4.0),
@@ -492,7 +492,7 @@ fn pointll_test_within_convex_polygon() {
 }
 
 #[test]
-fn pointll_test_mid_point() {
+fn point_ll_test_mid_point() {
     // lines of longitude are geodesics
     let mid = ll(0.0, 90.0).midpoint(&ll(0.0, 0.0));
     assert_pointll_equal(mid, ll(0.0, 45.0));
@@ -533,7 +533,7 @@ fn pointll_test_mid_point() {
 }
 
 #[test]
-fn pointll_test_distance() {
+fn point_ll_test_distance() {
     let d = ll(-90.0, 0.0).distance(&ll(90.0, 0.0));
     assert_eq!(
         d,
