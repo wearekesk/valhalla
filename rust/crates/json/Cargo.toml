@@ -17,6 +17,7 @@ name = "json"
 workspace = true
 
 [dependencies]
+serde.workspace = true
+serde_json.workspace = true
 
 [dev-dependencies]
-serde_json.workspace = true

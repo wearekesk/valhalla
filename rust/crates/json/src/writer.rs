@@ -1,6 +1,8 @@
 //! rapidjson `Writer<StringBuffer>` (compact, UTF-8 in and out, default write flags) and
 //! Valhalla's `writer_wrapper_t` from `baldr/rapidjson_utils.h`.
 
+use serde_json::ser::{CharEscape, Formatter, Serializer};
+
 use crate::dtoa::{DEFAULT_MAX_DECIMAL_PLACES, write_dtoa};
 
 /// `kWriteNanAndInfFlag`: emit `NaN` / `Infinity` / `-Infinity` instead of failing.
@@ -30,6 +32,40 @@ impl Default for Writer {
 }
 
 const HEX_DIGITS: &[u8; 16] = b"0123456789ABCDEF";
+
+/// `serde_json`'s compact output with rapidjson's upper-case `\u00XX` control escapes.
+struct RapidjsonEscapes;
+
+impl Formatter for RapidjsonEscapes {
+    fn write_char_escape<W: ?Sized + std::io::Write>(
+        &mut self,
+        writer: &mut W,
+        char_escape: CharEscape,
+    ) -> std::io::Result<()> {
+        let s: &[u8] = match char_escape {
+            CharEscape::Quote => b"\\\"",
+            CharEscape::ReverseSolidus => b"\\\\",
+            CharEscape::Solidus => b"\\/",
+            CharEscape::Backspace => b"\\b",
+            CharEscape::FormFeed => b"\\f",
+            CharEscape::LineFeed => b"\\n",
+            CharEscape::CarriageReturn => b"\\r",
+            CharEscape::Tab => b"\\t",
+            CharEscape::AsciiControl(b) => {
+                let esc = [
+                    b'\\',
+                    b'u',
+                    b'0',
+                    b'0',
+                    HEX_DIGITS[usize::from(b >> 4)],
+                    HEX_DIGITS[usize::from(b & 0xF)],
+                ];
+                return writer.write_all(&esc);
+            }
+        };
+        writer.write_all(s)
+    }
+}
 
 impl Writer {
     #[must_use]
@@ -125,14 +161,20 @@ impl Writer {
 
     pub fn int64(&mut self, i: i64) -> bool {
         self.prefix();
-        self.out.push_str(&i.to_string());
-        true
+        self.serialize(&i)
     }
 
     pub fn uint64(&mut self, u: u64) -> bool {
         self.prefix();
-        self.out.push_str(&u.to_string());
-        true
+        self.serialize(&u)
+    }
+
+    /// Writes one scalar through `serde_json` (itoa integers, table-driven string escaping).
+    fn serialize<T: serde::Serialize + ?Sized>(&mut self, v: &T) -> bool {
+        // SAFETY: serde_json writes only valid UTF-8 (escaped input strings and ASCII).
+        let out = unsafe { self.out.as_mut_vec() };
+        v.serialize(&mut Serializer::with_formatter(out, RapidjsonEscapes))
+            .is_ok()
     }
 
     /// Without a NaN/Inf flag a NaN/Inf writes only the separator and returns false, exactly like
@@ -162,28 +204,7 @@ impl Writer {
 
     pub fn string(&mut self, s: &str) -> bool {
         self.prefix();
-        self.out.reserve(s.len() + 2);
-        self.out.push('"');
-        for c in s.chars() {
-            match c {
-                '"' => self.out.push_str("\\\""),
-                '\\' => self.out.push_str("\\\\"),
-                '\u{08}' => self.out.push_str("\\b"),
-                '\t' => self.out.push_str("\\t"),
-                '\n' => self.out.push_str("\\n"),
-                '\u{0C}' => self.out.push_str("\\f"),
-                '\r' => self.out.push_str("\\r"),
-                c if (c as u32) < 0x20 => {
-                    let b = c as usize;
-                    self.out.push_str("\\u00");
-                    self.out.push(char::from(HEX_DIGITS[b >> 4]));
-                    self.out.push(char::from(HEX_DIGITS[b & 0xF]));
-                }
-                c => self.out.push(c),
-            }
-        }
-        self.out.push('"');
-        true
+        self.serialize(s)
     }
 
     pub fn key(&mut self, s: &str) -> bool {

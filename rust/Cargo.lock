@@ -4276,6 +4276,7 @@ name = "valhalla-cli"
 version = "0.1.0"
 dependencies = [
  "clap",
+ "rayon",
  "reqwest",
  "rustls",
  "serde_json",
@@ -4331,6 +4332,7 @@ dependencies = [
 name = "valhalla-json"
 version = "0.1.0"
 dependencies = [
+ "serde",
  "serde_json",
 ]
 
