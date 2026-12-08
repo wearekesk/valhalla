@@ -24,6 +24,7 @@ Tools:
 - Request harness: `cargo build --release -p valhalla --example perf_requests`.
   - `perf_requests actor CONFIG REQUESTS.jsonl N` times each request through `valhalla::Actor`: a cold run, then N warm runs. For routes it also counts edges touched as the number of features of a deduplicated `/expansion` of the same request.
   - `perf_requests http HOST:PORT REQUESTS.jsonl THREADS SECONDS` is a keep-alive HTTP/1.1 load generator against `valhalla_service CONFIG CONCURRENCY`.
+  - `perf_requests threads CONFIG REQUESTS.jsonl THREADS SECONDS [shared|own]` runs THREADS actors in a loop over one shared `GraphReader` or one reader each. It measures reader sharing without HTTP.
 - Profiling: macOS `sample` (no flamegraph, samply or Instruments CLI was installed).
 
 All benches read the utrecht fixture (`VALHALLA_FIXTURES_DIR/test/data/utrecht_tiles`).
@@ -253,6 +254,67 @@ it, a request costs about the same at every thread count. After the change, `Til
 fell to under 150 samples in the same 8-thread profile. What remains are first-touch lookups and
 the owning `TileEdge` handles that `GraphReader::directededge` / `get_opposing_edge*` return.
 
+### The HTTP request path
+
+The ~30 ms single-client latency in the table above was measured on **Netherlands** routes,
+whose actor time is 20–112 ms. It is not a fixed HTTP overhead. On Liechtenstein, at 1 client:
+
+- `/route` p50 over HTTP is 4.4–4.8 ms, against a `perf_requests actor` p50 of ~4.5 ms for the
+  same 5 routes.
+- `/status` answers in 50–80 µs. That covers the whole round trip: axum, the permit, the
+  `spawn_blocking` hand-off, `parse_http_api`, the actor, serialization, statsd and the log line.
+
+What did not scale was concurrency. Before the `TileCursor` fix, at 4 clients, per-request
+service CPU grew from ~4 ms to ~20 ms. Four separate single-actor processes did not slow down.
+`perf_requests threads` isolates the cause: N actors over one shared reader stayed at 176 req/s
+from 4 to 8 threads, while N actors with a reader each reached 534 req/s (4) and 1061 req/s (8).
+
+Setup: `valhalla_service li.json 8` over the tar extract, a 5-route mix (auto ×2, bicycle,
+pedestrian, truck), medians of 3 alternating 6 s runs on the shared host (load 25–40).
+"Merged" is `feature/rust-port` with `TileCursor`. "Per actor" adds
+`httpd.service.graph_reader_per_actor: true`.
+
+| Client threads | before | merged (shared reader) | merged, per actor |
+|---|---|---|---|
+| 1 | 88 req/s, p50 9.0 ms | 87 req/s, p50 9.0 ms | 104 req/s, p50 6.2 ms (noise) |
+| 4 | 184 req/s, p50 19.2, p99 73 ms | 409 req/s, p50 7.7, p99 45 ms | 436 req/s, p50 7.1, p99 34 ms |
+| 8 | 176 req/s, p50 43.1, p99 126 ms | 667 req/s, p50 8.5, p99 65 ms | 1028 req/s, p50 6.3, p99 39 ms |
+
+Cycles per request from `perf_requests threads` at 8 threads, 3 runs:
+
+- shared reader: 17.8 / 19.2 / 18.4 Mcycles
+- reader per actor: 14.2 / 14.1 / 14.2 Mcycles
+- 1 thread: 14.5–16.5 Mcycles either way
+
+Instructions per request are equal (51.0M). The remaining ~25% is contention on shared tile
+state. A reader per actor removes it, which matches C++, where each worker owns a
+`GraphReader`. It is opt-in (`perf(service)`) because each actor then caches a `tile_dir` or
+`tile_url` tileset separately: up to `max_cache_size` × concurrency, and each cache warms on its
+own. With a tar extract the tiles are views into the shared mmap: the warm footprint after the
+full corpus at 8 threads was 363 MB per actor against 356 MB shared.
+
+Response bytes were identical for a 20-request corpus:
+
+- routes for auto, bicycle, pedestrian and truck, `depart_at`, OSRM 3-leg `de-DE`, pbf
+- auto 5×5 and pedestrian 3×3 matrices
+- auto and pedestrian isochrones
+- verbose `locate`, `optimized_route`, route `expansion`, `status`
+- `trace_route` (map_snap, edge_walk), `trace_attributes`, `height`
+
+The pbf route is the exception: its trailing timing statistics differ between any two runs, so
+it was compared up to them.
+
+Other suspects, measured:
+
+| Suspect | Finding | Outcome |
+|---|---|---|
+| `TCP_NODELAY` on accepted sockets | Same full-corpus latency at 1 client (median 73 vs 75 req/s). Responses are written whole. | Rejected, reverted |
+| HTTP keep-alive | `perf_requests` keeps connections alive; the `/status` floor of ~60 µs leaves nothing to gain | No change |
+| Per-request logging | One `info` line per request; not visible in `sample` | No change |
+| Tracing spans (`feat(service)`) | `/status` at 4 clients: 26.9k vs 28.7k req/s (noise); route-set instructions 11.2G either way. A disabled `trace!` on every tile-cache hit cost up to ~1%, so hits are not traced | Kept, without hit events |
+| Actor cleanup | `ThorWorker::cleanup` clears every algorithm after every request. Once an actor has served a matrix, isochrone or expansion, `CostMatrix::clear`, `TimeDistanceMatrix::reset` and `BidirectionalAStar::clear` walk their `DoubleBucketQueue` buckets on every later request, used or not. `/status` p50 goes from 0.07 to 0.32 ms, so about +0.25 ms on every request, matching C++ `clear()`. | Not fixed: the fix belongs in `baldr::DoubleBucketQueue::clear` / thor (skip queues that were not touched), outside this change's scope |
+| `parse_http_api`, proto round trips, serialization | Inside the 60 µs `/status` floor; serialization is part of the actor time above | No change |
+
 ## Known gaps and risks
 
 - **Edge-count parity is not verified** against the CLAUDE.md routes. Doing so needs a Great
@@ -264,7 +326,9 @@ the owning `TileEdge` handles that `GraphReader::directededge` / `get_opposing_e
 - **Build parallelism.** Way and node parsing (~45% of build time) run essentially single
   threaded, as in C++.
 - **Shared `Arc<GraphTile>` refcounts across service threads.** Mostly addressed by
-  `TileCursor` (see "Shared tile refcounts in the service"). Several paths still clone per
+  `TileCursor` (see "Shared tile refcounts in the service"). The rest is ~25% of cycles per
+  request at 8 threads. `httpd.service.graph_reader_per_actor` removes it at the cost of a tile
+  cache per actor (see "The HTTP request path"). Several paths still clone per
   call, because they return owning `TileEdge`s or run once per request: the multimodal searches,
   `TripLegBuilder`, loki's node `crawl`, and the `GraphReader` helpers that return `TileEdge`.
 - **Release profile.** No LTO and 16 codegen units. `lto = "thin"` / `codegen-units = 1` were not
