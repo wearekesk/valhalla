@@ -71,6 +71,7 @@ jiff-tzdb = "=1.0.0"
 regex = { version = "1.11", default-features = false, features = ["std", "perf"] }
 miniz_oxide = "0.8"
 tiff = { version = "0.11", default-features = false }
+criterion = { version = "0.8", default-features = false, features = ["cargo_bench_support"] }
 
 [workspace.lints.clippy]
 all = { level = "warn" }

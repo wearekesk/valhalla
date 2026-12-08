@@ -2,6 +2,7 @@
 //! string/number value model of the `kv` table, `tostring` (`%.14g`), `tonumber`
 //! (`lj_strscan`), `string.sub` and the script's own `round`.
 
+use midgard::fast_hash::FastBuildHasher;
 use std::fmt;
 
 use indexmap::IndexMap;
@@ -64,7 +65,7 @@ impl std::error::Error for LuaError {}
 /// order is a function of seeded string hashes and is not reproduced.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Kv {
-    map: IndexMap<String, LuaValue>,
+    map: IndexMap<String, LuaValue, FastBuildHasher>,
 }
 
 impl Kv {

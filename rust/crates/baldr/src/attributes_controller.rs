@@ -3,7 +3,7 @@
 //! The proto `Options` the C++ constructor reads (`filter_action`, `filter_attributes`,
 //! `elevation_interval`) are passed in directly.
 
-use std::collections::{HashMap, HashSet};
+use midgard::fast_hash::{FastHashMap as HashMap, FastHashSet as HashSet};
 
 pub use crate::attribute_keys::*;
 
@@ -25,7 +25,7 @@ pub struct AttributesController {
 fn precompute_enabled_categories(
     attributes: &HashMap<&'static str, bool>,
 ) -> HashSet<&'static str> {
-    let mut enabled = HashSet::new();
+    let mut enabled = HashSet::default();
     for (key, &on) in attributes {
         if !on {
             continue;
@@ -38,7 +38,10 @@ fn precompute_enabled_categories(
 }
 
 fn default_attributes() -> HashMap<&'static str, bool> {
-    let mut map = HashMap::with_capacity(DEFAULT_ATTRIBUTES.len());
+    let mut map = HashMap::with_capacity_and_hasher(
+        DEFAULT_ATTRIBUTES.len(),
+        std::hash::BuildHasherDefault::default(),
+    );
     for &(k, v) in DEFAULT_ATTRIBUTES {
         // initializer-list semantics: the first occurrence of a key wins
         map.entry(k).or_insert(v);
@@ -74,7 +77,7 @@ impl AttributesController {
     ) -> Self {
         let mut c = Self {
             attributes: default_attributes(),
-            enabled_categories: HashSet::new(),
+            enabled_categories: HashSet::default(),
         };
         let value = match filter_action {
             FilterAction::Include => Some(true),

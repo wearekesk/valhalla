@@ -46,6 +46,7 @@ pub mod ellipse;
 pub mod encoded;
 pub mod filesystem_utils;
 pub mod error;
+pub mod fast_hash;
 pub mod gridded_data;
 pub mod linesegment2;
 pub mod logging;

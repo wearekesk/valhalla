@@ -94,6 +94,10 @@ pub struct BidirectionalAStar {
     extended_search: bool,
     pruning_disabled_at_origin: bool,
     pruning_disabled_at_destination: bool,
+    /// tile of the last node expanded in each direction, so expanding the next node of the
+    /// same tile skips the cache lookup and the shared refcount update
+    expand_tile_forward: Option<GraphTilePtr>,
+    expand_tile_reverse: Option<GraphTilePtr>,
 }
 
 impl std::fmt::Debug for BidirectionalAStar {
@@ -156,6 +160,8 @@ impl BidirectionalAStar {
             extended_search: config.get_or("extended_search", false),
             pruning_disabled_at_origin: false,
             pruning_disabled_at_destination: false,
+            expand_tile_forward: None,
+            expand_tile_reverse: None,
         }
     }
 
@@ -647,9 +653,45 @@ impl BidirectionalAStar {
     ) {
         // Get the tile and the node info. Skip if tile is null (can happen with regional data
         // sets) or if no access at the node.
-        let Some(tile) = reader.get_graph_tile(node) else {
-            return;
+        let mut held = if FORWARD {
+            self.expand_tile_forward.take()
+        } else {
+            self.expand_tile_reverse.take()
         };
+        if reader.get_graph_tile_reuse(node, &mut held)
+            && let Some(tile) = held.as_ref()
+        {
+            self.expand_in_tile::<FORWARD>(
+                reader,
+                costing,
+                node,
+                tile,
+                pred,
+                pred_idx,
+                opp_pred_edge,
+                time_info,
+                invariant,
+            );
+        }
+        if FORWARD {
+            self.expand_tile_forward = held;
+        } else {
+            self.expand_tile_reverse = held;
+        }
+    }
+
+    fn expand_in_tile<const FORWARD: bool>(
+        &mut self,
+        reader: &GraphReader,
+        costing: &dyn DynamicCost,
+        node: GraphId,
+        tile: &GraphTilePtr,
+        pred: &mut BDEdgeLabel,
+        pred_idx: u32,
+        opp_pred_edge: Option<&DirectedEdge>,
+        time_info: &TimeInfo,
+        invariant: bool,
+    ) {
         let Ok(nodeinfo) = tile.node_by_id(node) else {
             return;
         };
@@ -675,7 +717,7 @@ impl BidirectionalAStar {
 
         // If we encounter a node with an access restriction like a barrier we allow a uturn
         if !costing.allowed_node(nodeinfo) {
-            let mut opp_tile = Some(Arc::clone(&tile));
+            let mut opp_tile = Some(Arc::clone(tile));
             let (opp_edge_id, opp_edge) =
                 reader.get_opposing_edge_with(pred.edgeid(), &mut opp_tile);
             // Mark the predecessor as a deadend to be consistent with how the edgelabels are set
@@ -714,7 +756,7 @@ impl BidirectionalAStar {
         } else {
             &mut self.edgestatus_reverse
         };
-        let mut meta = EdgeMetadata::make(node, nodeinfo, &tile, es);
+        let mut meta = EdgeMetadata::make(node, nodeinfo, tile, es);
         let mut uturn_meta: Option<EdgeMetadata> = None;
         let pred_copy = *pred;
 
@@ -724,7 +766,7 @@ impl BidirectionalAStar {
             // attempting a u-turn. In that case, lets wait with evaluating this edge until last.
             // If any other edges were emplaced, it means we should not even try to evaluate a
             // u-turn since u-turns should only happen for deadends
-            let is_uturn = pred_copy.opp_local_idx() == meta.edge(&tile).localedgeidx();
+            let is_uturn = pred_copy.opp_local_idx() == meta.edge(tile).localedgeidx();
             if is_uturn {
                 uturn_meta = Some(meta);
             }
@@ -740,7 +782,7 @@ impl BidirectionalAStar {
                     pred_idx,
                     &meta,
                     &mut shortcuts,
-                    &tile,
+                    tile,
                     &offset_time,
                 ))
                 || disable_uturn;
@@ -828,7 +870,7 @@ impl BidirectionalAStar {
                 pred_idx,
                 &uturn_meta,
                 &mut shortcuts,
-                &tile,
+                tile,
                 &offset_time,
             );
         }
@@ -2031,6 +2073,8 @@ impl PathAlgorithm for BidirectionalAStar {
         self.adjacencylist_reverse.clear();
         self.edgestatus_forward.clear();
         self.edgestatus_reverse.clear();
+        self.expand_tile_forward = None;
+        self.expand_tile_reverse = None;
 
         self.base.has_ferry = false;
         self.base.not_thru_pruning = true;
