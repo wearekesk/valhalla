@@ -16,8 +16,8 @@ use crate::error::{MjolnirError, Result};
 use crate::graphtilebuilder::{GraphTileBuilder, read_tile, tile_path};
 use crate::seq::Sequence;
 use crate::tileutil::{
-    TileCache, admininfo, cache_budget, commit_staged, concurrency_from_config, edge_info_names,
-    get_name_bytes, get_signs, list_tiles, shape_way_key, stage_path, tile_dir_from_config,
+    TileCache, admininfo, cache_budget, commit_staged, edge_info_names, get_name_bytes, get_signs,
+    list_tiles, shape_way_key, stage_path, tile_dir_from_config,
 };
 
 /// `OldToNewNodes`: a base node and its nodes on each level (invalid if absent).
@@ -426,7 +426,6 @@ fn form_tiles_in_new_level(
     reader: &TileCache,
     new_to_old_file: &Path,
     old_to_new_file: &Path,
-    concurrency: usize,
 ) -> Result<()> {
     let new_to_old: Sequence<NewToOldNode> = Sequence::open(path_str(new_to_old_file)?, false)?;
     let old_to_new: Sequence<OldToNewNodes> = Sequence::open(path_str(old_to_new_file)?, false)?;
@@ -445,10 +444,6 @@ fn form_tiles_in_new_level(
     }
 
     // every tile is staged until all are built, so base tiles are only read as they were input
-    let pool = rayon::ThreadPoolBuilder::new()
-        .num_threads(concurrency)
-        .build()
-        .map_err(|e| MjolnirError::Runtime(e.to_string()))?;
     // the upper levels read many base tiles through the cache; a local tile only reads its own
     // base tile, so the cache is dropped before them and they bypass it
     let local_level = u32::from(TileHierarchy::levels().last().expect("tile levels").level);
@@ -456,13 +451,13 @@ fn form_tiles_in_new_level(
     let local = ranges.split_off(split);
     let mut staged = Vec::with_capacity(ranges.len() + local.len());
     for (phase, cached) in [(ranges, true), (local, false)] {
-        let out: Vec<Result<(PathBuf, PathBuf)>> = pool.install(|| {
+        let out: Vec<Result<(PathBuf, PathBuf)>> = {
             phase
                 .into_par_iter()
                 .with_max_len(1)
                 .map(|r| form_tile(reader, cached, &new_to_old, &old_to_new, r))
                 .collect()
-        });
+        };
         for r in out {
             staged.push(r?);
         }
@@ -613,9 +608,9 @@ pub fn build(pt: &config::Config, new_to_old_file: &Path, old_to_new_file: &Path
     let tile_dir = tile_dir_from_config(pt)?;
     let reader = TileCache::with_budget(&tile_dir, cache_budget(pt));
     create_node_associations(&reader, new_to_old_file, old_to_new_file)?;
-    let concurrency = concurrency_from_config(pt);
+    let concurrency = crate::util::concurrency();
     sort_sequences(new_to_old_file, old_to_new_file, concurrency)?;
-    form_tiles_in_new_level(&reader, new_to_old_file, old_to_new_file, concurrency)?;
+    form_tiles_in_new_level(&reader, new_to_old_file, old_to_new_file)?;
     remove_unused_local_tiles(&tile_dir, old_to_new_file)?;
     if let Some(transit_dir) = pt.get_optional::<String>("mjolnir.transit_dir")
         && Path::new(&transit_dir).is_dir()

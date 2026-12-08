@@ -43,8 +43,8 @@ pub fn init_logging() {
 }
 
 /// `parse_common_args`: `Ok(None)` when the tool should exit successfully (`--version`), the
-/// loaded config otherwise. With `concurrency`, `mjolnir.concurrency` is set from the argument,
-/// else the config, else all hardware threads (at least 1).
+/// loaded config otherwise. `-j` sizes the global rayon pool that every build stage runs on;
+/// without it the pool uses `RAYON_NUM_THREADS`, else all cores.
 ///
 /// # Errors
 /// The message to print (with the help text) when no valid configuration was given.
@@ -58,7 +58,7 @@ pub fn parse_common_args(
         println!("{VERSION}");
         return Ok(None);
     }
-    let mut config = if let Some(inline) = &common.inline_config {
+    let config = if let Some(inline) = &common.inline_config {
         let value: serde_json::Value =
             serde_json::from_str(inline).map_err(|e| format!("Invalid inline config: {e}"))?;
         Config::from_value(value).map_err(|e| e.to_string())?
@@ -69,18 +69,21 @@ pub fn parse_common_args(
     };
     init_logging();
 
+    if config.contains("mjolnir.concurrency") {
+        tracing::warn!("mjolnir.concurrency is ignored; use -j to limit the threads");
+    }
     if let Some(c) = concurrency {
-        let default_threads = config
-            .get_optional::<u32>("mjolnir.concurrency")
-            .unwrap_or_else(|| {
-                std::thread::available_parallelism()
-                    .map_or(1, |n| u32::try_from(n.get()).unwrap_or(u32::MAX))
-            });
-        let threads = c.concurrency.unwrap_or(default_threads).max(1);
-        config
-            .put("mjolnir.concurrency", &threads)
-            .map_err(|e| e.to_string())?;
-        tracing::info!("Running {program} with {threads} thread(s).");
+        if let Some(threads) = c.concurrency
+            && let Err(e) = rayon::ThreadPoolBuilder::new()
+                .num_threads(usize::try_from(threads.max(1)).unwrap_or(usize::MAX))
+                .build_global()
+        {
+            tracing::warn!("-j {threads} not applied: {e}");
+        }
+        tracing::info!(
+            "Running {program} with {} thread(s).",
+            rayon::current_num_threads()
+        );
     }
     Ok(Some(config))
 }

@@ -1,4 +1,4 @@
-//! `determinism [--threads N]`: builds `utrecht_tiles` with `mjolnir.concurrency` 1 and N
+//! `determinism [--threads N]`: builds `utrecht_tiles` with 1 and N build threads
 //! (default: the available parallelism) into two roots under `rust/target/determinism` and
 //! compares every `.gph` tile byte for byte. The tar extracts are left out: their headers carry
 //! the wall-clock mtime.
@@ -40,7 +40,7 @@ pub fn run(args: &[String]) -> Result<()> {
             std::fs::remove_dir_all(&root).map_err(|e| format!("{}: {e}", root.display()))?;
         }
         let c = build_tools(root, concurrency)?;
-        eprintln!("mjolnir.concurrency {concurrency}");
+        eprintln!("build threads {concurrency}");
         build_fixtures(&c, &["utrecht_tiles"])?;
         dirs.push(c.root.join("test/data/utrecht_tiles"));
     }

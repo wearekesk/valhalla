@@ -374,7 +374,7 @@ pub fn build_tiles(config: &config::Config, mut tile_ids: Vec<GraphId>) -> Resul
         return Ok(());
     };
     let sample = Sample::from_config(config.as_value());
-    let nthreads = crate::util::concurrency(config);
+    let nthreads = crate::util::concurrency();
     let mjolnir = config.get_child("mjolnir")?;
     let reader = GraphReader::new(&mjolnir).map_err(err)?;
     if tile_ids.is_empty() {
@@ -384,15 +384,11 @@ pub fn build_tiles(config: &config::Config, mut tile_ids: Vec<GraphId>) -> Resul
         "Adding elevation to {} tiles with {nthreads} threads...",
         tile_ids.len()
     );
-    let pool = rayon::ThreadPoolBuilder::new()
-        .num_threads(nthreads)
-        .build()
-        .map_err(err)?;
-    pool.install(|| {
+    {
         tile_ids
             .par_iter()
             .try_for_each(|&id| add_elevations_to_single_tile(&reader, &sample, id))
-    })?;
+    }?;
     tracing::info!("Finished");
     Ok(())
 }

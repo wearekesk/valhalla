@@ -181,12 +181,6 @@ pub fn tile_dir_from_config(pt: &config::Config) -> Result<PathBuf> {
     Ok(PathBuf::from(pt.get::<String>("mjolnir.tile_dir")?))
 }
 
-/// `mjolnir.concurrency`, defaulting to the hardware concurrency, at least 1.
-pub fn concurrency_from_config(pt: &config::Config) -> usize {
-    let hw = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
-    (pt.get_or::<u32>("mjolnir.concurrency", hw as u32) as usize).max(1)
-}
-
 /// Reads tiles from a tile directory and keeps them until more than `max_bytes` are held, then
 /// starts over. Shared by worker threads. Stages that rewrite tiles they also read must stage
 /// their output (see [`stage_path`]), so a re-read after eviction still sees the input tile.

@@ -456,19 +456,15 @@ pub fn build(config: &config::Config, osmdata: &OSMData, bss_nodes_file: &Path) 
         }
         bss_by_tile.entry(tile_id).or_default().push(bss);
     }
-    let threads = config.get_or::<u32>("mjolnir.concurrency", 1).max(1) as usize;
+    let threads = crate::util::concurrency();
     tracing::info!(
         "Adding {} bike share stations to {} local graphs with {threads} thread(s)",
         bss_nodes.size(),
         bss_by_tile.len()
     );
-    let pool = rayon::ThreadPoolBuilder::new()
-        .num_threads(threads)
-        .build()
-        .map_err(|e| MjolnirError::Runtime(e.to_string()))?;
 
     let tiles: Vec<(GraphId, Vec<OSMBSSNode>)> = bss_by_tile.into_iter().collect();
-    let per_tile: Vec<Result<Vec<BSSConnection>>> = pool.install(|| {
+    let per_tile: Vec<Result<Vec<BSSConnection>>> = {
         tiles
             .par_iter()
             .map(|(tile_id, nodes)| {
@@ -484,7 +480,7 @@ pub fn build(config: &config::Config, osmdata: &OSMData, bss_nodes_file: &Path) 
                 Ok(conns)
             })
             .collect()
-    });
+    };
     let mut all = Vec::new();
     for r in per_tile {
         all.extend(r?);
@@ -503,7 +499,7 @@ pub fn build(config: &config::Config, osmdata: &OSMData, bss_nodes_file: &Path) 
         .push(c);
     }
     let groups: Vec<(GraphId, Vec<BSSConnection>)> = map.into_iter().collect();
-    let results: Vec<Result<()>> = pool.install(|| {
+    let results: Vec<Result<()>> = {
         groups
             .par_iter()
             .map(|(tile_id, conns)| {
@@ -511,7 +507,7 @@ pub fn build(config: &config::Config, osmdata: &OSMData, bss_nodes_file: &Path) 
                 create_edges(&mut tb, conns)
             })
             .collect()
-    });
+    };
     for r in results {
         r?;
     }

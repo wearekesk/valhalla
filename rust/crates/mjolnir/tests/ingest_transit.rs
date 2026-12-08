@@ -353,13 +353,12 @@ fn write_gtfs(gtfs_dir: &Path, dates: &Dates) {
     );
 }
 
-fn make_config(root: &Path, concurrency: u32) -> Config {
+fn make_config(root: &Path) -> Config {
     let v = serde_json::json!({
         "mjolnir": {
             "transit_feeds_dir": root.join("gtfs_feeds").to_string_lossy(),
             "transit_dir": root.join("transit_tiles").to_string_lossy(),
             "transit_pbf_limit": "1",
-            "concurrency": concurrency,
         }
     });
     Config::from_value(v).unwrap()
@@ -425,9 +424,15 @@ fn transit_files(dir: &Path, out: &mut Vec<PathBuf>) {
 
 fn ingest_and_stitch(root: &Path, dates: &Dates, concurrency: u32) -> Config {
     write_gtfs(&root.join("gtfs_feeds"), dates);
-    let config = make_config(root, concurrency);
-    let dangling = ingest_transit(&config).unwrap();
-    stitch_transit(&config, &dangling).unwrap();
+    let config = make_config(root);
+    rayon::ThreadPoolBuilder::new()
+        .num_threads(concurrency as usize)
+        .build()
+        .unwrap()
+        .install(|| {
+            let dangling = ingest_transit(&config).unwrap();
+            stitch_transit(&config, &dangling).unwrap();
+        });
     config
 }
 

@@ -261,14 +261,16 @@ fn filter_drops_pedestrian_edges_and_aggregates() {
         },
     ];
     let tile_id = build_local_tile(dir.path(), &nodes, &edges);
-    let run = |concurrency: u32| {
+    let run = |concurrency: usize| {
         let d = tempfile::tempdir().unwrap();
         copy_dir(dir.path(), d.path());
-        let pt = config(
-            d.path(),
-            &serde_json::json!({"include_pedestrian": false, "concurrency": concurrency}),
-        );
-        mjolnir::graphfilter::filter(&pt).unwrap();
+        let pt = config(d.path(), &serde_json::json!({"include_pedestrian": false}));
+        rayon::ThreadPoolBuilder::new()
+            .num_threads(concurrency)
+            .build()
+            .unwrap()
+            .install(|| mjolnir::graphfilter::filter(&pt))
+            .unwrap();
         let bytes = std::fs::read(mjolnir::graphtilebuilder::tile_path(d.path(), tile_id).unwrap())
             .unwrap();
         (d, bytes)

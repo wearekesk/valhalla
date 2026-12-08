@@ -44,7 +44,7 @@ struct Ctx {
     root: PathBuf,
     cache: PathBuf,
     bin_dir: PathBuf,
-    /// Replaces `mjolnir.concurrency` in every generated config.
+    /// Build threads of every tool run (`RAYON_NUM_THREADS`).
     concurrency: u64,
 }
 
@@ -61,9 +61,6 @@ impl Ctx {
         );
         let mut v: serde_json::Value =
             serde_json::from_str(&json).map_err(|e| format!("{name}: {e}"))?;
-        if let Some(c) = v.pointer_mut("/mjolnir/concurrency") {
-            *c = self.concurrency.into();
-        }
         if let Some(o) = v.as_object_mut() {
             let mut with_logging = serde_json::Map::new();
             with_logging.insert("logging".into(), serde_json::json!({"type": ""}));
@@ -83,6 +80,7 @@ impl Ctx {
         let status = Command::new(self.tool(tool))
             .args(args)
             .current_dir(&self.root)
+            .env("RAYON_NUM_THREADS", self.concurrency.to_string())
             .env(
                 "RUST_LOG",
                 std::env::var("RUST_LOG").unwrap_or_else(|_| "warn".into()),
@@ -159,19 +157,19 @@ fn timezones(c: &Ctx) -> Result<()> {
 fn utrecht(c: &Ctx) -> Result<()> {
     let initial = c.config(
         "utrecht_tiles_initial",
-        r#"{"mjolnir":{"id_table_size":1000,"tile_dir":"test/data/utrecht_tiles","timezone":"test/data/tz.sqlite","admin":"${VALHALLA_SOURCE_DIR}test/data/netherlands_admin.sqlite","include_construction":true,"hierarchy":true,"shortcuts":true,"concurrency":1,"data_processing":{"grid_divisions_within_tile":32}}}"#,
+        r#"{"mjolnir":{"id_table_size":1000,"tile_dir":"test/data/utrecht_tiles","timezone":"test/data/tz.sqlite","admin":"${VALHALLA_SOURCE_DIR}test/data/netherlands_admin.sqlite","include_construction":true,"hierarchy":true,"shortcuts":true,"data_processing":{"grid_divisions_within_tile":32}}}"#,
     )?;
     let main = c.config(
         "utrecht_tiles_main",
-        r#"{"mjolnir":{"id_table_size":1000,"tile_dir":"test/data/utrecht_tiles","timezone":"test/data/tz.sqlite","admin":"${VALHALLA_SOURCE_DIR}test/data/netherlands_admin.sqlite","include_construction":true,"hierarchy":true,"shortcuts":true,"concurrency":1}}"#,
+        r#"{"mjolnir":{"id_table_size":1000,"tile_dir":"test/data/utrecht_tiles","timezone":"test/data/tz.sqlite","admin":"${VALHALLA_SOURCE_DIR}test/data/netherlands_admin.sqlite","include_construction":true,"hierarchy":true,"shortcuts":true}}"#,
     )?;
     let traffic = c.config(
         "utrecht_tiles_traffic",
-        r#"{"mjolnir":{"tile_dir":"test/data/utrecht_tiles","concurrency":1}}"#,
+        r#"{"mjolnir":{"tile_dir":"test/data/utrecht_tiles"}}"#,
     )?;
     let extract = c.config(
         "utrecht_tiles_extract",
-        r#"{"mjolnir":{"tile_dir":"test/data/utrecht_tiles","tile_extract":"test/data/utrecht_tiles/tiles.tar","traffic_extract":"test/data/utrecht_tiles/traffic.tar","concurrency":1}}"#,
+        r#"{"mjolnir":{"tile_dir":"test/data/utrecht_tiles","tile_extract":"test/data/utrecht_tiles/tiles.tar","traffic_extract":"test/data/utrecht_tiles/traffic.tar"}}"#,
     )?;
     mkdir(&c.root.join("test/data/utrecht_tiles"))?;
     let pbf = c.src("test/data/utrecht_netherlands.osm.pbf");
@@ -235,7 +233,7 @@ fn utrecht(c: &Ctx) -> Result<()> {
 fn simple(c: &Ctx, name: &str, pbf: &str, extra: &str) -> Result<()> {
     let tile_dir = format!("test/data/{name}");
     let json = format!(
-        r#"{{"mjolnir":{{"id_table_size":1000,"tile_dir":"{tile_dir}",{extra}"hierarchy":true,"shortcuts":true,"concurrency":1}}}}"#
+        r#"{{"mjolnir":{{"id_table_size":1000,"tile_dir":"{tile_dir}",{extra}"hierarchy":true,"shortcuts":true}}}}"#
     );
     let cfg = c.config(name, &json)?;
     mkdir(&c.root.join(&tile_dir))?;

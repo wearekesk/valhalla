@@ -18,10 +18,11 @@ name = "cli"
 workspace = true
 
 [dependencies]
-baldr = { package = "valhalla-baldr", path = "../baldr" }
-config = { package = "valhalla-config", path = "../config" }
-mjolnir = { package = "valhalla-mjolnir", path = "../mjolnir" }
-tile-store = { package = "valhalla-tile-store", path = "../tile-store" }
+rayon = "1.12"
+baldr = { package = "valhalla-baldr", version = "0.1.0", path = "../baldr" }
+config = { package = "valhalla-config", version = "0.1.0", path = "../config" }
+mjolnir = { package = "valhalla-mjolnir", version = "0.1.0", path = "../mjolnir" }
+tile-store = { package = "valhalla-tile-store", version = "0.1.0", path = "../tile-store" }
 clap = { version = "4.6", features = ["derive"] }
 serde_json.workspace = true
 tracing.workspace = true
@@ -30,8 +31,8 @@ reqwest = { workspace = true, features = ["blocking"], optional = true }
 rustls = { workspace = true, optional = true }
 tempfile.workspace = true
 
-service = { package = "valhalla-service", path = "../service" }
-valhalla = { package = "valhalla-rs", path = "../valhalla" }
+service = { package = "valhalla-service", version = "0.1.0", path = "../service" }
+valhalla = { package = "valhalla-rs", version = "0.1.0", path = "../valhalla" }
 
 [features]
 default = []

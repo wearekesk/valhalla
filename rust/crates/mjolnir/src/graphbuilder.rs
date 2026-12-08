@@ -62,10 +62,6 @@ fn p(path: &Path) -> String {
     path.to_string_lossy().into_owned()
 }
 
-fn hardware_concurrency() -> u32 {
-    std::thread::available_parallelism().map_or(1, |n| n.get() as u32)
-}
-
 /// `Node` ordering used by `SortGraph`.
 fn node_less(a: &Node, b: &Node) -> bool {
     if a.graph_id == b.graph_id {
@@ -2190,9 +2186,7 @@ pub fn build_edges(
         &|node: &OSMNode| get_sort_key(node, tiling),
         config.get_or("mjolnir.data_processing.infer_turn_channels", true),
     )?;
-    let concurrency = config
-        .get_or::<u32>("mjolnir.concurrency", hardware_concurrency())
-        .max(1);
+    let concurrency = u32::try_from(crate::util::concurrency()).unwrap_or(u32::MAX);
     sort_graph(nodes_file, edges_file, concurrency)
 }
 
@@ -2213,9 +2207,7 @@ pub fn build(
     linguistic_node_file: &Path,
     tiles: &BTreeMap<GraphId, usize>,
 ) -> Result<()> {
-    let concurrency = config
-        .get_or::<u32>("mjolnir.concurrency", hardware_concurrency())
-        .max(1);
+    let concurrency = u32::try_from(crate::util::concurrency()).unwrap_or(u32::MAX);
     let keep_all = config.get_or("mjolnir.keep_all_osm_node_ids", false);
     let keep_graph = config.get_or("mjolnir.keep_osm_node_ids", false);
     build_edge_shapes(
@@ -2339,11 +2331,7 @@ fn build_local_tiles(
     let work: Vec<(GraphId, usize)> = tiles.iter().map(|(k, v)| (*k, *v)).collect();
     let results: Mutex<Vec<DataQuality>> = Mutex::new(Vec::new());
     let first_error: Mutex<Option<(usize, MjolnirError)>> = Mutex::new(None);
-    let pool = rayon::ThreadPoolBuilder::new()
-        .num_threads(thread_count as usize)
-        .build()
-        .map_err(|e| MjolnirError::Runtime(e.to_string()))?;
-    pool.install(|| {
+    {
         work.par_iter().enumerate().for_each_init(
             || {
                 let inputs = open_inputs(
@@ -2379,7 +2367,7 @@ fn build_local_tiles(
                 }
             },
         );
-    });
+    };
     if let Some((_, e)) = first_error.into_inner().expect("error lock") {
         return Err(e);
     }

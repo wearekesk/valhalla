@@ -56,7 +56,6 @@ fn build_tile_set_independent_of_thread_count() {
         let config = config::Config::from_value(serde_json::json!({
             "mjolnir": {
                 "tile_dir": dir.path().join("tiles").to_str().unwrap(),
-                "concurrency": threads,
                 "admin": source_dir().join("test/data/netherlands_admin.sqlite").to_str().unwrap(),
                 "data_processing": {"grid_divisions_within_tile": 32},
             }

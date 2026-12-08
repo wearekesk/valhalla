@@ -1083,8 +1083,7 @@ pub fn process_edge_transitions(
     }
 }
 
-/// `mjolnir.concurrency` (default: the hardware concurrency), at least 1.
-pub fn concurrency(config: &config::Config) -> usize {
-    let hw = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
-    config.get_or::<usize>("mjolnir.concurrency", hw).max(1)
+/// Threads of the build stages: the global rayon pool (`-j`, `RAYON_NUM_THREADS`, else all cores).
+pub fn concurrency() -> usize {
+    rayon::current_num_threads()
 }

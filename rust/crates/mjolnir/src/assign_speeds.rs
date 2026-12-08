@@ -39,21 +39,9 @@ pub fn run(config: &config::Config) -> Result<(usize, usize)> {
     let mut tileset = reader.get_tile_set();
     tileset.sort();
 
-    let threads = config
-        .get_optional::<u32>("mjolnir.concurrency")
-        .map_or_else(
-            || std::thread::available_parallelism().map_or(1, std::num::NonZero::get),
-            |c| c as usize,
-        )
-        .max(1);
-    let pool = rayon::ThreadPoolBuilder::new()
-        .num_threads(threads)
-        .build()
-        .map_err(|e| MjolnirError::Runtime(e.to_string()))?;
-
     // only end node density and admin are read from other tiles and those never change here, so
     // each tile is rewritten as soon as it is done
-    let updates: Vec<Result<(usize, usize)>> = pool.install(|| {
+    let updates: Vec<Result<(usize, usize)>> = {
         tileset
             .par_iter()
             .map(|&tile_id| {
@@ -88,7 +76,7 @@ pub fn run(config: &config::Config) -> Result<(usize, usize)> {
                 Ok((assigned, total))
             })
             .collect()
-    });
+    };
 
     let (mut assigned, mut total) = (0usize, 0usize);
     for u in updates {

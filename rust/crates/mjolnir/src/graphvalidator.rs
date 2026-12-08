@@ -399,17 +399,13 @@ pub fn validate(config: &config::Config) -> Result<()> {
         ));
     };
     let dataset_id = get_tile(&reader, first)?.header().dataset_id();
-    let pool = rayon::ThreadPoolBuilder::new()
-        .num_threads(crate::util::concurrency(config))
-        .build()
-        .map_err(err)?;
 
-    let results: Vec<Result<ValidateResult>> = pool.install(|| {
+    let results: Vec<Result<ValidateResult>> = {
         tileset
             .par_iter()
             .map(|&id| validate_tile(&reader, id, build_bounding_circles))
             .collect()
-    });
+    };
     let nlevels = TileHierarchy::levels().len();
     let mut duplicates = vec![0u32; nlevels + 1];
     let mut densities: Vec<Vec<f32>> = vec![Vec::new(); nlevels + 1];
@@ -430,7 +426,7 @@ pub fn validate(config: &config::Config) -> Result<()> {
     tracing::info!("Binning inter-tile edges...");
     let dir = std::path::PathBuf::from(&tile_dir);
     let tweeners: Vec<(GraphId, Bins)> = tweeners.into_iter().collect();
-    pool.install(|| {
+    {
         tweeners
             .into_par_iter()
             .try_for_each(|(id, mut bins)| -> Result<()> {
@@ -447,7 +443,7 @@ pub fn validate(config: &config::Config) -> Result<()> {
                 sort_bins(&mut bins);
                 GraphTileBuilder::add_bins(&dir, &tile, &bins, build_bounding_circles)
             })
-    })?;
+    }?;
     tracing::info!("Finished");
     for (level, d) in duplicates.iter().enumerate().take(nlevels) {
         tracing::warn!("Possible duplicates at level: {level} = {d}");

@@ -7,7 +7,7 @@
 //! containers and hands tiles to a thread pool, so its output order depends on the standard
 //! library's hashing and on thread scheduling. This port fixes the order:
 //! - tiles are processed by station count (descending, the C++ `priority_queue` order), ties by
-//!   tile id; trip and block ids are numbered in that order, as with `mjolnir.concurrency=1`;
+//!   tile id; trip and block ids are numbered in that order, as with one C++ thread;
 //! - stations, trips, routes and shapes are written in first-seen order, which follows
 //!   `just_gtfs`'s sorted stop and stop-time vectors;
 //! - a station's children are visited newest-first, the libstdc++ `unordered_multimap` order for
@@ -1058,17 +1058,6 @@ fn ingest_tile(
     Ok((chunks, dangles))
 }
 
-fn thread_pool(config: &Config) -> Result<rayon::ThreadPool> {
-    let hw = std::thread::available_parallelism().map_or(1, |n| n.get() as u32);
-    let threads = config
-        .get_or::<u32>("mjolnir.concurrency", hw.max(1))
-        .max(1);
-    rayon::ThreadPoolBuilder::new()
-        .num_threads(threads as usize)
-        .build()
-        .map_err(|e| MjolnirError::Runtime(e.to_string()))
-}
-
 /// `ingest_transit`: writes the transit pbf tiles from the GTFS feeds in
 /// `mjolnir.transit_feeds_dir` to `mjolnir.transit_dir`. Returns the tiles with stop pairs that
 /// reach into other tiles.
@@ -1086,7 +1075,6 @@ pub fn ingest_transit(config: &Config) -> Result<Vec<GraphId>> {
     }
 
     let gtfs_dir = PathBuf::from(config.get::<String>("mjolnir.transit_feeds_dir")?);
-    let pool = thread_pool(config)?;
 
     tracing::info!("Tiling GTFS Feeds");
     let tiles = select_transit_tiles(&gtfs_dir)?;
@@ -1098,16 +1086,16 @@ pub fn ingest_transit(config: &Config) -> Result<Vec<GraphId>> {
     tracing::info!(
         "Writing {} transit pbf tiles with {} threads...",
         tiles.len(),
-        pool.current_num_threads()
+        rayon::current_num_threads()
     );
 
     let pbf_trip_limit = config.get::<u32>("mjolnir.transit_pbf_limit")?;
-    let built: Vec<Result<(Vec<Chunk>, bool)>> = pool.install(|| {
+    let built: Vec<Result<(Vec<Chunk>, bool)>> = {
         tiles
             .par_iter()
             .map(|t| ingest_tile(&gtfs_dir, &transit_dir, pbf_trip_limit, t))
             .collect()
-    });
+    };
 
     // number trips and blocks in tile order, as a single C++ worker would
     let mut trips: HashMap<String, u32> = HashMap::new();
@@ -1268,7 +1256,6 @@ fn collect_pbf_tiles(dir: &Path, out: &mut Vec<GraphId>) -> Result<()> {
 /// `stitch_transit`: connects the stop pairs of `dangling_tiles` to the platforms of the
 /// tiles they reach into.
 pub fn stitch_transit(config: &Config, dangling_tiles: &[GraphId]) -> Result<()> {
-    let pool = thread_pool(config)?;
     let transit_dir = PathBuf::from(config.get::<String>("mjolnir.transit_dir")?);
 
     let mut all_tiles = Vec::new();
@@ -1279,16 +1266,16 @@ pub fn stitch_transit(config: &Config, dangling_tiles: &[GraphId]) -> Result<()>
     tracing::info!(
         "Stitching {} transit tiles with {} threads...",
         dangling_tiles.len(),
-        pool.current_num_threads()
+        rayon::current_num_threads()
     );
 
     // neighbors only contribute their (unchanged) nodes, so stitch everything then write
-    let stitched: Vec<Result<Vec<(PathBuf, Transit)>>> = pool.install(|| {
+    let stitched: Vec<Result<Vec<(PathBuf, Transit)>>> = {
         dangling_tiles
             .par_iter()
             .map(|&t| stitch_tile(&transit_dir, &all_tiles, t))
             .collect()
-    });
+    };
     for result in stitched {
         for (path, tile) in result? {
             write_pbf(&tile, &path)?;

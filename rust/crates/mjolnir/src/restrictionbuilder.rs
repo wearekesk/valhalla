@@ -633,22 +633,17 @@ fn handle_only_restriction_properties(results: &[TileResult], reader: &GraphRead
 /// `RestrictionBuilder::Build`.
 pub fn build(config: &config::Config, cr_from_file: &Path, cr_to_file: &Path) -> Result<()> {
     let mjolnir = config.get_child("mjolnir")?;
-    let concurrency = crate::util::concurrency(config);
-    let pool = rayon::ThreadPoolBuilder::new()
-        .num_threads(concurrency)
-        .build()
-        .map_err(reader_err)?;
     for level in TileHierarchy::levels().iter().rev() {
         let reader = GraphReader::new(&mjolnir).map_err(reader_err)?;
         let tile_dir = reader.tile_dir().to_string();
         let tiles = reader.get_tile_set_level(level.level);
         tracing::info!("Adding complex turn restrictions at level {}", level.level);
-        let results: Vec<Result<Option<TileResult>>> = pool.install(|| {
+        let results: Vec<Result<Option<TileResult>>> = {
             tiles
                 .par_iter()
                 .map(|&id| build_tile(&reader, &tile_dir, cr_from_file, cr_to_file, id))
                 .collect()
-        });
+        };
         let mut ok = Vec::with_capacity(results.len());
         for r in results {
             if let Some(r) = r? {
@@ -658,7 +653,7 @@ pub fn build(config: &config::Config, cr_from_file: &Path, cr_to_file: &Path) ->
         // a fresh reader: tiles were rewritten
         drop(reader);
         let reader = GraphReader::new(&mjolnir).map_err(reader_err)?;
-        pool.install(|| handle_only_restriction_properties(&ok, &reader))?;
+        handle_only_restriction_properties(&ok, &reader)?;
         let mut fwd = 0u32;
         let mut rev = 0u32;
         for s in &ok {

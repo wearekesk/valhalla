@@ -66,10 +66,15 @@ fn run(threads: u32) -> Vec<u8> {
     make_tile(tiles.path());
     write_csv(traffic.path());
     let config = config::Config::from_value(serde_json::json!({
-        "mjolnir": { "tile_dir": tiles.path().to_str().unwrap(), "concurrency": threads }
+        "mjolnir": { "tile_dir": tiles.path().to_str().unwrap() }
     }))
     .unwrap();
-    let stats = process_traffic_tiles(tiles.path(), traffic.path(), false, &config).unwrap();
+    let stats = rayon::ThreadPoolBuilder::new()
+        .num_threads(threads as usize)
+        .build()
+        .unwrap()
+        .install(|| process_traffic_tiles(tiles.path(), traffic.path(), false, &config))
+        .unwrap();
     assert_eq!(stats.dup_count, 1);
     assert_eq!(stats.updated_count, 3);
     assert_eq!(stats.compressed_count, 2);

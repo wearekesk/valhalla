@@ -294,16 +294,21 @@ fn build_tile(dir: &Path) -> GraphId {
     id
 }
 
-fn run_enhance(concurrency: u32) -> (Vec<u8>, GraphId) {
+fn run_enhance(concurrency: usize) -> (Vec<u8>, GraphId) {
     let dir = tempfile::tempdir().unwrap();
     let id = build_tile(dir.path());
     let access = dir.path().join("access.bin");
     drop(Sequence::<OSMAccess>::open(access.to_str().unwrap(), true).unwrap());
     let cfg = config::Config::from_value(serde_json::json!({
-        "mjolnir": {"tile_dir": dir.path().to_str().unwrap(), "concurrency": concurrency}
+        "mjolnir": {"tile_dir": dir.path().to_str().unwrap()}
     }))
     .unwrap();
-    enhance(&cfg, &OSMData::new(), &access).unwrap();
+    rayon::ThreadPoolBuilder::new()
+        .num_threads(concurrency)
+        .build()
+        .unwrap()
+        .install(|| enhance(&cfg, &OSMData::new(), &access))
+        .unwrap();
     let path = mjolnir::graphtilebuilder::tile_path(dir.path(), id).unwrap();
     (std::fs::read(path).unwrap(), id)
 }

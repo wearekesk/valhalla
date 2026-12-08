@@ -387,12 +387,6 @@ fn find_landmark_edges(
 /// (tile, edge index), so the result does not depend on the thread count.
 pub fn add_landmarks(pt: &config::Config) -> Result<(usize, usize, usize)> {
     tracing::info!("Starting adding landmarks to tiles...");
-    let num_threads = pt
-        .get_or::<usize>(
-            "concurrency",
-            std::thread::available_parallelism().map_or(1, usize::from),
-        )
-        .max(1);
     let db_name: String = pt.get_or("landmarks", String::new());
     let reader = Arc::new(GraphReader::new(pt).map_err(|e| MjolnirError::Runtime(e.to_string()))?);
     let tile_dir = PathBuf::from(reader.tile_dir());
@@ -414,16 +408,12 @@ pub fn add_landmarks(pt: &config::Config) -> Result<(usize, usize, usize)> {
 
     tracing::info!("Finding landmarks and their correlated edges...");
     let db = LandmarkDatabase::new(&db_name, true)?;
-    let pool = rayon::ThreadPoolBuilder::new()
-        .num_threads(num_threads)
-        .build()
-        .map_err(|e| MjolnirError::Runtime(e.to_string()))?;
     let evaluator: Arc<dyn baldr::ConditionalEvaluator> = Arc::new(baldr::TzConditionalEvaluator);
     let cost: sif::CostPtr = Arc::new(sif::nocost::NoCost::new(
         &proto::Costing::default(),
         evaluator,
     ));
-    let per_tile: Vec<Result<Vec<(GraphId, u64)>>> = pool.install(|| {
+    let per_tile: Vec<Result<Vec<(GraphId, u64)>>> = {
         tileset
             .par_iter()
             .map_init(
@@ -431,7 +421,7 @@ pub fn add_landmarks(pt: &config::Config) -> Result<(usize, usize, usize)> {
                 |search, &tile| find_landmark_edges(&db, search, &cost, tile),
             )
             .collect()
-    });
+    };
     let mut pairs = Vec::new();
     for r in per_tile {
         pairs.extend(r?);
@@ -450,7 +440,7 @@ pub fn add_landmarks(pt: &config::Config) -> Result<(usize, usize, usize)> {
         by_tile.entry(p.0.tile_base()).or_default().push(p);
     }
     let groups: Vec<(GraphId, Vec<(GraphId, u64)>)> = by_tile.into_iter().collect();
-    let stats: Vec<Result<(usize, usize, usize)>> = pool.install(|| {
+    let stats: Vec<Result<(usize, usize, usize)>> = {
         groups
             .par_iter()
             .map(|(tile, pairs)| {
@@ -476,7 +466,7 @@ pub fn add_landmarks(pt: &config::Config) -> Result<(usize, usize, usize)> {
                 Ok((1, edges, landmarks))
             })
             .collect()
-    });
+    };
     let (mut tiles, mut edges, mut landmarks) = (0, 0, 0);
     for s in stats {
         let (t, e, l) = s?;

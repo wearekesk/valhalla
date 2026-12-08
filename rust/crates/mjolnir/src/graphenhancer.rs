@@ -1183,13 +1183,6 @@ fn enhance_tile(
     Ok(Some((staged, final_path)))
 }
 
-fn thread_count(pt: &config::Config) -> usize {
-    let hw = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
-    pt.get_optional::<u32>("mjolnir.concurrency")
-        .map_or(hw, |c| c as usize)
-        .max(1)
-}
-
 /// `GraphEnhancer::Enhance`: enhances every tile of the local level.
 pub fn enhance(
     pt: &config::Config,
@@ -1240,11 +1233,7 @@ pub fn enhance(
     };
 
     let access_file = access_file.to_string_lossy().into_owned();
-    let pool = rayon::ThreadPoolBuilder::new()
-        .num_threads(thread_count(pt))
-        .build()
-        .map_err(|e| MjolnirError::Runtime(e.to_string()))?;
-    let results: Vec<Result<(EnhancerStats, Option<(PathBuf, PathBuf)>)>> = pool.install(|| {
+    let results: Vec<Result<(EnhancerStats, Option<(PathBuf, PathBuf)>)>> = {
         tile_ids
             .par_iter()
             .map_init(
@@ -1259,7 +1248,7 @@ pub fn enhance(
                 },
             )
             .collect()
-    });
+    };
 
     let mut stats = EnhancerStats::default();
     let mut staged = Vec::new();

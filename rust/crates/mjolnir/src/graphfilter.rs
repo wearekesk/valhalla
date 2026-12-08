@@ -4,7 +4,7 @@
 //!
 //! The C++ runs every pass on a thread pool over a shuffled tile queue; each tile is only
 //! written by the worker that owns it, so the output does not depend on scheduling. Here the
-//! passes run on a rayon pool of `mjolnir.concurrency` threads and per-tile results are merged
+//! passes run on the rayon pool and per-tile results are merged
 //! by tile id.
 
 use std::collections::{HashMap, HashSet};
@@ -23,8 +23,8 @@ use rayon::prelude::*;
 use crate::error::{MjolnirError, Result};
 use crate::graphtilebuilder::{GraphTileBuilder, read_tile, tile_path};
 use crate::tileutil::{
-    admininfo, concurrency_from_config, edge_info_names, get_name_bytes, get_signs, list_tiles,
-    shape_way_key, tile_dir_from_config,
+    admininfo, edge_info_names, get_name_bytes, get_signs, list_tiles, shape_way_key,
+    tile_dir_from_config,
 };
 use crate::util::{
     EnhancerStats, compute_curvature, get_opposing_edge_index, process_edge_transitions,
@@ -828,17 +828,12 @@ fn local_level() -> u8 {
     TileHierarchy::levels().last().map_or(2, |l| l.level)
 }
 
-/// Runs `f` over `tiles` on a pool of `concurrency` threads, results in tile order.
+/// Runs `f` over `tiles` in parallel, results in tile order.
 fn par_tiles<T: Send>(
-    concurrency: usize,
     tiles: &[GraphId],
     f: impl Fn(GraphId) -> Result<T> + Sync + Send,
 ) -> Result<Vec<(GraphId, T)>> {
-    let pool = rayon::ThreadPoolBuilder::new()
-        .num_threads(concurrency)
-        .build()
-        .map_err(|e| MjolnirError::Runtime(e.to_string()))?;
-    pool.install(|| tiles.par_iter().map(|&t| f(t).map(|r| (t, r))).collect())
+    tiles.par_iter().map(|&t| f(t).map(|r| (t, r))).collect()
 }
 
 /// `GraphFilter::Filter`: optionally filter edges and nodes based on access.
@@ -859,14 +854,13 @@ pub fn filter(pt: &config::Config) -> Result<()> {
         tracing::info!("GraphFilter - nothing to filter. Skipping...");
         return Ok(());
     }
-    let concurrency = concurrency_from_config(pt);
     let tile_dir: PathBuf = tile_dir_from_config(pt)?;
 
     // FilterTiles
     let tiles = list_tiles(&tile_dir, local_level());
     let mut stats = FilterStats::default();
     let mut old_to_new: OldToNew = HashMap::new();
-    for (id, (nodes, s)) in par_tiles(concurrency, &tiles, |t| {
+    for (id, (nodes, s)) in par_tiles(&tiles, |t| {
         filter_tile(
             &tile_dir,
             t,
@@ -893,23 +887,17 @@ pub fn filter(pt: &config::Config) -> Result<()> {
     // UpdateEndNodes
     tracing::info!("Update end nodes of directed edges");
     let tiles = list_tiles(&tile_dir, local_level());
-    par_tiles(concurrency, &tiles, |t| {
-        update_end_nodes_tile(&tile_dir, t, &old_to_new)
-    })?;
+    par_tiles(&tiles, |t| update_end_nodes_tile(&tile_dir, t, &old_to_new))?;
     old_to_new.clear();
 
     // AggregateTiles
     tracing::info!("Validating edges for aggregation");
-    for (id, (nodes, s)) in par_tiles(concurrency, &tiles, |t| {
-        validate_aggregation_tile(&tile_dir, t)
-    })? {
+    for (id, (nodes, s)) in par_tiles(&tiles, |t| validate_aggregation_tile(&tile_dir, t))? {
         old_to_new.insert(id.tileid(), nodes);
         stats += s;
     }
     tracing::info!("Aggregating edges");
-    for (_, s) in par_tiles(concurrency, &tiles, |t| {
-        aggregate_tile(&tile_dir, t, &old_to_new)
-    })? {
+    for (_, s) in par_tiles(&tiles, |t| aggregate_tile(&tile_dir, t, &old_to_new))? {
         stats += s;
     }
     tracing::info!(
@@ -921,7 +909,7 @@ pub fn filter(pt: &config::Config) -> Result<()> {
     // UpdateOpposingIndexAndTransitions
     tracing::info!("Update Opposing Edge Index of directed edges");
     let tiles = list_tiles(&tile_dir, local_level());
-    par_tiles(concurrency, &tiles, |t| update_opposing_tile(&tile_dir, t))?;
+    par_tiles(&tiles, |t| update_opposing_tile(&tile_dir, t))?;
     tracing::info!("Done GraphFilter");
     Ok(())
 }

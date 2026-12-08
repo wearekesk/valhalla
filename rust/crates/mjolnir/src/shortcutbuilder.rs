@@ -23,8 +23,8 @@ use midgard::util::get_turn_degree;
 use crate::error::{MjolnirError, Result};
 use crate::graphtilebuilder::GraphTileBuilder;
 use crate::tileutil::{
-    LocalTiles, TileCache, admininfo, cache_budget, commit_staged, concurrency_from_config,
-    edge_info_names, get_name_bytes, get_signs, list_tiles, stage_path, tile_dir_from_config,
+    LocalTiles, TileCache, admininfo, cache_budget, commit_staged, edge_info_names, get_name_bytes,
+    get_signs, list_tiles, stage_path, tile_dir_from_config,
 };
 use crate::util::{BuildStats, Counter, compute_curvature};
 
@@ -688,26 +688,18 @@ fn shortcut_tile(
 ///
 /// Tiles are built in parallel and staged until the whole level is done, so every tile reads
 /// its neighbors as they were before the stage.
-fn form_shortcuts(
-    reader: &TileCache,
-    level: &TileLevel,
-    concurrency: usize,
-) -> Result<(u32, u32, u32)> {
+fn form_shortcuts(reader: &TileCache, level: &TileLevel) -> Result<(u32, u32, u32)> {
     reader.clear();
     let tile_level = u32::from(level.level);
     // the C++ probes every tile id of the level in order; only existing tiles do anything
     let tiles = list_tiles(reader.tile_dir(), level.level);
-    let pool = rayon::ThreadPoolBuilder::new()
-        .num_threads(concurrency)
-        .build()
-        .map_err(|e| MjolnirError::Runtime(e.to_string()))?;
-    let results: Vec<Result<Option<_>>> = pool.install(|| {
+    let results: Vec<Result<Option<_>>> = {
         tiles
             .par_iter()
             .with_max_len(1)
             .map(|&t| shortcut_tile(reader, t, tile_level))
             .collect()
-    });
+    };
     let (mut shortcut_count, mut total_edge_count, mut exceeded_max_count) = (0u32, 0u32, 0u32);
     let mut staged = Vec::new();
     for r in results {
@@ -726,12 +718,11 @@ fn form_shortcuts(
 pub fn build(pt: &config::Config) -> Result<()> {
     let tile_dir = tile_dir_from_config(pt)?;
     let reader = TileCache::with_budget(&tile_dir, cache_budget(pt));
-    let concurrency = concurrency_from_config(pt);
     let mut total_exceeded_max = 0u32;
     let levels = TileHierarchy::levels();
     for level in levels.iter().rev().skip(1) {
         tracing::info!("Creating shortcuts on level {}", level.level);
-        let (sc_count, edge_count, exceeded_max) = form_shortcuts(&reader, level, concurrency)?;
+        let (sc_count, edge_count, exceeded_max) = form_shortcuts(&reader, level)?;
         let avg = edge_count.checked_div(sc_count).unwrap_or(0);
         tracing::info!(
             "Finished with {sc_count} shortcuts superseding {edge_count} edges, average ~{avg} edges per shortcut"

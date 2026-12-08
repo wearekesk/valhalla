@@ -106,11 +106,6 @@ pub fn transform_from_config(pt: &Config) -> Result<DefaultTransform> {
     }
 }
 
-fn concurrency(pt: &Config) -> usize {
-    let hw = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
-    pt.get_or::<usize>("concurrency", hw).max(1)
-}
-
 /// Culdesac labelling for loop roads (C++ `culdesac_processor`).
 #[derive(Default)]
 struct CuldesacProcessor {
@@ -2439,7 +2434,7 @@ impl PBFGraphParser {
         access_file: &str,
     ) -> Result<OSMData> {
         let mut osmdata = OSMData::default();
-        let concurrency = concurrency(pt);
+        let concurrency = crate::util::concurrency();
         let last_way;
         {
             let mut parser = GraphParser::new(pt, transform, &mut osmdata);
@@ -2566,7 +2561,7 @@ impl PBFGraphParser {
             osmdata.lane_connectivity_map.len()
         );
 
-        let concurrency = concurrency(pt);
+        let concurrency = crate::util::concurrency();
         info!("Sorting complex restrictions by from id...");
         for file in [complex_restriction_from_file, complex_restriction_to_file] {
             let mut seq: Sequence<OSMRestriction> = open_seq(file, false)?;
@@ -2685,7 +2680,7 @@ impl PBFGraphParser {
         if !osmdata.initialized {
             osmdata.read_from_temp_files(&pt.get::<String>("tile_dir")?)?;
         }
-        let concurrency = concurrency(pt);
+        let concurrency = crate::util::concurrency();
         let max_osm_id;
         {
             let mut parser = GraphParser::new(pt, transform, osmdata);

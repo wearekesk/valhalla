@@ -328,21 +328,16 @@ pub fn generate_summary(config: &config::Config) -> Result<()> {
 }
 
 /// `ProcessTrafficTiles`: adds the traffic CSVs under `traffic_tile_dir` to the tiles in
-/// `tile_dir` using `mjolnir.concurrency` threads, then refreshes the tileset build id.
+/// `tile_dir` on the rayon pool, then refreshes the tileset build id.
 pub fn process_traffic_tiles(
     tile_dir: &Path,
     traffic_tile_dir: &Path,
     summary: bool,
     config: &config::Config,
 ) -> Result<TrafficStats> {
-    let threads = config.get_or::<u32>("mjolnir.concurrency", 1).max(1) as usize;
     let traffic_tiles = prepare_traffic_tiles(traffic_tile_dir);
     tracing::info!("Parsing speeds from {} tiles.", traffic_tiles.len());
-    let pool = rayon::ThreadPoolBuilder::new()
-        .num_threads(threads)
-        .build()
-        .map_err(|e| MjolnirError::Runtime(e.to_string()))?;
-    let results: Vec<Result<TrafficStats>> = pool.install(|| {
+    let results: Vec<Result<TrafficStats>> = {
         traffic_tiles
             .par_iter()
             .map(|(id, files)| {
@@ -354,7 +349,7 @@ pub fn process_traffic_tiles(
                 Ok(stat)
             })
             .collect()
-    });
+    };
     let mut final_stats = TrafficStats::default();
     for r in results {
         final_stats += r?;

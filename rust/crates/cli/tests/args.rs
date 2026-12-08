@@ -28,53 +28,24 @@ fn config_is_required() {
 }
 
 #[test]
-fn inline_config_wins_and_concurrency_precedence() {
+fn inline_config_wins_and_j_sizes_the_global_pool() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("c.json");
     std::fs::write(&file, r#"{"mjolnir":{"concurrency":3,"tile_dir":"file"}}"#).unwrap();
     let common = CommonArgs {
         config: Some(file.display().to_string()),
-        inline_config: Some(r#"{"mjolnir":{"concurrency":5,"tile_dir":"inline"}}"#.into()),
+        inline_config: Some(r#"{"mjolnir":{"tile_dir":"inline"}}"#.into()),
         ..CommonArgs::default()
     };
     let c = parse_common_args("t", "", &common, None).unwrap().unwrap();
     assert_eq!(c.get::<String>("mjolnir.tile_dir").unwrap(), "inline");
 
-    // the config value is the default
-    let c = parse_common_args("t", "", &common, Some(&ConcurrencyArgs::default()))
-        .unwrap()
-        .unwrap();
-    assert_eq!(c.get::<u32>("mjolnir.concurrency").unwrap(), 5);
-    // the argument overrides it, and 0 becomes 1
-    let c = parse_common_args(
-        "t",
-        "",
-        &common,
-        Some(&ConcurrencyArgs {
-            concurrency: Some(7),
-        }),
-    )
-    .unwrap()
-    .unwrap();
-    assert_eq!(c.get::<u32>("mjolnir.concurrency").unwrap(), 7);
-    let c = parse_common_args(
-        "t",
-        "",
-        &common,
-        Some(&ConcurrencyArgs {
-            concurrency: Some(0),
-        }),
-    )
-    .unwrap()
-    .unwrap();
-    assert_eq!(c.get::<u32>("mjolnir.concurrency").unwrap(), 1);
-    // the file is used without an inline config
-    let from_file = CommonArgs {
-        inline_config: None,
-        ..common
+    let j = |n| ConcurrencyArgs {
+        concurrency: Some(n),
     };
-    let c = parse_common_args("t", "", &from_file, None)
-        .unwrap()
-        .unwrap();
-    assert_eq!(c.get::<String>("mjolnir.tile_dir").unwrap(), "file");
+    parse_common_args("t", "", &common, Some(&j(0))).unwrap();
+    assert_eq!(rayon::current_num_threads(), 1, "-j 0 becomes 1");
+    // the global pool is built once; a second -j is ignored, not an error
+    parse_common_args("t", "", &common, Some(&j(7))).unwrap();
+    assert_eq!(rayon::current_num_threads(), 1);
 }
