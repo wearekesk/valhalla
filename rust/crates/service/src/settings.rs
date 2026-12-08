@@ -24,6 +24,10 @@ pub struct ServiceConfig {
     pub drain: Duration,
     /// `httpd.service.shutdown_seconds`: how long in-flight requests may still run after that.
     pub shutdown: Duration,
+    /// `httpd.service.shared_graph_reader`: one graph reader (and tile cache) for all actors
+    /// instead of one each; less memory for `tile_dir`/`tile_url` caches, but requests contend
+    /// on the shared tiles.
+    pub shared_graph_reader: bool,
 }
 
 /// `tcp://host:port` as a socket address.
@@ -74,6 +78,7 @@ impl ServiceConfig {
             shutdown: Duration::from_secs(
                 config.get_or::<u64>("httpd.service.shutdown_seconds", 1),
             ),
+            shared_graph_reader: config.get_or::<bool>("httpd.service.shared_graph_reader", false),
         })
     }
 }
@@ -106,6 +111,7 @@ mod tests {
         assert_eq!(s.timeout, None);
         assert_eq!(s.drain, Duration::from_secs(28));
         assert_eq!(s.max_request_size, DEFAULT_MAX_REQUEST_SIZE);
+        assert!(!s.shared_graph_reader);
         assert_eq!(
             ServiceConfig::from_config(&c, Some(5)).unwrap().concurrency,
             5

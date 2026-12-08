@@ -1,6 +1,7 @@
-//! The http mode of `valhalla_service config.json [concurrency]`: one graph reader, one actor
-//! per concurrent request, a tokio runtime for the sockets and as many blocking threads as
-//! actors, and a graceful shutdown on SIGTERM or ctrl-c.
+//! The http mode of `valhalla_service config.json [concurrency]`: one actor per concurrent
+//! request, each with its own graph reader as each C++ worker has (or one shared reader with
+//! `httpd.service.shared_graph_reader`), a tokio runtime for the sockets and as many blocking
+//! threads as actors, and a graceful shutdown on SIGTERM or ctrl-c.
 
 use std::sync::Arc;
 
@@ -34,8 +35,7 @@ async fn shutdown_signal() {
     }
 }
 
-/// Runs the service until it is told to stop. `make_actor` builds each actor over the shared
-/// reader.
+/// Runs the service until it is told to stop. `make_actor` builds each actor over its reader.
 ///
 /// # Errors
 /// Bad `httpd.service` settings, a reader or actor that cannot be built, or a listener that
@@ -46,9 +46,20 @@ pub fn run_http(
     make_actor: impl Fn(&Config, Arc<GraphReader>) -> Result<Actor, String>,
 ) -> Result<(), String> {
     let settings = ServiceConfig::from_config(config, concurrency)?;
-    let reader = Arc::new(valhalla::graph_reader_from_config(config)?);
+    // a reader shared by concurrent requests makes every tile lookup bump refcounts all threads
+    // write to, which stops throughput from scaling past one request at a time
+    let shared = settings
+        .shared_graph_reader
+        .then(|| valhalla::graph_reader_from_config(config).map(Arc::new))
+        .transpose()?;
     let actors = (0..settings.concurrency)
-        .map(|_| make_actor(config, Arc::clone(&reader)))
+        .map(|_| {
+            let reader = match &shared {
+                Some(r) => Arc::clone(r),
+                None => Arc::new(valhalla::graph_reader_from_config(config)?),
+            };
+            make_actor(config, reader)
+        })
         .collect::<Result<Vec<_>, _>>()?;
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
