@@ -1,6 +1,7 @@
 //! `determinism [--threads N]`: builds `utrecht_tiles` with `mjolnir.concurrency` 1 and N
 //! (default: the available parallelism) into two roots under `rust/target/determinism` and
-//! compares every output file byte for byte.
+//! compares every `.gph` tile byte for byte. The tar extracts are left out: their headers carry
+//! the wall-clock mtime.
 
 use std::path::{Path, PathBuf};
 
@@ -13,7 +14,7 @@ fn files_under(dir: &Path, rel: &Path, out: &mut Vec<PathBuf>) -> Result<()> {
         let r = rel.join(e.file_name());
         if e.path().is_dir() {
             files_under(dir, &r, out)?;
-        } else {
+        } else if r.extension().is_some_and(|x| x == "gph") {
             out.push(r);
         }
     }
@@ -65,7 +66,7 @@ pub fn run(args: &[String]) -> Result<()> {
         }
     }
     println!(
-        "determinism: utrecht_tiles, concurrency 1 vs {threads}: {} files compared",
+        "determinism: utrecht_tiles, concurrency 1 vs {threads}: {} tiles compared",
         a.len()
     );
     for d in &diffs {
