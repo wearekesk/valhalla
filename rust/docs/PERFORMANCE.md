@@ -561,8 +561,23 @@ them under pressure, at the cost of re-reads, and they do not need to fit in RAM
 - **Build memory at planet scale.** The stages after parsing are now bounded by the tile cache
   budget (see §5, "Planet projection"). The anonymous memory of the build and parse stages still
   has to be measured on a large-region build before trusting the 128 GiB machine size.
-- **Build parallelism.** Way and node parsing (~45% of build time) run essentially single
-  threaded, as in C++.
+- **Build parallelism.** The PBF passes now overlap blob decoding and the tag transform (on the
+  pool) with the serial consumer, which must stay in file order for `ways.bin`, `way_nodes.bin`
+  and the first-come `UniqueNames` indices. Netherlands, 10 threads, shared host, medians of 3:
+
+  | Change | Parse wall (to `parsenodes`) | Ways | Nodes | Peak footprint |
+  |---|---|---|---|---|
+  | Before | 74.1 s | 40.8 s | 22.0 s | 1937 MB |
+  | Decode batch N+1 while consuming batch N (16-blob batches) | 61.0 s | 28.7 s | 18.6 s | 1290 MB |
+  | Free consumed ways/nodes on the pool | 48.4 s | 23.6 s | 14.2 s | 1173 MB |
+  | Share the transformed empty node tags | 50.2 s (noise) | 26.6 s | 11.3 s | 1268 MB |
+
+  Full build: 115.3 s → 97.9 s wall, footprint unchanged (2.77 → 2.73 GB, the peak is now in a
+  later stage). Intermediate `.bin` files and all 228 tiles are byte-identical. The consumer is
+  now the bottleneck of the way pass: `process_way` is serial and interns names first-come in the
+  middle of tag handling. Splitting it into a parallel record builder and a serial merge is the
+  remaining step. Transforming the tagged way nodes on the pool per blob was tried and dropped:
+  the extra pool wake-ups made the node pass slower.
 - **Shared `Arc<GraphTile>` refcounts across service threads.** Mostly addressed by
   `TileCursor` (see "Shared tile refcounts in the service"). The rest is ~25% of cycles per
   request at 8 threads. A reader per actor removes it; the service uses one per actor for a tar
