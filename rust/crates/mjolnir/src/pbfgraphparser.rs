@@ -2447,7 +2447,7 @@ impl PBFGraphParser {
             let empty_way_tags = transform.way(&Tags::new());
             for file in input_files {
                 parser.reset_counters();
-                reader::for_each_batch(
+                reader::for_each_batch_ref(
                     file,
                     reader::Entity::Way,
                     None,
@@ -2457,7 +2457,7 @@ impl PBFGraphParser {
                         }
                         _ => None,
                     },
-                    |w| parser.process_way(&w),
+                    |w| parser.process_way(w),
                 )?;
             }
 
@@ -2537,7 +2537,7 @@ impl PBFGraphParser {
             info!("Parsing relations...");
             for file in input_files {
                 parser.reset_counters();
-                reader::for_each_batch(
+                reader::for_each_batch_ref(
                     file,
                     reader::Entity::Relation,
                     Some(transform),
@@ -2545,7 +2545,7 @@ impl PBFGraphParser {
                         reader::Owned::Relation(r) => Some(r),
                         _ => None,
                     },
-                    |r| parser.relation(&r),
+                    |r| parser.relation(r),
                 )?;
             }
             parser.reset(Outputs::default())?;
@@ -2694,7 +2694,7 @@ impl PBFGraphParser {
                         ..Outputs::default()
                     })?;
                     create = false;
-                    reader::for_each_batch(
+                    reader::for_each_batch_ref(
                         file,
                         reader::Entity::Node,
                         None,
@@ -2702,7 +2702,7 @@ impl PBFGraphParser {
                             reader::Owned::Node(n) => Some(n),
                             _ => None,
                         },
-                        |n| parser.bss_node(&n),
+                        |n| parser.bss_node(n),
                     )?;
                 }
                 parser.reset(Outputs::default())?;
@@ -2731,7 +2731,7 @@ impl PBFGraphParser {
                 })?;
                 create = false;
                 parser.reset_counters();
-                reader::for_each_batch(
+                reader::for_each_batch_ref(
                     file,
                     reader::Entity::Node,
                     None,
@@ -2739,7 +2739,7 @@ impl PBFGraphParser {
                         reader::Owned::Node(n) => Some(n),
                         _ => None,
                     },
-                    |n| parser.node(&n),
+                    |n| parser.node(n),
                 )?;
             }
             max_osm_id = parser.last_node;

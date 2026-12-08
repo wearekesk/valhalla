@@ -188,6 +188,29 @@ where
     })
 }
 
+/// [`for_each_batch`] with `f` borrowing each item; the consumed items are freed on the pool
+/// instead of on the consuming thread.
+pub(crate) fn for_each_batch_ref<T, M, F>(
+    file: &str,
+    entity: Entity,
+    relation_transform: Option<&dyn TagTransform>,
+    map: M,
+    mut f: F,
+) -> Result<()>
+where
+    T: Send + 'static,
+    M: Fn(Owned) -> Option<T> + Sync,
+    F: FnMut(&T) -> Result<()>,
+{
+    for_each_blob(file, entity, relation_transform, map, |items| {
+        for item in &items {
+            f(item)?;
+        }
+        rayon::spawn(move || drop(items));
+        Ok(())
+    })
+}
+
 /// Calls `f` with the mapped items of every blob in file order. A producer thread reads and
 /// decodes the next batch while `f` consumes the current one.
 fn for_each_blob<T, M, F>(
