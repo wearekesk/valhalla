@@ -391,7 +391,7 @@ pub fn resolve(
     }
     #[cfg(feature = "object-store")]
     if let Some(ts) = &cfg.tile_store {
-        let store = crate::object::build_store(&ts.store)?;
+        let store = crate::object::shared_store(&ts.store, rt)?;
         let opts = ObjectTarOptions {
             key: ts.key.clone(),
             index_cache_dir: ts.local_cache_dir.clone(),

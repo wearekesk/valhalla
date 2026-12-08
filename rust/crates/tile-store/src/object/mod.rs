@@ -128,6 +128,34 @@ fn read_aws_profile(profile: &str) -> Result<(String, String, Option<String>), S
     }
 }
 
+/// [`build_store`] once per process, configuration and IO runtime, so reader rebuilds keep the
+/// store's warm connection pool (its pooled connections are driven by the runtime that opened
+/// them).
+///
+/// # Errors
+/// See [`build_store`].
+#[cfg(feature = "object-store")]
+pub fn shared_store(
+    cfg: &ObjectStoreConfig,
+    rt: &crate::blocking::IoRuntime,
+) -> Result<Arc<dyn ObjectStore>, StoreError> {
+    use std::collections::HashMap;
+    use std::sync::{Mutex, OnceLock};
+    type Key = (tokio::runtime::Id, String);
+    static STORES: OnceLock<Mutex<HashMap<Key, Arc<dyn ObjectStore>>>> = OnceLock::new();
+    let key = (rt.handle().id(), format!("{cfg:?}"));
+    let mut stores = STORES
+        .get_or_init(Mutex::default)
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Some(s) = stores.get(&key) {
+        return Ok(s.clone());
+    }
+    let s = build_store(cfg)?;
+    stores.insert(key, s.clone());
+    Ok(s)
+}
+
 #[cfg(feature = "object-store")]
 #[allow(clippy::many_single_char_names, clippy::too_many_lines)]
 #[cfg_attr(

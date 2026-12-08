@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 use std::io::Write;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 
 use axum::body::Body;
 use axum::extract::{Request, State};
@@ -97,11 +98,57 @@ pub fn gzip(data: &[u8]) -> Vec<u8> {
     enc.finish().unwrap()
 }
 
+/// What the server does with a request before serving it.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Fault {
+    pub delay: std::time::Duration,
+    /// answer with this status instead of the content
+    pub status: Option<u16>,
+}
+
+pub type Hook = Arc<dyn Fn(&HeaderMap) -> Fault + Send + Sync>;
+
+/// Test hooks for [`serve_with`]: every request's headers are logged, then `hook` may delay or
+/// fail it.
+#[derive(Clone, Default)]
+pub struct ServeOptions {
+    pub hook: Option<Hook>,
+    pub log: Arc<Mutex<Vec<HeaderMap>>>,
+}
+
+impl ServeOptions {
+    /// `Range` headers of the requests so far.
+    pub fn ranges(&self) -> Vec<String> {
+        self.log
+            .lock()
+            .unwrap()
+            .iter()
+            .filter_map(|h| h.get(header::RANGE)?.to_str().ok().map(str::to_string))
+            .collect()
+    }
+}
+
 #[derive(Clone)]
 struct ServerState {
     tile_dir: PathBuf,
     tar: PathBuf,
     user_pw: Option<String>,
+    opts: ServeOptions,
+}
+
+async fn apply_hook(state: &ServerState, headers: &HeaderMap) -> Option<Response> {
+    state.opts.log.lock().unwrap().push(headers.clone());
+    let fault = state
+        .opts
+        .hook
+        .as_ref()
+        .map_or_else(Fault::default, |h| h(headers));
+    if !fault.delay.is_zero() {
+        tokio::time::sleep(fault.delay).await;
+    }
+    fault
+        .status
+        .map(|c| StatusCode::from_u16(c).unwrap().into_response())
 }
 
 fn auth_ok(state: &ServerState, headers: &HeaderMap) -> bool {
@@ -123,6 +170,9 @@ fn auth_ok(state: &ServerState, headers: &HeaderMap) -> bool {
 }
 
 async fn tile_handler(State(state): State<ServerState>, req: Request) -> Response {
+    if let Some(r) = apply_hook(&state, req.headers()).await {
+        return r;
+    }
     if !auth_ok(&state, req.headers()) {
         return (StatusCode::UNAUTHORIZED, "Unauthorized").into_response();
     }
@@ -147,6 +197,9 @@ async fn tile_handler(State(state): State<ServerState>, req: Request) -> Respons
 
 async fn tar_handler(State(state): State<ServerState>, req: Request) -> Response {
     use tower::ServiceExt;
+    if let Some(r) = apply_hook(&state, req.headers()).await {
+        return r;
+    }
     if !auth_ok(&state, req.headers()) {
         return (StatusCode::UNAUTHORIZED, "Unauthorized").into_response();
     }
@@ -159,15 +212,26 @@ async fn tar_handler(State(state): State<ServerState>, req: Request) -> Response
 /// Serves `/route-tile/v1/{tilePath}` from `tile_dir` and `/route-tar/v1` (with Range support)
 /// from `tar` on a background thread. Returns `http://addr`.
 pub fn serve(tile_dir: &Path, tar: &Path, user_pw: Option<&str>) -> String {
+    serve_with(tile_dir, tar, user_pw, ServeOptions::default())
+}
+
+/// [`serve`] with request logging and fault injection.
+pub fn serve_with(
+    tile_dir: &Path,
+    tar: &Path,
+    user_pw: Option<&str>,
+    opts: ServeOptions,
+) -> String {
     let state = ServerState {
         tile_dir: tile_dir.to_path_buf(),
         tar: tar.to_path_buf(),
         user_pw: user_pw.map(str::to_string),
+        opts,
     };
     let (tx, rx) = std::sync::mpsc::channel::<SocketAddr>();
     std::thread::spawn(move || {
         let rt = tokio::runtime::Builder::new_multi_thread()
-            .worker_threads(2)
+            .worker_threads(4)
             .enable_all()
             .build()
             .unwrap();
