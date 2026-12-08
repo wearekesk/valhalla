@@ -133,3 +133,16 @@ fn graph_id_from_string_and_hash() {
     assert_eq!(GraphId::new(123, 2, 8).hash_value(), h);
     assert_eq!(GraphId::cache_cmp(&GraphId::new(5, 0, 9), &GraphId::new(1, 1, 0)), std::cmp::Ordering::Less);
 }
+
+#[test]
+fn graph_id_json() {
+    let mut w = json::WriterWrapper::new(64);
+    w.start_object();
+    GraphId::new(746_317, 2, 0).json(&mut w);
+    GraphId::default().json(&mut w);
+    w.end_object();
+    assert_eq!(
+        w.get_buffer(),
+        r#"{"level":2,"tile_id":746317,"id":0,"value":5970538}"#
+    );
+}

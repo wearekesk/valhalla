@@ -341,3 +341,77 @@ impl NodeInfo {
         self.headings
     }
 }
+
+impl NodeInfo {
+    /// `NodeInfo::json`: the members of an already open object; `tile` is the node's tile.
+    ///
+    /// # Errors
+    /// The node's admin record is missing from `tile`.
+    pub fn json(
+        &self,
+        tile: &crate::graph_tile::GraphTile,
+        writer: &mut json::WriterWrapper,
+    ) -> Result<()> {
+        use crate::graphconstants::{
+            IntersectionType, K_AUTO_ACCESS, K_BICYCLE_ACCESS, K_BUS_ACCESS, K_EMERGENCY_ACCESS,
+            K_HOV_ACCESS, K_PEDESTRIAN_ACCESS, K_TAXI_ACCESS, K_TRUCK_ACCESS, K_WHEELCHAIR_ACCESS,
+            NodeType,
+        };
+        let ll = self.latlng(tile.header().base_ll());
+
+        writer.set_precision(6);
+        writer.kv("lon", &ll.first);
+        writer.kv("lat", &ll.second);
+        writer.set_precision(2);
+        writer.kv("elevation", &self.elevation());
+        writer.set_precision(3);
+
+        writer.kv("edge_count", &u64::from(self.edge_count()));
+
+        let access = self.access();
+        let has = |mask: u16| access & mask != 0;
+        writer.start_object_named("access");
+        writer.kv("bicycle", &has(K_BICYCLE_ACCESS));
+        writer.kv("bus", &has(K_BUS_ACCESS));
+        writer.kv("car", &has(K_AUTO_ACCESS));
+        writer.kv("emergency", &has(K_EMERGENCY_ACCESS));
+        writer.kv("HOV", &has(K_HOV_ACCESS));
+        writer.kv("pedestrian", &has(K_PEDESTRIAN_ACCESS));
+        writer.kv("taxi", &has(K_TAXI_ACCESS));
+        writer.kv("truck", &has(K_TRUCK_ACCESS));
+        writer.kv("wheelchair", &has(K_WHEELCHAIR_ACCESS));
+        writer.end_object();
+
+        writer.kv("tagged_access", &self.tagged_access());
+        writer.kv(
+            "intersection_type",
+            IntersectionType::as_str(self.intersection()),
+        );
+
+        let admin = tile.admininfo(self.admin_index() as usize)?;
+        writer.start_object_named("administrative");
+        writer.kv("iso_3166-1", admin.country_iso());
+        writer.kv("country", admin.country_text());
+        writer.kv("iso_3166-2", admin.state_iso());
+        writer.kv("state", admin.state_text());
+        if let Some(tz) = crate::datetime::get_tz_db().from_index(self.timezone() as usize) {
+            writer.kv("time_zone_name", tz.name());
+        }
+        writer.end_object();
+
+        writer.kv("density", &u64::from(self.density()));
+        writer.kv("local_edge_count", &u64::from(self.local_edge_count()));
+        writer.kv("drive_on_right", &self.drive_on_right());
+        writer.kv("mode_change", &self.mode_change());
+        writer.kv("private_access", &self.private_access());
+        writer.kv("traffic_signal", &self.traffic_signal());
+        writer.kv("type", NodeType::as_str(self.node_type()));
+        writer.kv("transition_count", &u64::from(self.transition_count()));
+        writer.kv("named_intersection", &self.named_intersection());
+
+        if self.is_transit() {
+            writer.kv("stop_index", &u64::from(self.stop_index()));
+        }
+        Ok(())
+    }
+}

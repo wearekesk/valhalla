@@ -497,3 +497,108 @@ pub struct DirectedEdgeExt {
 }
 
 const _: () = assert!(std::mem::size_of::<DirectedEdgeExt>() == 8);
+
+/// `access_json` of `directededge.cc`
+fn access_json(access: u32, writer: &mut json::WriterWrapper) {
+    use crate::graphconstants::{
+        K_AUTO_ACCESS, K_BICYCLE_ACCESS, K_BUS_ACCESS, K_EMERGENCY_ACCESS, K_HOV_ACCESS,
+        K_MOPED_ACCESS, K_MOTORCYCLE_ACCESS, K_PEDESTRIAN_ACCESS, K_TAXI_ACCESS, K_TRUCK_ACCESS,
+        K_WHEELCHAIR_ACCESS,
+    };
+    let has = |mask: u16| access & u32::from(mask) != 0;
+    writer.kv("bicycle", &has(K_BICYCLE_ACCESS));
+    writer.kv("bus", &has(K_BUS_ACCESS));
+    writer.kv("car", &has(K_AUTO_ACCESS));
+    writer.kv("emergency", &has(K_EMERGENCY_ACCESS));
+    writer.kv("HOV", &has(K_HOV_ACCESS));
+    writer.kv("pedestrian", &has(K_PEDESTRIAN_ACCESS));
+    writer.kv("taxi", &has(K_TAXI_ACCESS));
+    writer.kv("truck", &has(K_TRUCK_ACCESS));
+    writer.kv("wheelchair", &has(K_WHEELCHAIR_ACCESS));
+    writer.kv("moped", &has(K_MOPED_ACCESS));
+    writer.kv("motorcycle", &has(K_MOTORCYCLE_ACCESS));
+}
+
+impl DirectedEdge {
+    /// `DirectedEdge::json`: the members of an already open object.
+    pub fn json(&self, writer: &mut json::WriterWrapper) {
+        use crate::graphconstants::{
+            CycleLane, HOVEdgeType, RoadClass, SacScale, SpeedType, Surface, Use,
+        };
+        writer.start_object_named("end_node");
+        self.endnode().json(writer);
+        writer.end_object();
+
+        writer.start_object_named("speeds");
+        writer.kv("default", &u64::from(self.speed()));
+        writer.kv("type", SpeedType::as_str(self.speed_type()));
+        writer.kv("free_flow", &u64::from(self.free_flow_speed()));
+        writer.kv("constrained_flow", &u64::from(self.constrained_flow_speed()));
+        writer.kv("predicted", &self.has_predicted_speed());
+        writer.end_object();
+
+        writer.kv("access_restriction", &(self.access_restriction() != 0));
+
+        writer.start_object_named("start_restriction");
+        access_json(self.start_restriction(), writer);
+        writer.end_object();
+        writer.start_object_named("end_restriction");
+        access_json(self.end_restriction(), writer);
+        writer.end_object();
+
+        writer.kv(
+            "part_of_complex_restriction",
+            &self.part_of_complex_restriction(),
+        );
+        writer.kv("has_sign", &self.sign());
+        writer.kv("toll", &self.toll());
+        writer.kv("destination_only", &self.destonly());
+        writer.kv("destination_only_hgv", &self.destonly_hgv());
+        writer.kv("tunnel", &self.tunnel());
+        writer.kv("bridge", &self.bridge());
+        writer.kv("round_about", &self.roundabout());
+        writer.kv("traffic_signal", &self.traffic_signal());
+        writer.kv("forward", &self.forward());
+        writer.kv("not_thru", &self.not_thru());
+        writer.kv("stop_sign", &self.stop_sign());
+        writer.kv("yield_sign", &self.yield_sign());
+        writer.kv("cycle_lane", CycleLane::as_str(self.cyclelane()));
+        writer.kv("bike_network", &self.bike_network());
+        writer.kv("truck_route", &self.truck_route());
+        writer.kv("lane_count", &u64::from(self.lanecount()));
+        writer.kv("country_crossing", &self.ctry_crossing());
+        writer.kv("sidewalk_left", &self.sidewalk_left());
+        writer.kv("sidewalk_right", &self.sidewalk_right());
+        writer.kv("sac_scale", SacScale::as_str(self.sac_scale()));
+        writer.kv("deadend", &self.deadend());
+
+        writer.start_object_named("geo_attributes");
+        writer.kv("length", &u64::from(self.length()));
+        writer.set_precision(2);
+        writer.kv(
+            "weighted_grade",
+            &((f64::from(self.weighted_grade()) - 6.0) / 0.6),
+        );
+        writer.kv("max_up_slope", &f64::from(self.max_up_slope()));
+        writer.kv("max_down_slope", &f64::from(self.max_down_slope()));
+        writer.set_precision(3);
+        writer.kv("curvature", &u64::from(self.curvature()));
+        writer.end_object();
+
+        writer.start_object_named("access");
+        access_json(self.forwardaccess(), writer);
+        writer.end_object();
+
+        writer.start_object_named("classification");
+        writer.kv("classification", RoadClass::as_str(self.classification()));
+        writer.kv("use", Use::as_str(self.use_type()));
+        writer.kv("surface", Surface::as_str(self.surface()));
+        writer.kv("link", &self.link());
+        writer.kv("internal", &self.internal());
+        writer.end_object();
+
+        if self.is_hov_only() {
+            writer.kv("hov_type", HOVEdgeType::as_str(self.hov_type()));
+        }
+    }
+}
