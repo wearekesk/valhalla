@@ -44,6 +44,7 @@ use graph_reader::{GraphReader, GraphTilePtr};
 use midgard::constants::{
     K_METERS_PER_DEGREE_LAT, K_METERS_PER_KM, K_RAD_PER_DEG, K_TONS_SHORT_TO_METRIC,
 };
+use midgard::fast_hash::{FastBuildHasher, FastHashMap, FastHashSet};
 use midgard::util::get_turn_degree;
 use midgard::{AABB2, PointLL};
 use rayon::prelude::*;
@@ -134,21 +135,75 @@ impl DensityCellId {
 
     /// Neighboring cell ids within the radius (degrees), in C++ order.
     pub fn neighbors(self, radius_lng_deg: f32, radius_lat_deg: f32) -> Vec<DensityCellId> {
+        Self::neighbor_offsets(radius_lng_deg, radius_lat_deg)
+            .into_iter()
+            .map(|(nx, ny)| self.offset(nx, ny))
+            .collect()
+    }
+
+    /// The (x, y) cell offsets of [`Self::neighbors`], in the same order.
+    fn neighbor_offsets(radius_lng_deg: f32, radius_lat_deg: f32) -> Vec<(i32, i32)> {
         let xn = (radius_lng_deg / Self::SIZE_DEG).ceil() as i32;
         let yn = (radius_lat_deg / Self::SIZE_DEG).ceil() as i32;
-        let x = (self.0 & Self::COMPONENT_MASK) as i32;
-        let y = ((self.0 >> Self::COMPONENT_BITS) & Self::COMPONENT_MASK) as i32;
         let mut out = Vec::with_capacity((4 * xn * yn).max(0) as usize);
         for nx in -xn..=xn {
             for ny in -yn..=yn {
                 if nx * nx + ny * ny <= xn * yn {
-                    let id = ((x + nx) as u32 & Self::COMPONENT_MASK)
-                        | (((y + ny) as u32 & Self::COMPONENT_MASK) << Self::COMPONENT_BITS);
-                    out.push(DensityCellId(id));
+                    out.push((nx, ny));
                 }
             }
         }
         out
+    }
+
+    fn x(self) -> u32 {
+        self.0 & Self::COMPONENT_MASK
+    }
+
+    fn y(self) -> u32 {
+        (self.0 >> Self::COMPONENT_BITS) & Self::COMPONENT_MASK
+    }
+
+    fn offset(self, nx: i32, ny: i32) -> Self {
+        let x = self.x() as i32;
+        let y = self.y() as i32;
+        Self(
+            ((x + nx) as u32 & Self::COMPONENT_MASK)
+                | (((y + ny) as u32 & Self::COMPONENT_MASK) << Self::COMPONENT_BITS),
+        )
+    }
+}
+
+/// Road lengths of the density cells around one tile in a dense grid of masked cell
+/// coordinates starting at `x0`, `y0` (wrapping like the cell ids do).
+struct DenseCells {
+    x0: u32,
+    y0: u32,
+    width: u32,
+    height: u32,
+    values: Vec<f32>,
+}
+
+impl DenseCells {
+    fn new(min: DensityCellId, max: DensityCellId) -> Self {
+        let mask = DensityCellId::COMPONENT_MASK;
+        let width = (max.x().wrapping_sub(min.x()) & mask) + 1;
+        let height = (max.y().wrapping_sub(min.y()) & mask) + 1;
+        Self {
+            x0: min.x(),
+            y0: min.y(),
+            width,
+            height,
+            values: vec![0.0; width as usize * height as usize],
+        }
+    }
+
+    fn index(&self, cell: DensityCellId) -> Option<usize> {
+        let mask = DensityCellId::COMPONENT_MASK;
+        let dx = cell.x().wrapping_sub(self.x0) & mask;
+        let dy = cell.y().wrapping_sub(self.y0) & mask;
+        (dx < self.width && dy < self.height)
+            .then(|| dy as usize * self.width as usize + dx as usize)
     }
 }
 
@@ -432,9 +487,28 @@ fn is_not_thru_edge(
     startnode: GraphId,
     de: &DirectedEdge,
 ) -> Result<bool> {
-    let mut visited: std::collections::HashSet<GraphId> =
-        std::collections::HashSet::with_capacity(256);
-    let mut expandset: Vec<GraphId> = Vec::with_capacity(256 * 10);
+    thread_local! {
+        static SCRATCH: std::cell::RefCell<(FastHashSet<GraphId>, Vec<GraphId>)> =
+            std::cell::RefCell::new((
+                FastHashSet::with_capacity_and_hasher(256, FastBuildHasher::default()),
+                Vec::with_capacity(256 * 10),
+            ));
+    }
+    SCRATCH.with_borrow_mut(|(visited, expandset)| {
+        visited.clear();
+        expandset.clear();
+        not_thru_search(reader, tiles, startnode, de, visited, expandset)
+    })
+}
+
+fn not_thru_search(
+    reader: &GraphReader,
+    tiles: &Tiles<'_>,
+    startnode: GraphId,
+    de: &DirectedEdge,
+    visited: &mut FastHashSet<GraphId>,
+    expandset: &mut Vec<GraphId>,
+) -> Result<bool> {
     let mut pos = 0usize;
     expandset.push(de.endnode());
     let mut tile: Option<GraphTilePtr> = None;
@@ -659,7 +733,7 @@ fn build_density_index(
     tile: &GraphTile,
     tile_level: &TileLevel,
     stats: &mut EnhancerStats,
-) -> Result<HashMap<DensityCellId, u32>> {
+) -> Result<FastHashMap<DensityCellId, u32>> {
     let size = DensityCellId::SIZE_DEG;
     let tile_bbox = tile_level.tiles.tile_bounds_id(tile.id().tileid() as i32);
     let lat_cos = (f64::from(K_RAD_PER_DEG) * tile_bbox.center().lat()) as f32;
@@ -672,7 +746,7 @@ fn build_density_index(
         tile_bbox.maxpt().lat() + f64::from(K_DENSITY_LAT_DEG + size),
     );
 
-    let mut grid: HashMap<DensityCellId, f32> = HashMap::new();
+    let mut grid: FastHashMap<DensityCellId, f32> = FastHashMap::default();
     let base_ll = tile.header().base_ll();
     for node in tile.nodes() {
         *grid
@@ -703,16 +777,37 @@ fn build_density_index(
     let cell_size_km =
         (f64::from(size) * K_METERS_PER_DEGREE_LAT / f64::from(K_METERS_PER_KM)) as f32;
     let cell_area = cell_size_km * cell_size_km * lat_cos;
-    let mut index = HashMap::with_capacity(grid.len());
+    let offsets = DensityCellId::neighbor_offsets(density_lng_deg, K_DENSITY_LAT_DEG);
+    // every cell lies in the bbox, so the neighbor sums read a dense grid; a cell absent from
+    // the map adds +0.0 to a non-negative sum, which leaves it unchanged
+    let mut dense = DenseCells::new(
+        DensityCellId::from_ll(bbox.minpt()),
+        DensityCellId::from_ll(bbox.maxpt()),
+    );
+    let mut all_inside = true;
+    for (&cell, &v) in &grid {
+        match dense.index(cell) {
+            Some(i) => dense.values[i] = v,
+            None => all_inside = false,
+        }
+    }
+    let mut index = FastHashMap::with_capacity_and_hasher(grid.len(), FastBuildHasher::default());
     for &cell in grid.keys() {
-        let neighbors = cell.neighbors(density_lng_deg, K_DENSITY_LAT_DEG);
         let mut roadlengths = 0.0f32;
-        for n in &neighbors {
-            if let Some(v) = grid.get(n) {
-                roadlengths += *v;
+        if all_inside {
+            for &(nx, ny) in &offsets {
+                if let Some(i) = dense.index(cell.offset(nx, ny)) {
+                    roadlengths += dense.values[i];
+                }
+            }
+        } else {
+            for &(nx, ny) in &offsets {
+                if let Some(v) = grid.get(&cell.offset(nx, ny)) {
+                    roadlengths += *v;
+                }
             }
         }
-        let density = (roadlengths * 0.0005) / (cell_area * neighbors.len() as f32);
+        let density = (roadlengths * 0.0005) / (cell_area * offsets.len() as f32);
         if density > stats.max_density {
             stats.max_density = density;
         }
@@ -875,7 +970,7 @@ fn enhance_tile(
     }
 
     let density_index = if ctx.use_urban_tag {
-        HashMap::new()
+        FastHashMap::default()
     } else {
         build_density_index(reader, &tile, tile_level, stats)?
     };
