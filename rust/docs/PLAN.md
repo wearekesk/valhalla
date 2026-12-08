@@ -360,7 +360,7 @@ Runtime design:
 | Matrix / isochrone / optimized_route | **No per-request parallelism by default** | Results must match C++ exactly, and the service already gets parallelism from concurrent requests. Splitting one request across cores only helps a lone huge matrix and hurts tail latency under load. A later opt-in (`matrix.parallel_sources`) can be added since each source row is independent |
 | A* / bidirectional search | **No** | It is inherently sequential. C++ alternates forward and reverse expansion in lockstep; running the two directions on separate threads would change expansion order, and therefore routes and edge counts |
 | Meili map matching | No (per request) | The Viterbi is sequential over the trace |
-| Service | tokio (IO) + `spawn_blocking` pool (CPU) | One request per blocking thread, like C++ workers; the pool size is set from config `httpd.service.threads` |
+| Service | tokio (IO) + `spawn_blocking` pool (CPU) | One request per blocking thread, like C++ workers; the pool size is the `valhalla_service` concurrency argument, else the available parallelism |
 | Tile storage | tokio IO runtime | Parallel range GETs for Loki candidates and neighbor prefetch, single-flight per tile |
 | Tile loading at startup | rayon | `scan_tar` warm-up and remote-index parsing |
 

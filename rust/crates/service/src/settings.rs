@@ -12,8 +12,7 @@ pub const DEFAULT_MAX_REQUEST_SIZE: usize = 10 * 1024 * 1024;
 pub struct ServiceConfig {
     /// `httpd.service.listen` (`tcp://ip:port`, `*` for any address).
     pub listen: SocketAddr,
-    /// Requests handled at once: the concurrency argument, else `httpd.service.threads`,
-    /// else the available parallelism.
+    /// Requests handled at once: the concurrency argument, else the available parallelism.
     pub concurrency: usize,
     /// `httpd.service.timeout_seconds`; zero or negative for none.
     pub timeout: Option<Duration>,
@@ -61,7 +60,6 @@ impl ServiceConfig {
             .get::<String>("httpd.service.listen")
             .map_err(|e| e.to_string())?;
         let concurrency = concurrency
-            .or_else(|| config.get_optional::<usize>("httpd.service.threads"))
             .unwrap_or_else(|| std::thread::available_parallelism().map_or(1, usize::from))
             .max(1);
         let timeout = config
@@ -105,10 +103,11 @@ mod tests {
 
     #[test]
     fn from_config() {
-        let c: Config = r#"{"httpd":{"service":{"listen":"tcp://127.0.0.1:8002","timeout_seconds":-1,"threads":3}}}"#
-            .parse()
-            .unwrap();
-        let s = ServiceConfig::from_config(&c, None).unwrap();
+        let c: Config =
+            r#"{"httpd":{"service":{"listen":"tcp://127.0.0.1:8002","timeout_seconds":-1}}}"#
+                .parse()
+                .unwrap();
+        let s = ServiceConfig::from_config(&c, Some(3)).unwrap();
         assert_eq!(s.concurrency, 3);
         assert_eq!(s.timeout, None);
         assert_eq!(s.drain, Duration::from_secs(28));
