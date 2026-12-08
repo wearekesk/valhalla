@@ -3,7 +3,6 @@ name = "valhalla-service"
 version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
-publish.workspace = true
 license.workspace = true
 repository.workspace = true
 homepage.workspace = true
@@ -56,9 +55,9 @@ opentelemetry-otlp = { version = "0.33", default-features = false, features = ["
 tracing-opentelemetry = { version = "0.34", default-features = false, optional = true }
 
 [dev-dependencies]
-baldr = { package = "valhalla-baldr", version = "0.1.0", path = "../baldr" }
-midgard = { package = "valhalla-midgard", version = "0.1.0", path = "../midgard" }
-skadi = { package = "valhalla-skadi", version = "0.1.0", path = "../skadi" }
+baldr = { package = "valhalla-baldr", path = "../baldr" }
+midgard = { package = "valhalla-midgard", path = "../midgard" }
+skadi = { package = "valhalla-skadi", path = "../skadi" }
 prost.workspace = true
 tower.workspace = true
 http-body-util = "0.1"

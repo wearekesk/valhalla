@@ -3,7 +3,6 @@ name = "valhalla-worker"
 version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
-publish.workspace = true
 license.workspace = true
 repository.workspace = true
 homepage.workspace = true
@@ -31,4 +30,4 @@ serde_json.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
-thor = { package = "valhalla-thor", version = "0.1.0", path = "../thor" }
+thor = { package = "valhalla-thor", path = "../thor" }

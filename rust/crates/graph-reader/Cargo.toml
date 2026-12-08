@@ -3,7 +3,6 @@ name = "valhalla-graph-reader"
 version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
-publish.workspace = true
 license.workspace = true
 repository.workspace = true
 homepage.workspace = true
@@ -40,7 +39,7 @@ arc-swap.workspace = true
 memmap2.workspace = true
 
 [dev-dependencies]
-graph-reader = { package = "valhalla-graph-reader", version = "0.1.0", path = ".", features = ["http"] }
+graph-reader = { package = "valhalla-graph-reader", path = ".", features = ["http"] }
 tempfile.workspace = true
 wiremock.workspace = true
 tokio.workspace = true

@@ -2,7 +2,6 @@
 name = "valhalla-thor"
 version = "0.1.0"
 edition.workspace = true
-publish.workspace = true
 license.workspace = true
 repository.workspace = true
 homepage.workspace = true
@@ -34,10 +33,10 @@ tracing.workspace = true
 bytemuck.workspace = true
 bytes.workspace = true
 tempfile.workspace = true
-tile-store = { package = "valhalla-tile-store", version = "0.1.0", path = "../tile-store" }
-odin = { package = "valhalla-odin", version = "0.1.0", path = "../odin" }
-worker = { package = "valhalla-worker", version = "0.1.0", path = "../worker" }
-tyr = { package = "valhalla-tyr", version = "0.1.0", path = "../tyr" }
+tile-store = { package = "valhalla-tile-store", path = "../tile-store" }
+odin = { package = "valhalla-odin", path = "../odin" }
+worker = { package = "valhalla-worker", path = "../worker" }
+tyr = { package = "valhalla-tyr", path = "../tyr" }
 criterion.workspace = true
 
 [[bench]]

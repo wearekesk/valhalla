@@ -3,7 +3,6 @@ name = "valhalla-mjolnir"
 version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
-publish.workspace = true
 license.workspace = true
 repository.workspace = true
 homepage.workspace = true
@@ -57,4 +56,4 @@ indexmap = "2.14"
 rayon = "1.12"
 tempfile.workspace = true
 # elevation_builder downloads its source pbf over http
-tile-store = { package = "valhalla-tile-store", version = "0.1.0", path = "../tile-store", features = ["http"] }
+tile-store = { package = "valhalla-tile-store", path = "../tile-store", features = ["http"] }

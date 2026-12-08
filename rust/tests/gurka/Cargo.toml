@@ -32,10 +32,10 @@ protox = "0.10"
 
 [dev-dependencies]
 osmpbf = { version = "0.3", default-features = false, features = ["rust-zlib"] }
-loki = { package = "valhalla-loki", version = "0.1.0", path = "../../crates/loki" }
-sif = { package = "valhalla-sif", version = "0.1.0", path = "../../crates/sif" }
-thor = { package = "valhalla-thor", version = "0.1.0", path = "../../crates/thor" }
-worker = { package = "valhalla-worker", version = "0.1.0", path = "../../crates/worker" }
-skadi = { package = "valhalla-skadi", version = "0.1.0", path = "../../crates/skadi" }
-odin = { package = "valhalla-odin", version = "0.1.0", path = "../../crates/odin" }
+loki = { package = "valhalla-loki", path = "../../crates/loki" }
+sif = { package = "valhalla-sif", path = "../../crates/sif" }
+thor = { package = "valhalla-thor", path = "../../crates/thor" }
+worker = { package = "valhalla-worker", path = "../../crates/worker" }
+skadi = { package = "valhalla-skadi", path = "../../crates/skadi" }
+odin = { package = "valhalla-odin", path = "../../crates/odin" }
 gtfs-structures = { version = "0.52", default-features = false }

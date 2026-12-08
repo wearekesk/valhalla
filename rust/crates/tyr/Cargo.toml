@@ -2,7 +2,6 @@
 name = "valhalla-tyr"
 version = "0.1.0"
 edition.workspace = true
-publish.workspace = true
 license.workspace = true
 repository.workspace = true
 homepage.workspace = true
@@ -36,6 +35,6 @@ tracing.workspace = true
 serde_json.workspace = true
 test-utils = { path = "../test-utils" }
 tiff.workspace = true
-config = { package = "valhalla-config", version = "0.1.0", path = "../config" }
-loki = { package = "valhalla-loki", version = "0.1.0", path = "../loki" }
-sif = { package = "valhalla-sif", version = "0.1.0", path = "../sif" }
+config = { package = "valhalla-config", path = "../config" }
+loki = { package = "valhalla-loki", path = "../loki" }
+sif = { package = "valhalla-sif", path = "../sif" }
