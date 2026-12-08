@@ -45,25 +45,27 @@ The port mirrors upstream commit [`UPSTREAM_SHA`](UPSTREAM_SHA) (3.9.3 plus late
 
 ## Crates
 
+Package names on the left, the library name used in `use` paths in brackets.
+
 | Crate | Upstream module |
 |---|---|
-| `midgard` | geometry, tiling, polylines |
-| `baldr` | graph structures, tile format |
-| `tile-store` | tile sources and caches (dir, tar, HTTP, S3/R2/GCS/Azure) |
-| `graph-reader` | `GraphReader` over `tile-store` |
-| `skadi` | elevation |
-| `sif` | costing models |
-| `loki` | location correlation |
-| `thor` | path, matrix, isochrone algorithms |
-| `meili` | map matching |
-| `mjolnir` | tile builder |
-| `odin` | maneuvers and narrative |
-| `tyr` | serializers |
-| `worker` | request parsing and validation |
-| `service` | HTTP service |
-| `valhalla` | the `Actor` facade (`tyr::actor_t`) |
-| `cli` | all `valhalla_*` executables |
-| `proto`, `json`, `config`, `errors` | protobuf types, rapidjson-compatible writer, ptree-style config, error codes |
+| `valhalla-midgard` (`midgard`) | geometry, tiling, polylines |
+| `valhalla-baldr` (`baldr`) | graph structures, tile format |
+| `valhalla-tile-store` (`tile_store`) | tile sources and caches (dir, tar, HTTP, S3/R2/GCS/Azure) |
+| `valhalla-graph-reader` (`graph_reader`) | `GraphReader` over `tile-store` |
+| `valhalla-skadi` (`skadi`) | elevation |
+| `valhalla-sif` (`sif`) | costing models |
+| `valhalla-loki` (`loki`) | location correlation |
+| `valhalla-thor` (`thor`) | path, matrix, isochrone algorithms |
+| `valhalla-meili` (`meili`) | map matching |
+| `valhalla-mjolnir` (`mjolnir`) | tile builder |
+| `valhalla-odin` (`odin`) | maneuvers and narrative |
+| `valhalla-tyr` (`tyr`) | serializers |
+| `valhalla-worker` (`worker`) | request parsing and validation |
+| `valhalla-service` (`service`) | HTTP service |
+| `valhalla-rs` (`valhalla`) | the `Actor` facade (`tyr::actor_t`) |
+| `valhalla-cli` (`cli`) | all `valhalla_*` executables |
+| `valhalla-proto`, `-json`, `-config`, `-errors` | protobuf types, rapidjson-compatible writer, ptree-style config, error codes |
 
 ## Build
 
