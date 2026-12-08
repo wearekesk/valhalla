@@ -305,6 +305,7 @@ impl GraphReader {
 
     /// `GetGraphTile(graphid, tile)`: reuses `tile` when it already is the tile of `graphid`,
     /// otherwise loads it into `tile`. Returns whether a tile is held.
+    #[inline]
     pub fn get_graph_tile_reuse(&self, graphid: GraphId, tile: &mut Option<GraphTilePtr>) -> bool {
         let reuse = tile.as_ref().is_some_and(|t| t.id() == graphid.tile_base());
         if !reuse {
@@ -431,6 +432,7 @@ impl GraphReader {
     }
 
     /// `nodeinfo(nodeid, tile)`.
+    #[inline]
     pub fn nodeinfo(&self, nodeid: GraphId, tile: &mut Option<GraphTilePtr>) -> Option<NodeInfo> {
         if !self.get_graph_tile_reuse(nodeid, tile) {
             return None;
@@ -444,12 +446,18 @@ impl GraphReader {
         edgeid: GraphId,
         opp_tile: &mut Option<GraphTilePtr>,
     ) -> GraphId {
-        let mut tile = opp_tile.clone();
-        if !self.get_graph_tile_reuse(edgeid, &mut tile) {
-            return GraphId::INVALID;
-        }
-        let Some(directededge) = tile.as_ref().and_then(|t| t.directededge(edgeid.id() as usize).ok())
-        else {
+        let fetched;
+        let tile = match opp_tile.as_ref() {
+            Some(t) if edgeid.is_valid() && t.id() == edgeid.tile_base() => t,
+            _ => {
+                fetched = self.get_graph_tile(edgeid);
+                match fetched.as_ref() {
+                    Some(t) => t,
+                    None => return GraphId::INVALID,
+                }
+            }
+        };
+        let Ok(&directededge) = tile.directededge(edgeid.id() as usize) else {
             return GraphId::INVALID;
         };
         if directededge.is_transit_line() {

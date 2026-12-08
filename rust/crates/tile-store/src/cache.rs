@@ -96,16 +96,20 @@ fn level_tile_counts() -> &'static [usize; 4] {
     })
 }
 
-fn flat_offsets() -> [usize; 5] {
-    let counts = level_tile_counts();
-    let mut o = [0usize; 5];
-    for l in 0..4 {
-        o[l + 1] = o[l] + counts[l];
-    }
-    o
+fn flat_offsets() -> &'static [usize; 5] {
+    static OFFSETS: OnceLock<[usize; 5]> = OnceLock::new();
+    OFFSETS.get_or_init(|| {
+        let counts = level_tile_counts();
+        let mut o = [0usize; 5];
+        for l in 0..4 {
+            o[l + 1] = o[l] + counts[l];
+        }
+        o
+    })
 }
 
 /// `FlatTileCache::get_offset`: level offset + tile id; None for ids outside levels 0-3.
+#[inline]
 fn flat_index(id: GraphId) -> Option<usize> {
     let l = id.level() as usize;
     if l > 3 || id.tileid() as usize >= level_tile_counts()[l] {
