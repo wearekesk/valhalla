@@ -1,5 +1,13 @@
 //! Port of `test/gurka/test_traffic_smoothing.cc`.
 
+// casts mirror the C++ conversions of the original test
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_precision_loss,
+    clippy::cast_sign_loss
+)]
+
 use std::sync::OnceLock;
 
 use baldr::graph_tile::GraphTile;
@@ -358,30 +366,31 @@ fn route_with_traffic_one_edge_current_time() {
     let map = route_with_traffic_map();
     let speeds = r#""freeflow","constrained","predicted","current""#;
 
-    let mut results = Vec::new();
-    // invariant
-    results.push(route(
-        map,
-        &make_route_request(map, "A", "B", speeds, false, 3, "current"),
-    ));
-    results.push(route(
-        map,
-        &make_route_request(map, "A", "B", speeds, true, 3, "current"),
-    ));
-    // depart_at = now
-    results.push(route(
-        map,
-        &make_route_request(map, "A", "B", speeds, false, 0, "current"),
-    ));
-    results.push(route(
-        map,
-        &make_route_request(map, "A", "B", speeds, true, 0, "current"),
-    ));
-    // additional check, date_time_value should be ignored when type=0 (current)
-    results.push(route(
-        map,
-        &make_route_request(map, "A", "B", speeds, false, 0, "2021-11-08T00:00"),
-    ));
+    let mut results = vec![
+        // invariant
+        route(
+            map,
+            &make_route_request(map, "A", "B", speeds, false, 3, "current"),
+        ),
+        route(
+            map,
+            &make_route_request(map, "A", "B", speeds, true, 3, "current"),
+        ),
+        // depart_at = now
+        route(
+            map,
+            &make_route_request(map, "A", "B", speeds, false, 0, "current"),
+        ),
+        route(
+            map,
+            &make_route_request(map, "A", "B", speeds, true, 0, "current"),
+        ),
+        // additional check, date_time_value should be ignored when type=0 (current)
+        route(
+            map,
+            &make_route_request(map, "A", "B", speeds, false, 0, "2021-11-08T00:00"),
+        ),
+    ];
     // depart_at = current_date_time
     let date_time = date_time_in_n_minutes(0);
     results.push(route(

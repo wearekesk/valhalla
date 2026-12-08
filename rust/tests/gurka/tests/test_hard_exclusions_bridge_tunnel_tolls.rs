@@ -55,7 +55,7 @@ fn layout() -> NodeLayout {
     map_to_coordinates_default(ASCII_MAP, GRID_SIZE_METERS)
 }
 
-/// `ExcludePropsTest` values: every costing, exclusion parameter and date_time type.
+/// `ExcludePropsTest` values: every costing, exclusion parameter and `date_time` type.
 fn params() -> Vec<[String; 3]> {
     let mut values = Vec::new();
     for costing in SUPPORTED_COSTING_MODELS {

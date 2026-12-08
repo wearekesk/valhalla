@@ -1,5 +1,12 @@
 //! Port of `test/gurka/test_vector_tiles.cc`.
 
+// casts mirror the C++ conversions of the original test
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_sign_loss
+)]
+
 use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard, OnceLock};
@@ -232,7 +239,7 @@ A-B-C
     let tile = decode(&tile_data);
     assert_eq!(tile.layers.len(), 4);
     for layer in &tile.layers {
-        assert!(!layer.features.is_empty());
+        assert_ne!(layer.features, []);
         let layer_name = layer.name.as_str();
         assert_eq!(layer.version, 2);
         assert_eq!(layer.extent(), 4096);
@@ -481,6 +488,11 @@ fn vector_tiles_tile_rendering_different_zoom_levels() {
 }
 
 #[test]
+// `ends_with(".id")` matches attribute paths, not file extensions
+#[allow(
+    clippy::too_many_lines,
+    clippy::case_sensitive_file_extension_comparisons
+)]
 fn vector_tiles_filter_include_exclude() {
     let (_guard, map) = vector_tiles_fixture();
     // edge_id:forward/backward are not defined in EdgeAttributeTile arrays
@@ -505,7 +517,7 @@ fn vector_tiles_filter_include_exclude() {
         .config
         .get("loki.service_defaults.mvt_cache_dir")
         .unwrap();
-    assert!(!current_config.is_empty());
+    assert_ne!(current_config, "");
     map_no_cache
         .config
         .put("loki.service_defaults.mvt_cache_dir", "")

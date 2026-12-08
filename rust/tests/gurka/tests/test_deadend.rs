@@ -25,6 +25,7 @@ fn algorithm(result: &proto::Api, leg: usize) -> &str {
 }
 
 #[test]
+#[allow(clippy::too_many_lines)]
 fn standalone_birectional_deadend() {
     let gridsize = 100.0;
     let ascii_map = r"

@@ -1074,8 +1074,8 @@ fn locate_basic_properties() {
     assert_eq!(loc.heading_tolerance(), 20);
     assert_eq!(loc.heading(), 45);
     assert_eq!(loc.search_cutoff(), 1);
-    assert!(loc.correlation.as_ref().unwrap().edges.is_empty());
-    assert!(!loc.correlation.as_ref().unwrap().filtered_edges.is_empty());
+    assert_eq!(loc.correlation.as_ref().unwrap().edges, []);
+    assert_ne!(loc.correlation.as_ref().unwrap().filtered_edges, []);
 
     let result = do_action_waypoints(
         Action::Route,
@@ -1094,8 +1094,8 @@ fn locate_basic_properties() {
     assert_eq!(loc.search_cutoff(), 1);
 
     // filtered edges should have been moved to edges
-    assert!(!loc.correlation.as_ref().unwrap().edges.is_empty());
-    assert!(loc.correlation.as_ref().unwrap().filtered_edges.is_empty());
+    assert_ne!(loc.correlation.as_ref().unwrap().edges, []);
+    assert_eq!(loc.correlation.as_ref().unwrap().filtered_edges, []);
     let info = result.info.as_ref().unwrap();
     assert_eq!(info.warnings.len(), 1);
     assert_eq!(info.warnings[0].code, 215);
