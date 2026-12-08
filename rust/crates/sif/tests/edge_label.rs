@@ -235,3 +235,11 @@ fn derived_labels() {
         (3, 2, 9.0)
     );
 }
+
+#[test]
+fn edge_label_test_sizeof() {
+    assert_eq!(std::mem::size_of::<EdgeLabel>(), 40);
+    assert_eq!(std::mem::size_of::<PathEdgeLabel>(), 48);
+    assert_eq!(std::mem::size_of::<BDEdgeLabel>(), 64);
+    assert_eq!(std::mem::size_of::<MMEdgeLabel>(), 72);
+}

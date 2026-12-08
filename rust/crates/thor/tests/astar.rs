@@ -739,7 +739,7 @@ fn route_shortcut_map(
 }
 
 #[test]
-fn bidi_astar_test_recost_path() {
+fn bi_di_astar_test_recost_path() {
     let m = recost_map();
     let (_fx, reader, path, mc, mode) = route_shortcut_map(&m);
     // before continuing check that ABC and CDE are actually shortcuts
@@ -890,7 +890,7 @@ fn recost_map_2() -> ShortcutMap {
 }
 
 #[test]
-fn bidi_astar_test_recost_path_2() {
+fn bi_di_astar_test_recost_path_2() {
     let m = recost_map_2();
     let (_fx, reader, path, _mc, _mode) = route_shortcut_map(&m);
     let s1 = reader
@@ -937,7 +937,7 @@ fn bidi_astar_test_recost_path_2() {
 }
 
 #[test]
-fn bidi_astar_test_clear_reserved_memory() {
+fn bi_di_astar_test_clear_reserved_memory() {
     let config =
         config::Config::from_value(serde_json::json!({"clear_reserved_memory": true})).unwrap();
     let mut astar = BidirectionalAStar::new(&config);
@@ -946,7 +946,7 @@ fn bidi_astar_test_clear_reserved_memory() {
 }
 
 #[test]
-fn bidi_astar_test_max_reserved_labels_count() {
+fn bi_di_astar_test_max_reserved_labels_count() {
     let config = config::Config::from_value(
         serde_json::json!({"max_reserved_labels_count_bidir_astar": 10}),
     )

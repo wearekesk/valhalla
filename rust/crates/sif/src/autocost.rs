@@ -1067,7 +1067,7 @@ mod tests {
 
     #[test]
     #[allow(clippy::too_many_lines)]
-    fn test_auto_cost_params() {
+    fn auto_cost_test_auto_cost_params() {
         const TEST_ITERATIONS: u32 = 250;
         let mut generator = Rng::new();
         let defaults = base_cost_opts_config();

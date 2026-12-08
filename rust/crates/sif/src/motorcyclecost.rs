@@ -643,7 +643,7 @@ pub(crate) mod tests {
 
     #[test]
     #[allow(clippy::too_many_lines)]
-    fn test_motorcycle_cost_params() {
+    fn motorcycle_cost_test_motorcycle_cost_params() {
         const N: usize = 250;
         let mut g = Rng::new();
         let d = base_cost_opts_config();
@@ -751,7 +751,7 @@ pub(crate) mod tests {
 
     #[test]
     #[allow(clippy::float_cmp, clippy::needless_range_loop)]
-    fn test_curvature_factor_array() {
+    fn motorcycle_cost_test_curvature_factor_array() {
         let max_c = K_MAX_CURVATURE_FACTOR as usize;
         for s in 0..=K_NEUTRAL_CURVATURE_STEP as usize {
             for c in 0..=max_c {

@@ -3,6 +3,8 @@
 
 mod common;
 
+use baldr::graph_tile::GraphTile;
+use baldr::graph_tile_header::GraphTileHeader;
 use baldr::GraphId;
 use thor::edgestatus::{EdgeSet, EdgeStatus};
 
@@ -79,4 +81,46 @@ fn edge_status_set() {
             .is_err()
     );
     assert_eq!(es.get(id(1), 3).set(), EdgeSet::UnreachedOrReset);
+}
+
+#[test]
+fn edge_status_test_status() {
+    let mut es = EdgeStatus::new();
+
+    // dummy tile: just a header claiming 200000 directed edges
+    let count = 200_000u32;
+    let len = 272 + count as usize * std::mem::size_of::<baldr::DirectedEdge>();
+    let mut header = GraphTileHeader::default();
+    header.set_directededgecount(count);
+    header.set_end_offset(u32::try_from(len).unwrap());
+    let mut memory = vec![0u8; len];
+    memory[..272].copy_from_slice(bytemuck::bytes_of(&header));
+    let tile = GraphTile::new(GraphId::new(555, 1, 0), bytes::Bytes::from(memory)).unwrap();
+
+    es.set(GraphId::new(555, 1, 100_100), EdgeSet::Permanent, 1, &tile, 0);
+    es.set(GraphId::new(555, 2, 100_100), EdgeSet::Permanent, 2, &tile, 0);
+    es.set(GraphId::new(555, 3, 100_100), EdgeSet::Permanent, 3, &tile, 0);
+    es.set(GraphId::new(555, 1, 55555), EdgeSet::Temporary, 4, &tile, 0);
+    es.set(GraphId::new(555, 2, 55555), EdgeSet::Temporary, 5, &tile, 0);
+    es.set(GraphId::new(555, 3, 55555), EdgeSet::Temporary, 6, &tile, 0);
+    es.set(GraphId::new(555, 1, 1), EdgeSet::Permanent, 7, &tile, 0);
+    es.set(GraphId::new(555, 2, 1), EdgeSet::Permanent, 8, &tile, 0);
+    es.set(GraphId::new(555, 3, 1), EdgeSet::Permanent, 9, &tile, 0);
+
+    try_get(&es, GraphId::new(555, 1, 100_100), EdgeSet::Permanent);
+    try_get(&es, GraphId::new(555, 2, 100_100), EdgeSet::Permanent);
+    try_get(&es, GraphId::new(555, 3, 100_100), EdgeSet::Permanent);
+    try_get(&es, GraphId::new(555, 1, 55555), EdgeSet::Temporary);
+    try_get(&es, GraphId::new(555, 2, 55555), EdgeSet::Temporary);
+    try_get(&es, GraphId::new(555, 3, 55555), EdgeSet::Temporary);
+    try_get(&es, GraphId::new(555, 1, 1), EdgeSet::Permanent);
+    try_get(&es, GraphId::new(555, 2, 1), EdgeSet::Permanent);
+    try_get(&es, GraphId::new(555, 3, 1), EdgeSet::Permanent);
+
+    es.clear();
+    for id in [100_100, 55555, 1] {
+        for level in 1..=3 {
+            try_get(&es, GraphId::new(555, level, id), EdgeSet::UnreachedOrReset);
+        }
+    }
 }

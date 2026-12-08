@@ -309,7 +309,7 @@ fn set_models(vs: &mut ViterbiSearch, columns: &[Column]) {
 }
 
 #[test]
-fn viterbi_search_test_topk_search() {
+fn viterbi_search_test_top_k_search() {
     let mut g = Generators::new();
     let cases: [(usize, (i64, i64)); 4] = [(3, (4, 5)), (1, (1, 10)), (1, (0, 0)), (0, (10, 10))];
     for (length, sizes) in cases {

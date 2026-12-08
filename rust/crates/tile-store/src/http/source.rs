@@ -208,6 +208,12 @@ impl HttpSource {
         self.failed.clear_retryable();
     }
 
+    /// `tile_getter_t::gzipped`: tiles are requested gzipped.
+    #[must_use]
+    pub fn gzipped(&self) -> bool {
+        self.gzipped
+    }
+
     /// `tile_getter_t::set_interrupt`.
     pub fn set_interrupt(&self, interrupt: Option<Interrupt>) {
         self.client.set_interrupt(interrupt);

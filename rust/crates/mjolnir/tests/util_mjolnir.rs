@@ -15,7 +15,7 @@ fn source_dir() -> PathBuf {
 }
 
 #[test]
-fn build_tile_set() {
+fn util_mjolnir_build_tile_set() {
     let dir = tempfile::tempdir().unwrap();
     let tile_dir = dir.path().join("util_mjolnir_test_tiles");
     let config = config::Config::from_value(serde_json::json!({
@@ -82,7 +82,7 @@ fn build_tile_set_independent_of_thread_count() {
 }
 
 #[test]
-fn tile_manifest_read_from_file() {
+fn util_mjolnir_tile_manifest_read_from_file() {
     let filename = source_dir().join("test/data/tile_manifest0.json");
     let read = TileManifest::read_from_file(&filename).unwrap();
     assert_eq!(read.tileset.len(), 3);
@@ -92,13 +92,13 @@ fn tile_manifest_read_from_file() {
 }
 
 #[test]
-fn empty_tile_manifest_to_string() {
+fn util_mjolnir_empty_tile_manifest_to_string() {
     let manifest = TileManifest::default();
     assert_eq!(manifest.to_json_string(), "{\"tiles\":[]}");
 }
 
 #[test]
-fn non_empty_tile_manifest_to_string() {
+fn util_mjolnir_non_empty_tile_manifest_to_string() {
     let manifest = TileManifest {
         tileset: BTreeMap::from([(GraphId::from_value(5970538), 0)]),
     };
@@ -124,7 +124,7 @@ fn non_empty_tile_manifest_to_string() {
 }
 
 #[test]
-fn get_tag_tokens_string_delim() {
+fn util_mjolnir_get_tag_tokens_string_delim() {
     let delim = " - ";
     let v = |items: &[&str]| items.iter().map(|s| (*s).to_string()).collect::<Vec<_>>();
     assert_eq!(get_tag_tokens_str("", delim), v(&[]));
@@ -152,7 +152,7 @@ fn get_tag_tokens_string_delim() {
 }
 
 #[test]
-fn tile_manifest_log_to_file() {
+fn util_mjolnir_tile_manifest_log_to_file() {
     let src = BTreeMap::from([
         (GraphId::from_value(5970538), 0),
         (GraphId::from_value(5970546), 54),

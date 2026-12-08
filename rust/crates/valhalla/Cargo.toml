@@ -39,3 +39,14 @@ tracing.workspace = true
 prost.workspace = true
 serde_json.workspace = true
 test-utils = { path = "../test-utils" }
+# http_tiles: the actor over mjolnir.tile_url and a local tile server
+valhalla = { path = ".", features = ["http"] }
+tile-store = { path = "../tile-store", features = ["http"] }
+axum.workspace = true
+base64.workspace = true
+bytes.workspace = true
+flate2.workspace = true
+tempfile.workspace = true
+tokio.workspace = true
+tower.workspace = true
+tower-http.workspace = true

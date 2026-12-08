@@ -76,7 +76,7 @@ fn test_osrm_destinations(
 const DIR: &str = "test/pinpoints/instructions/";
 
 #[test]
-fn validate_osrm_turn_destinations() {
+fn instructions_validate_osrm_turn_destinations() {
     let pinpoint = |name: &str| format!("{DIR}{name}");
     test_osrm_destinations(&pinpoint("turn_right_guide_sign.pbf"), 0, 0, 1, "A 95: München");
     test_osrm_destinations(&pinpoint("turn_left_guide_sign.pbf"), 0, 0, 1, "Germering, Planegg");
@@ -98,7 +98,7 @@ fn validate_osrm_turn_destinations() {
 }
 
 #[test]
-fn validate_osrm_roundabout_destinations() {
+fn instructions_validate_osrm_roundabout_destinations() {
     let (enter, exit) = (1, 2);
     for (name, expected) in [
         ("roundabout_guide_sign_1.pbf", "Kürten, Dhünn"),
@@ -113,7 +113,7 @@ fn validate_osrm_roundabout_destinations() {
 }
 
 #[test]
-fn validate_osrm_ramp_maneuver() {
+fn instructions_validate_osrm_ramp_maneuver() {
     test_osrm_maneuver(
         &format!("{DIR}ramp_take_toward_driving_side_right.pbf"),
         0,
@@ -133,7 +133,7 @@ fn validate_osrm_ramp_maneuver() {
 }
 
 #[test]
-fn validate_osrm_exit_maneuver() {
+fn instructions_validate_osrm_exit_maneuver() {
     for (name, modifier) in [
         ("exit_left_driving_side_right.pbf", "slight left"),
         ("exit_left_driving_side_left.pbf", "slight left"),

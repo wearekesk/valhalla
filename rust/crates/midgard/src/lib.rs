@@ -44,6 +44,7 @@ pub mod distanceapproximator;
 pub mod elevation_encoding;
 pub mod ellipse;
 pub mod encoded;
+pub mod filesystem_utils;
 pub mod error;
 pub mod gridded_data;
 pub mod linesegment2;

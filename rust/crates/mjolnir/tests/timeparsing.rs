@@ -56,7 +56,7 @@ fn try_fields(
 
 // whole tag values go through get_time_range in one piece, exactly as production callers pass them
 #[test]
-fn test_conditional_restrictions() {
+fn time_parsing_test_conditional_restrictions() {
     let mut str = "Mo-Fr 06:00-11:00,17:00-19:00;Sa 03:30-19:00";
     try_values(str, &[23622321788, 40802193788, 40802435968]);
     try_fields(str, 0, 0, 62, [0, 0, 0, 6, 0], [0, 0, 0, 11, 0]);
@@ -195,7 +195,7 @@ fn test_conditional_restrictions() {
 
 // A test case with exotic conditions extracted from `maxspeed:conditional` OSM field.
 #[test]
-fn test_conditional_maxspeed() {
+fn time_parsing_test_conditional_maxspeed() {
     assert_eq!(get_time_range("(19:00-06:00)").len(), 1);
     try_fields("(19:00-06:00)", 0, 0, 0, [0, 0, 0, 19, 0], [0, 0, 0, 6, 0]);
     assert_eq!(get_time_range("(06:00-18:00)").len(), 1);
@@ -288,7 +288,7 @@ fn test_conditional_maxspeed() {
 
 // Mappers commonly put spaces around dashes or between a range and its times
 #[test]
-fn whitespace_tolerance() {
+fn time_parsing_whitespace_tolerance() {
     assert_eq!(get_time_range("Mo - Fr 06:00 - 11:00").len(), 1);
     try_fields(
         "Mo - Fr 06:00 - 11:00",
@@ -322,7 +322,7 @@ fn whitespace_tolerance() {
 
 // ... or no space between the month and the day at all
 #[test]
-fn missing_space_after_month() {
+fn time_parsing_missing_space_after_month() {
     assert_eq!(get_time_range("Jul15 - Nov15").len(), 1);
     try_fields(
         "Jul15 - Nov15",
@@ -338,7 +338,7 @@ fn missing_space_after_month() {
 
 // ... or a unicode dash instead of the ascii one
 #[test]
-fn unicode_dashes() {
+fn time_parsing_unicode_dashes() {
     assert_eq!(get_time_range("Mo–Fr 06:00-11:00").len(), 1); // en dash
     try_fields(
         "Mo–Fr 06:00-11:00",
@@ -376,7 +376,7 @@ fn unicode_dashes() {
 }
 
 #[test]
-fn full_day_names() {
+fn time_parsing_full_day_names() {
     assert_eq!(get_time_range("Monday-Friday 06:00-11:00").len(), 1);
     try_fields(
         "Monday-Friday 06:00-11:00",
@@ -399,7 +399,7 @@ fn full_day_names() {
 
 // 24/7 means the condition always holds: an all week domain, not an unparsed condition
 #[test]
-fn always_active() {
+fn time_parsing_always_active() {
     assert_eq!(get_time_range("24/7").len(), 1);
     try_fields("24/7", 0, 0, 127, [0, 0, 0, 0, 0], [0, 0, 0, 0, 0]);
     // quoted comments are noise
@@ -416,7 +416,7 @@ fn always_active() {
 
 // an open ended time lasts until the end of the day, 24:00 is stored as 0
 #[test]
-fn open_ended_time() {
+fn time_parsing_open_ended_time() {
     assert_eq!(get_time_range("18:00+").len(), 1);
     try_fields("18:00+", 0, 0, 0, [0, 0, 0, 18, 0], [0, 0, 0, 0, 0]);
     assert_eq!(get_time_range("Mo-Fr 20:00+").len(), 1);
@@ -425,7 +425,7 @@ fn open_ended_time() {
 
 // a comma can also separate whole rules, not only lists of days or times
 #[test]
-fn multiple_rules_in_one_condition() {
+fn time_parsing_multiple_rules_in_one_condition() {
     let condition = "Oct-Mar 18:00-08:00, Apr-Sep 21:00-07:00";
     assert_eq!(get_time_range(condition).len(), 2);
     try_fields(condition, 0, 0, 0, [10, 0, 0, 18, 0], [3, 0, 0, 8, 0]);
@@ -434,7 +434,7 @@ fn multiple_rules_in_one_condition() {
 
 // public holidays can't be resolved into dates but must not fail the rest of the rule
 #[test]
-fn holiday_tolerance() {
+fn time_parsing_holiday_tolerance() {
     assert_eq!(get_time_range("Mo-Fr,PH 08:00-18:00").len(), 1);
     try_fields(
         "Mo-Fr,PH 08:00-18:00",
@@ -459,7 +459,7 @@ fn holiday_tolerance() {
 
 // nth weekday of every month, with no month context
 #[test]
-fn nth_weekday_of_every_month() {
+fn time_parsing_nth_weekday_of_every_month() {
     assert_eq!(get_time_range("Mon[-1]").len(), 1); // the last Monday of every month
     try_fields("Mon[-1]", 0, 1, 2, [0, 0, 5, 0, 0], [0, 0, 0, 0, 0]);
     assert_eq!(get_time_range("Tue[2]").len(), 1); // the second Tuesday of every month
@@ -468,7 +468,7 @@ fn nth_weekday_of_every_month() {
 
 // range shapes without times attached
 #[test]
-fn bare_ranges() {
+fn time_parsing_bare_ranges() {
     // a range within one month
     assert_eq!(get_time_range("Feb 2-14").len(), 1);
     try_fields("Feb 2-14", 0, 0, 0, [2, 2, 0, 0, 0], [2, 14, 0, 0, 0]);
@@ -493,7 +493,7 @@ fn bare_ranges() {
 // conditions that don't fit TimeDomain or are not about time must be rejected in one piece,
 // without exceptions and without half parsed leftovers
 #[test]
-fn unsupported_conditions_rejected() {
+fn time_parsing_unsupported_conditions_rejected() {
     // sun events can't be resolved into fixed hours at parse time
     assert!(get_time_range("sunset-sunrise").is_empty());
     assert!(get_time_range("Nov-Feb 08:00-dusk").is_empty());
@@ -510,7 +510,7 @@ fn unsupported_conditions_rejected() {
 
 // TimeDomain repeats a range every year, so a single year says nothing it can store
 #[test]
-fn single_year_is_dropped() {
+fn time_parsing_single_year_is_dropped() {
     assert_eq!(get_time_range("2025 Feb 15-Apr 04").len(), 1);
     try_fields(
         "2025 Feb 15-Apr 04",
@@ -529,7 +529,7 @@ fn single_year_is_dropped() {
 // a year on both ends bounds the range to a finite interval instead, which TimeDomain would turn
 // into a yearly one, leaving a multi year closure open for the months in between
 #[test]
-fn bounded_year_ranges_rejected() {
+fn time_parsing_bounded_year_ranges_rejected() {
     assert!(get_time_range("2023 Jul 10-2023 Sep 04").is_empty());
     assert!(get_time_range("(2026 May 10–2027 Dec 31)").is_empty());
     assert!(get_time_range("(2020 Nov 17 - 2024 Jul 31)").is_empty());
@@ -542,7 +542,7 @@ fn bounded_year_ranges_rejected() {
 // a qualifier the tag adds on top of the time can't be stored, only the time part is kept. The
 // restriction then covers more than the tag says, which is what the regexes did as well
 #[test]
-fn qualifiers_are_skipped() {
+fn time_parsing_qualifiers_are_skipped() {
     try_fields(
         "weight>3.5 AND Mo-Fr 08:00-18:00",
         0,
@@ -612,7 +612,7 @@ fn qualifiers_are_skipped() {
 
 // a holiday can't be resolved into dates, so it is ignored wherever it sits in a rule
 #[test]
-fn holiday_beside_other_selectors() {
+fn time_parsing_holiday_beside_other_selectors() {
     try_fields(
         "(Sa,Su PH)",
         0,
@@ -633,7 +633,7 @@ fn holiday_beside_other_selectors() {
 
 // times on a 12 hour clock
 #[test]
-fn am_pm_times() {
+fn time_parsing_am_pm_times() {
     try_fields(
         "Mo-Fr 04:00pm-7:00pm",
         0,
@@ -672,7 +672,7 @@ fn am_pm_times() {
 
 // the day is written in front of its month too
 #[test]
-fn day_before_month() {
+fn time_parsing_day_before_month() {
     try_fields(
         "(26 November)",
         0,
@@ -694,7 +694,7 @@ fn day_before_month() {
 
 // a list of days mixes single days and ranges, and belongs to one rule
 #[test]
-fn weekday_lists() {
+fn time_parsing_weekday_lists() {
     try_fields(
         "Mo-Tu,Th-Fr 07:15-08:45",
         0,
@@ -732,7 +732,7 @@ fn weekday_lists() {
 
 // a list of dates shares the weekdays and times of its rule, one restriction per date
 #[test]
-fn date_lists() {
+fn time_parsing_date_lists() {
     let dates = "Jan 01,Apr 19,Dec 25 09:00-17:00";
     assert_eq!(get_time_range(dates).len(), 3);
     try_fields(dates, 0, 0, 0, [1, 1, 0, 9, 0], [1, 1, 0, 17, 0]);
@@ -762,7 +762,7 @@ fn date_lists() {
 
 // weekdays are also written in front of the dates
 #[test]
-fn weekdays_before_dates() {
+fn time_parsing_weekdays_before_dates() {
     assert_eq!(get_time_range("Su,Mo Jul 16-Sep 04").len(), 1);
     try_fields(
         "Su,Mo Jul 16-Sep 04",
@@ -776,7 +776,7 @@ fn weekdays_before_dates() {
 
 // the selector is also written behind the times, which is still one rule
 #[test]
-fn selector_after_times() {
+fn time_parsing_selector_after_times() {
     assert_eq!(get_time_range("08:00-20:00 Mo-Fr").len(), 1);
     try_fields(
         "08:00-20:00 Mo-Fr",
@@ -823,7 +823,7 @@ fn selector_after_times() {
 
 // a comma also shows up between the selectors of a single rule
 #[test]
-fn comma_between_selectors() {
+fn time_parsing_comma_between_selectors() {
     let condition = "Oct-Mar, 07:00-19:00; Apr-Sep, 07:00-21:30";
     assert_eq!(get_time_range(condition).len(), 2);
     try_fields(condition, 0, 0, 0, [10, 0, 0, 7, 0], [3, 0, 0, 19, 0]);
@@ -879,7 +879,7 @@ fn comma_between_selectors() {
 
 // time ranges are usually comma separated, but a bare space between them happens too
 #[test]
-fn space_separated_times() {
+fn time_parsing_space_separated_times() {
     let condition = "Su 08:00-12:30 14:30-19:00";
     assert_eq!(get_time_range(condition).len(), 2);
     try_fields(condition, 0, 0, 1, [0, 0, 0, 8, 0], [0, 0, 0, 12, 30]);
@@ -888,7 +888,7 @@ fn space_separated_times() {
 
 // a `||` fallback rule is parsed as a rule of its own, the quoted comment is skipped
 #[test]
-fn fallback_rule() {
+fn time_parsing_fallback_rule() {
     assert_eq!(
         get_time_range("Oct 01-Apr 30||\"when barrier is locked closed\"").len(),
         1
@@ -906,14 +906,14 @@ fn fallback_rule() {
 // a day of the month and the nth weekday of it share one field, a rule asking for both is
 // dropped instead of storing a day where a weekday is expected
 #[test]
-fn day_and_nth_weekday_conflict() {
+fn time_parsing_day_and_nth_weekday_conflict() {
     assert!(get_time_range("May 15 Su[1] 09:00-11:00").is_empty());
     assert!(get_time_range("May 16-20 Su[1]").is_empty());
 }
 
 // 24/7 next to a date range adds nothing, the range already says every day of it
 #[test]
-fn always_active_beside_dates() {
+fn time_parsing_always_active_beside_dates() {
     assert_eq!(get_time_range("Jan-Mar 24/7").len(), 1);
     try_fields("Jan-Mar 24/7", 0, 0, 0, [1, 0, 0, 0, 0], [3, 0, 0, 0, 0]);
 }
@@ -921,7 +921,7 @@ fn always_active_beside_dates() {
 // an nth weekday selector we can't read is dropped whole. Its pieces must not be mistaken for
 // selectors of their own, which would leave an all day restriction behind
 #[test]
-fn unreadable_nth_weekday() {
+fn time_parsing_unreadable_nth_weekday() {
     assert_eq!(get_time_range("Su[1,-1] 12:00-17:00").len(), 1);
     try_fields(
         "Su[1,-1] 12:00-17:00",
@@ -936,7 +936,7 @@ fn unreadable_nth_weekday() {
 // a malformed time voids its whole rule rather than leaving the ranges before it in place: half
 // a restriction is not the one the tag describes
 #[test]
-fn malformed_time_voids_the_rule() {
+fn time_parsing_malformed_time_voids_the_rule() {
     assert!(get_time_range("Mo-Fr 08:00-12:00, 13:00").is_empty());
     assert!(get_time_range("Mo-Fr 08:00-12:00, 14:00-15").is_empty());
     // the rules around it still stand
@@ -949,14 +949,14 @@ fn malformed_time_voids_the_rule() {
 // 00:00-24:00 is the whole day and every field of the domain lands on zero, which the callers
 // store as a restriction that always holds
 #[test]
-fn whole_day_is_an_empty_domain() {
+fn time_parsing_whole_day_is_an_empty_domain() {
     try_values("00:00-24:00", &[0]);
     try_values("(00:00-24:00 AND weight<3.5)", &[0]);
 }
 
 // The canonical examples from https://wiki.openstreetmap.org/wiki/Key:opening_hours
 #[test]
-fn wiki_examples() {
+fn time_parsing_wiki_examples() {
     let mut condition = "Mo-Fr 08:00-12:00,13:00-17:30"; // closed over lunch
     assert_eq!(get_time_range(condition).len(), 2);
     try_fields(
@@ -1094,7 +1094,7 @@ fn wiki_examples() {
 
 // hours past midnight say the range continues into the next day
 #[test]
-fn extended_hours() {
+fn time_parsing_extended_hours() {
     assert_eq!(get_time_range("Mo 20:00-26:00").len(), 1);
     try_fields("Mo 20:00-26:00", 0, 0, 2, [0, 0, 0, 20, 0], [0, 0, 0, 2, 0]);
     // the same opening hours written the two other ways the wiki lists

@@ -473,12 +473,12 @@ fn check_reservations(conf: serde_json::Value, labels: usize, locations: usize, 
 }
 
 #[test]
-fn standalone_matrix_reservations_default() {
+fn stand_alone_matrix_reservations_default() {
     check_reservations(serde_json::json!({}), 2_000_000, 25, false);
 }
 
 #[test]
-fn standalone_matrix_reservations_small() {
+fn stand_alone_matrix_reservations_small() {
     check_reservations(
         serde_json::json!({"costmatrix": {"max_reserved_locations": "1"},
                            "max_reserved_labels_count_bidir_dijkstras": "20"}),
@@ -489,7 +489,7 @@ fn standalone_matrix_reservations_small() {
 }
 
 #[test]
-fn standalone_matrix_no_reservations() {
+fn stand_alone_matrix_no_reservations() {
     check_reservations(
         serde_json::json!({"clear_reserved_memory": "1"}),
         2_000_000,

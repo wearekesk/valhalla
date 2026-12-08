@@ -334,7 +334,7 @@ fn osrm(target_and_body: (&str, &str, &str)) -> Request {
 }
 
 #[test]
-fn test_osrm_failure_requests() {
+fn loki_service_test_osrm_failure_requests() {
     const OPTIONS: &str = r#"{"code":"InvalidOptions","message":"Options are invalid."}"#;
     const VALUE: &str = r#"{"code":"InvalidValue","message":"The successfully parsed query parameters are invalid."}"#;
     const DISTANCE: &str =

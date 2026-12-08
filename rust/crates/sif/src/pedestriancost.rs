@@ -1009,7 +1009,7 @@ mod tests {
 
     #[test]
     #[allow(clippy::too_many_lines)]
-    fn test_pedestrian_cost_params() {
+    fn pedestrian_cost_test_pedestrian_cost_params() {
         const ITERS: usize = 250;
         let mut g = Rng(0x9E37_79B9_7F4A_7C15);
         let defaults = base_cost_opts_config();

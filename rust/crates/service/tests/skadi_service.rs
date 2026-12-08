@@ -157,7 +157,7 @@ fn request(method: &str, json: &str) -> Request {
 }
 
 #[test]
-fn test_requests() {
+fn skadi_service_test_requests() {
     let run_dir = std::env::temp_dir().join(format!("skadi_service_tmp_{}", std::process::id()));
     let config = make_config(run_dir.to_str().unwrap(), &[]);
     create_tile(&run_dir.join("elevation"));

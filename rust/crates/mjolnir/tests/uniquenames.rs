@@ -3,7 +3,7 @@
 use mjolnir::uniquenames::UniqueNames;
 
 #[test]
-fn size() {
+fn unique_names_size() {
     let mut names = UniqueNames::new();
     names.index("Main Street");
     names.index("I-95");
@@ -18,7 +18,7 @@ fn size() {
 }
 
 #[test]
-fn test_add_and_index() {
+fn unique_names_test_add_and_index() {
     let mut names = UniqueNames::new();
     let index1 = names.index("I-95");
     let index2 = names.index("I-95 S");

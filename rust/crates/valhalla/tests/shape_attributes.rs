@@ -63,7 +63,7 @@ fn check_shape_attributes(doc: &Value, edges_to_check: usize) {
 
 #[test]
 #[ignore = "needs the utrecht_tiles fixture (xtask fixtures)"]
-fn test_shape_attributes_included() {
+fn shape_attributes_test_shape_attributes_included() {
     let doc = trace_attributes(&format!(
         r#"{{"shape":[
         {{"lat":52.09110,"lon":5.09806}},
@@ -76,7 +76,7 @@ fn test_shape_attributes_included() {
 
 #[test]
 #[ignore = "needs the utrecht_tiles fixture (xtask fixtures)"]
-fn test_shape_attributes_duplicated_point() {
+fn shape_attributes_test_shape_attributes_duplicated_point() {
     let doc = trace_attributes(&format!(
         r#"{{"shape":[
         {{"lat":52.09110,"lon":5.09806}},
@@ -90,7 +90,7 @@ fn test_shape_attributes_duplicated_point() {
 
 #[test]
 #[ignore = "needs the utrecht_tiles fixture (xtask fixtures)"]
-fn test_shape_attributes_no_turncosts() {
+fn shape_attributes_test_shape_attributes_no_turncosts() {
     let doc = trace_attributes(
         r#"{"shape":[
          {"lat":52.09110,"lon":5.09806},

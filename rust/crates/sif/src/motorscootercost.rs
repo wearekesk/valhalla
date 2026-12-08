@@ -432,7 +432,7 @@ mod tests {
 
     #[test]
     #[allow(clippy::too_many_lines)]
-    fn test_motor_scooter_cost_params() {
+    fn motorscooter_cost_test_motor_scooter_cost_params() {
         const N: usize = 250;
         let mut g = Rng::new();
         let d = base_cost_opts_config();

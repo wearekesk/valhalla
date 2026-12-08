@@ -81,7 +81,7 @@ fn clamp(hl_values: &[(u32, f32)], algorithm: &str, uses_dist: bool, expected: &
 }
 
 #[test]
-fn clamp_hierarchy_limits_matrix() {
+fn stand_alone_clamp_hierarchy_limits_matrix() {
     clamp(
         &[(1200, 1200000.), (23000, 23000.), (240000, 240000.)],
         "costmatrix",
@@ -91,7 +91,7 @@ fn clamp_hierarchy_limits_matrix() {
 }
 
 #[test]
-fn clamp_hierarchy_limits_bidir_astar() {
+fn stand_alone_clamp_hierarchy_limits_bidir_a_star() {
     clamp(
         &[(0, K_MAX_DISTANCE), (23000, 23000.), (240000, 240000.)],
         "bidirectional_astar",
@@ -101,7 +101,7 @@ fn clamp_hierarchy_limits_bidir_astar() {
 }
 
 #[test]
-fn clamp_hierarchy_limits_unidir_astar() {
+fn stand_alone_clamp_hierarchy_limits_unidir_a_star() {
     clamp(
         &[(0, K_MAX_DISTANCE), (23000, 230000.), (240000, 240000.)],
         "unidirectional_astar",

@@ -805,7 +805,7 @@ mod tests {
 
     #[test]
     #[allow(clippy::too_many_lines)]
-    fn test_truck_cost_params() {
+    fn truck_cost_test_truck_cost_params() {
         const ITERATIONS: usize = 250;
         let mut rng = Rng(0x9E37_79B9_7F4A_7C15);
         let defaults = base_cost_opts_config();

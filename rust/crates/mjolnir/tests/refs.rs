@@ -3,7 +3,7 @@
 use mjolnir::refs::get_ref;
 
 #[test]
-fn basic() {
+fn refs_basic() {
     assert_eq!(
         get_ref("US 21;US 321", "US 21|west;US 321|north"),
         "US 21 west;US 321 north"

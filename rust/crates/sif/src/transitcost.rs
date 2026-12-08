@@ -612,7 +612,7 @@ mod tests {
     }
 
     #[test]
-    fn test_transit_cost_params() {
+    fn transit_cost_test_transit_cost_params() {
         const ITERS: usize = 250;
         type Case = (&'static str, RangedDefault<f32>, fn(&TransitCost) -> f32);
         let cases: [Case; 6] = [
