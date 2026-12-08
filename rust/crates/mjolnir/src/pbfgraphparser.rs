@@ -12,6 +12,7 @@ mod strings;
 mod way_handlers;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::rc::Rc;
 
 use baldr::complex_restriction::K_MAX_VIAS_PER_RESTRICTION;
 use baldr::graphconstants::{
@@ -258,7 +259,7 @@ struct GraphParser<'a> {
     loop_nodes: HashMap<u64, usize>,
     culdesac: CuldesacProcessor,
 
-    empty_node_tags: Tags,
+    empty_node_tags: Rc<Tags>,
     empty_relation_tags: Tags,
 }
 
@@ -302,7 +303,7 @@ impl<'a> GraphParser<'a> {
             last_relation: 0,
             loop_nodes: HashMap::new(),
             culdesac: CuldesacProcessor::default(),
-            empty_node_tags: transform.node(&empty),
+            empty_node_tags: Rc::new(transform.node(&empty)),
             empty_relation_tags: transform.relation(&empty),
         }
     }
@@ -355,10 +356,13 @@ impl<'a> GraphParser<'a> {
         }
         self.last_node = osmid;
 
-        let tags = if node.tags.is_empty() {
-            self.empty_node_tags.clone()
+        let empty = Rc::clone(&self.empty_node_tags);
+        let transformed;
+        let tags: &Tags = if node.tags.is_empty() {
+            &empty
         } else {
-            self.transform.node(&node.tags)
+            transformed = self.transform.node(&node.tags);
+            &transformed
         };
 
         if tags.get("amenity").map(String::as_str) != Some("bicycle_rental") {
@@ -369,7 +373,7 @@ impl<'a> GraphParser<'a> {
         n.set_latlng(node.lon(), node.lat());
         n.set_type(NodeType::BikeShare);
         let mut bss_info = proto::BikeShareStationInfo::default();
-        for (k, v) in &tags {
+        for (k, v) in tags {
             match k.as_str() {
                 "name" => bss_info.name.clone_from(v),
                 "network" => bss_info.network.clone_from(v),
@@ -446,10 +450,13 @@ impl<'a> GraphParser<'a> {
             return Ok(());
         }
 
-        let tags = if node.tags.is_empty() {
-            self.empty_node_tags.clone()
+        let empty = Rc::clone(&self.empty_node_tags);
+        let transformed;
+        let tags: &Tags = if node.tags.is_empty() {
+            &empty
         } else {
-            self.transform.node(&node.tags)
+            transformed = self.transform.node(&node.tags);
+            &transformed
         };
 
         let get = |k: &str| tags.get(k).map(String::as_str);
@@ -471,7 +478,7 @@ impl<'a> GraphParser<'a> {
         }
         self.s.reset_for_node();
 
-        for (key, value) in &tags {
+        for (key, value) in tags {
             let key = key.as_str();
             let is_lang_pronunciation = key.contains(":pronunciation");
             let has_tag = !value.is_empty();
