@@ -30,6 +30,8 @@ default = []
 # also the timezone download of valhalla_build_timezones
 http = ["service/http", "tile-store/http", "dep:reqwest", "dep:rustls"]
 s3 = ["service/s3", "tile-store/s3"]
+# OpenTelemetry export of valhalla_service's request spans (see docs/OBSERVABILITY.md)
+otel = ["http", "service/otel"]
 
 [dev-dependencies]
 tempfile.workspace = true

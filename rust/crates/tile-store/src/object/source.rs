@@ -174,6 +174,12 @@ impl ObjectTarSource {
         self.failed.clear_retryable();
     }
 
+    #[tracing::instrument(
+        level = "debug",
+        name = "tile_fetch",
+        skip(self),
+        fields(source = "object_store")
+    )]
     async fn get_graph(&self, id: GraphId) -> Result<Option<TileBytes>, StoreError> {
         let base = id.tile_base();
         if !crate::valid_graph_id(id) || !self.index.entries.contains_key(&base) {

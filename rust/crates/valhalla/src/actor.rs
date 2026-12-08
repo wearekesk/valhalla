@@ -21,6 +21,7 @@ use thor::pathalgorithm::InterruptFn;
 use thor::route_matcher::ThorRouteMatcher;
 use thor::trace_route_action::MapMatchResult;
 use thor::worker::ThorWorker;
+use tracing::debug_span;
 use worker::pbf::OptionsExt;
 
 /// odin's narrative and tyr's serializers, as the actor calls them.
@@ -152,6 +153,7 @@ impl Actor {
 
     /// `cleanup`: of loki, thor and odin.
     pub fn cleanup(&mut self) {
+        let _span = debug_span!("cleanup").entered();
         self.loki.cleanup();
         self.thor.cleanup();
         self.backend.cleanup();
@@ -202,92 +204,113 @@ impl Actor {
         let action = api.options.as_ref().map_or(0, |o| o.action);
         match Action::try_from(action) {
             Ok(Action::Route) => {
-                self.loki.route(api)?;
-                self.thor.route(api)?;
+                debug_span!("loki", action = "route").in_scope(|| self.loki.route(api))?;
+                debug_span!("thor", action = "route").in_scope(|| self.thor.route(api))?;
                 self.narrate(api)
             }
             Ok(Action::Locate) => {
-                self.loki.locate(api)?;
-                Ok(self
-                    .backend
-                    .serialize_locate(api, &self.reader)
+                debug_span!("loki", action = "locate").in_scope(|| self.loki.locate(api))?;
+                Ok(debug_span!("tyr", action = "locate")
+                    .in_scope(|| self.backend.serialize_locate(api, &self.reader))
                     .into_bytes())
             }
             Ok(Action::SourcesToTargets) => {
-                self.loki.matrix(api)?;
-                self.thor.matrix(api)?;
-                Ok(self.backend.serialize_matrix(api))
+                debug_span!("loki", action = "matrix").in_scope(|| self.loki.matrix(api))?;
+                debug_span!("thor", action = "matrix").in_scope(|| self.thor.matrix(api))?;
+                Ok(debug_span!("tyr", action = "matrix")
+                    .in_scope(|| self.backend.serialize_matrix(api)))
             }
             Ok(Action::OptimizedRoute) => {
-                self.loki.matrix(api)?;
-                self.thor.optimized_route(api)?;
+                debug_span!("loki", action = "matrix").in_scope(|| self.loki.matrix(api))?;
+                debug_span!("thor", action = "optimized_route")
+                    .in_scope(|| self.thor.optimized_route(api))?;
                 self.narrate(api)
             }
             Ok(Action::Isochrone) => {
-                self.loki.isochrones(api)?;
-                match self.thor.isochrones(api)? {
-                    Some(mut iso) => {
+                debug_span!("loki", action = "isochrones")
+                    .in_scope(|| self.loki.isochrones(api))?;
+                match debug_span!("thor", action = "isochrones")
+                    .in_scope(|| self.thor.isochrones(api))?
+                {
+                    Some(mut iso) => debug_span!("tyr", action = "isochrones").in_scope(|| {
                         self.backend
                             .serialize_isochrones(api, &mut iso.intervals, &iso.grid)
-                    }
+                    }),
                     None => Ok(Vec::new()),
                 }
             }
             Ok(Action::TraceRoute) => {
-                self.loki.trace(api)?;
-                self.thor.trace_route(api)?;
+                debug_span!("loki", action = "trace").in_scope(|| self.loki.trace(api))?;
+                debug_span!("thor", action = "trace_route")
+                    .in_scope(|| self.thor.trace_route(api))?;
                 self.narrate(api)
             }
             Ok(Action::TraceAttributes) => {
-                self.loki.trace(api)?;
-                let mut results = self.thor.trace_attributes(api)?;
-                Ok(self.backend.serialize_trace_attributes(
-                    api,
-                    &self.thor.controller,
-                    &mut results,
-                ))
+                debug_span!("loki", action = "trace").in_scope(|| self.loki.trace(api))?;
+                let mut results = debug_span!("thor", action = "trace_attributes")
+                    .in_scope(|| self.thor.trace_attributes(api))?;
+                Ok(
+                    debug_span!("tyr", action = "trace_attributes").in_scope(|| {
+                        self.backend.serialize_trace_attributes(
+                            api,
+                            &self.thor.controller,
+                            &mut results,
+                        )
+                    }),
+                )
             }
             Ok(Action::Height) => {
-                let (heights, ranges) = self.loki.height(api)?;
-                Ok(self
-                    .backend
-                    .serialize_height(api, &heights, &ranges)
+                let (heights, ranges) =
+                    debug_span!("loki", action = "height").in_scope(|| self.loki.height(api))?;
+                Ok(debug_span!("tyr", action = "height")
+                    .in_scope(|| self.backend.serialize_height(api, &heights, &ranges))
                     .into_bytes())
             }
             Ok(Action::TransitAvailable) => {
-                self.loki.transit_available(api)?;
-                Ok(self.backend.serialize_transit_available(api).into_bytes())
+                debug_span!("loki", action = "transit_available")
+                    .in_scope(|| self.loki.transit_available(api))?;
+                Ok(debug_span!("tyr", action = "transit_available")
+                    .in_scope(|| self.backend.serialize_transit_available(api))
+                    .into_bytes())
             }
-            Ok(Action::Expansion) => {
-                let exp_action = api.options.as_ref().map_or(0, OptionsExt::expansion_action);
-                if exp_action == Action::Route as i32 {
-                    self.loki.route(api)?;
-                } else if exp_action == Action::Isochrone as i32 {
-                    self.loki.isochrones(api)?;
-                } else {
-                    self.loki.matrix(api)?;
-                }
-                let algo = self.thor.expansion(api);
-                Ok(self.backend.serialize_expansion(api, &algo))
-            }
+            Ok(Action::Expansion) => self.run_expansion(api),
             Ok(Action::Centroid) => {
-                self.loki.route(api)?;
-                self.thor.centroid(api)?;
+                debug_span!("loki", action = "route").in_scope(|| self.loki.route(api))?;
+                debug_span!("thor", action = "centroid").in_scope(|| self.thor.centroid(api))?;
                 self.narrate(api)
             }
             Ok(Action::Status) => {
-                self.loki.status(api)?;
-                Ok(self.backend.serialize_status(api))
+                debug_span!("loki", action = "status").in_scope(|| self.loki.status(api))?;
+                Ok(debug_span!("tyr", action = "status")
+                    .in_scope(|| self.backend.serialize_status(api)))
             }
-            Ok(Action::Tile) => self.loki.render_tile(api),
+            Ok(Action::Tile) => {
+                debug_span!("loki", action = "render_tile").in_scope(|| self.loki.render_tile(api))
+            }
             Ok(Action::NoAction) | Err(_) => Err(ValhallaError::from_code(106)),
         }
     }
 
+    /// The search of the request's `expansion_action`, then its expansion.
+    fn run_expansion(&mut self, api: &mut Api) -> Result<Vec<u8>, ValhallaError> {
+        let exp_action = api.options.as_ref().map_or(0, OptionsExt::expansion_action);
+        if exp_action == Action::Route as i32 {
+            debug_span!("loki", action = "route").in_scope(|| self.loki.route(api))?;
+        } else if exp_action == Action::Isochrone as i32 {
+            debug_span!("loki", action = "isochrones").in_scope(|| self.loki.isochrones(api))?;
+        } else {
+            debug_span!("loki", action = "matrix").in_scope(|| self.loki.matrix(api))?;
+        }
+        let algo = debug_span!("thor", action = "expansion").in_scope(|| self.thor.expansion(api));
+        Ok(debug_span!("tyr", action = "expansion")
+            .in_scope(|| self.backend.serialize_expansion(api, &algo)))
+    }
+
     /// odin's narrative, then the directions in the request's format.
     fn narrate(&mut self, api: &mut Api) -> Result<Vec<u8>, ValhallaError> {
-        self.backend.narrate(api)?;
-        Ok(self.backend.serialize_directions(api))
+        debug_span!("odin", action = "narrate").in_scope(|| self.backend.narrate(api))?;
+        Ok(debug_span!("tyr", action = "directions")
+            .in_scope(|| self.backend.serialize_directions(api)))
     }
 
     /// `act`: runs the action already set in `api.options` (whose options are validated again).

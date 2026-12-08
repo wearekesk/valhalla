@@ -96,7 +96,7 @@ impl<S: AsyncTileSource> TileSource for BlockingAdapter<S> {
     fn get(&self, key: TileKey) -> Result<Option<TileBytes>, StoreError> {
         let s = self.inner.clone();
         let fut = interrupt::scope(interrupt::current(), async move { s.get(key).await });
-        self.rt.run(fut)
+        self.rt.run(tracing::Instrument::in_current_span(fut))
     }
 
     /// All keys are fetched concurrently on the IO runtime.
@@ -110,7 +110,7 @@ impl<S: AsyncTileSource> TileSource for BlockingAdapter<S> {
             });
             futures::future::join_all(futs).await
         });
-        self.rt.run(fut)
+        self.rt.run(tracing::Instrument::in_current_span(fut))
     }
 
     fn contains(&self, key: TileKey) -> Option<bool> {

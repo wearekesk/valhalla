@@ -18,6 +18,7 @@ use errors::ValhallaError;
 use thor::pathalgorithm::InterruptFn;
 use tokio::net::TcpListener;
 use tokio::sync::Semaphore;
+use tracing::{Instrument as _, Span};
 use valhalla::Actor;
 use worker::service::{CORS, JSON_MIME};
 
@@ -107,19 +108,47 @@ impl Service {
     /// Never: a permit guarantees a pooled actor.
     pub async fn dispatch(self: &Arc<Self>, request: Request) -> HttpResponse {
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
+        let span = request_span(id, &request);
+        self.dispatch_in(id, request, span).await
+    }
+
+    /// [`Service::dispatch`] under the request's `span`, which gets the response status.
+    async fn dispatch_in(self: &Arc<Self>, id: u64, request: Request, span: Span) -> HttpResponse {
+        let response = self
+            .handle_request(id, request, span.clone())
+            .instrument(span.clone())
+            .await;
+        span.record("status", response.status);
+        response
+    }
+
+    async fn handle_request(
+        self: &Arc<Self>,
+        id: u64,
+        request: Request,
+        span: Span,
+    ) -> HttpResponse {
         tracing::info!("Got Request {id}");
         let cancelled = Arc::new(AtomicBool::new(false));
         let mut guard = CancelOnDrop {
             cancelled: Arc::clone(&cancelled),
             armed: true,
         };
-        let Ok(permit) = Arc::clone(&self.permits).acquire_owned().await else {
+        let Ok(permit) = Arc::clone(&self.permits)
+            .acquire_owned()
+            .instrument(tracing::debug_span!("permit_wait"))
+            .await
+        else {
             guard.armed = false;
             return unavailable();
         };
         let service = Arc::clone(self);
         let flag = Arc::clone(&cancelled);
+        // open from the hand-off until a blocking thread picks the request up
+        let queued = tracing::debug_span!("spawn_blocking");
         let work = tokio::task::spawn_blocking(move || {
+            drop(queued);
+            let _span = span.entered();
             let _permit = permit;
             let interrupt: InterruptFn = Arc::new(move || {
                 if flag.load(Ordering::Acquire) {
@@ -228,7 +257,26 @@ async fn serve_request(
         .get(header::CONTENT_TYPE)
         .and_then(|v| v.to_str().ok());
     let request = Request::new(method.as_str(), uri.path(), uri.query(), content_type, body);
-    into_response(service.dispatch(request).await)
+    let id = service.next_id.fetch_add(1, Ordering::Relaxed);
+    let span = request_span(id, &request);
+    #[cfg(feature = "otel")]
+    crate::telemetry::set_remote_parent(&span, &headers);
+    let response = service.dispatch_in(id, request, span.clone()).await;
+    span.in_scope(|| tracing::debug_span!("response").in_scope(|| into_response(response)))
+}
+
+/// The span of one request; the handler records `action` and `format` once parsed, `status`
+/// once answered.
+fn request_span(id: u64, request: &Request) -> Span {
+    tracing::info_span!(
+        "request",
+        request_id = id,
+        method = %request.method,
+        path = %request.path,
+        action = tracing::field::Empty,
+        format = tracing::field::Empty,
+        status = tracing::field::Empty,
+    )
 }
 
 fn into_response(r: HttpResponse) -> Response {
