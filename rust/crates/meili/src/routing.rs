@@ -1,11 +1,12 @@
 //! `valhalla/meili/routing.h`, `src/meili/routing.cc`: meili's one-to-many shortest paths
 //! between the candidates of two consecutive measurements.
 
+use std::cell::OnceCell;
 use std::collections::{BTreeSet, HashMap};
 
 use baldr::double_bucket_queue::{DoubleBucketQueue, SortCost};
 use baldr::{DirectedEdge, GraphId, GraphTile, K_INVALID_LABEL, NodeInfo, Use};
-use graph_reader::{GraphReader, GraphTilePtr};
+use graph_reader::{GraphReader, GraphTilePtr, TileCursor};
 use midgard::{DistanceApproximator, PointLL};
 use proto::Location;
 use sif::dynamic_cost::K_DISALLOW_SHORTCUT;
@@ -637,6 +638,7 @@ struct Search<'a> {
     edge_dests: Dests,
     node_dests: Dests,
     label: Label,
+    tiles: TileCursor,
 }
 
 impl Search<'_> {
@@ -654,9 +656,21 @@ impl Search<'_> {
     }
 
     fn expand(&mut self, node: GraphId, label_idx: u32, from_transition: bool) -> Result<()> {
-        let Some(tile) = self.reader.get_graph_tile(node) else {
+        let Some(tile) = self.tiles.take(self.reader, node) else {
             return Ok(());
         };
+        let r = self.expand_in_tile(node, &tile, label_idx, from_transition);
+        self.tiles.put(tile);
+        r
+    }
+
+    fn expand_in_tile(
+        &mut self,
+        node: GraphId,
+        tile: &GraphTilePtr,
+        label_idx: u32,
+        from_transition: bool,
+    ) -> Result<()> {
         let Ok(nodeinfo) = tile.node(node.id() as usize) else {
             return Ok(());
         };
@@ -691,7 +705,7 @@ impl Search<'_> {
                 edgeid,
                 self.costing,
                 &label,
-                &tile,
+                tile,
                 &mut restriction_idx,
                 &mut destonly_restriction_mask,
             ) {
@@ -700,7 +714,7 @@ impl Search<'_> {
 
             let mut turn_cost = label.turn_cost();
             if label.edgeid().is_valid() {
-                let outbound_hdg = get_outbound_edge_heading(&tile, directededge, &nodeinfo);
+                let outbound_hdg = get_outbound_edge_heading(tile, directededge, &nodeinfo);
                 let degree = midgard::util::get_turn_degree180(inbound_hdg, outbound_hdg)
                     .map_err(|e| Error::InvalidArgument(e.to_string()))?;
                 turn_cost += self.turn_cost_table[degree as usize];
@@ -713,7 +727,7 @@ impl Search<'_> {
                     for edge in edges(self.destinations[dest as usize]) {
                         if edge.graph_id == edgeid.value {
                             let length = f64::from(directededge.length());
-                            let secs = self.costing.edge_cost(directededge, edgeid, &tile).secs;
+                            let secs = self.costing.edge_cost(directededge, edgeid, tile).secs;
                             let cost = Cost::new(
                                 (f64::from(label.cost().cost) + length * edge.percent_along) as f32,
                                 (f64::from(label.cost().secs)
@@ -741,15 +755,11 @@ impl Search<'_> {
             }
 
             // the end node of the edge
-            let endtile = if directededge.leaves_tile() {
-                self.reader.get_graph_tile(directededge.endnode())
-            } else {
-                Some(tile.clone())
-            };
-            if let Some(endtile) = endtile {
+            let fetched = OnceCell::new();
+            if let Some(endtile) = self.reader.end_node_tile(directededge, tile, &fetched) {
                 let cost = Cost::new(
                     label.cost().cost + directededge.length() as f32,
-                    label.cost().secs + self.costing.edge_cost(directededge, edgeid, &tile).secs,
+                    label.cost().secs + self.costing.edge_cost(directededge, edgeid, tile).secs,
                 );
                 if self.within_limits(cost) {
                     let end_ll = endtile.node_ll(directededge.endnode()).unwrap_or_default();
@@ -949,6 +959,7 @@ pub fn find_shortest_path(
         edge_dests,
         node_dests,
         label: Label::default(),
+        tiles: TileCursor::default(),
     };
 
     let mut results: HashMap<u16, u32> = HashMap::new();

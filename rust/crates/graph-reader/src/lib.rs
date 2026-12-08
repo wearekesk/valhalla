@@ -25,6 +25,7 @@
 )]
 
 pub mod connectivity_map;
+pub mod cursor;
 pub mod error;
 pub mod incidents;
 pub mod memory;
@@ -34,6 +35,7 @@ pub mod shortcut_recovery;
 
 pub use baldr::graph_reader::{GraphTilePtr, LimitedGraphReader, TileEdge};
 pub use connectivity_map::ConnectivityMap;
+pub use cursor::TileCursor;
 pub use error::{ReaderError, take_last_error};
 pub use incidents::{IncidentWatcher, IncidentsTile};
 pub use memory::MemorySource;

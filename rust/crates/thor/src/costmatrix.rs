@@ -3,6 +3,7 @@
 //! lockstep (all targets, then all sources, per iteration) and connections are checked as edges
 //! settle.
 
+use std::cell::OnceCell;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -12,7 +13,7 @@ use baldr::{
     K_INVALID_RESTRICTION, K_NO_FLOW_MASK, K_TRUCK_ACCESS, LimitedGraphReader, NodeInfo, TimeInfo,
 };
 use config::Config;
-use graph_reader::{GraphReader, TileEdge};
+use graph_reader::{GraphReader, TileCursor};
 use midgard::PointLL;
 use midgard::encoded::encode;
 use midgard::util::trim_shape;
@@ -165,6 +166,7 @@ pub struct CostMatrix {
     ignore_hierarchy_limits: bool,
     targets: HashMap<u64, Vec<u32>>,
     sources: HashMap<u64, Vec<u32>>,
+    tiles: TileCursor,
 }
 
 impl std::fmt::Debug for CostMatrix {
@@ -221,6 +223,7 @@ impl CostMatrix {
             ignore_hierarchy_limits: false,
             targets: HashMap::new(),
             sources: HashMap::new(),
+            tiles: TileCursor::default(),
         }
     }
 
@@ -327,6 +330,7 @@ impl CostMatrix {
             self.astar_heuristics[is_fwd].clear();
         }
         self.best_connection.clear();
+        self.tiles.clear();
         self.base.not_thru_pruning = true;
         self.ignore_hierarchy_limits = false;
         self.costing = None;
@@ -690,26 +694,19 @@ impl CostMatrix {
             return Ok(false);
         }
 
-        let mut t2: Option<Arc<GraphTile>> = None;
+        let fetched = OnceCell::new();
+        let mut t2: Option<&Arc<GraphTile>> = None;
         let mut opp_edge_id = GraphId::INVALID;
-        let get_opp_edge_data =
-            |t2: &mut Option<Arc<GraphTile>>, opp_edge_id: &mut GraphId| -> Result<bool> {
-                *t2 = if meta.edge.leaves_tile() {
-                    reader.get_graph_tile(meta.edge.endnode())
-                } else {
-                    Some(tile.clone())
-                };
-                let Some(t) = t2.as_ref() else {
-                    return Ok(false);
-                };
-                *opp_edge_id = t.opposing_edge_id(meta.edge).map_err(std_error)?;
-                Ok(true)
-            };
 
         if meta.edge.is_shortcut() {
-            if self.ignore_hierarchy_limits || !get_opp_edge_data(&mut t2, &mut opp_edge_id)? {
+            if self.ignore_hierarchy_limits {
                 return Ok(false);
             }
+            t2 = reader.end_node_tile(meta.edge, tile, &fetched);
+            let Some(t) = t2 else {
+                return Ok(false);
+            };
+            opp_edge_id = t.opposing_edge_id(meta.edge).map_err(std_error)?;
             let level = meta.edge_id.level() as usize + 1;
             if stop_expanding_at(
                 &self.hierarchy_limits[fw][idx_u][level],
@@ -726,7 +723,7 @@ impl CostMatrix {
             return Ok(true);
         }
 
-        let mut opp_edge: Option<TileEdge> = None;
+        let mut opp_edge: Option<&DirectedEdge> = None;
         if !forward {
             if !costing
                 .base()
@@ -734,13 +731,18 @@ impl CostMatrix {
             {
                 return Ok(false);
             }
-            if t2.is_none() && !get_opp_edge_data(&mut t2, &mut opp_edge_id)? {
-                return Ok(false);
+            if t2.is_none() {
+                t2 = reader.end_node_tile(meta.edge, tile, &fetched);
+                let Some(t) = t2 else {
+                    return Ok(false);
+                };
+                opp_edge_id = t.opposing_edge_id(meta.edge).map_err(std_error)?;
             }
-            if let Some(t) = &t2 {
-                t.directededge(opp_edge_id.id() as usize)
-                    .map_err(std_error)?;
-                opp_edge = TileEdge::new(Arc::clone(t), opp_edge_id.id() as usize);
+            if let Some(t) = t2 {
+                opp_edge = Some(
+                    t.directededge(opp_edge_id.id() as usize)
+                        .map_err(std_error)?,
+                );
             }
         }
 
@@ -855,8 +857,12 @@ impl CostMatrix {
             return Ok(true);
         }
 
-        if t2.is_none() && !get_opp_edge_data(&mut t2, &mut opp_edge_id)? {
-            return Ok(false);
+        if t2.is_none() {
+            t2 = reader.end_node_tile(meta.edge, tile, &fetched);
+            let Some(t) = t2 else {
+                return Ok(false);
+            };
+            opp_edge_id = t.opposing_edge_id(meta.edge).map_err(std_error)?;
         }
         let t2 = t2.ok_or_else(|| std_exception("No end node tile"))?;
 
@@ -902,11 +908,11 @@ impl CostMatrix {
                 tc,
                 pred_dist,
                 not_thru_pruning,
-                pred.closure_pruning() || !costing.is_closed(&oe, &t2),
+                pred.closure_pruning() || !costing.is_closed(oe, t2),
                 (flow_sources & K_DEFAULT_FLOW_MASK) != 0,
                 costing
                     .base()
-                    .turn_type(meta.edge.localedgeidx(), nodeinfo, &oe, opp_pred_edge),
+                    .turn_type(meta.edge.localedgeidx(), nodeinfo, oe, opp_pred_edge),
                 restriction_idx,
                 0,
                 edge_destonly,
@@ -1031,9 +1037,33 @@ impl CostMatrix {
             return Ok(false);
         }
 
-        let Some(tile) = reader.get_graph_tile(node) else {
+        let Some(tile) = self.tiles.take(reader, node) else {
             return Ok(false);
         };
+        let r = self.expand_from_node(
+            forward, index, reader, &costing, &mut pred, pred_idx, &tile, time_info, invariant,
+        );
+        self.tiles.put(tile);
+        r
+    }
+
+    /// The part of `Expand` from the end node of `pred` on, which lies in `tile`.
+    #[allow(clippy::too_many_arguments)]
+    fn expand_from_node(
+        &mut self,
+        forward: bool,
+        index: u32,
+        reader: &GraphReader,
+        costing: &CostPtr,
+        pred: &mut BDEdgeLabel,
+        pred_idx: u32,
+        tile: &Arc<GraphTile>,
+        time_info: &TimeInfo,
+        invariant: bool,
+    ) -> Result<bool> {
+        let fw = usize::from(forward);
+        let idx_u = index as usize;
+        let node = pred.endnode();
         let nodeinfo = *tile.node(node.id() as usize).map_err(std_error)?;
 
         let seconds_offset = if invariant { 0.0 } else { pred.cost().secs };
@@ -1046,8 +1076,15 @@ impl CostMatrix {
 
         let mut opp_pred_edge: Option<DirectedEdge> = None;
         if !forward {
-            let Some(rev_pred_tile) = reader.get_graph_tile(pred.opp_edgeid()) else {
-                return Ok(false);
+            let fetched;
+            let rev_pred_tile = if pred.opp_edgeid().tile_base() == tile.id() {
+                tile
+            } else {
+                fetched = reader.get_graph_tile(pred.opp_edgeid());
+                let Some(t) = fetched.as_ref() else {
+                    return Ok(false);
+                };
+                t
             };
             opp_pred_edge = Some(
                 *rev_pred_tile
@@ -1070,7 +1107,7 @@ impl CostMatrix {
                 forward,
                 reader,
                 index,
-                &pred,
+                pred,
                 opp_pred_edge.as_ref(),
                 &nodeinfo,
                 pred_idx,
@@ -1087,7 +1124,7 @@ impl CostMatrix {
         let mut disable_uturn = false;
         let mut uturn_meta: Option<Meta<'_>> = None;
         let base_edge = GraphId::new(node.tileid(), node.level(), nodeinfo.edge_index());
-        self.edgestatus[fw][idx_u].get_ptr(base_edge, &tile, 0);
+        self.edgestatus[fw][idx_u].get_ptr(base_edge, tile, 0);
         for i in 0..nodeinfo.edge_count() {
             let edge_id = GraphId::new(node.tileid(), node.level(), nodeinfo.edge_index() + i);
             let meta = Meta {
@@ -1105,13 +1142,13 @@ impl CostMatrix {
                     forward,
                     reader,
                     index,
-                    &pred,
+                    pred,
                     opp_pred_edge.as_ref(),
                     &nodeinfo,
                     pred_idx,
                     &meta,
                     &mut shortcuts,
-                    &tile,
+                    tile,
                     &offset_time,
                 )?)
                 || disable_uturn;
@@ -1132,7 +1169,7 @@ impl CostMatrix {
                 {
                     continue;
                 }
-                let Some(trans_tile) = reader.get_graph_tile(trans.endnode()) else {
+                let Some(trans_tile) = self.tiles.take(reader, trans.endnode()) else {
                     continue;
                 };
 
@@ -1164,7 +1201,7 @@ impl CostMatrix {
                         forward,
                         reader,
                         index,
-                        &pred,
+                        pred,
                         opp_pred_edge.as_ref(),
                         &trans_node,
                         pred_idx,
@@ -1174,6 +1211,7 @@ impl CostMatrix {
                         &offset_time,
                     )? || disable_uturn;
                 }
+                self.tiles.put(trans_tile);
             }
         }
 
@@ -1183,13 +1221,13 @@ impl CostMatrix {
                 forward,
                 reader,
                 index,
-                &pred,
+                pred,
                 opp_pred_edge.as_ref(),
                 &nodeinfo,
                 pred_idx,
                 &uturn_meta,
                 &mut shortcuts,
-                &tile,
+                tile,
                 &offset_time,
             )?;
         }

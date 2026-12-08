@@ -754,7 +754,7 @@ impl BinHandler {
         reader: &GraphReader,
         begin: usize,
         end: usize,
-        tile: Option<GraphTilePtr>,
+        tile: Option<&GraphTilePtr>,
         edge: &DirectedEdge,
         edge_id: GraphId,
     ) -> DirectedReach {
@@ -794,7 +794,7 @@ impl BinHandler {
         // if the inbound reach is not 0 and the outbound reach is not 0 and the opposing edge is
         // not filtered then the reaches of both edges are the same
         if reach.outbound > 0 && reach.inbound > 0 {
-            let mut t = tile;
+            let mut t = tile.cloned();
             let (opp_edge_id, opp_edge) = reader.get_opposing_edge_with(edge_id, &mut t);
             if let (true, Some(opp_edge), Some(t)) = (opp_edge_id.is_valid(), opp_edge, t)
                 && costing.allowed_edge(&opp_edge, &t, opp_edge_id, K_DISALLOW_SHORTCUT)
@@ -911,13 +911,13 @@ impl BinHandler {
             let mut opp_edgeid: GraphId;
 
             // if this edge is filtered
-            let Some(cur_tile) = tile.clone() else {
+            let Some(mut edge) = tile
+                .as_ref()
+                .and_then(|t| TileEdge::new(Arc::clone(t), edge_id.id() as usize))
+            else {
                 continue;
             };
-            let Some(mut edge) = TileEdge::new(cur_tile.clone(), edge_id.id() as usize) else {
-                continue;
-            };
-            if !costing.allowed_edge(&edge, &cur_tile, edge_id, K_DISALLOW_SHORTCUT) {
+            if !costing.allowed_edge(&edge, edge.tile(), edge_id, K_DISALLOW_SHORTCUT) {
                 // but if we couldnt get it or its filtered too then we move on
                 let (id, e) = reader.get_opposing_edge_with(edge_id, &mut opp_tile);
                 opp_edgeid = id;
@@ -1008,7 +1008,7 @@ impl BinHandler {
             // if we already have a better reachable candidate we can just assume this one is
             // reachable
             let mut reach =
-                self.check_reachability(reader, begin, end, tile.clone(), &edge, edge_id);
+                self.check_reachability(reader, begin, end, tile.as_ref(), &edge, edge_id);
 
             // keep the best point along this edge if it makes sense
             for k in 0..n {
@@ -1040,7 +1040,7 @@ impl BinHandler {
                             reader,
                             begin,
                             end,
-                            opp_tile.clone(),
+                            opp_tile.as_ref(),
                             &oe,
                             opp_edgeid,
                         );

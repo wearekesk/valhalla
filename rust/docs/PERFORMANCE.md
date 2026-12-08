@@ -200,6 +200,59 @@ Liechtenstein tiles.
 Total on the Liechtenstein request set: **42.15G → 36.82G instructions (−12.6%)**, cycles
 11.15G → 8.82G.
 
+### Shared tile refcounts in the service
+
+The service shares one `GraphReader` across its worker threads, while C++ gives each worker its
+own. Each tile lookup cloned an `Arc<GraphTile>`, and each drop released one, on refcounts that
+every thread updates. Under 8 client threads, `sample` put `TileCache::get` at the top of the
+active samples (3,631), ahead of every search loop. `get_opposing_edge_with` added 1,137 more.
+Scaling stopped at about 1.2× the single-thread throughput.
+
+`graph_reader::TileCursor` is a request-scoped set of 16 direct-mapped tile slots. A search moves
+tiles out of it and back in, so each tile's shared refcount is touched once per request rather
+than once per lookup. Each algorithm drops it in `clear()`, which `cleanup()` runs after every
+request. A held tile stays alive past a cache trim, as a C++ `graph_tile_ptr` does.
+`GraphReader::end_node_tile` and `get_opposing_edge_id_in` borrow the edge's tile where the code
+used to clone it. `TileEdge` and the address-keyed edge lookups are unchanged: every edge is
+still borrowed from the tile it lives in.
+
+Each commit below was checked against the commit before it. A 40-request corpus per extract
+(routes for every costing, `depart_at`/`arrive_by`, alternates, matrices that run CostMatrix,
+TimeDistanceMatrix and BSS, isochrones forward, reverse and multimodal, expansion,
+`trace_route`, `trace_attributes`, `locate`, `optimized_route`, centroid) returned
+byte-identical HTTP responses. They were identical sequentially and when replayed 3× in shuffled
+order from 8 threads. Edges touched were identical too. Instructions are single-thread
+`perf_requests actor` over the same corpus (5 warm runs).
+
+| Commit | What | Liechtenstein | utrecht |
+|---|---|---|---|
+| `perf(graph-reader,thor)` | `TileCursor`; BidirectionalAStar and UnidirectionalAStar node, reverse-pred, reach-pruning and transition tiles; borrowed end node tile per edge | 43.87G → 43.69G (−0.4%) | 48.11G → 47.57G (−1.1%) |
+| `perf(thor)` matrices | CostMatrix, TimeDistanceMatrix, TimeDistanceBSSMatrix | → 42.69G (−2.3%) | → 46.52G (−2.2%) |
+| `perf(thor)` Dijkstras | Dijkstras node and opposing tiles; the isochrone hook reuses the node tile | → 42.15G (−1.3%) | → 45.47G (−2.3%) |
+| `perf(loki)` | `Reach` scoped cursor, borrowed opposing edges; two fewer clones per bin edge | → 41.55G (−1.4%) | → 44.96G (−1.1%) |
+| `perf(meili)` | map-matching label search | → 41.01G (−1.3%) | → 44.76G (−0.4%) |
+
+Single-thread actor cycles: Liechtenstein 13.90G → 11.41G, utrecht 15.10G → 12.39G.
+
+Service (`valhalla_service CONFIG 8`). The load is 10 requests: 6 routes, a multi-stop route,
+auto and pedestrian matrices and an auto isochrone. Each figure is the median of 3 alternating
+runs of 10 s. Mcyc/req is service CPU cycles per request from `/usr/bin/time -l`. On this
+shared host that is the stable number, and wall-clock req/s varied up to 3× between runs.
+
+| Extract | Client threads | req/s before → after | Mcyc/req before → after | Minstr/req before → after |
+|---|---|---|---|---|
+| Liechtenstein | 1 | 64 → 39 (runs 35–83, noise) | 35.6 → 35.4 | 115.7 → 107.3 |
+| Liechtenstein | 4 | 99 → 196 | 86.1 → 36.6 | 116.8 → 107.3 |
+| Liechtenstein | 8 | 95 → 203 | 103.4 → 39.5 | 118.2 → 107.7 |
+| utrecht | 1 | 42 → 25 (runs 17–51, noise) | 51.3 → 50.5 | 158.0 → 146.3 |
+| utrecht | 4 | 58 → 78 | 100.8 → 52.0 | 159.6 → 145.3 |
+| utrecht | 8 | 61 → 163 | 138.0 → 54.5 | 161.5 → 145.3 |
+
+Before the change, a request cost 2.4–2.7× more cycles at 4–8 threads than at 1 thread. After
+it, a request costs about the same at every thread count. After the change, `TileCache::get`
+fell to under 150 samples in the same 8-thread profile. What remains are first-touch lookups and
+the owning `TileEdge` handles that `GraphReader::directededge` / `get_opposing_edge*` return.
+
 ## Known gaps and risks
 
 - **Edge-count parity is not verified** against the CLAUDE.md routes. Doing so needs a Great
@@ -210,12 +263,10 @@ Total on the Liechtenstein request set: **42.15G → 36.82G instructions (−12.
   build before trusting the 128 GiB machine size.
 - **Build parallelism.** Way and node parsing (~45% of build time) run essentially single
   threaded, as in C++.
-- **Shared `Arc<GraphTile>` refcounts across service threads.** C++ workers each own a
-  `GraphReader`, so their `shared_ptr` counts are per thread. The Rust service shares one reader,
-  so every `get_graph_tile` that is not reused bumps a refcount shared by all threads.
-  `perf(thor)` removes the most frequent one, in `expand`. The transition-tile lookups, Dijkstra,
-  CostMatrix and the unidirectional searches still go through the cache on every expansion. A
-  borrowed tile accessor (or per-thread tile handles) would remove the rest.
+- **Shared `Arc<GraphTile>` refcounts across service threads.** Mostly addressed by
+  `TileCursor` (see "Shared tile refcounts in the service"). Several paths still clone per
+  call, because they return owning `TileEdge`s or run once per request: the multimodal searches,
+  `TripLegBuilder`, loki's node `crawl`, and the `GraphReader` helpers that return `TileEdge`.
 - **Release profile.** No LTO and 16 codegen units. `lto = "thin"` / `codegen-units = 1` were not
   tried, to keep build times and disk use of the shared machine down. They would likely recover
   more of the cross-crate inlining that `perf(baldr)` did by hand.
