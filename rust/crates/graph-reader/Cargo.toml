@@ -1,9 +1,14 @@
 [package]
-name = "graph-reader"
+name = "valhalla-graph-reader"
 version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
 description = "baldr::GraphReader over pluggable tile storage: tile cache, graph traversal helpers, incidents, connectivity map and edge merging"
 
 [lib]
@@ -20,13 +25,13 @@ gcs = ["tile-store/gcs"]
 azure = ["tile-store/azure"]
 
 [dependencies]
-baldr = { path = "../baldr" }
-midgard = { path = "../midgard" }
-tile-store = { path = "../tile-store" }
-errors = { path = "../errors" }
-config = { path = "../config" }
-json = { path = "../json" }
-proto = { path = "../proto" }
+baldr = { package = "valhalla-baldr", path = "../baldr" }
+midgard = { package = "valhalla-midgard", path = "../midgard" }
+tile-store = { package = "valhalla-tile-store", path = "../tile-store" }
+errors = { package = "valhalla-errors", path = "../errors" }
+config = { package = "valhalla-config", path = "../config" }
+json = { package = "valhalla-json", path = "../json" }
+proto = { package = "valhalla-proto", path = "../proto" }
 prost.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
@@ -35,7 +40,7 @@ arc-swap.workspace = true
 memmap2.workspace = true
 
 [dev-dependencies]
-graph-reader = { path = ".", features = ["http"] }
+graph-reader = { package = "valhalla-graph-reader", path = ".", features = ["http"] }
 tempfile.workspace = true
 wiremock.workspace = true
 tokio.workspace = true

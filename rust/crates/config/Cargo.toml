@@ -1,13 +1,21 @@
 [package]
-name = "config"
+name = "valhalla-config"
 version = "0.1.0"
 edition.workspace = true
 publish.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
 description = "boost::property_tree-like dotted-path access over a JSON configuration"
+
+[lib]
+name = "config"
 
 [lints]
 workspace = true
 
 [dependencies]
 serde_json = { workspace = true, features = ["preserve_order"] }
-json = { path = "../json" }
+json = { package = "valhalla-json", path = "../json" }

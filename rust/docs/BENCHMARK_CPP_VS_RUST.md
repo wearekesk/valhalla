@@ -34,7 +34,7 @@ Rust workspace or its CI.
 |---|---|---|
 | Source | `ghcr.io/valhalla/valhalla:3.9.3`, digest `sha256:cf618ccafdead96829282acc81a70aa00947c2f28ddcf118f0194acf2fbc7e9d`, linux/arm64 (Ubuntu 24.04). `valhalla_service --version` reports `3.9.3` | `feature/rust-port` at `8f723ece4`, which mirrors upstream `abbd278e7` (`3.9.3-7-gabbd278e7`) |
 | Image used | The C++ image above, plus GNU `time` (`apt-get install time`) | `valhalla-rs:dev` (`rust/Dockerfile`, rustc 1.100, release, features `http,s3`), with its binaries copied into `debian:bookworm-slim` with GNU `time`. The distroless image has no shell or `time` |
-| Native (secondary) | – | Same commit, `cargo build --release -p cli --bins --features http`, rustc 1.100.0, macOS arm64 |
+| Native (secondary) | – | Same commit, `cargo build --release -p valhalla-cli --bins --features http`, rustc 1.100.0, macOS arm64 |
 
 The version gap is 7 upstream commits after the 3.9.3 tag:
 
@@ -453,4 +453,4 @@ directory.
 The images are `h2h-cpp:bench`, built `FROM ghcr.io/valhalla/valhalla:3.9.3`, and `h2h-rs:bench`,
 built `FROM debian:bookworm-slim` with `COPY --from=valhalla-rs:dev /usr/local/bin/`. Both add
 GNU `time` (see `Dockerfile.cpp` and `Dockerfile.rs` there). The client is
-`cargo build --release -p valhalla --example perf_requests`.
+`cargo build --release -p valhalla-rs --example perf_requests`.

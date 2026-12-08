@@ -1,17 +1,25 @@
 [package]
-name = "skadi"
+name = "valhalla-skadi"
 version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
 description = "Elevation access for the Valhalla routing engine"
+
+[lib]
+name = "skadi"
 
 [lints]
 workspace = true
 
 [dependencies]
 bytes.workspace = true
-midgard = { path = "../midgard" }
+midgard = { package = "valhalla-midgard", path = "../midgard" }
 flate2.workspace = true
 lz4_flex.workspace = true
 memmap2.workspace = true

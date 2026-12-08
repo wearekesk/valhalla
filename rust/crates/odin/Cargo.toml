@@ -1,19 +1,27 @@
 [package]
-name = "odin"
+name = "valhalla-odin"
 version = "0.1.0"
 edition.workspace = true
 publish.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
 description = "Maneuver generation and narratives for the Valhalla routing engine"
+
+[lib]
+name = "odin"
 
 [lints]
 workspace = true
 
 [dependencies]
-midgard = { path = "../midgard" }
-baldr = { path = "../baldr" }
-proto = { path = "../proto" }
-config = { path = "../config" }
-errors = { path = "../errors" }
+midgard = { package = "valhalla-midgard", path = "../midgard" }
+baldr = { package = "valhalla-baldr", path = "../baldr" }
+proto = { package = "valhalla-proto", path = "../proto" }
+config = { package = "valhalla-config", path = "../config" }
+errors = { package = "valhalla-errors", path = "../errors" }
 serde_json = { workspace = true, features = ["preserve_order"] }
 regex.workspace = true
 tracing.workspace = true

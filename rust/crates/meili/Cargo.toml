@@ -1,21 +1,29 @@
 [package]
-name = "meili"
+name = "valhalla-meili"
 version = "0.1.0"
 edition.workspace = true
 publish.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
 description = "Map matching for the Valhalla routing engine"
+
+[lib]
+name = "meili"
 
 [lints]
 workspace = true
 
 [dependencies]
-midgard = { path = "../midgard" }
-baldr = { path = "../baldr" }
-graph-reader = { path = "../graph-reader" }
-sif = { path = "../sif" }
-proto = { path = "../proto" }
-errors = { path = "../errors" }
-config = { path = "../config" }
+midgard = { package = "valhalla-midgard", path = "../midgard" }
+baldr = { package = "valhalla-baldr", path = "../baldr" }
+graph-reader = { package = "valhalla-graph-reader", path = "../graph-reader" }
+sif = { package = "valhalla-sif", path = "../sif" }
+proto = { package = "valhalla-proto", path = "../proto" }
+errors = { package = "valhalla-errors", path = "../errors" }
+config = { package = "valhalla-config", path = "../config" }
 tracing.workspace = true
 thiserror.workspace = true
 

@@ -1,18 +1,26 @@
 [package]
-name = "sif"
+name = "valhalla-sif"
 version = "0.1.0"
 edition.workspace = true
 publish.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
 description = "Costing models for the Valhalla routing engine"
+
+[lib]
+name = "sif"
 
 [lints]
 workspace = true
 
 [dependencies]
-baldr = { path = "../baldr" }
-midgard = { path = "../midgard" }
-proto = { path = "../proto" }
-errors = { path = "../errors" }
+baldr = { package = "valhalla-baldr", path = "../baldr" }
+midgard = { package = "valhalla-midgard", path = "../midgard" }
+proto = { package = "valhalla-proto", path = "../proto" }
+errors = { package = "valhalla-errors", path = "../errors" }
 serde_json.workspace = true
 thiserror.workspace = true
 tracing.workspace = true

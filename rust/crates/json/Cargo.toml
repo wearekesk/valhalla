@@ -1,9 +1,17 @@
 [package]
-name = "json"
+name = "valhalla-json"
 version = "0.1.0"
 edition.workspace = true
 publish.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
 description = "rapidjson-compatible JSON writer and the baldr/json.h serialization API"
+
+[lib]
+name = "json"
 
 [lints]
 workspace = true

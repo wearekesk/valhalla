@@ -72,8 +72,8 @@ checkout.
 
 ```bash
 cd rust
-cargo build --release -p cli --bins                    # local tiles only
-cargo build --release -p cli --bins --features http,s3 # plus HTTP and S3/R2 tile stores
+cargo build --release -p valhalla-cli --bins                    # local tiles only
+cargo build --release -p valhalla-cli --bins --features http,s3 # plus HTTP and S3/R2 tile stores
 ```
 
 Docker, from the repository root:

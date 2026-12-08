@@ -20,10 +20,10 @@ which reproduces to ±0.01% on a fixed workload. Wall times below are indicative
 Tools:
 
 - Microbenchmarks: `criterion` 0.8 (`default-features = false`).
-  - `cargo bench -p sif --bench costing`
-  - `cargo bench -p thor --bench primitives`
-- Allocation gate: `cargo test -p sif --test zero_alloc`, which uses a counting global allocator.
-- Request harness: `cargo build --release -p valhalla --example perf_requests`.
+  - `cargo bench -p valhalla-sif --bench costing`
+  - `cargo bench -p valhalla-thor --bench primitives`
+- Allocation gate: `cargo test -p valhalla-sif --test zero_alloc`, which uses a counting global allocator.
+- Request harness: `cargo build --release -p valhalla-rs --example perf_requests`.
   - `perf_requests actor CONFIG REQUESTS.jsonl N` times each request through `valhalla::Actor`: a cold run, then N warm runs. For routes it also counts edges touched as the number of features of a deduplicated `/expansion` of the same request.
   - `perf_requests http HOST:PORT REQUESTS.jsonl THREADS SECONDS` is a keep-alive HTTP/1.1 load generator against `valhalla_service CONFIG CONCURRENCY`.
   - `perf_requests httplat HOST:PORT REQUESTS.jsonl N [OUTDIR]` times each request N times over one keep-alive connection, after one untimed call whose body it saves to `OUTDIR/<index>.json`. It works against either engine's service.

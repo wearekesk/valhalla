@@ -46,7 +46,7 @@ reader per actor each actor reports its own first load of a tile.
 Build with the feature:
 
 ```sh
-cargo build --release -p cli --bin valhalla_service --features otel
+cargo build --release -p valhalla-cli --bin valhalla_service --features otel
 ```
 
 `otel` implies `http`. OTLP/HTTP uses reqwest, and `https://` endpoints use the same rustls +

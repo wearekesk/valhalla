@@ -217,8 +217,8 @@ jobs:
           shared-key: tile-store
       - name: tile-store S3 tests against MinIO
         run: |
-          cargo nextest run -p tile-store --run-ignored only \
-            -E 'binary_id(=tile-store::object) & test(=minio_s3_api)'
+          cargo nextest run -p valhalla-tile-store --run-ignored only \
+            -E 'binary_id(=valhalla-tile-store::object) & test(=minio_s3_api)'
 
   r2:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
@@ -248,8 +248,8 @@ jobs:
       - name: tile-store R2 suite
         if: env.VALHALLA_R2_TEST_ENDPOINT != ''
         run: |
-          cargo nextest run -p tile-store --run-ignored only \
-            -E 'binary_id(=tile-store::object) & test(=r2_bucket)'
+          cargo nextest run -p valhalla-tile-store --run-ignored only \
+            -E 'binary_id(=valhalla-tile-store::object) & test(=r2_bucket)'
       - name: Skipped
         if: env.VALHALLA_R2_TEST_ENDPOINT == ''
         working-directory: .

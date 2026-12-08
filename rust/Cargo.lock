@@ -245,24 +245,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "baldr"
-version = "0.1.0"
-dependencies = [
- "bytemuck",
- "bytes",
- "flate2",
- "jiff 1.1.0",
- "jiff-tzdb 1.0.0",
- "json",
- "midgard",
- "miniz_oxide 0.8.9",
- "proptest",
- "regex",
- "thiserror 2.0.21",
- "tracing",
-]
-
-[[package]]
 name = "base16ct"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -601,25 +583,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1c133bc6a41be0d194c306b5506d15e6feeea7b1d6604bd3f8310dfb2ca96486"
 
 [[package]]
-name = "cli"
-version = "0.1.0"
-dependencies = [
- "baldr",
- "clap",
- "config",
- "mjolnir",
- "reqwest",
- "rustls",
- "serde_json",
- "service",
- "tempfile",
- "tile-store",
- "tracing",
- "tracing-subscriber",
- "valhalla",
-]
-
-[[package]]
 name = "colorchoice"
 version = "1.0.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -633,14 +596,6 @@ checksum = "4356eba6976435498d05a311ee9fc486da3bc81c200d3f0d7dd9703b41913f92"
 dependencies = [
  "bytes",
  "memchr",
-]
-
-[[package]]
-name = "config"
-version = "0.1.0"
-dependencies = [
- "json",
- "serde_json",
 ]
 
 [[package]]
@@ -995,10 +950,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "errors"
-version = "0.1.0"
-
-[[package]]
 name = "etcetera"
 version = "0.11.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1320,31 +1271,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "graph-reader"
-version = "0.1.0"
-dependencies = [
- "arc-swap",
- "baldr",
- "bytemuck",
- "bytes",
- "config",
- "errors",
- "graph-reader",
- "json",
- "memmap2 0.9.12",
- "midgard",
- "prost",
- "proto",
- "serde_json",
- "tempfile",
- "thiserror 2.0.21",
- "tile-store",
- "tokio",
- "tracing",
- "wiremock",
-]
-
-[[package]]
 name = "gtfs-structures"
 version = "0.52.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1370,31 +1296,31 @@ dependencies = [
 name = "gurka"
 version = "0.1.0"
 dependencies = [
- "baldr",
- "config",
- "errors",
  "flate2",
- "graph-reader",
  "gtfs-structures",
- "json",
- "loki",
- "midgard",
- "mjolnir",
- "odin",
  "osmpbf",
  "prost",
  "prost-build",
- "proto",
  "protox",
  "serde",
  "serde_json",
- "sif",
- "skadi",
  "test-utils",
- "thor",
- "tyr",
- "valhalla",
- "worker",
+ "valhalla-baldr",
+ "valhalla-config",
+ "valhalla-errors",
+ "valhalla-graph-reader",
+ "valhalla-json",
+ "valhalla-loki",
+ "valhalla-midgard",
+ "valhalla-mjolnir",
+ "valhalla-odin",
+ "valhalla-proto",
+ "valhalla-rs",
+ "valhalla-sif",
+ "valhalla-skadi",
+ "valhalla-thor",
+ "valhalla-tyr",
+ "valhalla-worker",
 ]
 
 [[package]]
@@ -2083,13 +2009,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "json"
-version = "0.1.0"
-dependencies = [
- "serde_json",
-]
-
-[[package]]
 name = "lazy_static"
 version = "1.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2173,32 +2092,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "loki"
-version = "0.1.0"
-dependencies = [
- "baldr",
- "bytemuck",
- "bytes",
- "caseless",
- "config",
- "errors",
- "graph-reader",
- "midgard",
- "prost",
- "prost-build",
- "proto",
- "protox",
- "serde_json",
- "sif",
- "skadi",
- "static_aabb2d_index",
- "tempfile",
- "tracing",
- "unicode-general-category",
- "unicode-normalization",
-]
-
-[[package]]
 name = "lz4_flex"
 version = "0.14.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2243,25 +2136,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "meili"
-version = "0.1.0"
-dependencies = [
- "baldr",
- "bytemuck",
- "bytes",
- "config",
- "errors",
- "graph-reader",
- "midgard",
- "proto",
- "serde_json",
- "sif",
- "tempfile",
- "thiserror 2.0.21",
- "tracing",
-]
-
-[[package]]
 name = "memchr"
 version = "2.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2283,16 +2157,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6b0ca1155a9ecc25aa12e8313a119f32edf0255fea2f44839c4ac0a12b2ac157"
 dependencies = [
  "libc",
-]
-
-[[package]]
-name = "midgard"
-version = "0.1.0"
-dependencies = [
- "bytemuck",
- "memmap2 0.9.12",
- "serde_json",
- "tracing",
 ]
 
 [[package]]
@@ -2361,47 +2225,6 @@ dependencies = [
  "libc",
  "wasi",
  "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "mjolnir"
-version = "0.1.0"
-dependencies = [
- "baldr",
- "bytemuck",
- "bytes",
- "config",
- "flatgeobuf",
- "geo",
- "geo-types",
- "geozero",
- "graph-reader",
- "gtfs-structures",
- "i_overlay",
- "indexmap 2.14.2",
- "jiff 0.2.46",
- "json",
- "loki",
- "md-5 0.10.6",
- "memmap2 0.9.12",
- "midgard",
- "osmpbf",
- "prost",
- "proto",
- "rayon",
- "rgb",
- "serde",
- "serde_json",
- "shapefile",
- "sif",
- "skadi",
- "spade",
- "tempfile",
- "thiserror 2.0.21",
- "tile-store",
- "toml",
- "tracing",
- "zip 9.9.0",
 ]
 
 [[package]]
@@ -2575,21 +2398,6 @@ dependencies = [
  "url",
  "wasm-bindgen-futures",
  "web-time",
-]
-
-[[package]]
-name = "odin"
-version = "0.1.0"
-dependencies = [
- "baldr",
- "config",
- "errors",
- "midgard",
- "prost",
- "proto",
- "regex",
- "serde_json",
- "tracing",
 ]
 
 [[package]]
@@ -2949,18 +2757,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f29a7c4c7a84cef41a53d338a2d10d4f1b043ea5c3dde26db22ee2c9c1b1c75b"
 dependencies = [
  "prost",
-]
-
-[[package]]
-name = "proto"
-version = "0.1.0"
-dependencies = [
- "bytes",
- "prost",
- "prost-build",
- "prost-types",
- "protox",
- "serde",
 ]
 
 [[package]]
@@ -3643,37 +3439,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "service"
-version = "0.1.0"
-dependencies = [
- "axum",
- "baldr",
- "bytes",
- "config",
- "errors",
- "form_urlencoded",
- "graph-reader",
- "http-body-util",
- "midgard",
- "opentelemetry",
- "opentelemetry-otlp",
- "opentelemetry_sdk",
- "prost",
- "proto",
- "serde_json",
- "skadi",
- "thor",
- "tile-store",
- "tokio",
- "tower",
- "tracing",
- "tracing-opentelemetry",
- "tracing-subscriber",
- "valhalla",
- "worker",
-]
-
-[[package]]
 name = "sha2"
 version = "0.11.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3708,22 +3473,6 @@ name = "shlex"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
-
-[[package]]
-name = "sif"
-version = "0.1.0"
-dependencies = [
- "baldr",
- "bytemuck",
- "bytes",
- "criterion",
- "errors",
- "midgard",
- "proto",
- "serde_json",
- "thiserror 2.0.21",
- "tracing",
-]
 
 [[package]]
 name = "sif-itree"
@@ -3762,20 +3511,6 @@ name = "simdutf8"
 version = "0.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e3a9fe34e3e7a50316060351f37187a3f546bce95496156754b601a5fa71b76e"
-
-[[package]]
-name = "skadi"
-version = "0.1.0"
-dependencies = [
- "bytes",
- "flate2",
- "lz4_flex",
- "memmap2 0.9.12",
- "midgard",
- "serde_json",
- "tempfile",
- "tracing",
-]
 
 [[package]]
 name = "slab"
@@ -3942,17 +3677,17 @@ dependencies = [
 name = "test-utils"
 version = "0.1.0"
 dependencies = [
- "baldr",
  "bytemuck",
- "config",
- "graph-reader",
  "memmap2 0.9.12",
- "midgard",
- "mjolnir",
  "prost",
  "serde_json",
  "tar",
  "tempfile",
+ "valhalla-baldr",
+ "valhalla-config",
+ "valhalla-graph-reader",
+ "valhalla-midgard",
+ "valhalla-mjolnir",
 ]
 
 [[package]]
@@ -4027,32 +3762,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "thor"
-version = "0.1.0"
-dependencies = [
- "baldr",
- "bytemuck",
- "bytes",
- "config",
- "criterion",
- "errors",
- "graph-reader",
- "loki",
- "meili",
- "midgard",
- "odin",
- "prost",
- "proto",
- "serde_json",
- "sif",
- "tempfile",
- "tile-store",
- "tracing",
- "tyr",
- "worker",
-]
-
-[[package]]
 name = "thread_local"
 version = "1.1.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4069,40 +3778,6 @@ checksum = "b63feaf3343d35b6ca4d50483f94843803b0f51634937cc2ec519fc32232bc52"
 dependencies = [
  "half",
  "quick-error 2.0.1",
-]
-
-[[package]]
-name = "tile-store"
-version = "0.1.0"
-dependencies = [
- "arc-swap",
- "axum",
- "baldr",
- "base64 0.22.1",
- "bytemuck",
- "bytes",
- "fastrand",
- "flate2",
- "futures",
- "httpdate",
- "memmap2 0.9.12",
- "midgard",
- "moka",
- "object_store",
- "reqwest",
- "rustls",
- "serde_json",
- "skadi",
- "tar",
- "tempfile",
- "testcontainers",
- "thiserror 2.0.21",
- "tile-store",
- "tokio",
- "tower",
- "tower-http",
- "tracing",
- "wiremock",
 ]
 
 [[package]]
@@ -4489,32 +4164,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20"
 
 [[package]]
-name = "tyr"
-version = "0.1.0"
-dependencies = [
- "baldr",
- "bytemuck",
- "config",
- "errors",
- "graph-reader",
- "json",
- "loki",
- "meili",
- "midgard",
- "odin",
- "prost",
- "proto",
- "serde_json",
- "sif",
- "skadi",
- "test-utils",
- "thor",
- "tiff",
- "tracing",
- "worker",
-]
-
-[[package]]
 name = "unarray"
 version = "0.1.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4605,38 +4254,407 @@ dependencies = [
 ]
 
 [[package]]
-name = "valhalla"
+name = "valhalla-baldr"
+version = "0.1.0"
+dependencies = [
+ "bytemuck",
+ "bytes",
+ "flate2",
+ "jiff 1.1.0",
+ "jiff-tzdb 1.0.0",
+ "miniz_oxide 0.8.9",
+ "proptest",
+ "regex",
+ "thiserror 2.0.21",
+ "tracing",
+ "valhalla-json",
+ "valhalla-midgard",
+]
+
+[[package]]
+name = "valhalla-cli"
+version = "0.1.0"
+dependencies = [
+ "clap",
+ "reqwest",
+ "rustls",
+ "serde_json",
+ "tempfile",
+ "tracing",
+ "tracing-subscriber",
+ "valhalla-baldr",
+ "valhalla-config",
+ "valhalla-mjolnir",
+ "valhalla-rs",
+ "valhalla-service",
+ "valhalla-tile-store",
+]
+
+[[package]]
+name = "valhalla-config"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "valhalla-json",
+]
+
+[[package]]
+name = "valhalla-errors"
+version = "0.1.0"
+
+[[package]]
+name = "valhalla-graph-reader"
+version = "0.1.0"
+dependencies = [
+ "arc-swap",
+ "bytemuck",
+ "bytes",
+ "memmap2 0.9.12",
+ "prost",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "valhalla-baldr",
+ "valhalla-config",
+ "valhalla-errors",
+ "valhalla-graph-reader",
+ "valhalla-json",
+ "valhalla-midgard",
+ "valhalla-proto",
+ "valhalla-tile-store",
+ "wiremock",
+]
+
+[[package]]
+name = "valhalla-json"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
+name = "valhalla-loki"
+version = "0.1.0"
+dependencies = [
+ "bytemuck",
+ "bytes",
+ "caseless",
+ "prost",
+ "prost-build",
+ "protox",
+ "serde_json",
+ "static_aabb2d_index",
+ "tempfile",
+ "tracing",
+ "unicode-general-category",
+ "unicode-normalization",
+ "valhalla-baldr",
+ "valhalla-config",
+ "valhalla-errors",
+ "valhalla-graph-reader",
+ "valhalla-midgard",
+ "valhalla-proto",
+ "valhalla-sif",
+ "valhalla-skadi",
+]
+
+[[package]]
+name = "valhalla-meili"
+version = "0.1.0"
+dependencies = [
+ "bytemuck",
+ "bytes",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tracing",
+ "valhalla-baldr",
+ "valhalla-config",
+ "valhalla-errors",
+ "valhalla-graph-reader",
+ "valhalla-midgard",
+ "valhalla-proto",
+ "valhalla-sif",
+]
+
+[[package]]
+name = "valhalla-midgard"
+version = "0.1.0"
+dependencies = [
+ "bytemuck",
+ "memmap2 0.9.12",
+ "serde_json",
+ "tracing",
+]
+
+[[package]]
+name = "valhalla-mjolnir"
+version = "0.1.0"
+dependencies = [
+ "bytemuck",
+ "bytes",
+ "flatgeobuf",
+ "geo",
+ "geo-types",
+ "geozero",
+ "gtfs-structures",
+ "i_overlay",
+ "indexmap 2.14.2",
+ "jiff 0.2.46",
+ "md-5 0.10.6",
+ "memmap2 0.9.12",
+ "osmpbf",
+ "prost",
+ "rayon",
+ "rgb",
+ "serde",
+ "serde_json",
+ "shapefile",
+ "spade",
+ "tempfile",
+ "thiserror 2.0.21",
+ "toml",
+ "tracing",
+ "valhalla-baldr",
+ "valhalla-config",
+ "valhalla-graph-reader",
+ "valhalla-json",
+ "valhalla-loki",
+ "valhalla-midgard",
+ "valhalla-proto",
+ "valhalla-sif",
+ "valhalla-skadi",
+ "valhalla-tile-store",
+ "zip 9.9.0",
+]
+
+[[package]]
+name = "valhalla-odin"
+version = "0.1.0"
+dependencies = [
+ "prost",
+ "regex",
+ "serde_json",
+ "tracing",
+ "valhalla-baldr",
+ "valhalla-config",
+ "valhalla-errors",
+ "valhalla-midgard",
+ "valhalla-proto",
+]
+
+[[package]]
+name = "valhalla-proto"
+version = "0.1.0"
+dependencies = [
+ "bytes",
+ "prost",
+ "prost-build",
+ "prost-types",
+ "protox",
+ "serde",
+]
+
+[[package]]
+name = "valhalla-rs"
 version = "0.1.0"
 dependencies = [
  "axum",
- "baldr",
  "base64 0.22.1",
  "bytes",
- "config",
- "errors",
  "flate2",
- "graph-reader",
- "loki",
- "meili",
- "midgard",
- "mjolnir",
- "odin",
  "prost",
- "proto",
  "serde_json",
- "sif",
- "skadi",
  "tempfile",
  "test-utils",
- "thor",
- "tile-store",
  "tokio",
  "tower",
  "tower-http",
  "tracing",
- "tyr",
- "valhalla",
- "worker",
+ "valhalla-baldr",
+ "valhalla-config",
+ "valhalla-errors",
+ "valhalla-graph-reader",
+ "valhalla-loki",
+ "valhalla-meili",
+ "valhalla-midgard",
+ "valhalla-mjolnir",
+ "valhalla-odin",
+ "valhalla-proto",
+ "valhalla-rs",
+ "valhalla-sif",
+ "valhalla-skadi",
+ "valhalla-thor",
+ "valhalla-tile-store",
+ "valhalla-tyr",
+ "valhalla-worker",
+]
+
+[[package]]
+name = "valhalla-service"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "bytes",
+ "form_urlencoded",
+ "http-body-util",
+ "opentelemetry",
+ "opentelemetry-otlp",
+ "opentelemetry_sdk",
+ "prost",
+ "serde_json",
+ "tokio",
+ "tower",
+ "tracing",
+ "tracing-opentelemetry",
+ "tracing-subscriber",
+ "valhalla-baldr",
+ "valhalla-config",
+ "valhalla-errors",
+ "valhalla-graph-reader",
+ "valhalla-midgard",
+ "valhalla-proto",
+ "valhalla-rs",
+ "valhalla-skadi",
+ "valhalla-thor",
+ "valhalla-tile-store",
+ "valhalla-worker",
+]
+
+[[package]]
+name = "valhalla-sif"
+version = "0.1.0"
+dependencies = [
+ "bytemuck",
+ "bytes",
+ "criterion",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tracing",
+ "valhalla-baldr",
+ "valhalla-errors",
+ "valhalla-midgard",
+ "valhalla-proto",
+]
+
+[[package]]
+name = "valhalla-skadi"
+version = "0.1.0"
+dependencies = [
+ "bytes",
+ "flate2",
+ "lz4_flex",
+ "memmap2 0.9.12",
+ "serde_json",
+ "tempfile",
+ "tracing",
+ "valhalla-midgard",
+]
+
+[[package]]
+name = "valhalla-thor"
+version = "0.1.0"
+dependencies = [
+ "bytemuck",
+ "bytes",
+ "criterion",
+ "prost",
+ "serde_json",
+ "tempfile",
+ "tracing",
+ "valhalla-baldr",
+ "valhalla-config",
+ "valhalla-errors",
+ "valhalla-graph-reader",
+ "valhalla-loki",
+ "valhalla-meili",
+ "valhalla-midgard",
+ "valhalla-odin",
+ "valhalla-proto",
+ "valhalla-sif",
+ "valhalla-tile-store",
+ "valhalla-tyr",
+ "valhalla-worker",
+]
+
+[[package]]
+name = "valhalla-tile-store"
+version = "0.1.0"
+dependencies = [
+ "arc-swap",
+ "axum",
+ "base64 0.22.1",
+ "bytemuck",
+ "bytes",
+ "fastrand",
+ "flate2",
+ "futures",
+ "httpdate",
+ "memmap2 0.9.12",
+ "moka",
+ "object_store",
+ "reqwest",
+ "rustls",
+ "serde_json",
+ "tar",
+ "tempfile",
+ "testcontainers",
+ "thiserror 2.0.21",
+ "tokio",
+ "tower",
+ "tower-http",
+ "tracing",
+ "valhalla-baldr",
+ "valhalla-midgard",
+ "valhalla-skadi",
+ "valhalla-tile-store",
+ "wiremock",
+]
+
+[[package]]
+name = "valhalla-tyr"
+version = "0.1.0"
+dependencies = [
+ "bytemuck",
+ "prost",
+ "serde_json",
+ "test-utils",
+ "tiff",
+ "tracing",
+ "valhalla-baldr",
+ "valhalla-config",
+ "valhalla-errors",
+ "valhalla-graph-reader",
+ "valhalla-json",
+ "valhalla-loki",
+ "valhalla-meili",
+ "valhalla-midgard",
+ "valhalla-odin",
+ "valhalla-proto",
+ "valhalla-sif",
+ "valhalla-skadi",
+ "valhalla-thor",
+ "valhalla-worker",
+]
+
+[[package]]
+name = "valhalla-worker"
+version = "0.1.0"
+dependencies = [
+ "prost",
+ "serde",
+ "serde_json",
+ "tracing",
+ "valhalla-baldr",
+ "valhalla-config",
+ "valhalla-errors",
+ "valhalla-midgard",
+ "valhalla-odin",
+ "valhalla-proto",
+ "valhalla-sif",
+ "valhalla-thor",
 ]
 
 [[package]]
@@ -5020,24 +5038,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1ebf944e87a7c253233ad6766e082e3cd714b5d03812acc24c318f549614536e"
 
 [[package]]
-name = "worker"
-version = "0.1.0"
-dependencies = [
- "baldr",
- "config",
- "errors",
- "midgard",
- "odin",
- "prost",
- "proto",
- "serde",
- "serde_json",
- "sif",
- "thor",
- "tracing",
-]
-
-[[package]]
 name = "writeable"
 version = "0.6.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5057,13 +5057,13 @@ dependencies = [
 name = "xtask"
 version = "0.1.0"
 dependencies = [
- "baldr",
  "bytemuck",
  "bytes",
- "midgard",
- "mjolnir",
  "serde_json",
  "tempfile",
+ "valhalla-baldr",
+ "valhalla-midgard",
+ "valhalla-mjolnir",
 ]
 
 [[package]]

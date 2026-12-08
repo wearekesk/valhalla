@@ -31,6 +31,11 @@ members = [
 edition = "2024"
 rust-version = "1.98"
 publish = false
+license = "MIT"
+repository = "https://github.com/wearekesk/valhalla"
+homepage = "https://github.com/wearekesk/valhalla/tree/feature/rust-port/rust"
+keywords = ["routing", "openstreetmap", "valhalla", "navigation", "gis"]
+categories = ["science::geo"]
 
 [workspace.dependencies]
 bytemuck = { version = "1.19", features = ["extern_crate_std"] }

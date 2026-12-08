@@ -1,22 +1,30 @@
 [package]
-name = "loki"
+name = "valhalla-loki"
 version = "0.1.0"
 edition.workspace = true
 publish.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
 description = "Location correlation for the Valhalla routing engine"
+
+[lib]
+name = "loki"
 
 [lints]
 workspace = true
 
 [dependencies]
-midgard = { path = "../midgard" }
-baldr = { path = "../baldr" }
-graph-reader = { path = "../graph-reader" }
-skadi = { path = "../skadi" }
-proto = { path = "../proto" }
-sif = { path = "../sif" }
-errors = { path = "../errors" }
-config = { path = "../config" }
+midgard = { package = "valhalla-midgard", path = "../midgard" }
+baldr = { package = "valhalla-baldr", path = "../baldr" }
+graph-reader = { package = "valhalla-graph-reader", path = "../graph-reader" }
+skadi = { package = "valhalla-skadi", path = "../skadi" }
+proto = { package = "valhalla-proto", path = "../proto" }
+sif = { package = "valhalla-sif", path = "../sif" }
+errors = { package = "valhalla-errors", path = "../errors" }
+config = { package = "valhalla-config", path = "../config" }
 prost.workspace = true
 bytes.workspace = true
 tracing.workspace = true

@@ -21,7 +21,7 @@ WORKDIR /src/rust
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
     --mount=type=cache,target=/src/rust/target \
-    cargo build --release --locked -p cli --bins --features "${FEATURES}" \
+    cargo build --release --locked -p valhalla-cli --bins --features "${FEATURES}" \
  && mkdir -p /out \
  && find target/release -maxdepth 1 -type f -name 'valhalla_*' -perm -u+x -exec cp {} /out/ \;
 

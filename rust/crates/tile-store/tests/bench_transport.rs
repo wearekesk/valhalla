@@ -3,7 +3,7 @@
 //! (`VALHALLA_MINIO_ENDPOINT`, minioadmin credentials, bucket `tiles`). "rebuild" resolves a new
 //! store for every round of 64 concurrent fetches, as a reader rebuild does.
 //!
-//! `cargo test --release -p tile-store --test bench_transport -- --ignored --nocapture`
+//! `cargo test --release -p valhalla-tile-store --test bench_transport -- --ignored --nocapture`
 #![allow(clippy::cast_precision_loss)] // throughput figures
 
 mod common;

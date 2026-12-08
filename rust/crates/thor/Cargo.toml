@@ -1,23 +1,31 @@
 [package]
-name = "thor"
+name = "valhalla-thor"
 version = "0.1.0"
 edition.workspace = true
 publish.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
 description = "Pathfinding algorithms for the Valhalla routing engine"
+
+[lib]
+name = "thor"
 
 [lints]
 workspace = true
 
 [dependencies]
-midgard = { path = "../midgard" }
-baldr = { path = "../baldr" }
-sif = { path = "../sif" }
-proto = { path = "../proto" }
-graph-reader = { path = "../graph-reader" }
-loki = { path = "../loki" }
-meili = { path = "../meili" }
-errors = { path = "../errors" }
-config = { path = "../config" }
+midgard = { package = "valhalla-midgard", path = "../midgard" }
+baldr = { package = "valhalla-baldr", path = "../baldr" }
+sif = { package = "valhalla-sif", path = "../sif" }
+proto = { package = "valhalla-proto", path = "../proto" }
+graph-reader = { package = "valhalla-graph-reader", path = "../graph-reader" }
+loki = { package = "valhalla-loki", path = "../loki" }
+meili = { package = "valhalla-meili", path = "../meili" }
+errors = { package = "valhalla-errors", path = "../errors" }
+config = { package = "valhalla-config", path = "../config" }
 prost.workspace = true
 serde_json.workspace = true
 tracing.workspace = true
@@ -26,10 +34,10 @@ tracing.workspace = true
 bytemuck.workspace = true
 bytes.workspace = true
 tempfile.workspace = true
-tile-store = { path = "../tile-store" }
-odin = { path = "../odin" }
-worker = { path = "../worker" }
-tyr = { path = "../tyr" }
+tile-store = { package = "valhalla-tile-store", path = "../tile-store" }
+odin = { package = "valhalla-odin", path = "../odin" }
+worker = { package = "valhalla-worker", path = "../worker" }
+tyr = { package = "valhalla-tyr", path = "../tyr" }
 criterion.workspace = true
 
 [[bench]]

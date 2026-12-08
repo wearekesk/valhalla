@@ -362,12 +362,19 @@ fn build_tools(root: PathBuf, concurrency: u64) -> Result<Ctx> {
     mkdir(&root)?;
     eprintln!("building the Rust tools (release)");
     let status = Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".into()))
-        .args(["build", "--release", "-p", "cli", "--features", "http"])
+        .args([
+            "build",
+            "--release",
+            "-p",
+            "valhalla-cli",
+            "--features",
+            "http",
+        ])
         .current_dir(&rust)
         .status()
         .map_err(|e| e.to_string())?;
     if !status.success() {
-        return Err("cargo build --release -p cli --features http failed".into());
+        return Err("cargo build --release -p valhalla-cli --features http failed".into());
     }
     Ok(Ctx {
         source: rust.join("..").canonicalize().map_err(|e| e.to_string())?,

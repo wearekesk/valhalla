@@ -1,10 +1,18 @@
 [package]
-name = "service"
+name = "valhalla-service"
 version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
 description = "The Valhalla HTTP service (valhalla_service), replacing prime_server"
+
+[lib]
+name = "service"
 
 [lints]
 workspace = true
@@ -27,13 +35,13 @@ otel = [
 ]
 
 [dependencies]
-config = { path = "../config" }
-errors = { path = "../errors" }
-graph-reader = { path = "../graph-reader" }
-proto = { path = "../proto" }
-thor = { path = "../thor" }
-valhalla = { path = "../valhalla" }
-worker = { path = "../worker" }
+config = { package = "valhalla-config", path = "../config" }
+errors = { package = "valhalla-errors", path = "../errors" }
+graph-reader = { package = "valhalla-graph-reader", path = "../graph-reader" }
+proto = { package = "valhalla-proto", path = "../proto" }
+thor = { package = "valhalla-thor", path = "../thor" }
+valhalla = { package = "valhalla-rs", path = "../valhalla" }
+worker = { package = "valhalla-worker", path = "../worker" }
 axum.workspace = true
 bytes.workspace = true
 form_urlencoded = "1.2"
@@ -41,16 +49,16 @@ serde_json.workspace = true
 tokio = { workspace = true, features = ["signal", "rt-multi-thread"] }
 tracing.workspace = true
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
-tile-store = { path = "../tile-store", features = ["http"], optional = true }
+tile-store = { package = "valhalla-tile-store", path = "../tile-store", features = ["http"], optional = true }
 opentelemetry = { version = "0.33", default-features = false, features = ["trace"], optional = true }
 opentelemetry_sdk = { version = "0.33", default-features = false, features = ["trace"], optional = true }
 opentelemetry-otlp = { version = "0.33", default-features = false, features = ["http-proto", "reqwest-blocking-client", "trace"], optional = true }
 tracing-opentelemetry = { version = "0.34", default-features = false, optional = true }
 
 [dev-dependencies]
-baldr = { path = "../baldr" }
-midgard = { path = "../midgard" }
-skadi = { path = "../skadi" }
+baldr = { package = "valhalla-baldr", path = "../baldr" }
+midgard = { package = "valhalla-midgard", path = "../midgard" }
+skadi = { package = "valhalla-skadi", path = "../skadi" }
 prost.workspace = true
 tower.workspace = true
 http-body-util = "0.1"
