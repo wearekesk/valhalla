@@ -4,6 +4,7 @@
 //! ```text
 //! perf_requests actor CONFIG REQUESTS.jsonl [ITERATIONS]
 //! perf_requests http HOST:PORT REQUESTS.jsonl THREADS SECONDS
+//! perf_requests threads CONFIG REQUESTS.jsonl THREADS SECONDS [shared|own]
 //! ```
 //! Each line of `REQUESTS.jsonl` is `{"name": .., "action": "route"|"sources_to_targets"|
 //! "isochrone"|.., "request": {..}}`.
@@ -191,9 +192,61 @@ fn run_http(host: &str, reqs: Vec<Req>, threads: usize, secs: u64) {
     );
 }
 
+/// `threads` actors answering the set in a loop for `secs`, over one shared graph reader or a
+/// reader each: the service's sharing without its HTTP layer.
+fn run_threads(config: &str, reqs: Vec<Req>, threads: usize, secs: u64, shared: bool) {
+    let conf = Arc::new(config::Config::from_path(config).expect("config"));
+    let reader = Arc::new(valhalla::graph_reader_from_config(&conf).expect("reader"));
+    let reqs = Arc::new(reqs);
+    let stop = Arc::new(AtomicBool::new(false));
+    let start = Instant::now();
+    let handles: Vec<_> = (0..threads)
+        .map(|i| {
+            let (reqs, stop, conf) = (Arc::clone(&reqs), Arc::clone(&stop), Arc::clone(&conf));
+            let reader = shared.then(|| Arc::clone(&reader));
+            std::thread::spawn(move || {
+                let mut actor = Actor::new(&conf, reader).expect("actor");
+                let mut lat = Vec::new();
+                let mut k = i;
+                while !stop.load(Ordering::Relaxed) {
+                    let r = &reqs[k % reqs.len()];
+                    k += 1;
+                    let t = Instant::now();
+                    call(&mut actor, &r.action, &r.body).unwrap();
+                    lat.push(t.elapsed().as_secs_f64() * 1e3);
+                }
+                lat
+            })
+        })
+        .collect();
+    std::thread::sleep(Duration::from_secs(secs));
+    stop.store(true, Ordering::Relaxed);
+    let mut all: Vec<f64> = handles
+        .into_iter()
+        .flat_map(|h| h.join().unwrap())
+        .collect();
+    let wall = start.elapsed().as_secs_f64();
+    all.sort_by(f64::total_cmp);
+    println!(
+        "threads {threads} {} reader: {} requests in {wall:.1} s = {:.0} req/s, p50 {:.2} ms, p99 {:.2} ms",
+        if shared { "shared" } else { "own" },
+        all.len(),
+        all.len() as f64 / wall,
+        pct(&all, 0.5),
+        pct(&all, 0.99)
+    );
+}
+
 fn main() {
     let a: Vec<String> = std::env::args().collect();
     match a.get(1).map(String::as_str) {
+        Some("threads") => run_threads(
+            &a[2],
+            load(&a[3]),
+            a[4].parse().unwrap(),
+            a[5].parse().unwrap(),
+            a.get(6).is_none_or(|s| s == "shared"),
+        ),
         Some("actor") => run_actor(
             &a[2],
             &load(&a[3]),
@@ -206,7 +259,7 @@ fn main() {
             a[5].parse().unwrap(),
         ),
         _ => eprintln!(
-            "usage: perf_requests actor CONFIG REQUESTS.jsonl [N] | http HOST:PORT REQUESTS.jsonl THREADS SECONDS"
+            "usage: perf_requests actor CONFIG REQUESTS.jsonl [N] | http HOST:PORT REQUESTS.jsonl THREADS SECONDS | threads CONFIG REQUESTS.jsonl THREADS SECONDS [shared|own]"
         ),
     }
 }

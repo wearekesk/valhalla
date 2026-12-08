@@ -13,6 +13,7 @@ pub mod one_shot;
 pub mod run;
 pub mod server;
 pub mod settings;
+pub mod telemetry;
 
 pub use handler::{HttpResponse, Request, Stats, handle};
 pub use one_shot::one_shot;

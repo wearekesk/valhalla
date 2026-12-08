@@ -128,16 +128,20 @@ impl<S: AsyncTileSource> TileSource for BlockingAdapter<S> {
     /// The fetch sees the calling thread's [`interrupt`](crate::interrupt) only.
     fn get(&self, key: TileKey) -> Result<Option<TileBytes>, StoreError> {
         self.rt
-            .run(interrupt::scope(interrupt::current(), self.fetch(key)))
+            .run(tracing::Instrument::in_current_span(interrupt::scope(
+                interrupt::current(),
+                self.fetch(key),
+            )))
     }
 
     /// All keys are fetched concurrently on the IO runtime.
     fn get_many(&self, keys: &[TileKey]) -> Vec<Result<Option<TileBytes>, StoreError>> {
         let futs: Vec<_> = keys.iter().map(|&k| self.fetch(k)).collect();
-        self.rt.run(interrupt::scope(
-            interrupt::current(),
-            futures::future::join_all(futs),
-        ))
+        self.rt
+            .run(tracing::Instrument::in_current_span(interrupt::scope(
+                interrupt::current(),
+                futures::future::join_all(futs),
+            )))
     }
 
     fn contains(&self, key: TileKey) -> Option<bool> {

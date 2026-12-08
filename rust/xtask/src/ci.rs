@@ -36,8 +36,8 @@ fn tree_names(listing: &str) -> BTreeSet<String> {
 /// The C dependency ring and its `cc` build dependency, allowed only behind the remote features.
 const REMOTE_ONLY: [&str; 2] = ["ring", "cc"];
 /// Feature names that may activate a dependency through which `ring` is reachable (tile-store's
-/// remote backends and the features forwarding to them).
-const REMOTE_FEATURES: [&str; 5] = ["http", "object-store", "s3", "gcs", "azure"];
+/// remote backends and the features forwarding to them, and `otel`, which implies `http`).
+const REMOTE_FEATURES: [&str; 6] = ["http", "object-store", "s3", "gcs", "azure", "otel"];
 
 /// `-sys` crates allowed on this host: macOS TLS roots for rustls (only reachable on macOS), and
 /// `linux-raw-sys`, rustix's pure-Rust syscall layer that links no C.

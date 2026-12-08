@@ -228,14 +228,33 @@ pub fn handle(
     response
 }
 
+/// The parsed action and format on the current (request) span.
+fn record_request(api: &Api) {
+    let span = tracing::Span::current();
+    if span.is_disabled() {
+        return;
+    }
+    if let Some(o) = &api.options {
+        if let Ok(a) = Action::try_from(o.action) {
+            span.record("action", a.as_str_name());
+        }
+        if let Ok(f) = proto::options::Format::try_from(o.format) {
+            span.record("format", f.as_str_name());
+        }
+    }
+}
+
 fn run(
     actor: &mut Actor,
     request: &Request,
     api: &mut Api,
     draining: bool,
 ) -> Result<Vec<u8>, ValhallaError> {
-    worker::parse_http_api(&request.http(), api).map_err(|e| e.into_valhalla(199))?;
+    tracing::debug_span!("parse_http_api")
+        .in_scope(|| worker::parse_http_api(&request.http(), api))
+        .map_err(|e| e.into_valhalla(199))?;
     let action = api.options.as_ref().map_or(0, |o| o.action);
+    record_request(api);
     // check there is a valid action
     if !actor.action_allowed(action) {
         return Err(actor.action_error());

@@ -42,8 +42,6 @@ fn main() -> ExitCode {
         println!("{help}");
         return ExitCode::FAILURE;
     }
-    // program output goes to stdout only, so logs go to stderr
-    cli::init_logging();
     let config = match config::Config::from_path(&args.pos_args[0]) {
         Ok(c) => c,
         Err(e) => {
@@ -52,6 +50,9 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    // program output goes to stdout only, so logs go to stderr; spans are exported until
+    // `_telemetry` drops
+    let _telemetry = service::telemetry::init(Some(&config));
 
     // one shot direct request mode
     if args.pos_args.len() == 3 {

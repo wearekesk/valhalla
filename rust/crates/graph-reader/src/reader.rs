@@ -281,6 +281,7 @@ impl GraphReader {
         if let Some(t) = self.cache.get(base) {
             return Ok(Some(t));
         }
+        let _miss = tracing::debug_span!("tile_cache_miss", tile = %base).entered();
         match self
             .cache
             .get_or_load(base, |t| self.cache_size_of(t), || self.load_tile(base))

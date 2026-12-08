@@ -260,6 +260,12 @@ impl HttpSource {
         }
     }
 
+    #[tracing::instrument(
+        level = "debug",
+        name = "tile_fetch",
+        skip(self),
+        fields(source = "http")
+    )]
     async fn get_graph(&self, id: GraphId) -> Result<Option<TileBytes>, StoreError> {
         let base = id.tile_base();
         if !crate::valid_graph_id(id) {
