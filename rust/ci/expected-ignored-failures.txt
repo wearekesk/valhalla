@@ -6,6 +6,8 @@
 tile-store::object r2_bucket
 # docker: run by the minio job against its MinIO container
 tile-store::object minio_s3_api
+# benchmark against a MinIO endpoint (VALHALLA_MINIO_ENDPOINT); not a correctness test
+tile-store::bench_transport bench_minio
 # needs the 1970 release zip; the fixtures cache holds the 2026f with-oceans zip
 mjolnir::build_timezones build_timezones_from_release_zip
 
