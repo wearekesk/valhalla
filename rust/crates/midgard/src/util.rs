@@ -1565,12 +1565,17 @@ pub fn minimum_bounding_circle(points: &[PointLL], distance_threshold: f64) -> O
         .map(|p| azimuthal_equidistant.project(p))
         .collect();
 
-    // welzl's expects shuffled input
-    let mut rng = Mt19937::new(random_seed());
-    for i in (1..pts.len()).rev() {
-        let j = (rng.next_u32() as usize) % (i + 1);
-        pts.swap(i, j);
+    // welzl's expects shuffled input; seeding an mt19937 costs more than the whole search on
+    // short shapes, so each thread seeds one once
+    thread_local! {
+        static RNG: std::cell::RefCell<Mt19937> = std::cell::RefCell::new(Mt19937::new(random_seed()));
     }
+    RNG.with_borrow_mut(|rng| {
+        for i in (1..pts.len()).rev() {
+            let j = (rng.next_u32() as usize) % (i + 1);
+            pts.swap(i, j);
+        }
+    });
 
     let mut boundary = Vec::new();
     let result = welzl_impl(&pts, &mut boundary);
