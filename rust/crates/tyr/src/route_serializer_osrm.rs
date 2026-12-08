@@ -1441,6 +1441,8 @@ fn voice_instructions(
             > SECONDS_BEFORE_VERBAL_TRANSITION_ALERT_INSTRUCTION
                 + APPROXIMATE_VERBAL_PRERANSITION_SECONDS
     {
+        // exact comparison, as in C++
+        #[allow(clippy::float_cmp)]
         if maneuver_index == 1
             && f64::from(distance_before_verbal_transition_alert_instruction) == distance
         {
@@ -1985,7 +1987,7 @@ mod tests {
     use proto::incidents_tile::metadata::{Congestion, Impact, Type as IncidentType};
     use proto::trip_leg::{Incident, ShapeAttributes};
 
-    /// json::Jmap is an unordered_map in C++, so its key order is not part of the contract.
+    /// `json::Jmap` is an `unordered_map` in C++, so its key order is not part of the contract.
     fn assert_json_equality(actual: &str, expected: &str) {
         let a: serde_json::Value = serde_json::from_str(actual).expect("actual json");
         let e: serde_json::Value = serde_json::from_str(expected).expect("expected json");
