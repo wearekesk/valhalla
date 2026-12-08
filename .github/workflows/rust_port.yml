@@ -1,0 +1,277 @@
+name: rust port
+
+# CI for the pure-Rust port in rust/ (rust/docs/PLAN.md, Phase 9):
+# - every PR touching the port or the upstream inputs it reads: fmt, clippy, the no-sys and stub
+#   gates, gurka/unit inventories, nextest (4 shards), the #[ignore]d fixture tests, MinIO
+#   storage tests and the upstream drift check
+# - nightly: everything above plus the R2 suite (when its secrets exist) and tile build
+#   determinism
+
+on:
+  pull_request:
+    paths:
+      - "rust/**"
+      - "proto/**"
+      - "locales/**"
+      - "lua/**"
+      - "test/**"
+      - ".github/workflows/rust_port.yml"
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  RUST_BACKTRACE: 1
+  VALHALLA_FIXTURES_DIR: ${{ github.workspace }}/rust/target/fixtures
+  VALHALLA_FIXTURES_CACHE: ${{ github.workspace }}/.fixtures-cache
+
+defaults:
+  run:
+    working-directory: rust
+
+jobs:
+  fmt:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal --component rustfmt --no-self-update
+          rustup default stable
+      - run: cargo fmt --all --check
+
+  clippy:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal --component clippy --no-self-update
+          rustup default stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+          shared-key: clippy
+      - run: cargo clippy --workspace --all-targets --all-features -- -D warnings
+
+  gates:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          rustup default stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+          shared-key: xtask
+      - name: no -sys crates outside the allowlist
+        run: cargo xtask no-sys
+      - name: no todo!/unimplemented!/stub markers
+        run: cargo xtask stub-gate
+      - name: gurka inventory
+        run: cargo xtask gurka-inventory --summary --check
+      - name: unit inventory
+        # remove this `if` once `cargo xtask unit-inventory` has landed
+        if: hashFiles('rust/xtask/src/unit_inventory.rs') != ''
+        run: cargo xtask unit-inventory --check
+      - name: expected-ignored list is current
+        run: cargo xtask ignored-filter
+
+  upstream-drift:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - name: Fetch upstream master
+        run: git fetch --no-tags https://github.com/valhalla/valhalla.git +refs/heads/master:refs/remotes/upstream/master
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          rustup default stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+          shared-key: xtask
+      - name: Upstream files changed since rust/UPSTREAM_SHA
+        run: cargo xtask upstream-drift --against upstream/master
+
+  build-tests:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          rustup default stable
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+          shared-key: tests
+      - name: Build the test archive
+        run: cargo nextest archive --workspace --archive-file nextest-archive.tar.zst
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nextest-archive
+          path: rust/nextest-archive.tar.zst
+          retention-days: 1
+
+  test:
+    needs: build-tests
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest
+      - uses: actions/download-artifact@v4
+        with:
+          name: nextest-archive
+          path: rust
+      - name: nextest shard ${{ matrix.shard }}/4
+        run: |
+          cargo nextest run --archive-file nextest-archive.tar.zst --workspace-remap . \
+            --partition count:${{ matrix.shard }}/4 --no-fail-fast
+
+  fixture-tests:
+    needs: build-tests
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          rustup default stable
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+          shared-key: fixtures
+      - name: Cache the timezone shapefile zip
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.VALHALLA_FIXTURES_CACHE }}
+          key: tz-shapefile-2026f
+      - name: Build fixtures
+        run: cargo xtask fixtures
+      - uses: actions/download-artifact@v4
+        with:
+          name: nextest-archive
+          path: rust
+      - name: "#[ignore]d tests minus rust/ci/expected-ignored-failures.txt"
+        run: |
+          filter="$(cargo xtask ignored-filter)"
+          cargo nextest run --archive-file nextest-archive.tar.zst --workspace-remap . \
+            --run-ignored only -E "$filter" --no-fail-fast
+
+  minio:
+    runs-on: ubuntu-24.04
+    env:
+      VALHALLA_MINIO_ENDPOINT: http://127.0.0.1:9000
+    steps:
+      - uses: actions/checkout@v6
+      # a `services:` container cannot override the image command, which must create the bucket
+      # directory before the server starts; this is the same invocation the test uses locally
+      - name: Start MinIO
+        run: |
+          docker run -d --name minio -p 9000:9000 \
+            -e MINIO_ROOT_USER=minioadmin -e MINIO_ROOT_PASSWORD=minioadmin \
+            --entrypoint sh minio/minio:RELEASE.2025-04-22T22-12-26Z \
+            -c 'mkdir -p /data/tiles && exec minio server /data'
+          for _ in $(seq 1 60); do
+            curl -sf "$VALHALLA_MINIO_ENDPOINT/minio/health/ready" && exit 0
+            sleep 1
+          done
+          docker logs minio
+          exit 1
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          rustup default stable
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+          shared-key: tile-store
+      - name: tile-store S3 tests against MinIO
+        run: |
+          cargo nextest run -p tile-store --run-ignored only \
+            -E 'binary_id(=tile-store::object) & test(=minio_s3_api)'
+
+  r2:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    env:
+      VALHALLA_R2_TEST_ENDPOINT: ${{ secrets.VALHALLA_R2_TEST_ENDPOINT }}
+      VALHALLA_R2_TEST_BUCKET: ${{ secrets.VALHALLA_R2_TEST_BUCKET }}
+      VALHALLA_R2_TEST_ACCESS_KEY_ID: ${{ secrets.VALHALLA_R2_TEST_ACCESS_KEY_ID }}
+      VALHALLA_R2_TEST_SECRET_ACCESS_KEY: ${{ secrets.VALHALLA_R2_TEST_SECRET_ACCESS_KEY }}
+    steps:
+      - uses: actions/checkout@v6
+        if: env.VALHALLA_R2_TEST_ENDPOINT != ''
+      - name: Install Rust
+        if: env.VALHALLA_R2_TEST_ENDPOINT != ''
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          rustup default stable
+      - uses: taiki-e/install-action@v2
+        if: env.VALHALLA_R2_TEST_ENDPOINT != ''
+        with:
+          tool: cargo-nextest
+      - uses: Swatinem/rust-cache@v2
+        if: env.VALHALLA_R2_TEST_ENDPOINT != ''
+        with:
+          workspaces: rust
+          shared-key: tile-store
+      - name: tile-store R2 suite
+        if: env.VALHALLA_R2_TEST_ENDPOINT != ''
+        run: |
+          cargo nextest run -p tile-store --run-ignored only \
+            -E 'binary_id(=tile-store::object) & test(=r2_bucket)'
+      - name: Skipped
+        if: env.VALHALLA_R2_TEST_ENDPOINT == ''
+        working-directory: .
+        run: echo "::notice::R2 secrets are not configured; skipping the R2 suite"
+
+  determinism:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          rustup default stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+          shared-key: fixtures
+      - name: Cache the timezone shapefile zip
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.VALHALLA_FIXTURES_CACHE }}
+          key: tz-shapefile-2026f
+      - name: utrecht_tiles with concurrency 1 vs nproc, compared byte for byte
+        run: cargo xtask determinism --threads "$(nproc)"

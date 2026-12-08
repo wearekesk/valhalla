@@ -4,7 +4,7 @@
 //! `timezones-with-oceans-1970.shapefile.zip` (release 2026f), builds the timezone database and
 //! writes it to stdout (progress goes to stderr). The database is `FlatGeobuf` instead of
 //! `SpatiaLite`; tile building reads either. `--zip` uses an already downloaded archive and
-//! `--output` writes to a file instead of stdout.
+//! `--output` writes to a file instead of stdout. Downloading needs the `http` feature.
 
 use std::io::Write;
 use std::path::PathBuf;
@@ -37,6 +37,15 @@ struct Args {
     download_only: Option<PathBuf>,
 }
 
+#[cfg(not(feature = "http"))]
+fn download(_dest: &std::path::Path) -> Result<(), String> {
+    Err(format!(
+        "error: built without the `http` feature; download {} and pass it with --zip",
+        timezone_zip_url()
+    ))
+}
+
+#[cfg(feature = "http")]
 fn download(dest: &std::path::Path) -> Result<(), String> {
     if rustls::crypto::CryptoProvider::get_default().is_none() {
         // ring is the one C crypto dependency the port allows

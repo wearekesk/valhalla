@@ -1,0 +1,32 @@
+# #[ignore]d tests the CI `--run-ignored only` fixture job leaves out.
+# One `<nextest binary id> <test name>` per line; `cargo xtask ignored-filter` turns the list into
+# a nextest filterset and fails on entries that no longer exist or are no longer ignored.
+
+# credentials: run by the nightly r2 job when the secrets exist
+tile-store::object r2_bucket
+# docker: run by the minio job against its MinIO container
+tile-store::object minio_s3_api
+# needs the 1970 release zip; the fixtures cache holds the 2026f with-oceans zip
+mjolnir::build_timezones build_timezones_from_release_zip
+
+# test/elevation_builder.cc is disabled upstream (#3740)
+mjolnir::elevation_builder filesystem_full_to_relative_path_valid_input
+mjolnir::elevation_builder filesystem_full_to_relative_path_invalid_input
+mjolnir::elevation_builder filesystem_clear_valid_input
+mjolnir::elevation_builder filesystem_clear_invalid_input
+mjolnir::elevation_builder elevation_builder_get_coord
+mjolnir::elevation_builder elevation_builder_get_tile_ids
+
+# not registered in upstream CMake
+midgard::geometry geometry_fwd_rev_projection_tols
+
+# DISABLED_ upstream
+thor::matrix_bss matrix_bss_many_to_many_more_sources
+odin::narrativebuilder narrative_builder_disabled_test_build_sharp_instructions_3_miles_en_us
+gurka::test_landmarks landmark_test_disabled_error_test
+gurka::test_reach test_reach_disabled_reach_with_closures2
+gurka::test_search_filter exclude_closures_on_waypoints_disabled_trivial_route_adjacent_edges
+
+# commented out upstream
+gurka::test_languages route_with_streetname_and_sign_fr_nl_mesen_belgium_right_left_check_right_names
+gurka::test_languages route_with_streetname_and_sign_fr_nl_mesen_belgium_right_left_check_left_names

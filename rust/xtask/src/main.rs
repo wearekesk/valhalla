@@ -12,8 +12,14 @@
 //! `https://github.com/evansiroky/timezone-boundary-builder/releases/download/2026f/timezones-with-oceans.shapefile.zip`
 //! by hand and put it there as `timezones-with-oceans-2026f.shapefile.zip`, or point
 //! `VALHALLA_TZ_ZIP` at it.
+//!
+//! `determinism [--threads N]`: see `determinism.rs`. CI gates: `no-sys`, `stub-gate`,
+//! `ignored-filter` (see `ci.rs`) and `upstream-drift`.
 
+mod ci;
+mod determinism;
 mod gurka_inventory;
+mod upstream_drift;
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -30,6 +36,8 @@ struct Ctx {
     root: PathBuf,
     cache: PathBuf,
     bin_dir: PathBuf,
+    /// Replaces `mjolnir.concurrency` in every generated config.
+    concurrency: u64,
 }
 
 impl Ctx {
@@ -41,6 +49,9 @@ impl Ctx {
     fn config(&self, name: &str, json: &str) -> Result<PathBuf> {
         let json = json.replace("${VALHALLA_SOURCE_DIR}", &format!("{}/", self.source.display()));
         let mut v: serde_json::Value = serde_json::from_str(&json).map_err(|e| format!("{name}: {e}"))?;
+        if let Some(c) = v.pointer_mut("/mjolnir/concurrency") {
+            *c = self.concurrency.into();
+        }
         if let Some(o) = v.as_object_mut() {
             let mut with_logging = serde_json::Map::new();
             with_logging.insert("logging".into(), serde_json::json!({"type": ""}));
@@ -230,27 +241,54 @@ fn tile_dir_of(name: &str) -> Option<&'static str> {
     })
 }
 
-fn fixtures(names: &[String]) -> Result<()> {
-    let rust = Path::new(env!("CARGO_MANIFEST_DIR")).join("..").canonicalize().map_err(|e| e.to_string())?;
+fn rust_dir() -> Result<PathBuf> {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("..")
+        .canonicalize()
+        .map_err(|e| e.to_string())
+}
+
+/// Builds the release tools (`http` for the timezone download) and returns the context for an
+/// output root.
+fn build_tools(root: PathBuf, concurrency: u64) -> Result<Ctx> {
+    let rust = rust_dir()?;
     let target = rust.join("target");
-    let root = std::env::var_os("VALHALLA_FIXTURES_DIR").map_or_else(|| target.join("fixtures"), PathBuf::from);
-    let cache = std::env::var_os("VALHALLA_FIXTURES_CACHE").map_or_else(|| target.join("fixtures-cache"), PathBuf::from);
+    let cache = std::env::var_os("VALHALLA_FIXTURES_CACHE")
+        .map_or_else(|| target.join("fixtures-cache"), PathBuf::from);
     mkdir(&root)?;
     eprintln!("building the Rust tools (release)");
     let status = Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".into()))
-        .args(["build", "--release", "-p", "cli"])
+        .args(["build", "--release", "-p", "cli", "--features", "http"])
         .current_dir(&rust)
         .status()
         .map_err(|e| e.to_string())?;
     if !status.success() {
-        return Err("cargo build --release -p cli failed".into());
+        return Err("cargo build --release -p cli --features http failed".into());
     }
-    let c = Ctx { source: rust.join("..").canonicalize().map_err(|e| e.to_string())?, root, cache, bin_dir: target.join("release") };
+    Ok(Ctx {
+        source: rust.join("..").canonicalize().map_err(|e| e.to_string())?,
+        root,
+        cache,
+        bin_dir: target.join("release"),
+        concurrency,
+    })
+}
+
+fn fixtures(names: &[String]) -> Result<()> {
+    let root = match std::env::var_os("VALHALLA_FIXTURES_DIR") {
+        Some(d) => PathBuf::from(d),
+        None => rust_dir()?.join("target/fixtures"),
+    };
+    let c = build_tools(root, 1)?;
     let list: Vec<&str> = if names.is_empty() { ALL.to_vec() } else { names.iter().map(String::as_str).collect() };
-    for name in list {
+    build_fixtures(&c, &list)
+}
+
+fn build_fixtures(c: &Ctx, list: &[&str]) -> Result<()> {
+    for &name in list {
         eprintln!("{name}");
         let t = Instant::now();
-        fixture(&c, name)?;
+        fixture(c, name)?;
         let tiles = tile_dir_of(name).map(|d| count_tiles(&c.root.join("test/data").join(d)));
         match tiles {
             Some(n) => eprintln!("  done in {:.1}s, {n} tiles", t.elapsed().as_secs_f64()),
@@ -269,7 +307,15 @@ fn main() -> std::process::ExitCode {
             .canonicalize()
             .map_err(|e| e.to_string())
             .and_then(|source| gurka_inventory::run(&source, &args[1..])),
-        _ => Err("usage: cargo xtask fixtures [fixture...] | gurka-inventory [--summary] [--check]".into()),
+        Some("determinism") => determinism::run(&args[1..]),
+        Some("no-sys") => rust_dir().and_then(|r| ci::no_sys(&r)),
+        Some("stub-gate") => rust_dir().and_then(|r| ci::stub_gate(&r)),
+        Some("ignored-filter") => rust_dir().and_then(|r| ci::ignored_filter(&r)),
+        Some("upstream-drift") => rust_dir().and_then(|r| upstream_drift::run(&r.join(".."), &args[1..])),
+        _ => Err("usage: cargo xtask fixtures [fixture...] | gurka-inventory [--summary] [--check] \
+                  | determinism [--threads N] | no-sys | stub-gate | ignored-filter \
+                  | upstream-drift [--against <ref>] [--base <rev>]"
+            .into()),
     };
     match result {
         Ok(()) => std::process::ExitCode::SUCCESS,
