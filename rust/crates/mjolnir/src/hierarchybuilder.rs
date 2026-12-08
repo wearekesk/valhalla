@@ -1,22 +1,23 @@
 //! Port of `src/mjolnir/hierarchybuilder.cc`: promotes nodes and edges of the local level to
 //! the arterial and highway levels and adds the node transitions between levels.
 //!
-//! Like the C++ this stage is sequential. The sequences are sorted with total orders, so the
-//! node numbering does not depend on the sort's thread count.
+//! The sequences are sorted with total orders, so the node numbering does not depend on the
+//! sort's thread count. The new tiles are built in parallel, each from its own sorted range of
+//! nodes, and staged until all are done, so every one reads the unmodified base tiles.
 
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use baldr::graphconstants::{RoadClass, Use};
-use baldr::{AccessRestriction, DirectedEdge, GraphId, NodeTransition, TileHierarchy};
-use midgard::PointLL;
+use baldr::{AccessRestriction, DirectedEdge, GraphId, GraphTile, NodeTransition, TileHierarchy};
+use rayon::prelude::*;
 
 use crate::error::{MjolnirError, Result};
-use crate::graphtilebuilder::{GraphTileBuilder, tile_path};
+use crate::graphtilebuilder::{GraphTileBuilder, read_tile, tile_path};
 use crate::seq::Sequence;
 use crate::tileutil::{
-    TileCache, admininfo, concurrency_from_config, edge_info_names, get_name_bytes, get_signs,
-    list_tiles, shape_way_key, tile_dir_from_config,
+    TileCache, admininfo, cache_budget, commit_staged, concurrency_from_config, edge_info_names,
+    get_name_bytes, get_signs, list_tiles, shape_way_key, stage_path, tile_dir_from_config,
 };
 
 /// `OldToNewNodes`: a base node and its nodes on each level (invalid if absent).
@@ -186,19 +187,21 @@ fn sort_sequences(
     Ok(())
 }
 
-fn find_nodes(old_to_new: &mut Sequence<OldToNewNodes>, node: GraphId) -> Result<OldToNewNodes> {
-    let target = OldToNewNodes::new(
-        node,
-        GraphId::default(),
-        GraphId::default(),
-        GraphId::default(),
-        0,
-    );
-    let it = old_to_new.find(&target, |a, b| a.node_id < b.node_id)?;
-    if it == old_to_new.end() {
+fn find_nodes(old_to_new: &Sequence<OldToNewNodes>, node: GraphId) -> Result<OldToNewNodes> {
+    // binary search of the sorted sequence (`sequence::find` without its `&mut` flush)
+    let (mut lo, mut hi) = (0usize, old_to_new.size());
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2;
+        if old_to_new.get(mid).node_id < node {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    if lo == old_to_new.size() || old_to_new.get(lo).node_id != node {
         return Err(MjolnirError::Runtime("Didn't find node!".into()));
     }
-    Ok(old_to_new.get_at(it))
+    Ok(old_to_new.get(lo))
 }
 
 fn add_downward_transition(node: GraphId, tb: &mut GraphTileBuilder) {
@@ -213,46 +216,46 @@ fn add_upward_transition(node: GraphId, tb: &mut GraphTileBuilder) {
     }
 }
 
-fn form_tiles_in_new_level(
-    reader: &mut TileCache,
-    new_to_old_file: &Path,
-    old_to_new_file: &Path,
-) -> Result<()> {
-    let new_to_old: Sequence<NewToOldNode> = Sequence::open(path_str(new_to_old_file)?, false)?;
-    let mut old_to_new: Sequence<OldToNewNodes> =
-        Sequence::open(path_str(old_to_new_file)?, false)?;
-    let tile_dir = reader.tile_dir().to_path_buf();
+/// Builds one tile of a new level from its `NewToOldNode` entries `range` and stages it.
+fn form_tile(
+    reader: &TileCache,
+    cached: bool,
+    new_to_old: &Sequence<NewToOldNode>,
+    old_to_new: &Sequence<OldToNewNodes>,
+    range: std::ops::Range<usize>,
+) -> Result<(PathBuf, PathBuf)> {
+    let tile_dir = reader.tile_dir();
+    let tile_id = new_to_old.get(range.start).new_node.tile_base();
+    let mut tb = GraphTileBuilder::new(tile_dir, tile_id, false, true)?;
+    let current_level = tile_id.level() as u8;
+    let base_ll = TileHierarchy::get_tiling(current_level)
+        .map_err(|_| MjolnirError::Runtime("invalid level".into()))?
+        .base(tile_id.tileid() as i32);
+    tb.header_builder_mut().set_base_ll(base_ll);
+    let mut last_tile: Option<GraphTile> = None;
 
-    reader.clear();
-    let mut current_level = u8::MAX;
-    let mut tile_id = GraphId::default();
-    let mut base_ll = PointLL::default();
-    let mut tb: Option<GraphTileBuilder> = None;
-
-    for ni in 0..new_to_old.size() {
+    for ni in range {
         let entry = new_to_old.get(ni);
         let nodea = entry.new_node;
-        if nodea.tile_base() != tile_id {
-            if let Some(mut b) = tb.take() {
-                b.store_tile_data()?;
-            }
-            tile_id = nodea.tile_base();
-            let mut b = GraphTileBuilder::new(&tile_dir, tile_id, false, true)?;
-            current_level = nodea.level() as u8;
-            base_ll = TileHierarchy::get_tiling(current_level)
-                .map_err(|_| MjolnirError::Runtime("invalid level".into()))?
-                .base(tile_id.tileid() as i32);
-            b.header_builder_mut().set_base_ll(base_ll);
-            tb = Some(b);
-        }
-        let tb = tb.as_mut().expect("tile builder");
+        let tb = &mut tb;
 
         let base_node = entry.base_node;
-        let Some(tile) = reader.get(base_node)? else {
-            tracing::error!("Base tile is null? ");
-            continue;
+        let tile = match &last_tile {
+            Some(t) if t.id() == base_node.tile_base() => t.clone(),
+            _ => {
+                let t = if cached {
+                    reader.get(base_node)?
+                } else {
+                    read_tile(tile_dir, base_node.tile_base())?
+                };
+                let Some(t) = t else {
+                    tracing::error!("Base tile is null? ");
+                    continue;
+                };
+                last_tile = Some(t.clone());
+                t
+            }
         };
-
         tb.header_builder_mut()
             .set_dataset_id(tile.header().dataset_id());
         tb.header_builder_mut()
@@ -281,7 +284,7 @@ fn form_tiles_in_new_level(
             let base_edge_idx = baseni.edge_index() + i;
             let directededge = *tile.directededge(base_edge_idx as usize)?;
             let include = if is_transit_connection(&directededge) {
-                let f = find_nodes(&mut old_to_new, base_node)?;
+                let f = find_nodes(old_to_new, base_node)?;
                 let lowest_level = if f.local_node.is_valid() {
                     2
                 } else if f.arterial_node.is_valid() {
@@ -308,7 +311,7 @@ fn form_tiles_in_new_level(
             let nodeb = if is_transit_connection(&directededge) {
                 directededge.endnode()
             } else {
-                let nn = find_nodes(&mut old_to_new, directededge.endnode())?;
+                let nn = find_nodes(old_to_new, directededge.endnode())?;
                 density2 = nn.density;
                 match current_level {
                     0 => nn.highway_node,
@@ -380,7 +383,7 @@ fn form_tiles_in_new_level(
         }
 
         let index = tb.transitions().len() as u32;
-        let nn = find_nodes(&mut old_to_new, base_node)?;
+        let nn = find_nodes(old_to_new, base_node)?;
         match current_level {
             0 => {
                 add_downward_transition(nn.arterial_node, tb);
@@ -414,14 +417,62 @@ fn form_tiles_in_new_level(
             tb.add_signs_raw(node_idx as u32, &signs);
         }
     }
-    if let Some(mut b) = tb.take() {
-        b.store_tile_data()?;
+    let (staged, final_path) = stage_path(tile_dir, tile_id, ".hierarchy")?;
+    tb.store_tile_data_to(&staged)?;
+    Ok((staged, final_path))
+}
+
+fn form_tiles_in_new_level(
+    reader: &TileCache,
+    new_to_old_file: &Path,
+    old_to_new_file: &Path,
+    concurrency: usize,
+) -> Result<()> {
+    let new_to_old: Sequence<NewToOldNode> = Sequence::open(path_str(new_to_old_file)?, false)?;
+    let old_to_new: Sequence<OldToNewNodes> = Sequence::open(path_str(old_to_new_file)?, false)?;
+    reader.clear();
+
+    // the sequence is sorted by (level, tile, id): one contiguous range per new tile
+    let mut ranges = Vec::new();
+    let mut start = 0usize;
+    for ni in 1..=new_to_old.size() {
+        if ni == new_to_old.size()
+            || new_to_old.get(ni).new_node.tile_base() != new_to_old.get(start).new_node.tile_base()
+        {
+            ranges.push(start..ni);
+            start = ni;
+        }
     }
-    Ok(())
+
+    // every tile is staged until all are built, so base tiles are only read as they were input
+    let pool = rayon::ThreadPoolBuilder::new()
+        .num_threads(concurrency)
+        .build()
+        .map_err(|e| MjolnirError::Runtime(e.to_string()))?;
+    // the upper levels read many base tiles through the cache; a local tile only reads its own
+    // base tile, so the cache is dropped before them and they bypass it
+    let local_level = u32::from(TileHierarchy::levels().last().expect("tile levels").level);
+    let split = ranges.partition_point(|r| new_to_old.get(r.start).new_node.level() < local_level);
+    let local = ranges.split_off(split);
+    let mut staged = Vec::with_capacity(ranges.len() + local.len());
+    for (phase, cached) in [(ranges, true), (local, false)] {
+        let out: Vec<Result<(PathBuf, PathBuf)>> = pool.install(|| {
+            phase
+                .into_par_iter()
+                .with_max_len(1)
+                .map(|r| form_tile(reader, cached, &new_to_old, &old_to_new, r))
+                .collect()
+        });
+        for r in out {
+            staged.push(r?);
+        }
+        reader.clear();
+    }
+    commit_staged(staged)
 }
 
 fn create_node_associations(
-    reader: &mut TileCache,
+    reader: &TileCache,
     new_to_old_file: &Path,
     old_to_new_file: &Path,
 ) -> Result<()> {
@@ -501,8 +552,7 @@ fn create_node_associations(
 }
 
 fn update_transit_connections(tile_dir: &Path, old_to_new_file: &Path) -> Result<()> {
-    let mut old_to_new: Sequence<OldToNewNodes> =
-        Sequence::open(path_str(old_to_new_file)?, false)?;
+    let old_to_new: Sequence<OldToNewNodes> = Sequence::open(path_str(old_to_new_file)?, false)?;
     let transit_level = TileHierarchy::get_transit_level().level;
     for tile_id in list_tiles(tile_dir, transit_level) {
         let mut tb = GraphTileBuilder::new(tile_dir, tile_id, false, true)?;
@@ -516,7 +566,7 @@ fn update_transit_connections(tile_dir: &Path, old_to_new_file: &Path) -> Result
             for k in 0..nodeinfo.edge_count() as usize {
                 let mut de = *tb.base_directededge(nodeinfo.edge_index() as usize + k)?;
                 if de.use_type() == Use::TransitConnection {
-                    let f = find_nodes(&mut old_to_new, de.endnode())?;
+                    let f = find_nodes(&old_to_new, de.endnode())?;
                     let new_end_node = if f.local_node.is_valid() {
                         f.local_node
                     } else if f.arterial_node.is_valid() {
@@ -561,11 +611,11 @@ fn remove_unused_local_tiles(tile_dir: &Path, old_to_new_file: &Path) -> Result<
 pub fn build(pt: &config::Config, new_to_old_file: &Path, old_to_new_file: &Path) -> Result<()> {
     tracing::info!("HierarchyBuilder");
     let tile_dir = tile_dir_from_config(pt)?;
-    let mut reader = TileCache::new(&tile_dir);
-    create_node_associations(&mut reader, new_to_old_file, old_to_new_file)?;
+    let reader = TileCache::with_budget(&tile_dir, cache_budget(pt));
+    create_node_associations(&reader, new_to_old_file, old_to_new_file)?;
     let concurrency = concurrency_from_config(pt);
     sort_sequences(new_to_old_file, old_to_new_file, concurrency)?;
-    form_tiles_in_new_level(&mut reader, new_to_old_file, old_to_new_file)?;
+    form_tiles_in_new_level(&reader, new_to_old_file, old_to_new_file, concurrency)?;
     remove_unused_local_tiles(&tile_dir, old_to_new_file)?;
     if let Some(transit_dir) = pt.get_optional::<String>("mjolnir.transit_dir")
         && Path::new(&transit_dir).is_dir()
