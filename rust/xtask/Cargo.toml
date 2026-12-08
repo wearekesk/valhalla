@@ -11,3 +11,9 @@ workspace = true
 
 [dependencies]
 serde_json.workspace = true
+baldr = { path = "../crates/baldr" }
+midgard = { path = "../crates/midgard" }
+mjolnir = { path = "../crates/mjolnir" }
+bytes.workspace = true
+bytemuck.workspace = true
+tempfile.workspace = true

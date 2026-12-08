@@ -3,6 +3,9 @@
 //! `gurka-inventory [--summary] [--check]` lists the C++ gurka tests without a Rust port.
 //!
 //! `unit-inventory [--summary] [--check]` does the same for the C++ unit tests.
+//! `verify-tiles <dir|tar> [--keep <dir>]` checks the invariants of every tile of a tileset and
+//! byte round-trips each tile through `GraphTileBuilder` (`--keep` writes the rebuilt tiles).
+//! `tilediff <a> <b>` compares two tilesets tile by tile.
 //!
 //! `fixtures [name...]` reproduces the fixture targets of `test/CMakeLists.txt` with the Rust
 //! tools. The output root plays the role of `CMAKE_BINARY_DIR` (default `rust/target/fixtures`,
@@ -23,6 +26,9 @@ mod determinism;
 mod gurka_inventory;
 mod unit_inventory;
 mod upstream_drift;
+mod tilediff;
+mod tiles;
+mod verify_tiles;
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -320,9 +326,12 @@ fn main() -> std::process::ExitCode {
         Some("stub-gate") => rust_dir().and_then(|r| ci::stub_gate(&r)),
         Some("ignored-filter") => rust_dir().and_then(|r| ci::ignored_filter(&r)),
         Some("upstream-drift") => rust_dir().and_then(|r| upstream_drift::run(&r.join(".."), &args[1..])),
+        Some("verify-tiles") => verify_tiles::run(&args[1..]),
+        Some("tilediff") => tilediff::run(&args[1..]),
         _ => Err("usage: cargo xtask fixtures [fixture...] | gurka-inventory | unit-inventory [--summary] [--check] \
                   | determinism [--threads N] | no-sys | stub-gate | ignored-filter \
-                  | upstream-drift [--against <ref>] [--base <rev>]"
+                  | upstream-drift [--against <ref>] [--base <rev>] \
+                  | verify-tiles <dir|tar> [--keep <dir>] | tilediff <a> <b> [--edges]"
             .into()),
     };
     match result {
