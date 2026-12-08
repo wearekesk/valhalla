@@ -218,26 +218,35 @@ fn s3_tileset_roundtrip(cfg: &ObjectStoreConfig, prefix: &str) {
     }
 }
 
+/// Starts its own `MinIO` container, or uses the one at `VALHALLA_MINIO_ENDPOINT` (minioadmin
+/// credentials, bucket `tiles` already created) as CI does.
 #[test]
-#[ignore = "requires docker"]
+#[ignore = "requires docker or VALHALLA_MINIO_ENDPOINT"]
 fn minio_s3_api() {
     use testcontainers::core::{IntoContainerPort, WaitFor};
     use testcontainers::runners::SyncRunner;
     use testcontainers::{GenericImage, ImageExt};
-    let container = GenericImage::new("minio/minio", "RELEASE.2025-04-22T22-12-26Z")
-        .with_exposed_port(9000.tcp())
-        .with_wait_for(WaitFor::message_on_either_std("API:"))
-        .with_entrypoint("sh")
-        .with_cmd(["-c", "mkdir -p /data/tiles && exec minio server /data"])
-        .with_env_var("MINIO_ROOT_USER", "minioadmin")
-        .with_env_var("MINIO_ROOT_PASSWORD", "minioadmin")
-        .start()
-        .unwrap();
-    let port = container.get_host_port_ipv4(9000).unwrap();
+    let mut _container = None;
+    let endpoint = if let Ok(endpoint) = std::env::var("VALHALLA_MINIO_ENDPOINT") {
+        endpoint
+    } else {
+        let container = GenericImage::new("minio/minio", "RELEASE.2025-04-22T22-12-26Z")
+            .with_exposed_port(9000.tcp())
+            .with_wait_for(WaitFor::message_on_either_std("API:"))
+            .with_entrypoint("sh")
+            .with_cmd(["-c", "mkdir -p /data/tiles && exec minio server /data"])
+            .with_env_var("MINIO_ROOT_USER", "minioadmin")
+            .with_env_var("MINIO_ROOT_PASSWORD", "minioadmin")
+            .start()
+            .unwrap();
+        let port = container.get_host_port_ipv4(9000).unwrap();
+        _container = Some(container);
+        format!("http://127.0.0.1:{port}")
+    };
     let cfg = ObjectStoreConfig {
         store_type: Some(StoreType::S3),
         bucket: "tiles".into(),
-        endpoint: Some(format!("http://127.0.0.1:{port}")),
+        endpoint: Some(endpoint),
         region: Some("us-east-1".into()),
         credentials: Credentials::Explicit {
             access_key_id: "minioadmin".into(),

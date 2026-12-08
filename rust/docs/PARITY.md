@@ -238,7 +238,7 @@ Test ports: `test/factory.cc` (1/1), `test/parse_request.cc` (67/78 here; the 11
 | `src/mjolnir/valhalla_assign_speeds.cc` | 153 | `cli/src/bin/valhalla_assign_speeds.rs` | ported |  | clap, same flags |
 | `src/mjolnir/valhalla_benchmark_admins.cc` | 209 | | missing | | |
 | `src/mjolnir/valhalla_build_admins.cc` | 56 | `cli/src/bin/valhalla_build_admins.rs` | ported | | same flags (-h -v -c -i, positional PBFs) |
-| `scripts/valhalla_build_timezones` | 58 | `mjolnir/src/timezonebuilder.rs` + `cli/src/bin/valhalla_build_timezones.rs` | ported | tests/build_timezones.rs (1 + 1 ignored real-zip) | shapefile+zip crates, FlatGeobuf `tz_world` out; `--zip`/`--output` added; spatialite ring grouping |
+| `scripts/valhalla_build_timezones` | 58 | `mjolnir/src/timezonebuilder.rs` + `cli/src/bin/valhalla_build_timezones.rs` | ported | tests/build_timezones.rs (1 + 1 ignored real-zip) | shapefile+zip crates, FlatGeobuf `tz_world` out; `--zip`/`--output` added; the download needs the cli `http` feature; spatialite ring grouping |
 | `src/mjolnir/valhalla_build_connectivity.cc` | 145 | `cli/src/bin/valhalla_build_connectivity.rs` | ported |  | clap, same flags |
 | `src/mjolnir/valhalla_build_landmarks.cc` | 55 | `cli/src/bin/valhalla_build_landmarks.rs` | ported |  | clap, same flags |
 | `src/mjolnir/valhalla_build_statistics.cc` | 602 | `cli/src/bin/valhalla_build_statistics.rs` | ported |  | clap, same flags |

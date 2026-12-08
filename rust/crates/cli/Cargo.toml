@@ -18,8 +18,8 @@ clap = { version = "4.6", features = ["derive"] }
 serde_json.workspace = true
 tracing.workspace = true
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
-reqwest = { workspace = true, features = ["blocking"] }
-rustls.workspace = true
+reqwest = { workspace = true, features = ["blocking"], optional = true }
+rustls = { workspace = true, optional = true }
 tempfile.workspace = true
 
 service = { path = "../service" }
@@ -27,7 +27,8 @@ valhalla = { path = "../valhalla" }
 
 [features]
 default = []
-http = ["service/http", "tile-store/http"]
+# also the timezone download of valhalla_build_timezones
+http = ["service/http", "tile-store/http", "dep:reqwest", "dep:rustls"]
 s3 = ["service/s3", "tile-store/s3"]
 
 [dev-dependencies]
