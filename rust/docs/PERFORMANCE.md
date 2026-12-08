@@ -315,7 +315,77 @@ Other suspects, measured:
 | Actor cleanup | `ThorWorker::cleanup` clears every algorithm after every request. Once an actor has served a matrix, isochrone or expansion, `CostMatrix::clear`, `TimeDistanceMatrix::reset` and `BidirectionalAStar::clear` walk their `DoubleBucketQueue` buckets on every later request, used or not. `/status` p50 goes from 0.07 to 0.32 ms, so about +0.25 ms on every request, matching C++ `clear()`. | Not fixed: the fix belongs in `baldr::DoubleBucketQueue::clear` / thor (skip queues that were not touched), outside this change's scope |
 | `parse_http_api`, proto round trips, serialization | Inside the 60 µs `/status` floor; serialization is part of the actor time above | No change |
 
+## 5. Remote tile stores
+
+Release builds, under the same host load as above, so treat single runs as noisy.
+
+### Connection reuse (`perf(tile-store)`)
+
+reqwest's defaults already give keep-alive pools (90 s idle, no per-host cap), `TCP_NODELAY`,
+and h2 through ALPN, because the workspace enables reqwest's `http2` feature. `object_store`
+keeps HTTP/1.1 unless `with_allow_http2` is set. Before this change every `HttpSource` (and so
+every `GraphReader` rebuild) built its own `reqwest::Client`, and every resolve built its own
+`ObjectStore`. Each new source therefore started with an empty pool. Now there is one client per
+process, IO runtime, user agent and connect timeout (`http::client::shared_client`), and one store
+per process, IO runtime and `tile_store` config (`object::shared_store`). Index loads, tile
+fetches and rebuilds share one warm pool per endpoint. The 5 s connect timeout, total deadline and
+retries are unchanged.
+
+`crates/tile-store/tests/bench_transport.rs` (128 synthetic 150 kB tiles in a remote tar, fetched
+through `config::resolve` from 1/8/64 threads):
+
+| | before | after |
+|---|---|---|
+| local HTTP, steady c=1 / 8 / 64 (tiles/s) | 1.2–5.1k / 7.3–11.1k / 5.9–11.3k | 1.2–2.0k / 6.5–7.9k / 6.9–9.2k |
+| local HTTP, steady p50 at c=64 | 5.2–8.5 ms | 6.5–7.4 ms |
+| local HTTP, rebuild + 64 concurrent fetches, p50 | 12.8–18.0 ms | 7.9–9.5 ms |
+| MinIO, rebuild + 64 concurrent fetches, interleaved A/B, p50 | 25.8 / 224 / 221 / 28.3 / 208 / 232 ms (fresh store) | 13.0 / 204 / 207 / 28.2 / 24.8 / 343 ms (shared store) |
+
+The steady-state code path did not change, because a source always built its client once. Its
+spread is host load. MinIO in Docker Desktop has a bimodal ~200 ms mode and 1 s outliers, which
+look like SYN retransmits through the port forwarder, and these dominate its numbers. The shared
+store was as fast or faster in 5 of 6 interleaved runs. In the sixth, p90 went from 1.0 s to 3.0 s
+in the same noise.
+Pool caps and idle timeouts, an explicit `tcp_nodelay`, and h2 adaptive windows were tried and
+left at the defaults, because none measured faster. h2 cannot be exercised locally: both servers
+are plain HTTP, and `object_store`'s HTTP/2 would need TLS.
+
+### Neighbour prefetch (`feat(tile-store)`, PLAN.md §2.4)
+
+On a remote source, the first time a request touches a graph tile, its same-level neighbours that
+the remote index lists are fetched on the IO runtime. A later request takes the in-flight or
+finished fetch instead of issuing its own GET. Prefetch is never applied to local sources,
+`{tilePath}` URLs (no index), or tiles already present in `tile_dir`.
+
+- A failed or empty prefetch is dropped. It is never recorded in `failed_downloads` and never
+  cached. The request that later wants the tile fetches it itself, with the normal bookkeeping.
+- Prefetch tasks run outside every request's interrupt scope. An interrupted request stops
+  waiting, and the prefetch completes for the next request.
+- Limits per process: `prefetch_max_inflight` concurrent GETs, which do not take
+  `max_concurrent_reader_users` slots; and `prefetch_max_bytes` of prefetched tiles no request has
+  taken yet (the oldest are dropped). Each tile is prefetched at most once per source.
+
+Cold `route` A→D on `alternates_long` (51 tiles, `bench_cold_route_prefetch` in
+`crates/valhalla/tests/remote_prefetch.rs`): remote tar served locally, 30 ms per request, a new
+reader per run, 9 runs each, two passes:
+
+| `prefetch_neighbors` | median wall | GETs / route |
+|---|---|---|
+| 0 | 236 / 232 ms | 7 |
+| 1 | 134 / 134 ms | 9 |
+
+On utrecht (3 tiles, no neighbours in the index), times are identical (113–120 ms) with 3 GETs
+either way. Responses are byte-identical with prefetch on and off
+(`routes_are_identical_with_and_without_prefetch`, utrecht over HTTP remote tar). Batching loki's
+per-location tiles through `get_graph_tiles` was also tried. It measured no gain (236–250 ms vs
+231–243 ms) and was dropped.
+
 ## Known gaps and risks
+
+- **`max_concurrent_reader_users`** is a per-reader curl pool in C++, where each worker has its
+  own reader. The Rust service's shared reader therefore gets that value × concurrency transfer
+  slots (see PARITY.md "Known deviations"), so the `valhalla_build_config` default of 1 no longer
+  serializes the process's remote fetches. Prefetch has its own limit.
 
 - **Edge-count parity is not verified** against the CLAUDE.md routes. Doing so needs a Great
   Britain or Germany+Czechia build, which did not fit the shared disk. Run

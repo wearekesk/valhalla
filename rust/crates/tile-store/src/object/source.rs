@@ -191,6 +191,15 @@ impl ObjectTarSource {
                 url: self.fetcher.location.clone(),
             });
         }
+        self.fetch_graph(base, true).await
+    }
+
+    /// Fetches and validates `base`; only a request (`real`) records failures.
+    async fn fetch_graph(
+        &self,
+        base: GraphId,
+        real: bool,
+    ) -> Result<Option<TileBytes>, StoreError> {
         let mut last = None;
         for _ in 0..2 {
             match remote_tar::fetch_tile(&self.fetcher, &self.index, base).await {
@@ -204,13 +213,17 @@ impl ObjectTarSource {
                 Ok(None) => return Ok(None),
                 Err(StoreError::Integrity(m)) => last = Some(StoreError::Integrity(m)),
                 Err(StoreError::Http { code, url }) => {
-                    self.failed.record(base, code);
+                    if real {
+                        self.failed.record(base, code);
+                    }
                     return Err(StoreError::Http { code, url });
                 }
                 Err(e) => return Err(e),
             }
         }
-        self.failed.record(base, 206);
+        if real {
+            self.failed.record(base, 206);
+        }
         Err(last.unwrap_or_else(|| StoreError::Integrity(format!("invalid tile {base}"))))
     }
 }
@@ -223,6 +236,25 @@ impl AsyncTileSource for ObjectTarSource {
                 _ => Err(StoreError::Unsupported(
                     "only graph tiles are served from a tile tar".into(),
                 )),
+            }
+        })
+    }
+
+    fn prefetchable(&self, key: TileKey) -> bool {
+        let TileKey::Graph(id) = key else {
+            return false;
+        };
+        let base = id.tile_base();
+        crate::valid_graph_id(id)
+            && self.index.entries.contains_key(&base)
+            && self.failed.get(base).is_none()
+    }
+
+    fn prefetch(&self, key: TileKey) -> BoxFuture<'_, Result<Option<TileBytes>, StoreError>> {
+        Box::pin(async move {
+            match key {
+                TileKey::Graph(id) => self.fetch_graph(id.tile_base(), false).await,
+                _ => Err(StoreError::Unsupported(format!("prefetch of {key:?}"))),
             }
         })
     }

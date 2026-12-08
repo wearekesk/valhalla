@@ -29,6 +29,7 @@ pub mod integrity;
 pub mod interrupt;
 pub mod layered;
 pub mod object;
+pub mod prefetch;
 pub mod remote_tar;
 pub mod tar;
 pub mod tilepath;
@@ -166,6 +167,19 @@ pub trait TileSource: Send + Sync + 'static {
 /// Async twin of [`TileSource`]; run it through [`blocking::BlockingAdapter`].
 pub trait AsyncTileSource: Send + Sync + 'static {
     fn get(&self, key: TileKey) -> BoxFuture<'_, Result<Option<TileBytes>, StoreError>>;
+    /// Whether [`prefetch`](Self::prefetch) of `key` is worthwhile: the remote index lists it, it
+    /// has not failed before and no local copy exists.
+    fn prefetchable(&self, _key: TileKey) -> bool {
+        false
+    }
+    /// Fetches `key` for neighbour prefetch: like `get`, but a failure is not remembered and
+    /// nothing is written to local caches.
+    fn prefetch(&self, key: TileKey) -> BoxFuture<'_, Result<Option<TileBytes>, StoreError>> {
+        Box::pin(async move { Err(StoreError::Unsupported(format!("prefetch of {key:?}"))) })
+    }
+    /// A prefetched tile was handed to a request: do what `get` does with a downloaded tile
+    /// besides returning it (write-through caches).
+    fn adopt(&self, _key: TileKey, _tile: &TileBytes) {}
     fn contains(&self, _key: TileKey) -> Option<bool> {
         None
     }

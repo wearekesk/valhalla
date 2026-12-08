@@ -2,6 +2,8 @@
 //! per-request deadline across retries, exponential backoff with full jitter, `Retry-After` on
 //! 429/503, basic auth, user agent, interrupts, TLS verification on.
 
+use std::collections::HashMap;
+use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use base64::Engine;
@@ -91,24 +93,53 @@ enum Attempt {
     Retry(u16, Option<Duration>),
 }
 
+/// reqwest's defaults already keep connections alive (90 s idle), set `TCP_NODELAY` and offer h2
+/// through ALPN; tuning them further measured no gain.
+fn build_client(cfg: &HttpConfig) -> Result<reqwest::Client, StoreError> {
+    crate::tls::ensure_crypto_provider();
+    let mut b = reqwest::Client::builder()
+        .connect_timeout(cfg.connect_timeout)
+        .redirect(reqwest::redirect::Policy::limited(10));
+    if !cfg.user_agent.is_empty() {
+        let ua = HeaderValue::from_str(&cfg.user_agent)
+            .map_err(|e| StoreError::Config(format!("invalid user_agent: {e}")))?;
+        let mut h = HeaderMap::new();
+        h.insert(USER_AGENT, ua);
+        b = b.default_headers(h);
+    }
+    b.build()
+        .map_err(|e| StoreError::Config(format!("HTTP client: {e}")))
+}
+
+/// One `reqwest::Client` (and so one connection pool per endpoint) per process, tokio runtime
+/// and client settings, shared by every `HttpClient`: reader rebuilds and new sources reuse the
+/// warm keep-alive connections. Pooled connections are driven by the runtime that opened them,
+/// hence the runtime in the key.
+fn shared_client(cfg: &HttpConfig) -> Result<reqwest::Client, StoreError> {
+    type Key = (Option<tokio::runtime::Id>, String, Duration);
+    static CLIENTS: OnceLock<Mutex<HashMap<Key, reqwest::Client>>> = OnceLock::new();
+    let key = (
+        tokio::runtime::Handle::try_current().ok().map(|h| h.id()),
+        cfg.user_agent.clone(),
+        cfg.connect_timeout,
+    );
+    let mut clients = CLIENTS
+        .get_or_init(Mutex::default)
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Some(c) = clients.get(&key) {
+        return Ok(c.clone());
+    }
+    let c = build_client(cfg)?;
+    clients.insert(key, c.clone());
+    Ok(c)
+}
+
 impl HttpClient {
     /// # Errors
     /// The TLS backend could not be initialised.
     pub fn new(cfg: HttpConfig) -> Result<Self, StoreError> {
-        crate::tls::ensure_crypto_provider();
-        let mut b = reqwest::Client::builder()
-            .connect_timeout(cfg.connect_timeout)
-            .redirect(reqwest::redirect::Policy::limited(10));
-        if !cfg.user_agent.is_empty() {
-            let ua = HeaderValue::from_str(&cfg.user_agent)
-                .map_err(|e| StoreError::Config(format!("invalid user_agent: {e}")))?;
-            let mut h = HeaderMap::new();
-            h.insert(USER_AGENT, ua);
-            b = b.default_headers(h);
-        }
-        let client = b
-            .build()
-            .map_err(|e| StoreError::Config(format!("HTTP client: {e}")))?;
+        let client = shared_client(&cfg)?;
         let auth = if cfg.user_pw.is_empty() {
             None
         } else {
@@ -148,11 +179,16 @@ impl HttpClient {
     /// # Errors
     /// Non-2xx status, transport failure, deadline exceeded or interrupt.
     pub async fn get(&self, req: &HttpRequest<'_>) -> Result<HttpResponse, StoreError> {
-        let _permit = self
-            .permits
-            .acquire()
-            .await
-            .map_err(|_| StoreError::Config("HTTP client closed".into()))?;
+        let _permit = if crate::prefetch::in_prefetch() {
+            None
+        } else {
+            Some(
+                self.permits
+                    .acquire()
+                    .await
+                    .map_err(|_| StoreError::Config("HTTP client closed".into()))?,
+            )
+        };
         let deadline = Instant::now() + self.cfg.total_timeout;
         let fail = |code: u16| StoreError::Http {
             code,
@@ -170,7 +206,7 @@ impl HttpClient {
                 Some(int) => {
                     tokio::select! {
                         r = fut => r,
-                        () = wait_interrupt(int) => {
+                        () = crate::interrupt::wait(int) => {
                             return Err(StoreError::Io {
                                 path: req.url.to_string(),
                                 source: std::io::Error::new(std::io::ErrorKind::Interrupted, "Interrupt"),
@@ -258,15 +294,6 @@ impl HttpClient {
                 Attempt::Retry(0, None)
             }
         }
-    }
-}
-
-async fn wait_interrupt(int: Interrupt) {
-    loop {
-        if int() {
-            return;
-        }
-        tokio::time::sleep(Duration::from_millis(10)).await;
     }
 }
 

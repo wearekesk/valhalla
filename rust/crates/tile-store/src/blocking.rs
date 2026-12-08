@@ -5,6 +5,7 @@
 use std::future::Future;
 use std::sync::{Arc, OnceLock};
 
+use crate::prefetch::{PrefetchConfig, PrefetchStats, Prefetcher};
 use crate::{
     AsyncTileSource, GraphId, SourceInfo, StoreError, TileBytes, TileKey, TileSource, interrupt,
 };
@@ -64,6 +65,7 @@ impl IoRuntime {
 pub struct BlockingAdapter<S: AsyncTileSource> {
     inner: Arc<S>,
     rt: Arc<IoRuntime>,
+    prefetch: Option<Arc<Prefetcher>>,
 }
 
 impl<S: AsyncTileSource> std::fmt::Debug for BlockingAdapter<S> {
@@ -77,7 +79,38 @@ impl<S: AsyncTileSource> std::fmt::Debug for BlockingAdapter<S> {
 impl<S: AsyncTileSource> BlockingAdapter<S> {
     #[must_use]
     pub fn new(inner: Arc<S>, rt: Arc<IoRuntime>) -> Self {
-        Self { inner, rt }
+        Self {
+            inner,
+            rt,
+            prefetch: None,
+        }
+    }
+
+    /// Enables neighbour prefetch (see [`crate::prefetch`]); a radius of 0 leaves it off.
+    #[must_use]
+    pub fn with_prefetch(mut self, cfg: &PrefetchConfig) -> Self {
+        self.prefetch = (cfg.radius > 0).then(|| Arc::new(Prefetcher::new(cfg)));
+        self
+    }
+
+    /// Prefetch counters, when prefetch is on.
+    #[must_use]
+    pub fn prefetch_stats(&self) -> Option<&PrefetchStats> {
+        self.prefetch.as_deref().map(Prefetcher::stats)
+    }
+
+    fn fetch(
+        &self,
+        key: TileKey,
+    ) -> impl Future<Output = Result<Option<TileBytes>, StoreError>> + Send + 'static {
+        let s = self.inner.clone();
+        let pf = self.prefetch.clone();
+        async move {
+            match pf {
+                Some(pf) => pf.get(&s, key).await,
+                None => s.get(key).await,
+            }
+        }
     }
 
     #[must_use]
@@ -94,23 +127,21 @@ impl<S: AsyncTileSource> BlockingAdapter<S> {
 impl<S: AsyncTileSource> TileSource for BlockingAdapter<S> {
     /// The fetch sees the calling thread's [`interrupt`](crate::interrupt) only.
     fn get(&self, key: TileKey) -> Result<Option<TileBytes>, StoreError> {
-        let s = self.inner.clone();
-        let fut = interrupt::scope(interrupt::current(), async move { s.get(key).await });
-        self.rt.run(tracing::Instrument::in_current_span(fut))
+        self.rt
+            .run(tracing::Instrument::in_current_span(interrupt::scope(
+                interrupt::current(),
+                self.fetch(key),
+            )))
     }
 
     /// All keys are fetched concurrently on the IO runtime.
     fn get_many(&self, keys: &[TileKey]) -> Vec<Result<Option<TileBytes>, StoreError>> {
-        let s = self.inner.clone();
-        let keys = keys.to_vec();
-        let fut = interrupt::scope(interrupt::current(), async move {
-            let futs = keys.into_iter().map(|k| {
-                let s = s.clone();
-                async move { s.get(k).await }
-            });
-            futures::future::join_all(futs).await
-        });
-        self.rt.run(tracing::Instrument::in_current_span(fut))
+        let futs: Vec<_> = keys.iter().map(|&k| self.fetch(k)).collect();
+        self.rt
+            .run(tracing::Instrument::in_current_span(interrupt::scope(
+                interrupt::current(),
+                futures::future::join_all(futs),
+            )))
     }
 
     fn contains(&self, key: TileKey) -> Option<bool> {
