@@ -24,8 +24,8 @@ use std::sync::Arc;
 
 use config::Config;
 use geo::kernels::{Kernel, RobustKernel};
-use geo::{Covers, GeodesicArea, Orientation, Validation};
-use geo_types::{Coord, LineString, MultiPolygon, Polygon};
+use geo::{Covers, GeodesicArea, Intersects, Orientation, RemoveRepeatedPoints, Validation};
+use geo_types::{Coord, Line, LineString, MultiPolygon, Polygon};
 use i_overlay::core::fill_rule::FillRule;
 use i_overlay::float::simplify::SimplifyShape;
 use tracing::{debug, error, info, warn};
@@ -212,6 +212,60 @@ fn resolve_invalid(shell: &Ring, holes: &[Ring]) -> Vec<Polygon<f64>> {
         .collect()
 }
 
+/// geo's `Validation::is_valid`. Without holes it is the exterior ring checks, with geo's
+/// all-pairs self-intersection test limited to segment pairs whose bounding boxes overlap (exact
+/// segment intersection needs a common point, and the test is symmetric in the pair).
+fn polygon_is_valid(poly: &Polygon<f64>) -> bool {
+    if poly.interiors().iter().any(|r| !r.0.is_empty()) {
+        return poly.is_valid();
+    }
+    let ring = poly.exterior();
+    if ring.0.is_empty() {
+        return true;
+    }
+    if ring.remove_repeated_points().0.len() < 4 {
+        return false;
+    }
+    if ring.0.iter().any(|c| !c.x.is_finite() || !c.y.is_finite()) {
+        return false;
+    }
+    !ring_self_intersects(ring)
+}
+
+fn ring_self_intersects(ring: &LineString<f64>) -> bool {
+    let segs: Vec<Line<f64>> = ring.lines().collect();
+    let bounds: Vec<[f64; 4]> = segs
+        .iter()
+        .map(|l| {
+            [
+                l.start.x.min(l.end.x),
+                l.start.x.max(l.end.x),
+                l.start.y.min(l.end.y),
+                l.start.y.max(l.end.y),
+            ]
+        })
+        .collect();
+    let mut order: Vec<usize> = (0..segs.len()).collect();
+    order.sort_by(|&a, &b| bounds[a][0].total_cmp(&bounds[b][0]));
+    for (k, &i) in order.iter().enumerate() {
+        let [_, ax1, ay0, ay1] = bounds[i];
+        for &j in &order[k + 1..] {
+            let [bx0, _, by0, by1] = bounds[j];
+            if bx0 > ax1 {
+                break;
+            }
+            if by1 < ay0 || by0 > ay1 {
+                continue;
+            }
+            let (a, b) = (segs[i], segs[j]);
+            if a.intersects(&b) && a.start != b.end && a.end != b.start {
+                return true;
+            }
+        }
+    }
+    false
+}
+
 /// `GEOSBuffer(polygon, 0, 8)` + `GEOSNormalize`, returned as the normalized polygons.
 fn buffer(shell: &Ring, holes: &[Ring]) -> Vec<Polygon<f64>> {
     let shell = remove_repeated(shell);
@@ -227,7 +281,7 @@ fn buffer(shell: &Ring, holes: &[Ring]) -> Vec<Polygon<f64>> {
         LineString(shell.clone()),
         holes.iter().cloned().map(LineString).collect(),
     );
-    let mut polys = if poly.is_valid() {
+    let mut polys = if polygon_is_valid(&poly) {
         vec![poly]
     } else {
         resolve_invalid(&shell, &holes)
@@ -657,6 +711,49 @@ mod tests {
             r,
             vec![c(0., 0.), c(1., 0.), c(1., 1.), c(0., 1.), c(0., 0.)]
         );
+    }
+
+    #[test]
+    fn polygon_validity_matches_geo() {
+        let rings = [
+            vec![c(0., 0.), c(2., 2.), c(0., 2.), c(2., 0.), c(0., 0.)],
+            vec![c(0., 0.), c(3., 0.), c(3., 3.), c(0., 3.), c(0., 0.)],
+            vec![c(0., 0.), c(0., 0.), c(3., 0.), c(3., 3.), c(0., 0.)],
+            vec![
+                c(0., 0.),
+                c(4., 0.),
+                c(4., 4.),
+                c(2., 0.),
+                c(0., 4.),
+                c(0., 0.),
+            ],
+            vec![c(0., 0.), c(4., 0.), c(2., 0.), c(2., 3.), c(0., 0.)],
+            vec![
+                c(0., 0.),
+                c(2., 0.),
+                c(2., 2.),
+                c(1., 0.),
+                c(0., 2.),
+                c(0., 0.),
+            ],
+            vec![
+                c(0., 0.),
+                c(3., 0.),
+                c(3., 3.),
+                c(1., 1.),
+                c(1., 1.),
+                c(0., 3.),
+                c(0., 0.),
+            ],
+            vec![c(0., 0.), c(1., 0.), c(0., 0.), c(1., 0.), c(0., 0.)],
+            vec![c(0., 0.), c(1., 0.), c(f64::NAN, 1.), c(0., 0.)],
+            vec![c(0., 0.), c(1., 0.), c(0., 0.)],
+            vec![],
+        ];
+        for r in rings {
+            let poly = Polygon::new(LineString(r.clone()), vec![]);
+            assert_eq!(polygon_is_valid(&poly), poly.is_valid(), "{r:?}");
+        }
     }
 
     #[test]
