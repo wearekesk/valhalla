@@ -2,6 +2,8 @@
 
 C++ was not run. The comparison points are the figures in `CLAUDE.md` ("Performance at Planet
 Scale" and "Edges touched per route").
+A measured C++ vs Rust comparison on the same machine is in
+[BENCHMARK_CPP_VS_RUST.md](BENCHMARK_CPP_VS_RUST.md).
 
 ## Machine and method
 
@@ -24,6 +26,7 @@ Tools:
 - Request harness: `cargo build --release -p valhalla --example perf_requests`.
   - `perf_requests actor CONFIG REQUESTS.jsonl N` times each request through `valhalla::Actor`: a cold run, then N warm runs. For routes it also counts edges touched as the number of features of a deduplicated `/expansion` of the same request.
   - `perf_requests http HOST:PORT REQUESTS.jsonl THREADS SECONDS` is a keep-alive HTTP/1.1 load generator against `valhalla_service CONFIG CONCURRENCY`.
+  - `perf_requests httplat HOST:PORT REQUESTS.jsonl N [OUTDIR]` times each request N times over one keep-alive connection, after one untimed call whose body it saves to `OUTDIR/<index>.json`. It works against either engine's service.
   - `perf_requests threads CONFIG REQUESTS.jsonl THREADS SECONDS [shared|own]` runs THREADS actors in a loop over one shared `GraphReader` or one reader each. It measures reader sharing without HTTP.
 - Profiling: macOS `sample` (no flamegraph, samply or Instruments CLI was installed).
 

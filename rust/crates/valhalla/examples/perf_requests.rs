@@ -4,6 +4,7 @@
 //! ```text
 //! perf_requests actor CONFIG REQUESTS.jsonl [ITERATIONS]
 //! perf_requests http HOST:PORT REQUESTS.jsonl THREADS SECONDS
+//! perf_requests httplat HOST:PORT REQUESTS.jsonl ITERATIONS [OUTDIR]
 //! perf_requests threads CONFIG REQUESTS.jsonl THREADS SECONDS [shared|own]
 //! ```
 //! Each line of `REQUESTS.jsonl` is `{"name": .., "action": "route"|"sources_to_targets"|
@@ -124,7 +125,13 @@ fn run_actor(config: &str, reqs: &[Req], iterations: usize) {
     }
 }
 
-fn http_request(stream: &mut BufReader<TcpStream>, host: &str, path: &str, body: &str) -> usize {
+/// One keep-alive request; returns the status code and the body.
+fn http_request(
+    stream: &mut BufReader<TcpStream>,
+    host: &str,
+    path: &str,
+    body: &str,
+) -> (u16, Vec<u8>) {
     let req = format!(
         "POST /{path} HTTP/1.1\r\nHost: {host}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
         body.len()
@@ -133,7 +140,11 @@ fn http_request(stream: &mut BufReader<TcpStream>, host: &str, path: &str, body:
     let mut len = None;
     let mut status = String::new();
     stream.read_line(&mut status).unwrap();
-    assert!(status.contains(" 200 "), "{status}");
+    let code = status
+        .split_whitespace()
+        .nth(1)
+        .and_then(|c| c.parse().ok())
+        .unwrap_or_else(|| panic!("bad status line {status:?}"));
     loop {
         let mut line = String::new();
         stream.read_line(&mut line).unwrap();
@@ -148,7 +159,42 @@ fn http_request(stream: &mut BufReader<TcpStream>, host: &str, path: &str, body:
     let len = len.expect("content-length response");
     let mut buf = vec![0u8; len];
     stream.read_exact(&mut buf).unwrap();
-    len
+    (code, buf)
+}
+
+/// Warm single-client latency of each request over one keep-alive connection: one untimed call,
+/// then `iterations` timed ones. With `out_dir`, the first response body is written to
+/// `out_dir/<index>.json` for comparing engines.
+fn run_http_latency(host: &str, reqs: &[Req], iterations: usize, out_dir: Option<&str>) {
+    let mut s = BufReader::new(TcpStream::connect(host).unwrap());
+    s.get_ref().set_nodelay(true).unwrap();
+    println!(
+        "{:<40} {:>6} {:>9} {:>9} {:>9} {:>9} {:>9}",
+        "request", "status", "min ms", "p50 ms", "p99 ms", "max ms", "bytes"
+    );
+    for (i, r) in reqs.iter().enumerate() {
+        let (code, first) = http_request(&mut s, host, &r.action, &r.body);
+        if let Some(dir) = out_dir {
+            std::fs::write(format!("{dir}/{i:02}.json"), &first).unwrap();
+        }
+        let mut times = Vec::with_capacity(iterations);
+        for _ in 0..iterations {
+            let t = Instant::now();
+            http_request(&mut s, host, &r.action, &r.body);
+            times.push(t.elapsed().as_secs_f64() * 1e3);
+        }
+        times.sort_by(f64::total_cmp);
+        println!(
+            "{:<40} {:>6} {:>9.2} {:>9.2} {:>9.2} {:>9.2} {:>9}",
+            r.name,
+            code,
+            times[0],
+            pct(&times, 0.5),
+            pct(&times, 0.99),
+            times[times.len() - 1],
+            first.len()
+        );
+    }
 }
 
 fn run_http(host: &str, reqs: Vec<Req>, threads: usize, secs: u64) {
@@ -167,7 +213,8 @@ fn run_http(host: &str, reqs: Vec<Req>, threads: usize, secs: u64) {
                     let r = &reqs[k % reqs.len()];
                     k += 1;
                     let t = Instant::now();
-                    http_request(&mut s, &host, &r.action, &r.body);
+                    let (code, _) = http_request(&mut s, &host, &r.action, &r.body);
+                    assert_eq!(code, 200, "{}", r.name);
                     lat.push(t.elapsed().as_secs_f64() * 1e3);
                 }
                 lat
@@ -252,6 +299,12 @@ fn main() {
             &load(&a[3]),
             a.get(4).map_or(20, |s| s.parse().unwrap()),
         ),
+        Some("httplat") => run_http_latency(
+            &a[2],
+            &load(&a[3]),
+            a[4].parse().unwrap(),
+            a.get(5).map(String::as_str),
+        ),
         Some("http") => run_http(
             &a[2],
             load(&a[3]),
@@ -259,7 +312,7 @@ fn main() {
             a[5].parse().unwrap(),
         ),
         _ => eprintln!(
-            "usage: perf_requests actor CONFIG REQUESTS.jsonl [N] | http HOST:PORT REQUESTS.jsonl THREADS SECONDS | threads CONFIG REQUESTS.jsonl THREADS SECONDS [shared|own]"
+            "usage: perf_requests actor CONFIG REQUESTS.jsonl [N] | http HOST:PORT REQUESTS.jsonl THREADS SECONDS | httplat HOST:PORT REQUESTS.jsonl N [OUTDIR] | threads CONFIG REQUESTS.jsonl THREADS SECONDS [shared|own]"
         ),
     }
 }
