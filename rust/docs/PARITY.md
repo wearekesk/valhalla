@@ -43,7 +43,7 @@ Initial status is `missing`; Gemini-era Rust files are re-triaged by each crate 
 
 | C++ file | Lines | Rust file | Status | Tests | Notes |
 |---|---|---|---|---|---|
-| `src/baldr/accessrestriction.cc` | 123 | `baldr/src/access_restriction.rs` | verified | access_restriction.rs | json() not ported |
+| `src/baldr/accessrestriction.cc` | 123 | `baldr/src/access_restriction.rs` | verified | access_restriction.rs | `json()` is `AccessRestriction::json` |
 | `src/baldr/admin.cc` | 116 | `baldr/src/admin.rs` | ported |  |  |
 | `src/baldr/attributes_controller.cc` | 300 | `baldr/src/attributes_controller.rs` | verified | attributes_controller.rs | keys generated into attribute_keys.rs |
 | `src/baldr/boundingcircle.cc` | 168 | `baldr/src/bounding_circle.rs` | partial |  | read side only |
@@ -51,8 +51,8 @@ Initial status is `missing`; Gemini-era Rust files are re-triaged by each crate 
 | `src/baldr/connectivity_map.cc` | 261 | `crates/graph-reader/src/connectivity_map.rs` | verified | graph-reader/tests/graphreader.rs (ConnectivityMap.Basic) | libstdc++ `uniform_int_distribution` over `Mt19937` for the region colours; regions are visited in tile id order (C++ hash-map order is unspecified), so `to_geojson` feature order and colour ids may differ |
 | `src/baldr/curler.cc` | 275 | `tile-store/src/http/client.rs` | ported | tile-store/tests/http_faults.rs, http_tiles.rs | reqwest + rustls/ring; TLS verification on; retries and total timeout added (feature `http`) |
 | `src/baldr/datetime.cc` | 981 | `baldr/src/datetime.rs` | verified | datetime.rs 14/14 | tzdata 2026f via pinned jiff-tzdb 1.0.0; link table + index map generated from tzdata/datetime.cc |
-| `src/baldr/directededge.cc` | 647 | `baldr/src/directed_edge.rs` | verified | directededge.rs, proptest_layout.rs | json() not ported |
-| `src/baldr/edgeinfo.cc` | 653 | `baldr/src/edge_info.rs` | verified | edgeinfo.rs | json() not ported |
+| `src/baldr/directededge.cc` | 647 | `baldr/src/directed_edge.rs` | verified | directededge.rs, proptest_layout.rs | `json()` is `DirectedEdge::json` (exercised by gurka test_locate) |
+| `src/baldr/edgeinfo.cc` | 653 | `baldr/src/edge_info.rs` | verified | edgeinfo.rs | `json()` is `EdgeInfo::json` (exercised by gurka test_locate) |
 | `src/baldr/edgetracker.cc` | 36 | `baldr/src/edge_tracker.rs` | ported |  |  |
 | `src/baldr/graphid.cc` | 145 | `baldr/src/graph_id.rs` | verified | graphid.rs, graphtile.rs (graphtile_id_from_string) |  |
 | `src/baldr/graphreader.cc` | 1171 | `crates/graph-reader/src/reader.rs`, `tile-store/src/cache.rs` | verified | graph-reader/tests/graphreader.rs 33/34 (ConnectTimeout ignored: slow), reader_graph.rs 17, tar_index.rs | One `Send + Sync` reader per process over any `TileSource`; traffic attached from every source; `GetTileSet`/`DoesTileExist` backend-aware; Flat cache keeps the first tile put (single-flight); LRU accounts the size passed to `Put` on eviction (C++ subtracts `end_offset`, mismatching the 1024 B mmap put size); thrown errors are `try_get_graph_tile` errors, `get_graph_tile` keeps them for `take_last_error` |
@@ -61,7 +61,7 @@ Initial status is `missing`; Gemini-era Rust files are re-triaged by each crate 
 | `src/baldr/incident_singleton.h` | 385 | `crates/graph-reader/src/incidents.rs` | verified | graph-reader/tests/incident_loading.rs 8/8 (6 ported + GetIncidents + watcher shutdown) | Watcher owned by its reader (not a process static) and stopped on drop; log mode maps `incident_log` with memmap2 |
 | `src/baldr/laneconnectivity.cc` | 91 | `baldr/src/lane_connectivity.rs` | verified | laneconnectivity.rs |  |
 | `src/baldr/merge.cc` | 284 | `crates/graph-reader/src/merge.rs`, `baldr/src/merge.rs` | ported | graph-reader/tests/reader_graph.rs (merge_collapses_chains) | no C++ unit test; edge ids instead of edge pointers |
-| `src/baldr/nodeinfo.cc` | 281 | `baldr/src/node_info.rs` | verified | nodeinfo.rs, proptest_layout.rs | json() not ported |
+| `src/baldr/nodeinfo.cc` | 281 | `baldr/src/node_info.rs` | verified | nodeinfo.rs, proptest_layout.rs | `json()` is `NodeInfo::json(&GraphTile, ..)` (exercised by gurka test_locate) |
 | `src/baldr/predictedspeeds.cc` | 118 | `baldr/src/predicted_speeds.rs` | verified | predictedspeeds.rs | C++ may FMA-contract the DCT sum; Rust never does |
 | `src/baldr/shortcut_recovery.h` | 241 | `crates/graph-reader/src/shortcut_recovery.rs` | ported | graph-reader/tests/recover_shortcut.rs 4 utrecht (ignored: fixture) + 3 synthetic | Cache belongs to the reader built with `shortcut_caching` (C++: process static) |
 | `src/baldr/streetname.cc` | 66 | `baldr/src/street_name.rs` | verified | streetname.rs |  |
@@ -82,7 +82,7 @@ Initial status is `missing`; Gemini-era Rust files are re-triaged by each crate 
 | `src/baldr/verbal_text_formatter_us.cc` | 262 | `baldr/src/verbal_text_formatter.rs` | verified |  |  |
 | `src/baldr/verbal_text_formatter_us_co.cc` | 26 | `baldr/src/verbal_text_formatter.rs` | verified |  |  |
 | `src/baldr/verbal_text_formatter_us_tx.cc` | 31 | `baldr/src/verbal_text_formatter.rs` | verified |  |  |
-| `valhalla/baldr/accessrestriction.h` | 96 | `baldr/src/access_restriction.rs` | verified | access_restriction.rs, proptest_layout.rs | json() not ported |
+| `valhalla/baldr/accessrestriction.h` | 96 | `baldr/src/access_restriction.rs` | verified | access_restriction.rs, proptest_layout.rs | `json()` ported |
 | `valhalla/baldr/admin.h` | 74 | `baldr/src/admin.rs` | ported | real_tiles.rs |  |
 | `valhalla/baldr/admininfo.h` | 90 | `baldr/src/admin_info.rs` | ported |  |  |
 | `valhalla/baldr/attributes_controller.h` | 288 | `baldr/src/attributes_controller.rs` | verified | attributes_controller.rs 10/10 | Options fields passed directly |
@@ -91,26 +91,26 @@ Initial status is `missing`; Gemini-era Rust files are re-triaged by each crate 
 | `valhalla/baldr/compression_utils.h` | 31 | `baldr/src/compression_utils.rs` | verified | compression.rs 3/3 (+1) | miniz_oxide; z_stream callbacks -> closures; output not byte-identical to zlib |
 | `valhalla/baldr/conditional_speed_limit.h` | 20 | `baldr/src/conditional_speed_limit.rs` | ported | proptest_layout.rs |  |
 | `valhalla/baldr/connectivity_map.h` | 87 | `crates/graph-reader/src/connectivity_map.rs` | verified | see connectivity_map.cc |  |
-| `valhalla/baldr/curl_tilegetter.h` | 83 | `tile-store/src/http/source.rs` | ported | tile-store/tests/http_tiles.rs, http_faults.rs | `HttpSource` (`{tilePath}` and remote-tar modes), feature `http` |
+| `valhalla/baldr/curl_tilegetter.h` | 83 | `tile-store/src/http/source.rs` | ported | tile-store/tests/http_tiles.rs, http_faults.rs | `HttpSource` (`{tilePath}` and remote-tar modes), feature `http`; the interrupt is per request (`tile_store::interrupt`), not per getter |
 | `valhalla/baldr/curler.h` | 135 | `tile-store/src/http/client.rs` | ported | tile-store/tests/http_faults.rs | feature `http` |
 | `valhalla/baldr/datetime.h` | 349 | `baldr/src/datetime.rs` | verified | datetime.rs | tz handles are `&TimeZone` (link-resolved); sys_info cache keyed by zone name |
-| `valhalla/baldr/directededge.h` | 1319 | `baldr/src/directed_edge.rs` | verified | directededge.rs, proptest_layout.rs, real_tiles.rs | json() not ported |
+| `valhalla/baldr/directededge.h` | 1319 | `baldr/src/directed_edge.rs` | verified | directededge.rs, proptest_layout.rs, real_tiles.rs | `json()` ported |
 | `valhalla/baldr/double_bucket_queue.h` | 270 | `baldr/src/double_bucket_queue.rs` | verified | double_bucket_queue.rs 5/6 | EdgeLabel sizeof test belongs to sif (Wave 0); labels passed as slice |
-| `valhalla/baldr/edgeinfo.h` | 383 | `baldr/src/edge_info.rs` | verified | edgeinfo.rs, real_tiles.rs | json() not ported |
+| `valhalla/baldr/edgeinfo.h` | 383 | `baldr/src/edge_info.rs` | verified | edgeinfo.rs, real_tiles.rs | `json()` ported |
 | `valhalla/baldr/edgetracker.h` | 84 | `baldr/src/edge_tracker.rs`, `graph-reader/src/reader.rs` | ported |  | `create(tiles, reader)` is `GraphReader::create_edge_tracker` |
 | `valhalla/baldr/graphconstants.h` | 894 | `baldr/src/graphconstants.rs` | ported | graphconstants unit tests | enums are C-like newtypes that keep out-of-range values |
-| `valhalla/baldr/graphid.h` | 286 | `baldr/src/graph_id.rs` | verified | graphid.rs, graphtile.rs | json() not ported |
+| `valhalla/baldr/graphid.h` | 286 | `baldr/src/graph_id.rs` | verified | graphid.rs, graphtile.rs | `json()` ported (graphid.rs GraphIdJson) |
 | `valhalla/baldr/graphmemory.h` | 21 | | missing | | |
 | `valhalla/baldr/graphreader.h` | 1056 | `crates/graph-reader/src/reader.rs`, `baldr/src/graph_reader.rs` | verified | see graphreader.cc | Whole public API; `graph_tile_ptr&` out-params are `&mut Option<GraphTilePtr>`, edges/nodes returned by value; `LimitedGraphReader` implemented |
 | `valhalla/baldr/graphtile.h` | 1126 | `baldr/src/graph_tile.rs` | partial | graphtile.rs, real_tiles.rs | view, sections, FileSuffix, bins, edgeinfo, complex restrictions, access restrictions, IsClosed; GetSpeed/trafficspeed ported; signs and transit lookups are Wave 1 |
 | `valhalla/baldr/graphtileheader.h` | 763 | `baldr/src/graph_tile_header.rs` | verified | graphtileheader.rs, proptest_layout.rs |  |
 | `valhalla/baldr/graphtileptr.h` | 20 | | missing | | |
-| `valhalla/baldr/json.h` | 238 | `json/src/value.rs, json/src/fmt.rs` | verified | json/tests/json.rs |  |
+| `valhalla/baldr/json.h` | 238 | `json/src/value.rs, json/src/fmt.rs` | verified | json/tests/json.rs | `Jmap` writes keys in insertion order (see Known deviations) |
 | `valhalla/baldr/landmark.h` | 155 | `baldr/src/landmark.rs` | ported |  |  |
 | `valhalla/baldr/laneconnectivity.h` | 111 | `baldr/src/lane_connectivity.rs` | verified | laneconnectivity.rs |  |
 | `valhalla/baldr/location.h` | 73 | | missing | | |
 | `valhalla/baldr/merge.h` | 144 | `crates/graph-reader/src/merge.rs`, `baldr/src/merge.rs` | ported | see merge.cc |  |
-| `valhalla/baldr/nodeinfo.h` | 552 | `baldr/src/node_info.rs` | verified | nodeinfo.rs, proptest_layout.rs, real_tiles.rs | json() not ported |
+| `valhalla/baldr/nodeinfo.h` | 552 | `baldr/src/node_info.rs` | verified | nodeinfo.rs, proptest_layout.rs, real_tiles.rs | `json()` ported |
 | `valhalla/baldr/nodetransition.h` | 57 | `baldr/src/node_transition.rs` | verified | nodetransition.rs |  |
 | `valhalla/baldr/openlr.h` | 453 | `baldr/src/openlr.rs` | verified | openlr.rs 7/10 + crates/tyr/tests/openlr.rs 3/3 (the TripLeg tests use tyr::route_references) |  |
 | `valhalla/baldr/predictedspeeds.h` | 103 | `baldr/src/predicted_speeds.rs` | verified | predictedspeeds.rs 6/6 | includes midgard encode64/decode64 |
@@ -219,7 +219,7 @@ Test ports: `test/factory.cc` (1/1), `test/parse_request.cc` (67/78 here; the 11
 | `src/mjolnir/osmrestriction.cc` | 117 | `mjolnir/src/osmrestriction.rs` | ported | tests/osm_structs.rs |  |
 | `src/mjolnir/osmway.cc` | 1209 | `mjolnir/src/osmway.rs` | verified | tests/names.rs |  |
 | `src/mjolnir/pbfadminparser.cc` | 195 | `mjolnir/src/pbfadminparser.rs` | ported | tests/build_admin.rs | id tables are HashSets |
-| `src/mjolnir/pbfgraphparser.cc` | 5567 | `mjolnir/src/pbfgraphparser.rs` (+ `pbfgraphparser/`) | verified | tests/graphparser.rs (8/8), tests/utrecht.rs (2/2) | rayon batch blob decode, sequential C++ state machine; handler iteration is BTreeMap (alphabetical) order, C++ is Lua `next` order |
+| `src/mjolnir/pbfgraphparser.cc` | 5567 | `mjolnir/src/pbfgraphparser.rs` (+ `pbfgraphparser/`) | verified | tests/graphparser.rs (8/8), tests/utrecht.rs (2/2) | rayon batch blob decode, sequential C++ state machine; handlers run in graph.lua assignment order (insertion-ordered `Tags`), see Known deviations |
 | `src/mjolnir/restrictionbuilder.cc` | 804 | `mjolnir/src/restrictionbuilder.rs` | ported |  |  |
 | `src/mjolnir/scoped_timer.h` | 45 | `mjolnir/src/util.rs (`ScopedTimer`)` | ported |  |  |
 | `src/mjolnir/servicedays.cc` | 145 | `mjolnir/src/servicedays.rs` | verified | tests/servicedays.rs (3/3) |  |
@@ -425,7 +425,7 @@ Test ports: `test/factory.cc` (1/1), `test/parse_request.cc` (67/78 here; the 11
 | `src/odin/sign.cc` | 62 | `crates/odin/src/sign.rs` | verified | sign.rs 6/6 |  |
 | `src/odin/signs.cc` | 436 | `crates/odin/src/signs.rs` | verified | signs.rs 19/19 | Stable sort (libstdc++ insertion sort for <=16 elements is stable too) |
 | `src/odin/transitrouteinfo.cc` | 58 | `crates/odin/src/transit_route_info.rs` | verified | via narrativebuilder.rs |  |
-| `src/odin/util.cc` | 262 | `crates/odin/src/util.rs` | verified | util_odin.rs 5/5 | Locales embedded via build.rs include_str!; std::locale replaced by a glibc LC_TIME/LC_NUMERIC table |
+| `src/odin/util.cc` | 262 | `crates/odin/src/util.rs` | verified | util_odin.rs 7/7 | Locales embedded via build.rs include_str!; std::locale replaced by an LC_TIME/LC_NUMERIC table generated from glibc 2.39 localedata |
 | `src/odin/worker.cc` | 125 | `crates/odin/src/worker.rs` | verified | worker.rs 5 | OdinWorker::narrate fills api.directions (serialization is tyr); any error or panic -> 202 like C++ |
 | `valhalla/odin/directionsbuilder.h` | 59 | `crates/odin/src/directions_builder.rs` | verified | instructions.rs 6/10, turnlanes.rs 4/4, worker.rs 5 | The 4 validate_osrm_* instructions tests need tyr::serializeDirections and belong in tyr; returns the C++ what() as Err |
 | `valhalla/odin/enhancedtrippath.h` | 897 | `crates/odin/src/enhanced_trip_path.rs` | verified | enhancedtrippath.rs 14/14 | Extension traits on the prost TripLeg/Edge/Node/IntersectingEdge/Admin messages |
@@ -438,7 +438,7 @@ Test ports: `test/factory.cc` (1/1), `test/parse_request.cc` (67/78 here; the 11
 | `valhalla/odin/sign.h` | 72 | `crates/odin/src/sign.rs` | verified | sign.rs 6/6 |  |
 | `valhalla/odin/signs.h` | 144 | `crates/odin/src/signs.rs` | verified | signs.rs 19/19 | Stable sort (libstdc++ insertion sort for <=16 elements is stable too) |
 | `valhalla/odin/transitrouteinfo.h` | 38 | `crates/odin/src/transit_route_info.rs` | verified | via narrativebuilder.rs |  |
-| `valhalla/odin/util.h` | 102 | `crates/odin/src/util.rs` | verified | util_odin.rs 5/5 | Locales embedded via build.rs include_str!; std::locale replaced by a glibc LC_TIME/LC_NUMERIC table |
+| `valhalla/odin/util.h` | 102 | `crates/odin/src/util.rs` | verified | util_odin.rs 7/7 | Locales embedded via build.rs include_str!; std::locale replaced by an LC_TIME/LC_NUMERIC table generated from glibc 2.39 localedata |
 | `valhalla/odin/worker.h` | 45 | `crates/odin/src/worker.rs` | verified | worker.rs 5 | OdinWorker::narrate fills api.directions (serialization is tyr); any error or panic -> 202 like C++ |
 
 ## tyr (19 files, 7369 lines)
@@ -448,7 +448,7 @@ Test ports: `test/factory.cc` (1/1), `test/parse_request.cc` (67/78 here; the 11
 | `src/tyr/actor.cc` | 396 | `crates/valhalla/src/actor.rs` | ported | valhalla/tests/actor.rs (Basic on the protobuf, Route, TraceAttributes, SupportedFormats; Tile ignored: utrecht; Basic json; summary.rs, shape_attributes.rs 3) | `valhalla::Actor`; odin/tyr through the `Backend` trait, wired by `Actor::new`; `run(api)` is the action after `ParseApi` that the http service uses |
 | `src/tyr/expansion_serializer.cc` | 99 | `crates/tyr/src/expansion_serializer.rs` | ported | serializers_misc.rs (expansion GeoJSON) | `serialize_expansion(&mut Api, algo) -> Vec<u8>` |
 | `src/tyr/height_serializer.cc` | 124 | `crates/tyr/src/height_serializer.rs` | ported | serializers_misc.rs 2 | `serialize_height(&Api, &[f64], &[f64]) -> String` |
-| `src/tyr/isochrone_serializer.cc` | 549 | `crates/tyr/src/isochrone_serializer.rs` | verified | isochrone_geotiff.rs 5/5, isochrone_basic.rs (Isochrones.Basic 5 cases) | contours/grouping/pbf reuse thor::isochrone; GeoTIFF via an own pure-Rust TIFF writer (PackBits, separate planes, GDAL tags, GeoKeys, upper-left tiepoint fix); file layout follows libtiff 4.x from memory, not byte-compared |
+| `src/tyr/isochrone_serializer.cc` | 549 | `crates/tyr/src/isochrone_serializer.rs` | verified | isochrone_geotiff.rs 6/6, isochrone_basic.rs (Isochrones.Basic 5 cases) | contours/grouping/pbf reuse thor::isochrone; GeoTIFF via an own pure-Rust TIFF writer (PackBits, separate planes, GDAL tags, GeoKeys, upper-left tiepoint fix); field order follows libtiff 4.5 `TIFFWriteDirectorySec`; adds XResolution/YResolution/ResolutionUnit and ExtraSamples (Known deviations); validated with tiffinfo/tiffdump/tiffcp and a raw-IFD spec test |
 | `src/tyr/locate_serializer.cc` | 343 | `crates/tyr/src/locate_serializer.rs` | ported |  | verbose included; baldr `json()` methods (DirectedEdge/NodeInfo/EdgeInfo/AccessRestriction/GraphId) are private here; `nodes` order emulates libstdc++ unordered_set |
 | `src/tyr/matrix_serializer.cc` | 321 | `crates/tyr/src/matrix_serializer.rs` | ported | matrix_utrecht.rs 2 (matrix.cc default/slim JSON), serializers_misc.rs | json, osrm, pbf |
 | `src/tyr/route_serializer.cc` | 87 | `crates/tyr/src/route_serializer.rs` | ported | unit: gpx | `serialize_directions(&mut Api) -> Vec<u8>`; GPX |
@@ -488,6 +488,18 @@ Test ports: `test/factory.cc` (1/1), `test/parse_request.cc` (67/78 here; the 11
 | `valhalla/proto_conversions.h` | 596 | `crates/worker/src/conversions.rs`, `crates/thor/src/triplegbuilder_utils.rs` | ported | conversions unit tests | the `GetTripLeg*` baldr mappings are thor's |
 | `valhalla/valhalla.h` | 5 | | missing | | |
 | `valhalla/worker.h` | 181 | `crates/worker/src/lib.rs`, `crates/worker/src/service.rs` | ported | worker tests | `service_worker_t` is `ServiceWorker`; MIME constants and CORS/attachment headers |
+
+## Known deviations
+
+Intentional differences from the C++ behaviour. Everything not listed here is meant to match C++ exactly.
+
+| Area | C++ | Rust | Rationale |
+|---|---|---|---|
+| Lua tag iteration order (`mjolnir::tags::Tags`, `lua::Kv`, pbfgraphparser handlers) | `LuaTagTransform::Transform` copies the graph.lua result into an `ankerl::unordered_dense::map` in LuaJIT `lua_next` order, and the parser's handlers run in that order | Insertion order: input tags in PBF order, keys graph.lua adds appended in the order it assigns them, overwrites keep their position, `nil` removes | LuaJIT's hash part order depends on the string hash, which LuaJIT 2.1 seeds per process (`LUAJIT_SECURITY_STRHASH`), on table sizing and on collision chains, so C++ output is not reproducible run to run where order matters. Order matters where handlers write the same field: `use`=platform overrides `road_class` (graph.lua assigns `use` later, so it wins), `tagged_internal_intersection` vs a user `internal_intersection`, `turn:lanes` vs `turn:lanes:forward`, the `guidance_view:*` base/forward pairs; where values are concatenated: `name:<lang>`/`*:pronunciation*` lists (language order of names and linguistic records); conditional access restrictions (insertion order into `access_restrictions`); and the `UniqueNames` indices assigned along the way (internal, not in tiles). Rust follows the order graph.lua's code expresses. Tests: `mjolnir/tests/lua.rs` (`transform_*`), gurka `test_parse_osm` `parse_ways_conflicting_handlers_follow_lua_assignment_order` |
+| `json::Jmap` key order (OSRM route/trace serializer, OSRM waypoints, worker error JSON, connectivity GeoJSON, mjolnir statistics, polygon-search debug) | `std::unordered_map`, so libstdc++ hash order | Insertion order | The order is hash-defined in C++ and not part of the API; emulating libstdc++'s `_Hash_bytes` and bucket growth is out of scope. Output is semantically equal; tests of these outputs compare parsed documents (`test_utils::json_equality`). Outputs written with the rapidjson writer (Valhalla route JSON, matrix, isochrone, locate, height, status, expansion) keep the C++ byte order |
+| Isochrone GeoTIFF fields | libtiff writes only what valhalla sets: no XResolution/YResolution/ResolutionUnit, no ExtraSamples for the second band | Adds XResolution = YResolution = 1/1, ResolutionUnit = 1 (none) and, with two bands, ExtraSamples = [0] | TIFF 6.0 requires the resolution fields for grayscale images and ExtraSamples for samples beyond the photometric channels (libtiff warns on every read of the C++ file). Pixel data, GeoKeys, scale and tiepoint are unchanged. GTRasterTypeGeoKey stays absent as in C++ (GeoTIFF 1.1 recommends but does not require it) |
+| odin locale data | The host C library's locales via `std::locale` (glibc or macOS libc) | A table generated from glibc 2.39 `localedata/locales` (Ubuntu 24.04, the upstream CI image) for all 35 narrative locales, `LC_NUMERIC` narrowed as libstdc++ 13 does (U+202F to space; empty separator or `grouping -1` disables grouping) | Same output on every platform, equal to upstream CI. Differs from C++ on hosts with another glibc version or macOS |
+| `GraphReader::set_interrupt` | One reader per worker thread, so the interrupt is that worker's | One shared reader; the interrupt is stored per calling thread and carried into the IO task (`tile_store::interrupt`) | Keeps the C++ per-request semantics without per-thread readers. Fetches a request makes from other threads (e.g. rayon) are not interruptible. Test: `tile-store/tests/http_tiles.rs` `interrupt_is_per_request` |
 
 ## New Rust-only crates (Wave 0)
 
