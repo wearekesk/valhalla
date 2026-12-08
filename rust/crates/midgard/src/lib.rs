@@ -45,6 +45,7 @@ pub mod elevation_encoding;
 pub mod ellipse;
 pub mod encoded;
 pub mod error;
+pub mod fast_hash;
 pub mod gridded_data;
 pub mod linesegment2;
 pub mod logging;

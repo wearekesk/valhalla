@@ -1,7 +1,7 @@
 //! Port of `valhalla/loki/reach.h` and `src/loki/reach.cc`: how many nodes can be reached from
 //! (outbound) and can reach (inbound) an edge, up to a limit.
 
-use std::collections::HashMap;
+use midgard::fast_hash::FastHashMap;
 
 use baldr::{DirectedEdge, GraphId, GraphTile};
 use proto::{Correlation, Location, PathEdge};
@@ -39,7 +39,7 @@ impl DirectedReach {
 #[derive(Debug, Default, Clone)]
 pub struct DenseSet {
     values: Vec<u64>,
-    index: HashMap<u64, usize>,
+    index: FastHashMap<u64, usize>,
 }
 
 impl DenseSet {
