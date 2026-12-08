@@ -70,9 +70,17 @@ fn connect_to_graph(
     let signcount = base_signs.len() as u32;
     let rescount = base_res.len() as u32;
     let mut signidx = 0u32;
-    let mut nextsignidx = if signcount > 0 { base_signs[0].index() } else { currentedges.len() as u32 + 1 };
+    let mut nextsignidx = if signcount > 0 {
+        base_signs[0].index()
+    } else {
+        currentedges.len() as u32 + 1
+    };
     let mut residx = 0u32;
-    let mut nextresidx = if rescount > 0 { base_res[0].edgeindex() } else { currentedges.len() as u32 + 1 };
+    let mut nextresidx = if rescount > 0 {
+        base_res[0].edgeindex()
+    } else {
+        currentedges.len() as u32 + 1
+    };
 
     let mut added_edges = 0usize;
     let mut end_tile: Option<GraphTile> = None;
@@ -84,33 +92,52 @@ fn connect_to_graph(
                 if !currentedges[idx as usize].sign() {
                     tracing::error!("Signs for this index but directededge says no sign");
                 }
-                local.sign_builder(signidx as usize)?.set_index(idx + added_edges as u32);
+                local
+                    .sign_builder(signidx as usize)?
+                    .set_index(idx + added_edges as u32);
                 signidx += 1;
-                nextsignidx = if signidx >= signcount { 0 } else { base_signs[signidx as usize].index() };
+                nextsignidx = if signidx >= signcount {
+                    0
+                } else {
+                    base_signs[signidx as usize].index()
+                };
             }
             while idx == nextresidx && residx < rescount {
                 if currentedges[idx as usize].access_restriction() == 0 {
-                    tracing::error!("Access restrictions for this index but directededge says none");
+                    tracing::error!(
+                        "Access restrictions for this index but directededge says none"
+                    );
                 }
-                local.accessrestriction_builder(residx as usize)?.set_edgeindex(idx + added_edges as u32);
+                local
+                    .accessrestriction_builder(residx as usize)?
+                    .set_edgeindex(idx + added_edges as u32);
                 residx += 1;
-                nextresidx = if residx >= rescount { 0 } else { base_res[residx as usize].edgeindex() };
+                nextresidx = if residx >= rescount {
+                    0
+                } else {
+                    base_res[residx as usize].edgeindex()
+                };
             }
         }
 
-        while added_edges < connection_edges.len() && connection_edges[added_edges].osm_node.id() == nodeid {
+        while added_edges < connection_edges.len()
+            && connection_edges[added_edges].osm_node.id() == nodeid
+        {
             let conn = &connection_edges[added_edges];
             let endnode = conn.stop_node;
-            if end_tile.as_ref().is_none_or(|t| t.id().tile_base() != endnode.tile_base()) {
+            if end_tile
+                .as_ref()
+                .is_none_or(|t| t.id().tile_base() != endnode.tile_base())
+            {
                 end_tile = if endnode.tile_base() == transit_tile.id().tile_base() {
                     Some(transit_tile.clone())
                 } else {
                     read_tile(tile_dir, endnode)?
                 };
             }
-            let et = end_tile
-                .as_ref()
-                .ok_or_else(|| MjolnirError::Runtime(format!("Missing transit tile for {endnode}")))?;
+            let et = end_tile.as_ref().ok_or_else(|| {
+                MjolnirError::Runtime(format!("Missing transit tile for {endnode}"))
+            })?;
             let tc_access = u32::from(et.node(endnode.id() as usize)?.access());
 
             let mut de = DirectedEdge::default();
@@ -223,7 +250,8 @@ fn connect_to_graph(
                 let admin = local_tile.admin(node.admin_index() as usize)?;
                 let country = local_tile.get_name(admin.country_offset())?;
                 let state = local_tile.get_name(admin.state_offset())?;
-                let ai = transit.add_admin(&country, &state, &admin.country_iso(), &admin.state_iso());
+                let ai =
+                    transit.add_admin(&country, &state, &admin.country_iso(), &admin.state_iso());
                 nb.set_admin_index(ai as u16);
                 admin_set = true;
             }
@@ -254,7 +282,10 @@ fn connect_to_graph(
 
 /// `MakeConnections`: for each in/egress the snap to the closest pedestrian edge, as one or two
 /// connections (from the edge's begin and, if in this tile, end node).
-fn make_connections(local_tile: &GraphTile, transit_tile: &GraphTile) -> Result<Vec<OSMConnectionEdge>> {
+fn make_connections(
+    local_tile: &GraphTile,
+    transit_tile: &GraphTile,
+) -> Result<Vec<OSMConnectionEdge>> {
     let mut connections = Vec::new();
     let th = transit_tile.header();
     let lh = local_tile.header();
@@ -313,7 +344,11 @@ fn make_connections(local_tile: &GraphTile, transit_tile: &GraphTile) -> Result<
         }
 
         let (Some(closest_edge), Some(ei)) = (closest_edge, closest_edgeinfo) else {
-            tracing::warn!("Could not find connection point for in/egress near: {:.6},{:.6}", egress_ll.lat(), egress_ll.lng());
+            tracing::warn!(
+                "Could not find connection point for in/egress near: {:.6},{:.6}",
+                egress_ll.lat(),
+                egress_ll.lng()
+            );
             egress_id.increment();
             continue;
         };
@@ -327,7 +362,11 @@ fn make_connections(local_tile: &GraphTile, transit_tile: &GraphTile) -> Result<
         shape.push(closest_point.0);
         shape.push(egress_ll);
         let length = midgard::util::length(&shape).max(1.0);
-        let names: Vec<Vec<u8>> = ei.get_names()?.into_iter().map(String::into_bytes).collect();
+        let names: Vec<Vec<u8>> = ei
+            .get_names()?
+            .into_iter()
+            .map(String::into_bytes)
+            .collect();
         connections.push(OSMConnectionEdge {
             osm_node: closest_start_node,
             stop_node: egress_id,
@@ -338,12 +377,19 @@ fn make_connections(local_tile: &GraphTile, transit_tile: &GraphTile) -> Result<
         });
 
         if closest_edge.endnode().tile_base() != local_id {
-            tracing::warn!("Could not create transit connect edge from end node because its in another tile");
+            tracing::warn!(
+                "Could not create transit connect edge from end node because its in another tile"
+            );
             egress_id.increment();
             continue;
         }
         closest_point.2 = (edge_shape.len() as i32 - 2) - closest_point.2;
-        let mut opp_shape: Vec<PointLL> = edge_shape.iter().rev().take(closest_point.2 as usize + 1).copied().collect();
+        let mut opp_shape: Vec<PointLL> = edge_shape
+            .iter()
+            .rev()
+            .take(closest_point.2 as usize + 1)
+            .copied()
+            .collect();
         opp_shape.push(closest_point.0);
         opp_shape.push(egress_ll);
         let length = midgard::util::length(&opp_shape).max(1.0);
@@ -366,7 +412,10 @@ fn build_tile(tile_dir: &Path, tile_id: GraphId) -> Result<u32> {
     let mut local = GraphTileBuilder::new(tile_dir, tile_id, true, true)?;
     let transit_tile_id = GraphId::new(tile_id.tileid(), tile_id.level() + 1, tile_id.id());
     let mut transit = GraphTileBuilder::new(tile_dir, transit_tile_id, true, true)?;
-    let local_tile = local.tile().cloned().ok_or_else(|| MjolnirError::Runtime(format!("Missing tile {tile_id}")))?;
+    let local_tile = local
+        .tile()
+        .cloned()
+        .ok_or_else(|| MjolnirError::Runtime(format!("Missing tile {tile_id}")))?;
     let transit_tile = transit
         .tile()
         .cloned()
@@ -383,7 +432,14 @@ fn build_tile(tile_dir: &Path, tile_id: GraphId) -> Result<u32> {
             a.osm_node.tileid() < b.osm_node.tileid()
         }
     });
-    let conn = connect_to_graph(&mut local, &mut transit, &local_tile, &transit_tile, tile_dir, &connection_edges)?;
+    let conn = connect_to_graph(
+        &mut local,
+        &mut transit,
+        &local_tile,
+        &transit_tile,
+        tile_dir,
+        &connection_edges,
+    )?;
     local.store_tile_data()?;
     transit.store_tile_data()?;
     Ok(conn)
@@ -412,7 +468,8 @@ pub fn build(pt: &Config) -> Result<()> {
                 continue;
             }
             let graph_id = GraphId::from_tile_path(&s)?;
-            let local_graph_id = GraphId::new(graph_id.tileid(), graph_id.level() - 1, graph_id.id());
+            let local_graph_id =
+                GraphId::new(graph_id.tileid(), graph_id.level() - 1, graph_id.id());
             let local_path = tile_path(&tile_dir, local_graph_id)?;
             let mut gz = local_path.clone().into_os_string();
             gz.push(".gz");
@@ -420,9 +477,11 @@ pub fn build(pt: &Config) -> Result<()> {
                 tiles.push(local_graph_id);
                 let destination = tile_path(&tile_dir, graph_id)?;
                 if let Some(parent) = destination.parent() {
-                    std::fs::create_dir_all(parent).map_err(|e| MjolnirError::io(parent.display().to_string(), e))?;
+                    std::fs::create_dir_all(parent)
+                        .map_err(|e| MjolnirError::io(parent.display().to_string(), e))?;
                 }
-                std::fs::copy(&p, &destination).map_err(|e| MjolnirError::io(destination.display().to_string(), e))?;
+                std::fs::copy(&p, &destination)
+                    .map_err(|e| MjolnirError::io(destination.display().to_string(), e))?;
             }
         }
     }
@@ -433,7 +492,10 @@ pub fn build(pt: &Config) -> Result<()> {
         return Ok(());
     }
     tracing::info!("Adding {} transit tiles to the local graph...", tiles.len());
-    let results: Vec<Result<u32>> = tiles.par_iter().map(|&t| build_tile(&tile_dir, t)).collect();
+    let results: Vec<Result<u32>> = tiles
+        .par_iter()
+        .map(|&t| build_tile(&tile_dir, t))
+        .collect();
     let mut total_conn_edges = 0u64;
     for r in results {
         total_conn_edges += u64::from(r?);
@@ -441,6 +503,9 @@ pub fn build(pt: &Config) -> Result<()> {
     if total_conn_edges != 0 {
         tracing::info!("Found {total_conn_edges} connection edges");
     }
-    tracing::info!("[TIMING] src/mjolnir/transitbuilder.cc::Build took {}s", started.elapsed().as_secs());
+    tracing::info!(
+        "[TIMING] src/mjolnir/transitbuilder.cc::Build took {}s",
+        started.elapsed().as_secs()
+    );
     Ok(())
 }

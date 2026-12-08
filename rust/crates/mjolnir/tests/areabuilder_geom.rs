@@ -3,7 +3,13 @@
 use mjolnir::areabuilder::geom;
 
 fn square(x0: f64, y0: f64, s: f64) -> Vec<(f64, f64)> {
-    vec![(x0, y0), (x0 + s, y0), (x0 + s, y0 + s), (x0, y0 + s), (x0, y0)]
+    vec![
+        (x0, y0),
+        (x0 + s, y0),
+        (x0 + s, y0 + s),
+        (x0, y0 + s),
+        (x0, y0),
+    ]
 }
 
 #[test]
@@ -25,7 +31,11 @@ fn polygonize_ring_split_in_two_lines() {
 #[test]
 fn polygonize_hole_is_not_filled() {
     let polys = geom::polygonize_valid(&[square(0.0, 0.0, 10.0), square(2.0, 2.0, 2.0)]);
-    assert_eq!(polys.len(), 1, "the inner ring is a hole, not an extra polygon");
+    assert_eq!(
+        polys.len(),
+        1,
+        "the inner ring is a hole, not an extra polygon"
+    );
     assert_eq!(polys[0].holes.len(), 1);
     assert!((polys[0].area() - 96.0).abs() < 1e-9);
 }
@@ -62,6 +72,8 @@ fn densify_like_geos() {
 #[test]
 fn voronoi_of_a_square_meets_in_the_middle() {
     let edges = geom::voronoi_edges(&geom::densify(&square(0.0, 0.0, 10.0), 4.0));
-    assert!(edges.iter().any(|(a, b)| (a.0 - 5.0).abs() < 1e-9 && (a.1 - 5.0).abs() < 1e-9
-        || (b.0 - 5.0).abs() < 1e-9 && (b.1 - 5.0).abs() < 1e-9));
+    assert!(edges.iter().any(
+        |(a, b)| (a.0 - 5.0).abs() < 1e-9 && (a.1 - 5.0).abs() < 1e-9
+            || (b.0 - 5.0).abs() < 1e-9 && (b.1 - 5.0).abs() < 1e-9
+    ));
 }

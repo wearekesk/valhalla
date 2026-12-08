@@ -555,7 +555,10 @@ fn gtfs_example_write_gtfs() {
 
     let calendar_exceptions = f1_reader.get_all_calendar_dates();
     assert_eq!(calendar_exceptions.len(), 2);
-    assert_eq!(calendar_exceptions[0].exception_type, gtfs::Exception::Added); // service added
+    assert_eq!(
+        calendar_exceptions[0].exception_type,
+        gtfs::Exception::Added
+    ); // service added
     assert_eq!(
         calendar_exceptions[1].exception_type,
         gtfs::Exception::Deleted
@@ -1041,8 +1044,16 @@ fn gtfs_example_route_trip1() {
     assert_eq!(ti_json["headsign"], "hello");
     assert_eq!(ti_json["transit_stops"].as_array().unwrap().len(), 3);
     assert_eq!(ti_json["transit_stops"][0]["type"], "station");
-    assert!(ti_json["transit_stops"][0].get("arrival_date_time").is_none());
-    assert!(ti_json["transit_stops"][2].get("departure_date_time").is_none());
+    assert!(
+        ti_json["transit_stops"][0]
+            .get("arrival_date_time")
+            .is_none()
+    );
+    assert!(
+        ti_json["transit_stops"][2]
+            .get("departure_date_time")
+            .is_none()
+    );
 
     // determine the right departure datetimes, keep the timezone "+"
     let t = req_time.find('T').unwrap() + 1;

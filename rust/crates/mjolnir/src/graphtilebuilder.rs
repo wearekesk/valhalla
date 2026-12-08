@@ -18,7 +18,7 @@ use baldr::predicted_speeds::K_COEFFICIENT_COUNT;
 use baldr::sign::SignType;
 use baldr::{
     AccessRestriction, Admin, DirectedEdge, DirectedEdgeExt, GraphId, GraphTile, GraphTileHeader,
-    LaneConnectivity, Landmark, NodeInfo, NodeTransition, Sign, SignInfo, TileHierarchy,
+    Landmark, LaneConnectivity, NodeInfo, NodeTransition, Sign, SignInfo, TileHierarchy,
     TransitDeparture, TransitRoute, TransitSchedule, TransitStop, TurnLanes,
 };
 use bytes::Bytes;
@@ -70,10 +70,18 @@ pub fn write_tile_file(path: &Path, header: &mut GraphTileHeader, body: &[u8]) -
     let tile_hash = tile_data_hash(body);
     header.set_raw_checksum((u64::from(header.build_id()) << K_TILE_HASH_BITS) | tile_hash);
     if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| MjolnirError::io(parent.display().to_string(), e))?;
+        std::fs::create_dir_all(parent)
+            .map_err(|e| MjolnirError::io(parent.display().to_string(), e))?;
     }
     let mut tmp = path.as_os_str().to_owned();
-    tmp.push(format!("_{}_{:?}.tmp", std::process::id(), std::thread::current().id()).replace(['(', ')'], ""));
+    tmp.push(
+        format!(
+            "_{}_{:?}.tmp",
+            std::process::id(),
+            std::thread::current().id()
+        )
+        .replace(['(', ')'], ""),
+    );
     let tmp = PathBuf::from(tmp);
     let mut data = Vec::with_capacity(HEADER_SIZE + body.len());
     data.extend_from_slice(bytemuck::bytes_of(header));
@@ -85,24 +93,36 @@ pub fn write_tile_file(path: &Path, header: &mut GraphTileHeader, body: &[u8]) -
 
 /// Path of a tile within `tile_dir` (`GraphTile::FileSuffix`).
 pub fn tile_path(tile_dir: &Path, graphid: GraphId) -> Result<PathBuf> {
-    Ok(tile_dir.join(GraphTile::file_suffix(graphid.tile_base(), SUFFIX_NON_COMPRESSED, None)?))
+    Ok(tile_dir.join(GraphTile::file_suffix(
+        graphid.tile_base(),
+        SUFFIX_NON_COMPRESSED,
+        None,
+    )?))
 }
 
 /// Reads a tile from `tile_dir` (`.gph`, then `.gph.gz`), `None` if neither exists.
 pub fn read_tile(tile_dir: &Path, graphid: GraphId) -> Result<Option<GraphTile>> {
     // GraphTile::Create logs and gives no tile for an invalid id or level
     if !graphid.is_valid() || graphid.level() > u32::from(TileHierarchy::get_max_level()) {
-        tracing::error!("Failed to build GraphTile. Error: GraphId is invalid or its level exceeds the max level");
+        tracing::error!(
+            "Failed to build GraphTile. Error: GraphId is invalid or its level exceeds the max level"
+        );
         return Ok(None);
     }
     let path = tile_path(tile_dir, graphid)?;
     match std::fs::read(&path) {
-        Ok(data) => Ok(Some(GraphTile::new(graphid.tile_base(), Bytes::from(data))?)),
+        Ok(data) => Ok(Some(GraphTile::new(
+            graphid.tile_base(),
+            Bytes::from(data),
+        )?)),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
             let mut gz = path.into_os_string();
             gz.push(".gz");
             match std::fs::read(&gz) {
-                Ok(data) => Ok(Some(GraphTile::from_compressed(graphid.tile_base(), &data)?)),
+                Ok(data) => Ok(Some(GraphTile::from_compressed(
+                    graphid.tile_base(),
+                    &data,
+                )?)),
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
                 Err(e) => Err(MjolnirError::io(PathBuf::from(gz).display().to_string(), e)),
             }
@@ -134,7 +154,10 @@ impl BaseMemory {
     fn new(data: &[u8]) -> Self {
         let mut words = vec![0u64; data.len().div_ceil(8)];
         bytemuck::cast_slice_mut::<u64, u8>(&mut words)[..data.len()].copy_from_slice(data);
-        Self { words, len: data.len() }
+        Self {
+            words,
+            len: data.len(),
+        }
     }
     fn bytes(&self) -> &[u8] {
         &bytemuck::cast_slice::<u64, u8>(&self.words)[..self.len]
@@ -188,7 +211,11 @@ pub struct GraphTileBuilder {
 }
 
 fn edge_tuple(edgeindex: u32, nodea: GraphId, nodeb: GraphId) -> EdgeTuple {
-    if nodea < nodeb { (edgeindex, nodea, nodeb) } else { (edgeindex, nodeb, nodea) }
+    if nodea < nodeb {
+        (edgeindex, nodea, nodeb)
+    } else {
+        (edgeindex, nodeb, nodea)
+    }
 }
 
 fn deserialize_restrictions(bytes: &[u8]) -> Vec<ComplexRestrictionBuilder> {
@@ -328,14 +355,20 @@ impl GraphTileBuilder {
         self.schedule_builder = t.transit_schedules().to_vec();
         for s in t.signs() {
             insert(off(s.text_offset()), &mut name_info);
-            self.signs_builder
-                .push(Sign::new(s.index(), s.sign_type(), s.is_route_num_type(), s.tagged(), s.text_offset()));
+            self.signs_builder.push(Sign::new(
+                s.index(),
+                s.sign_type(),
+                s.is_route_num_type(),
+                s.tagged(),
+                s.text_offset(),
+            ));
         }
         for tl in t.turnlanes() {
             if serialize_turn_lanes {
                 insert(off(tl.text_offset()), &mut name_info);
             }
-            self.turnlanes_builder.push(TurnLanes::new(tl.edgeindex(), tl.text_offset()));
+            self.turnlanes_builder
+                .push(TurnLanes::new(tl.edgeindex(), tl.text_offset()));
         }
         for a in t.admins() {
             self.admins_builder.push(*a);
@@ -356,7 +389,9 @@ impl GraphTileBuilder {
                     t.header().graphid().tileid(),
                     self.edge_info_offset
                 );
-                return Err(MjolnirError::Runtime("EdgeInfo offsets incorrect when reading GraphTile".into()));
+                return Err(MjolnirError::Runtime(
+                    "EdgeInfo offsets incorrect when reading GraphTile".into(),
+                ));
             }
             let record = t
                 .edgeinfo_bytes()
@@ -379,7 +414,8 @@ impl GraphTileBuilder {
             }
             self.edge_info_offset += eib.size_of();
             self.edgeinfo_list.push(eib);
-            self.edgeinfo_offset_map.insert(offset, self.edgeinfo_list.len() - 1);
+            self.edgeinfo_offset_map
+                .insert(offset, self.edgeinfo_list.len() - 1);
         }
 
         let textlist = t.textlist();
@@ -398,15 +434,19 @@ impl GraphTileBuilder {
                 .ok_or_else(|| out_of_bounds("text list entry out of bounds"))?
                 .to_vec();
             self.text_list_offset += text.len() as u32 + 1;
-            self.text_offset_map.entry(text.clone()).or_insert(ni.name_offset());
+            self.text_offset_map
+                .entry(text.clone())
+                .or_insert(ni.name_offset());
             self.textlistbuilder.push(text);
         }
 
         self.lane_connectivity_builder = t.lane_connectivity().to_vec();
         self.lane_connectivity_offset =
             (self.lane_connectivity_builder.len() * std::mem::size_of::<LaneConnectivity>()) as u32;
-        self.complex_restriction_forward_builder = deserialize_restrictions(t.complex_restriction_bytes(true));
-        self.complex_restriction_reverse_builder = deserialize_restrictions(t.complex_restriction_bytes(false));
+        self.complex_restriction_forward_builder =
+            deserialize_restrictions(t.complex_restriction_bytes(true));
+        self.complex_restriction_reverse_builder =
+            deserialize_restrictions(t.complex_restriction_bytes(false));
         Ok(())
     }
 
@@ -460,14 +500,26 @@ impl GraphTileBuilder {
         }
 
         h.set_access_restriction_count(self.access_restriction_builder.len() as u32);
-        crate::cxx::sort_by(&mut self.access_restriction_builder, AccessRestriction::cpp_cmp);
+        crate::cxx::sort_by(
+            &mut self.access_restriction_builder,
+            AccessRestriction::cpp_cmp,
+        );
         out.extend_from_slice(bytemuck::cast_slice(&self.access_restriction_builder));
 
         h.set_departurecount(self.departure_builder.len() as u32)?;
         // TransitDeparture::operator<: line id, type, departure time, trip id
         crate::cxx::sort_by_less(&mut self.departure_builder, |a, b| {
-            (a.lineid(), a.departure_type(), a.departure_time(), a.tripid())
-                < (b.lineid(), b.departure_type(), b.departure_time(), b.tripid())
+            (
+                a.lineid(),
+                a.departure_type(),
+                a.departure_time(),
+                a.tripid(),
+            ) < (
+                b.lineid(),
+                b.departure_type(),
+                b.departure_time(),
+                b.tripid(),
+            )
         });
         out.extend_from_slice(bytemuck::cast_slice(&self.departure_builder));
         h.set_stopcount(self.stop_builder.len() as u32)?;
@@ -478,8 +530,7 @@ impl GraphTileBuilder {
         out.extend_from_slice(bytemuck::cast_slice(&self.schedule_builder));
         h.set_transfercount(0)?;
 
-        self.signs_builder
-            .sort_by(Sign::cpp_cmp);
+        self.signs_builder.sort_by(Sign::cpp_cmp);
         h.set_signcount(self.signs_builder.len() as u32);
         out.extend_from_slice(bytemuck::cast_slice(&self.signs_builder));
 
@@ -495,7 +546,9 @@ impl GraphTileBuilder {
             cr.write_to(&mut out);
             forward_size += cr.size_of() as u32;
         }
-        h.set_complex_restriction_reverse_offset(h.complex_restriction_forward_offset() + forward_size);
+        h.set_complex_restriction_reverse_offset(
+            h.complex_restriction_forward_offset() + forward_size,
+        );
         let mut reverse_size = 0u32;
         for cr in &self.complex_restriction_reverse_builder {
             cr.write_to(&mut out);
@@ -517,12 +570,15 @@ impl GraphTileBuilder {
         let padding = (8 - out.len() % 8) % 8;
         out.extend(std::iter::repeat_n(0u8, padding));
 
-        h.set_lane_connectivity_offset(h.textlist_offset() + self.text_list_offset + padding as u32);
+        h.set_lane_connectivity_offset(
+            h.textlist_offset() + self.text_list_offset + padding as u32,
+        );
         crate::cxx::sort_by_less(&mut self.lane_connectivity_builder, |a, b| a.to() < b.to());
         out.extend_from_slice(bytemuck::cast_slice(&self.lane_connectivity_builder));
         h.set_end_offset(
             h.lane_connectivity_offset()
-                + (self.lane_connectivity_builder.len() * std::mem::size_of::<LaneConnectivity>()) as u32,
+                + (self.lane_connectivity_builder.len() * std::mem::size_of::<LaneConnectivity>())
+                    as u32,
         );
         let curr = (out.len() + HEADER_SIZE) as u32;
         if h.end_offset() != curr {
@@ -541,10 +597,14 @@ impl GraphTileBuilder {
 
     /// `Update(nodes, directededges)`: rewrites nodes and edges, keeping the rest of the tile.
     pub fn update(&mut self, nodes: &[NodeInfo], directededges: &[DirectedEdge]) -> Result<()> {
-        let header = *self.header().ok_or_else(|| out_of_bounds("GraphTileBuilder::Update - no tile"))?;
+        let header = *self
+            .header()
+            .ok_or_else(|| out_of_bounds("GraphTileBuilder::Update - no tile"))?;
         let path = tile_path(&self.tile_dir, header.graphid())?;
         if nodes.len() != header.nodecount() as usize {
-            return Err(MjolnirError::Runtime("GraphTileBuilder::Update - node count has changed".into()));
+            return Err(MjolnirError::Runtime(
+                "GraphTileBuilder::Update - node count has changed".into(),
+            ));
         }
         if directededges.len() != header.directededgecount() as usize {
             return Err(MjolnirError::Runtime(
@@ -609,7 +669,12 @@ impl GraphTileBuilder {
     }
 
     /// `AddSigns(idx, signs, linguistics)`.
-    pub fn add_signs_with_linguistics(&mut self, idx: u32, signs: &[SignInfo], linguistics: &[Vec<u8>]) {
+    pub fn add_signs_with_linguistics(
+        &mut self,
+        idx: u32,
+        signs: &[SignInfo],
+        linguistics: &[Vec<u8>],
+    ) {
         let process_linguistic_header = |start: u32, count: u32, index: usize| -> Vec<u8> {
             let mut updated = Vec::new();
             let mut x = start;
@@ -624,7 +689,10 @@ impl GraphTileBuilder {
                     if usize::from(header.name_index()) == index {
                         updated.extend_from_slice(&header.stored_bytes());
                         let text_start = (p + hlen).min(l.len());
-                        let text_end = l[text_start..].iter().position(|&c| c == 0).map_or(l.len(), |e| text_start + e);
+                        let text_end = l[text_start..]
+                            .iter()
+                            .position(|&c| c == 0)
+                            .map_or(l.len(), |e| text_start + e);
                         updated.extend_from_slice(&l[text_start..text_end]);
                     }
                     p += usize::from(header.length()) + hlen;
@@ -638,15 +706,27 @@ impl GraphTileBuilder {
                 continue;
             }
             let offset = self.add_name(sign.text().as_bytes());
-            self.signs_builder
-                .push(Sign::new(idx, sign.type_(), sign.is_route_num(), sign.is_tagged(), offset));
+            self.signs_builder.push(Sign::new(
+                idx,
+                sign.type_(),
+                sign.is_route_num(),
+                sign.is_tagged(),
+                offset,
+            ));
             if sign.has_linguistic() {
-                let on_node = sign.type_() == SignType::JunctionName || sign.type_() == SignType::TollName;
-                let count = (sign.linguistic_start_index() + sign.linguistic_count()).wrapping_sub(1);
+                let on_node =
+                    sign.type_() == SignType::JunctionName || sign.type_() == SignType::TollName;
+                let count =
+                    (sign.linguistic_start_index() + sign.linguistic_count()).wrapping_sub(1);
                 let text = process_linguistic_header(sign.linguistic_start_index(), count, i);
                 let sign_offset = self.add_name(&text);
-                self.signs_builder
-                    .push(Sign::new(idx, SignType::Linguistic, on_node, true, sign_offset));
+                self.signs_builder.push(Sign::new(
+                    idx,
+                    SignType::Linguistic,
+                    on_node,
+                    true,
+                    sign_offset,
+                ));
             }
         }
     }
@@ -656,8 +736,13 @@ impl GraphTileBuilder {
         for sign in signs {
             if !sign.text().is_empty() {
                 let offset = self.add_name(sign.text().as_bytes());
-                self.signs_builder
-                    .push(Sign::new(idx, sign.type_(), sign.is_route_num(), sign.is_tagged(), offset));
+                self.signs_builder.push(Sign::new(
+                    idx,
+                    sign.type_(),
+                    sign.is_route_num(),
+                    sign.is_tagged(),
+                    offset,
+                ));
             }
         }
     }
@@ -668,14 +753,20 @@ impl GraphTileBuilder {
         for sign in signs {
             if !sign.text.is_empty() {
                 let offset = self.add_name(&sign.text);
-                self.signs_builder
-                    .push(Sign::new(idx, sign.sign_type, sign.is_route_num, sign.tagged, offset));
+                self.signs_builder.push(Sign::new(
+                    idx,
+                    sign.sign_type,
+                    sign.is_route_num,
+                    sign.tagged,
+                    offset,
+                ));
             }
         }
     }
 
     pub fn add_lane_connectivity(&mut self, lc: Vec<LaneConnectivity>) {
-        self.lane_connectivity_offset += (std::mem::size_of::<LaneConnectivity>() * lc.len()) as u32;
+        self.lane_connectivity_offset +=
+            (std::mem::size_of::<LaneConnectivity>() * lc.len()) as u32;
         self.lane_connectivity_builder.extend(lc);
     }
 
@@ -702,7 +793,9 @@ impl GraphTileBuilder {
 
     /// `HasEdgeInfo`: the offset of an already added edge info for this edge tuple.
     pub fn has_edge_info(&self, edgeindex: u32, nodea: GraphId, nodeb: GraphId) -> Option<u32> {
-        self.edge_offset_map.get(&edge_tuple(edgeindex, nodea, nodeb)).map(|&o| o as u32)
+        self.edge_offset_map
+            .get(&edge_tuple(edgeindex, nodea, nodeb))
+            .map(|&o| o as u32)
     }
 
     /// `ProcessTaggedValues`: adds the linguistic tagged value of the edge names.
@@ -783,8 +876,19 @@ impl GraphTileBuilder {
         diff_names: bool,
     ) -> (u32, bool) {
         self.add_edge_info_impl(
-            edgeindex, nodea, nodeb, wayid, elev, bn, spd, ShapeArg::Points(lls), names, tagged_values,
-            linguistics, types, diff_names,
+            edgeindex,
+            nodea,
+            nodeb,
+            wayid,
+            elev,
+            bn,
+            spd,
+            ShapeArg::Points(lls),
+            names,
+            tagged_values,
+            linguistics,
+            types,
+            diff_names,
         )
     }
 
@@ -807,8 +911,19 @@ impl GraphTileBuilder {
         diff_names: bool,
     ) -> (u32, bool) {
         self.add_edge_info_impl(
-            edgeindex, nodea, nodeb, wayid, elev, bn, spd, ShapeArg::Encoded(llstr), names, tagged_values,
-            linguistics, types, diff_names,
+            edgeindex,
+            nodea,
+            nodeb,
+            wayid,
+            elev,
+            bn,
+            spd,
+            ShapeArg::Encoded(llstr),
+            names,
+            tagged_values,
+            linguistics,
+            types,
+            diff_names,
         )
     }
 
@@ -846,7 +961,9 @@ impl GraphTileBuilder {
         let list = self.add_names_to_list(edgeindex, names, tagged_values, linguistics, types);
         ei.set_name_info_list(list);
         // std::unordered_map::emplace does not overwrite
-        self.edge_offset_map.entry(key).or_insert(self.edge_info_offset);
+        self.edge_offset_map
+            .entry(key)
+            .or_insert(self.edge_info_offset);
         let current = self.edge_info_offset as u32;
         self.edge_info_offset += ei.size_of();
         self.edgeinfo_list.push(ei);
@@ -861,7 +978,12 @@ impl GraphTileBuilder {
     }
 
     /// `set_elevation(offset, mean, encoded)`: returns the new size of the edge info (0 if unknown).
-    pub fn set_elevation(&mut self, offset: u32, mean_elevation: f32, encoded_elevation: Vec<i8>) -> u32 {
+    pub fn set_elevation(
+        &mut self,
+        offset: u32,
+        mean_elevation: f32,
+        encoded_elevation: Vec<i8>,
+    ) -> u32 {
         let Some(&idx) = self.edgeinfo_offset_map.get(&offset) else {
             tracing::error!("set_elevation - could not find the EdgeInfo index given the offset");
             return 0;
@@ -906,15 +1028,27 @@ impl GraphTileBuilder {
     }
 
     /// `AddAdmin`: index of the admin record (added if new).
-    pub fn add_admin(&mut self, country_name: &str, state_name: &str, country_iso: &str, state_iso: &str) -> u32 {
+    pub fn add_admin(
+        &mut self,
+        country_name: &str,
+        state_name: &str,
+        country_iso: &str,
+        state_iso: &str,
+    ) -> u32 {
         let key = format!("{country_iso}{state_iso}{state_name}");
         if let Some(&i) = self.admin_info_offset_map.get(&key) {
             return i as u32;
         }
         let country_offset = self.add_name(country_name.as_bytes());
         let state_offset = self.add_name(state_name.as_bytes());
-        self.admins_builder.push(Admin::new(country_offset, state_offset, country_iso, state_iso));
-        self.admin_info_offset_map.insert(key, self.admins_builder.len() - 1);
+        self.admins_builder.push(Admin::new(
+            country_offset,
+            state_offset,
+            country_iso,
+            state_iso,
+        ));
+        self.admin_info_offset_map
+            .insert(key, self.admins_builder.len() - 1);
         (self.admins_builder.len() - 1) as u32
     }
 
@@ -935,20 +1069,26 @@ impl GraphTileBuilder {
             let s = self.layout.nodes;
             return Ok(self.base_pod_mut(s, idx));
         }
-        Err(out_of_bounds("GraphTileBuilder NodeInfo index out of bounds"))
+        Err(out_of_bounds(
+            "GraphTileBuilder NodeInfo index out of bounds",
+        ))
     }
     /// Read-only view of `node(idx)` including in-place edits.
     pub fn base_node(&self, idx: usize) -> Result<&NodeInfo> {
         if idx < self.base_nodecount() {
             return Ok(self.base_pod(self.layout.nodes, idx));
         }
-        Err(out_of_bounds("GraphTileBuilder NodeInfo index out of bounds"))
+        Err(out_of_bounds(
+            "GraphTileBuilder NodeInfo index out of bounds",
+        ))
     }
     pub fn node_builder(&mut self, idx: usize) -> Result<&mut NodeInfo> {
         if idx < self.base_nodecount() {
             return Ok(&mut self.nodes_builder[idx]);
         }
-        Err(out_of_bounds("GraphTileBuilder NodeInfo index out of bounds"))
+        Err(out_of_bounds(
+            "GraphTileBuilder NodeInfo index out of bounds",
+        ))
     }
     /// `directededge(idx)`: mutable directed edge of the existing tile data.
     pub fn directededge(&mut self, idx: usize) -> Result<&mut DirectedEdge> {
@@ -965,7 +1105,11 @@ impl GraphTileBuilder {
         Err(out_of_bounds("GraphTile DirectedEdge id out of bounds"))
     }
     pub fn directededge_ext(&mut self, idx: usize) -> Result<&mut DirectedEdgeExt> {
-        if idx < self.base_edgecount() && self.header().is_some_and(GraphTileHeader::has_ext_directededge) {
+        if idx < self.base_edgecount()
+            && self
+                .header()
+                .is_some_and(GraphTileHeader::has_ext_directededge)
+        {
             let s = self.layout.ext_edges;
             return Ok(self.base_pod_mut(s, idx));
         }
@@ -991,30 +1135,46 @@ impl GraphTileBuilder {
         Err(out_of_bounds("GraphTile DirectedEdgeExt id out of bounds"))
     }
     pub fn accessrestriction(&mut self, idx: usize) -> Result<&mut AccessRestriction> {
-        if idx < self.header().map_or(0, |h| h.access_restriction_count() as usize) {
+        if idx
+            < self
+                .header()
+                .map_or(0, |h| h.access_restriction_count() as usize)
+        {
             let s = self.layout.access;
             return Ok(self.base_pod_mut(s, idx));
         }
-        Err(out_of_bounds("GraphTileBuilder access restriction index is out of bounds"))
+        Err(out_of_bounds(
+            "GraphTileBuilder access restriction index is out of bounds",
+        ))
     }
     pub fn accessrestriction_builder(&mut self, idx: usize) -> Result<&mut AccessRestriction> {
-        if idx < self.header().map_or(0, |h| h.access_restriction_count() as usize) {
+        if idx
+            < self
+                .header()
+                .map_or(0, |h| h.access_restriction_count() as usize)
+        {
             return Ok(&mut self.access_restriction_builder[idx]);
         }
-        Err(out_of_bounds("GraphTileBuilder access restriction index is out of bounds"))
+        Err(out_of_bounds(
+            "GraphTileBuilder access restriction index is out of bounds",
+        ))
     }
     pub fn sign(&mut self, idx: usize) -> Result<&mut Sign> {
         if idx < self.header().map_or(0, |h| h.signcount() as usize) {
             let s = self.layout.signs;
             return Ok(self.base_pod_mut(s, idx));
         }
-        Err(out_of_bounds("GraphTileBuilder sign index is out of bounds"))
+        Err(out_of_bounds(
+            "GraphTileBuilder sign index is out of bounds",
+        ))
     }
     pub fn sign_builder(&mut self, idx: usize) -> Result<&mut Sign> {
         if idx < self.header().map_or(0, |h| h.signcount() as usize) {
             return Ok(&mut self.signs_builder[idx]);
         }
-        Err(out_of_bounds("GraphTileBuilder sign index is out of bounds"))
+        Err(out_of_bounds(
+            "GraphTileBuilder sign index is out of bounds",
+        ))
     }
     /// `turnlane_builder(idx)`: like C++, this is the turn lane of the existing tile data.
     pub fn turnlane_builder(&mut self, idx: usize) -> Result<&mut TurnLanes> {
@@ -1022,7 +1182,9 @@ impl GraphTileBuilder {
             let s = self.layout.turnlanes;
             return Ok(self.base_pod_mut(s, idx));
         }
-        Err(out_of_bounds("GraphTileBuilder turn lane index is out of bounds"))
+        Err(out_of_bounds(
+            "GraphTileBuilder turn lane index is out of bounds",
+        ))
     }
     pub fn admins_builder(&self, idx: usize) -> Result<&Admin> {
         self.admins_builder
@@ -1055,11 +1217,15 @@ impl GraphTileBuilder {
         predicted_count_hint: usize,
     ) -> Result<()> {
         if idx as usize >= self.base_edgecount() {
-            return Err(out_of_bounds("GraphTileBuilder AddPredictedSpeed index is out of bounds"));
+            return Err(out_of_bounds(
+                "GraphTileBuilder AddPredictedSpeed index is out of bounds",
+            ));
         }
         if self.speed_profile_offset_builder.is_empty() {
-            self.speed_profile_offset_builder.resize(self.base_edgecount(), 0);
-            self.speed_profile_builder.reserve(predicted_count_hint * K_COEFFICIENT_COUNT as usize);
+            self.speed_profile_offset_builder
+                .resize(self.base_edgecount(), 0);
+            self.speed_profile_builder
+                .reserve(predicted_count_hint * K_COEFFICIENT_COUNT as usize);
         }
         if let Some(&o) = self.speed_profile_index.get(coefficients) {
             self.speed_profile_offset_builder[idx as usize] = o;
@@ -1074,7 +1240,9 @@ impl GraphTileBuilder {
 
     /// `UpdatePredictedSpeeds`: rewrites the edges and appends the speed profiles.
     pub fn update_predicted_speeds(&mut self, directededges: &[DirectedEdge]) -> Result<()> {
-        let header = *self.header().ok_or_else(|| out_of_bounds("UpdatePredictedSpeeds - no tile"))?;
+        let header = *self
+            .header()
+            .ok_or_else(|| out_of_bounds("UpdatePredictedSpeeds - no tile"))?;
         let path = tile_path(&self.tile_dir, self.header_builder.graphid())?;
         let offset = header.end_offset();
         self.header_builder.set_end_offset(
@@ -1083,8 +1251,9 @@ impl GraphTileBuilder {
                 + (self.speed_profile_builder.len() * 2) as u32,
         );
         self.header_builder.set_predictedspeeds_offset(offset);
-        self.header_builder
-            .set_predictedspeeds_count((self.speed_profile_builder.len() / K_COEFFICIENT_COUNT as usize) as u32);
+        self.header_builder.set_predictedspeeds_count(
+            (self.speed_profile_builder.len() / K_COEFFICIENT_COUNT as usize) as u32,
+        );
         if directededges.len() != header.directededgecount() as usize {
             return Err(MjolnirError::Runtime(
                 "GraphTileBuilder::Update - directed edge count has changed".into(),
@@ -1109,10 +1278,12 @@ impl GraphTileBuilder {
         }
         if self.header_builder.directededgecount() <= edge_id.id() {
             return Err(MjolnirError::Runtime(
-                "Given edge doesn't exist: edge id is larger than total edge size in this tile".into(),
+                "Given edge doesn't exist: edge id is larger than total edge size in this tile"
+                    .into(),
             ));
         }
-        let original_offset = self.directededges_builder[edge_id.id() as usize].edgeinfo_offset() as u32;
+        let original_offset =
+            self.directededges_builder[edge_id.id() as usize].edgeinfo_offset() as u32;
         let Some(&eib) = self.edgeinfo_offset_map.get(&original_offset) else {
             return Err(MjolnirError::Runtime(format!(
                 "Couldn't find edge info for the given edge: {edge_id}"
@@ -1136,13 +1307,23 @@ impl GraphTileBuilder {
         self.edgeinfo_offset_map = self
             .edgeinfo_offset_map
             .iter()
-            .map(|(&k, &v)| if k > original_offset { (k + shift, v) } else { (k, v) })
+            .map(|(&k, &v)| {
+                if k > original_offset {
+                    (k + shift, v)
+                } else {
+                    (k, v)
+                }
+            })
             .collect();
         Ok(())
     }
 
     /// `BinEdges`: this tile's bins and the bins of its edges in other tiles (tweeners).
-    pub fn bin_edges(tile: &GraphTile, tweeners: &mut Tweeners, build_bounding_circles: bool) -> Result<Bins> {
+    pub fn bin_edges(
+        tile: &GraphTile,
+        tweeners: &mut Tweeners,
+        build_bounding_circles: bool,
+    ) -> Result<Bins> {
         let mut bins = empty_bins();
         let levels = TileHierarchy::levels();
         let max_level = u32::from(levels.last().map_or(2, |l| l.level));
@@ -1157,7 +1338,10 @@ impl GraphTileBuilder {
         for (i, edge) in tile.directed_edges().iter().enumerate() {
             let edge_id = GraphId::new(tile_id.tileid(), tile_id.level(), i as u32);
             let u = edge.use_type();
-            if u == Use::TransitConnection || u == Use::PlatformConnection || u == Use::EgressConnection {
+            if u == Use::TransitConnection
+                || u == Use::PlatformConnection
+                || u == Use::EgressConnection
+            {
                 continue;
             }
             let info = tile.edgeinfo(edge)?;
@@ -1199,7 +1383,10 @@ impl GraphTileBuilder {
                         let sub = tiles.subdivision_size();
                         let lat_offset = f32::from(bin / K_BINS_DIM as u16) * sub + sub / 2.0;
                         let lng_offset = f32::from(bin % K_BINS_DIM as u16) * sub + sub / 2.0;
-                        let center = PointLL::new(minx + f64::from(lng_offset), miny + f64::from(lat_offset));
+                        let center = PointLL::new(
+                            minx + f64::from(lng_offset),
+                            miny + f64::from(lat_offset),
+                        );
                         let approx = DistanceApproximator::<f64>::new(&center);
                         if let Some((c, r)) = bounding_circle {
                             circle = DiscretizedBoundingCircle::new(&approx, center, c, r);
@@ -1213,14 +1400,23 @@ impl GraphTileBuilder {
     }
 
     /// `AddBins`: appends `more_bins` to the tile's bins and rewrites it.
-    pub fn add_bins(tile_dir: &Path, tile: &GraphTile, more_bins: &Bins, build_bounding_circles: bool) -> Result<()> {
+    pub fn add_bins(
+        tile_dir: &Path,
+        tile: &GraphTile,
+        more_bins: &Bins,
+        build_bounding_circles: bool,
+    ) -> Result<()> {
         let mut bins: Vec<Vec<GraphId>> = Vec::with_capacity(K_BIN_COUNT);
         let mut circles: Vec<Vec<DiscretizedBoundingCircle>> = Vec::with_capacity(K_BIN_COUNT);
         let mut shift = 0u32;
         let mut added_bounding_circles = false;
         for (i, more) in more_bins.iter().enumerate() {
             let mut b = tile.get_bin(i)?.to_vec();
-            let mut c = if build_bounding_circles { tile.get_bounding_circles(i)?.to_vec() } else { Vec::new() };
+            let mut c = if build_bounding_circles {
+                tile.get_bounding_circles(i)?.to_vec()
+            } else {
+                Vec::new()
+            };
             for (id, circle) in more {
                 b.push(*id);
                 if build_bounding_circles {
@@ -1241,8 +1437,12 @@ impl GraphTileBuilder {
         let old = *tile.header();
         let mut header = old;
         header.set_edge_bin_offsets(&offsets);
-        header.set_complex_restriction_forward_offset(header.complex_restriction_forward_offset() + shift);
-        header.set_complex_restriction_reverse_offset(header.complex_restriction_reverse_offset() + shift);
+        header.set_complex_restriction_forward_offset(
+            header.complex_restriction_forward_offset() + shift,
+        );
+        header.set_complex_restriction_reverse_offset(
+            header.complex_restriction_reverse_offset() + shift,
+        );
         header.set_edgeinfo_offset(header.edgeinfo_offset() + shift);
         header.set_textlist_offset(header.textlist_offset() + shift);
         header.set_lane_connectivity_offset(header.lane_connectivity_offset() + shift);
@@ -1256,7 +1456,11 @@ impl GraphTileBuilder {
         for b in &bins {
             out.extend_from_slice(bytemuck::cast_slice(b));
         }
-        header.set_bounding_circle_offset(if added_bounding_circles { (HEADER_SIZE + out.len()) as u32 } else { 0 });
+        header.set_bounding_circle_offset(if added_bounding_circles {
+            (HEADER_SIZE + out.len()) as u32
+        } else {
+            0
+        });
         for c in &circles {
             out.extend_from_slice(bytemuck::cast_slice(c));
         }
@@ -1273,7 +1477,10 @@ impl GraphTileBuilder {
         header.set_end_offset(header.end_offset() + padding as u32);
         let curr = (out.len() + HEADER_SIZE) as u32;
         if header.end_offset() != curr {
-            tracing::error!("Mismatch in end offset {} vs in_mem stream {curr}", header.end_offset());
+            tracing::error!(
+                "Mismatch in end offset {} vs in_mem stream {curr}",
+                header.end_offset()
+            );
         }
         write_tile_file(&tile_path(tile_dir, header.graphid())?, &mut header, &out)
     }

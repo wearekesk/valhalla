@@ -23,9 +23,15 @@ struct Args {
 fn main() -> ExitCode {
     let args = Args::parse();
     let help = Args::command().render_help().to_string();
-    cli::run(PROGRAM, &help, &args.common, Some(&args.concurrency), |config| {
-        mjolnir::statistics::build_statistics(&config, std::path::Path::new("."))
-            .map(|_| ())
-            .map_err(|e| e.to_string())
-    })
+    cli::run(
+        PROGRAM,
+        &help,
+        &args.common,
+        Some(&args.concurrency),
+        |config| {
+            mjolnir::statistics::build_statistics(&config, std::path::Path::new("."))
+                .map(|_| ())
+                .map_err(|e| e.to_string())
+        },
+    )
 }

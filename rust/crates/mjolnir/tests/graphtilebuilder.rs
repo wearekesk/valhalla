@@ -1,5 +1,11 @@
 //! Port of `test/graphtilebuilder.cc`, plus a byte round trip of the committed C++ tiles.
-#![allow(clippy::cast_possible_truncation, clippy::cast_precision_loss, clippy::cast_sign_loss, clippy::cast_lossless, clippy::items_after_statements)]
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    clippy::cast_sign_loss,
+    clippy::cast_lossless,
+    clippy::items_after_statements
+)]
 
 use std::path::{Path, PathBuf};
 
@@ -103,13 +109,25 @@ fn load(dir: &Path, id: GraphId) -> GraphTile {
     read_tile(dir, id).unwrap().expect("tile exists")
 }
 
-fn assert_tile_equalish(a: &GraphTile, b: &GraphTile, difference: usize, bins: &Bins, bounding_circles: bool) {
+fn assert_tile_equalish(
+    a: &GraphTile,
+    b: &GraphTile,
+    difference: usize,
+    bins: &Bins,
+    bounding_circles: bool,
+) {
     let padded = !difference.is_multiple_of(8);
     let (ah, bh) = (a.header(), b.header());
-    assert_eq!(ah.end_offset() as usize + difference + if padded { 4 } else { 0 }, bh.end_offset() as usize);
+    assert_eq!(
+        ah.end_offset() as usize + difference + if padded { 4 } else { 0 },
+        bh.end_offset() as usize
+    );
     let hs = std::mem::size_of::<GraphTileHeader>();
     let first_chunk = b.edge_bins().as_ptr() as usize - b.bytes().as_ptr() as usize - hs;
-    assert_eq!(&a.bytes()[hs..hs + first_chunk], &b.bytes()[hs..hs + first_chunk]);
+    assert_eq!(
+        &a.bytes()[hs..hs + first_chunk],
+        &b.bytes()[hs..hs + first_chunk]
+    );
     let n = (ah.end_offset() - ah.edgeinfo_offset()) as usize;
     assert_eq!(
         &a.bytes()[ah.edgeinfo_offset() as usize..][..n],
@@ -118,8 +136,14 @@ fn assert_tile_equalish(a: &GraphTile, b: &GraphTile, difference: usize, bins: &
     let d = difference as u32;
     assert_eq!(ah.access_restriction_count(), bh.access_restriction_count());
     assert_eq!(ah.admincount(), bh.admincount());
-    assert_eq!(ah.complex_restriction_forward_offset() + d, bh.complex_restriction_forward_offset());
-    assert_eq!(ah.complex_restriction_reverse_offset() + d, bh.complex_restriction_reverse_offset());
+    assert_eq!(
+        ah.complex_restriction_forward_offset() + d,
+        bh.complex_restriction_forward_offset()
+    );
+    assert_eq!(
+        ah.complex_restriction_reverse_offset() + d,
+        bh.complex_restriction_reverse_offset()
+    );
     assert_eq!(ah.density(), bh.density());
     assert_eq!(ah.departurecount(), bh.departurecount());
     assert_eq!(ah.directededgecount(), bh.directededgecount());
@@ -151,7 +175,11 @@ fn assert_tile_equalish(a: &GraphTile, b: &GraphTile, difference: usize, bins: &
         for (j, (id, circle)) in more.iter().enumerate() {
             assert_eq!(bin[j + offset], *id);
             if bounding_circles {
-                assert_eq!(circles[j + offset], *circle, "Bounding circle mismatch at bin {i}, circle {j}");
+                assert_eq!(
+                    circles[j + offset],
+                    *circle,
+                    "Bounding circle mismatch at bin {i}, circle {j}"
+                );
             }
         }
     }
@@ -180,23 +208,47 @@ fn add_bin_test(build_bounding_circles: bool) {
         );
 
         for bin in &mut bins {
-            bin.push((GraphId::new(tileid, 2, 0), DiscretizedBoundingCircle::default()));
+            bin.push((
+                GraphId::new(tileid, 2, 0),
+                DiscretizedBoundingCircle::default(),
+            ));
         }
         GraphTileBuilder::add_bins(bin_dir, &t, &bins, build_bounding_circles).unwrap();
         let per = 8 + if build_bounding_circles { 4 } else { 0 };
         let mut increase = K_BIN_COUNT * per;
-        assert_tile_equalish(&t, &load(bin_dir, id), increase, &bins, build_bounding_circles);
+        assert_tile_equalish(
+            &t,
+            &load(bin_dir, id),
+            increase,
+            &bins,
+            build_bounding_circles,
+        );
 
         for bin in &mut bins {
-            bin.push((GraphId::new(tileid, 2, 1), DiscretizedBoundingCircle::default()));
+            bin.push((
+                GraphId::new(tileid, 2, 1),
+                DiscretizedBoundingCircle::default(),
+            ));
         }
         GraphTileBuilder::add_bins(bin_dir, &t, &bins, build_bounding_circles).unwrap();
         increase += K_BIN_COUNT * per;
-        assert_tile_equalish(&t, &load(bin_dir, id), increase, &bins, build_bounding_circles);
+        assert_tile_equalish(
+            &t,
+            &load(bin_dir, id),
+            increase,
+            &bins,
+            build_bounding_circles,
+        );
 
         let t2 = load(bin_dir, id);
         GraphTileBuilder::add_bins(bin_dir, &t2, &bins, build_bounding_circles).unwrap();
-        assert_tile_equalish(&t2, &load(bin_dir, id), increase, &bins, build_bounding_circles);
+        assert_tile_equalish(
+            &t2,
+            &load(bin_dir, id),
+            increase,
+            &bins,
+            build_bounding_circles,
+        );
     }
 }
 
@@ -208,7 +260,11 @@ fn add_bin_test_test_add_bins() {
     }
 }
 
-fn base_tile_with_edges(dir: &Path, count: u32, names: impl Fn(u32) -> (u64, f32, u32, u32, Vec<PointLL>, String)) {
+fn base_tile_with_edges(
+    dir: &Path,
+    count: u32,
+    names: impl Fn(u32) -> (u64, f32, u32, u32, Vec<PointLL>, String),
+) {
     let mut b = GraphTileBuilder::new(dir, GraphId::new(0, 2, 0), false, true).unwrap();
     for i in 0..count {
         b.directededges().push(DirectedEdge::default());
@@ -257,7 +313,10 @@ fn graph_tile_builder_test_duplicate_predicted_speeds() {
     b.update_predicted_speeds(&edges).unwrap();
 
     let t = load(dir.path(), GraphId::new(0, 2, 0));
-    let ps = baldr::predicted_speeds::PredictedSpeeds::new(t.predicted_speed_offsets(), t.predicted_speed_profiles());
+    let ps = baldr::predicted_speeds::PredictedSpeeds::new(
+        t.predicted_speed_offsets(),
+        t.predicted_speed_profiles(),
+    );
     assert!((ps.speed(0, 0) - 20.0).abs() < 0.1);
     assert!((ps.speed(1, 0) - 30.0).abs() < 0.1);
     assert!((ps.speed(2, 0) - 30.0).abs() < 0.1);
@@ -277,7 +336,10 @@ fn graph_tile_builder_test_duplicate_predicted_speed_small_hint() {
             100.0,
             i,
             60,
-            vec![PointLL::new(0.0, f64::from(i as f32)), PointLL::new(1.0, f64::from(i as f32))],
+            vec![
+                PointLL::new(0.0, f64::from(i as f32)),
+                PointLL::new(1.0, f64::from(i as f32)),
+            ],
             format!("edge_{i}"),
         )
     });
@@ -286,16 +348,23 @@ fn graph_tile_builder_test_duplicate_predicted_speed_small_hint() {
         .map(|i| compress_speed_buckets(&vec![10.0 + i as f32; K_BUCKETS_PER_WEEK as usize]))
         .collect();
     for i in 0..EDGE_COUNT {
-        b.add_predicted_speed(i, &profiles[(i % UNIQUE) as usize], 1).unwrap();
+        b.add_predicted_speed(i, &profiles[(i % UNIQUE) as usize], 1)
+            .unwrap();
     }
     assert_eq!(b.speed_profile_count(), UNIQUE as usize);
     let edges = b.directededges().clone();
     b.update_predicted_speeds(&edges).unwrap();
     let t = load(dir.path(), GraphId::new(0, 2, 0));
-    let ps = baldr::predicted_speeds::PredictedSpeeds::new(t.predicted_speed_offsets(), t.predicted_speed_profiles());
+    let ps = baldr::predicted_speeds::PredictedSpeeds::new(
+        t.predicted_speed_offsets(),
+        t.predicted_speed_profiles(),
+    );
     for i in 0..EDGE_COUNT {
         let expected = 10.0 + (i % UNIQUE) as f32;
-        assert!((ps.speed(i, 0) - expected).abs() < 0.5, "Edge {i} has wrong predicted speed");
+        assert!(
+            (ps.speed(i, 0) - expected).abs() < 0.5,
+            "Edge {i} has wrong predicted speed"
+        );
     }
     let off = t.predicted_speed_offsets();
     for i in UNIQUE..EDGE_COUNT {
@@ -353,7 +422,11 @@ fn graph_tile_builder_test_bin_edges() {
     assert_eq!(info.encoded_shape(), encoded7.as_slice());
     let mut tweeners = Tweeners::new();
     GraphTileBuilder::bin_edges(&fake, &mut tweeners, false).unwrap();
-    assert_eq!(tweeners.len(), 1, "This edge leaves a tile for 1 other tile and comes back.");
+    assert_eq!(
+        tweeners.len(),
+        1,
+        "This edge leaves a tile for 1 other tile and comes back."
+    );
 }
 
 /// The committed C++-built tiles re-serialize byte-identically through the builder.
@@ -370,7 +443,11 @@ fn round_trip_committed_tiles() {
         let original = std::fs::read(no_bin_dir().join("2/000").join(file)).unwrap();
         let rebuilt = std::fs::read(&dst).unwrap();
         assert_eq!(original.len(), rebuilt.len(), "{file}");
-        assert_eq!(zero_checksum(original.clone()), zero_checksum(rebuilt.clone()), "{file}");
+        assert_eq!(
+            zero_checksum(original.clone()),
+            zero_checksum(rebuilt.clone()),
+            "{file}"
+        );
         // the low 48 bits are the MD5 hash of the body; the stored hash is recomputed exactly
         let hash = mjolnir::graphtilebuilder::tile_data_hash(&original[272..]);
         let rebuilt_header: GraphTileHeader = bytemuck::pod_read_unaligned(&rebuilt[..272]);

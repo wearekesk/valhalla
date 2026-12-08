@@ -111,13 +111,23 @@ fn build_pbf_map(workdir: &str) -> Map {
 
     let relations = vec![
         boundary(
-            &[("AB", "outer"), ("EB", "outer"), ("EF", "outer"), ("AF", "outer")],
+            &[
+                ("AB", "outer"),
+                ("EB", "outer"),
+                ("EF", "outer"),
+                ("AF", "outer"),
+            ],
             "4",
             "Colorado",
         ),
         boundary(&[("BCDE", "outer"), ("EB", "outer")], "4", "Utah"),
         boundary(
-            &[("AB", "outer"), ("BCDE", "outer"), ("EF", "outer"), ("AF", "outer")],
+            &[
+                ("AB", "outer"),
+                ("BCDE", "outer"),
+                ("EF", "outer"),
+                ("AF", "outer"),
+            ],
             "2",
             "USA",
         ),
@@ -125,16 +135,17 @@ fn build_pbf_map(workdir: &str) -> Map {
         boundary(&[("IJKLI", "outer")], "4", "Kyoto"),
         boundary(&[("CIJKLDC", "outer")], "2", "Japan"),
         // austrian enclave, wound wrong
-        boundary(
-            &[("MNOPRQM", "outer"), ("STVUS", "inner")],
-            "2",
-            "Germany",
-        ),
+        boundary(&[("MNOPRQM", "outer"), ("STVUS", "inner")], "2", "Germany"),
         boundary(&[("STVUS", "outer")], "2", "Austria"),
         boundary(&[("de", "outer"), ("ef", "outer")], "2", "Mexico"),
         // way jg is missing from extract
         boundary(
-            &[("gh", "outer"), ("hi", "outer"), ("ij", "outer"), ("jg", "outer")],
+            &[
+                ("gh", "outer"),
+                ("hi", "outer"),
+                ("ij", "outer"),
+                ("jg", "outer"),
+            ],
             "2",
             "Madagasgar",
         ),
@@ -238,11 +249,17 @@ fn admin_test_test_build_admin_from_pbf() {
     let mut states = BTreeSet::new();
     get_admin_data(&dbname, &mut countries, &mut states);
 
-    let exp_countries: BTreeSet<String> =
-        ["Austria", "Germany", "Japan", "USA", "Netherlands", "Belgium"]
-            .into_iter()
-            .map(String::from)
-            .collect();
+    let exp_countries: BTreeSet<String> = [
+        "Austria",
+        "Germany",
+        "Japan",
+        "USA",
+        "Netherlands",
+        "Belgium",
+    ]
+    .into_iter()
+    .map(String::from)
+    .collect();
     assert_eq!(countries, exp_countries);
 
     let exp_states: BTreeSet<String> = ["Colorado", "Hyogo", "Kyoto", "Utah"]
@@ -314,7 +331,11 @@ fn admin_test_test_build_admin_from_pbf() {
         assert!(x_node.named_intersection());
         let x_tile = graph_reader.get_graph_tile(x_node_id).unwrap();
         let signs = x_tile
-            .get_signs(x_node_id.id(), &mut baldr::graph_tile::LinguisticMap::new(), true)
+            .get_signs(
+                x_node_id.id(),
+                &mut baldr::graph_tile::LinguisticMap::new(),
+                true,
+            )
             .unwrap();
         assert_eq!(signs[0].text(), "namae wa nan desu ka");
         assert_eq!(x_admin.state_text(), "Hyogo");

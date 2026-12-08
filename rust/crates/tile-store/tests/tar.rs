@@ -7,11 +7,11 @@ use std::collections::BTreeMap;
 
 use common::{BUILD_ID, fixture, make_tile, missing_id};
 use tile_store::header;
-use tile_store::{DirSource, GraphId, StoreError, TileKey, TileSource};
 use tile_store::tar::reader::{BLOCK, INDEX_FILE};
 use tile_store::tar::{
     Member, TarArchive, TarSource, TrafficTarSource, build_traffic_extract, write_indexed_tar,
 };
+use tile_store::{DirSource, GraphId, StoreError, TileKey, TileSource};
 
 fn raw_tar(entries: &[(&str, &[u8])]) -> Vec<u8> {
     let mut b = tar::Builder::new(Vec::new());

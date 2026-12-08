@@ -1,7 +1,7 @@
 //! Port of `test/tilehierarchy.cc`.
 
-use baldr::RoadClass;
 use baldr::GraphId;
+use baldr::RoadClass;
 use baldr::tile_hierarchy::TileHierarchy;
 use midgard::AABB2;
 use midgard::PointLL;

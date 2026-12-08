@@ -26,7 +26,11 @@ impl EdgeInfoBuilder {
         self.ei.set_extended_wayid1(((wayid >> 40) & 0xFF) as u8);
         self.extended_wayid2 = ((wayid >> 48) & 0xFF) as u8;
         self.extended_wayid3 = ((wayid >> 56) & 0xFF) as u8;
-        let size = if self.extended_wayid3 > 0 { 2 } else { u32::from(self.extended_wayid2 > 0) };
+        let size = if self.extended_wayid3 > 0 {
+            2
+        } else {
+            u32::from(self.extended_wayid2 > 0)
+        };
         self.ei.set_extended_wayid_size(size);
     }
 
@@ -107,7 +111,10 @@ fn edge_info_builder_test_write_read() {
     ];
     eib.set_name_info_list(name_info_list.clone());
 
-    let shape = vec![PointLL::new(-76.3002, 40.0433), PointLL::new(-76.3036, 40.043)];
+    let shape = vec![
+        PointLL::new(-76.3002, 40.0433),
+        PointLL::new(-76.3036, 40.043),
+    ];
     eib.set_shape(&shape);
 
     let memblock = eib.serialize();
@@ -119,10 +126,16 @@ fn edge_info_builder_test_write_read() {
     let decoded = ei.shape().unwrap();
     assert_eq!(shape.len(), decoded.len());
     for i in 0..ei.name_count() as u8 {
-        assert_eq!(name_info_list[usize::from(i)].name_offset(), ei.get_name_info(i).unwrap().name_offset());
+        assert_eq!(
+            name_info_list[usize::from(i)].name_offset(),
+            ei.get_name_info(i).unwrap().name_offset()
+        );
     }
     for (a, b) in shape.iter().zip(&decoded) {
-        assert!((a.lng() - b.lng()).abs() < 2e-5 && (a.lat() - b.lat()).abs() < 2e-5, "{a:?} vs {b:?}");
+        assert!(
+            (a.lng() - b.lng()).abs() < 2e-5 && (a.lat() - b.lat()).abs() < 2e-5,
+            "{a:?} vs {b:?}"
+        );
     }
     assert!(ei.get_name_info(3).is_err());
 }
@@ -200,7 +213,12 @@ fn edge_info_tagged_value_size_osm_node_ids() {
 
 #[test]
 fn edge_info_tagged_value_size_levels() {
-    let levels_data: Vec<u8> = [encode7int(&[5i32]), encode7int(&[10i32]), encode7int(&[100i32])].concat();
+    let levels_data: Vec<u8> = [
+        encode7int(&[5i32]),
+        encode7int(&[10i32]),
+        encode7int(&[100i32]),
+    ]
+    .concat();
     let mut body = encode7int(&[levels_data.len() as i32]);
     body.extend_from_slice(&levels_data);
     let v = tagged(TaggedValue::Levels, &body);
@@ -211,7 +229,10 @@ fn edge_info_tagged_value_size_levels() {
 
 #[test]
 fn edge_info_tagged_value_size_conditional_speed_limits() {
-    let v = tagged(TaggedValue::ConditionalSpeedLimits, &[0u8; std::mem::size_of::<ConditionalSpeedLimit>()]);
+    let v = tagged(
+        TaggedValue::ConditionalSpeedLimits,
+        &[0u8; std::mem::size_of::<ConditionalSpeedLimit>()],
+    );
     let size = tagged_value_size(&v).unwrap();
     assert_eq!(size, 1 + std::mem::size_of::<ConditionalSpeedLimit>() + 1);
     assert_eq!(size, v.len());

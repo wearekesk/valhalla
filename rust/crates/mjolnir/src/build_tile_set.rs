@@ -10,13 +10,14 @@ use crate::error::{MjolnirError, Result};
 use crate::osmdata::OSMData;
 use crate::pbfgraphparser::PBFGraphParser;
 use crate::util::{
-    ACCESS_FILE, BSS_NODES_FILE, BuildStage, BuildStats, CR_FROM_FILE, CR_TO_FILE, EDGE_NODE_IDS_FILE,
-    EDGE_SHAPES_FILE, EDGES_FILE, LINGUISTIC_NODE_FILE, NEW_TO_OLD_FILE, NODES_FILE, OLD_TO_NEW_FILE,
-    TILE_MANIFEST_FILE, TileManifest, WAY_NODES_FILE, WAYS_FILE, set_tileset_build_id,
+    ACCESS_FILE, BSS_NODES_FILE, BuildStage, BuildStats, CR_FROM_FILE, CR_TO_FILE,
+    EDGE_NODE_IDS_FILE, EDGE_SHAPES_FILE, EDGES_FILE, LINGUISTIC_NODE_FILE, NEW_TO_OLD_FILE,
+    NODES_FILE, OLD_TO_NEW_FILE, TILE_MANIFEST_FILE, TileManifest, WAY_NODES_FILE, WAYS_FILE,
+    set_tileset_build_id,
 };
 use crate::{
-    areabuilder, bssbuilder, elevationbuilder, graphbuilder, graphenhancer, graphfilter, graphvalidator,
-    hierarchybuilder, restrictionbuilder, shortcutbuilder, transitbuilder,
+    areabuilder, bssbuilder, elevationbuilder, graphbuilder, graphenhancer, graphfilter,
+    graphvalidator, hierarchybuilder, restrictionbuilder, shortcutbuilder, transitbuilder,
 };
 
 fn io(p: &Path, e: std::io::Error) -> MjolnirError {
@@ -30,7 +31,12 @@ fn remove_temp_file(p: &Path) {
 }
 
 fn remove_dir_if_non_empty(dir: &Path) -> Result<()> {
-    if dir.exists() && std::fs::read_dir(dir).map_err(|e| io(dir, e))?.next().is_some() {
+    if dir.exists()
+        && std::fs::read_dir(dir)
+            .map_err(|e| io(dir, e))?
+            .next()
+            .is_some()
+    {
         tracing::warn!("Non-empty {} will be purged of tiles", dir.display());
         std::fs::remove_dir_all(dir).map_err(|e| io(dir, e))?;
     }
@@ -41,7 +47,10 @@ fn remove_dir_if_non_empty(dir: &Path) -> Result<()> {
 /// only ever built into the tile dir.
 fn tile_dir_only_config(original: &Config) -> Result<Config> {
     let mut root = original.as_value().clone();
-    if let Some(m) = root.get_mut("mjolnir").and_then(serde_json::Value::as_object_mut) {
+    if let Some(m) = root
+        .get_mut("mjolnir")
+        .and_then(serde_json::Value::as_object_mut)
+    {
         m.remove("tile_extract");
         m.remove("tile_url");
         m.remove("traffic_extract");
@@ -103,7 +112,13 @@ pub fn build_tile_set(
     let mut osm_data = OSMData::default();
 
     if runs(BuildStage::ParseWays) {
-        osm_data = PBFGraphParser::parse_ways(&mjolnir, input_files, &ways_bin, &way_nodes_bin, &access_bin)?;
+        osm_data = PBFGraphParser::parse_ways(
+            &mjolnir,
+            input_files,
+            &ways_bin,
+            &way_nodes_bin,
+            &access_bin,
+        )?;
         if end_stage <= BuildStage::Enhance {
             osm_data.write_to_temp_files(&tile_dir)?;
         }
@@ -111,18 +126,30 @@ pub fn build_tile_set(
     }
 
     if runs(BuildStage::ParseRelations) {
-        PBFGraphParser::parse_relations(&mjolnir, input_files, &cr_from_bin, &cr_to_bin, &mut osm_data)?;
+        PBFGraphParser::parse_relations(
+            &mjolnir,
+            input_files,
+            &cr_from_bin,
+            &cr_to_bin,
+            &mut osm_data,
+        )?;
         if end_stage <= BuildStage::Enhance {
             osm_data.write_to_temp_files(&tile_dir)?;
         }
         log_stage(BuildStage::ParseRelations);
     }
 
-    let pedestrian_areas =
-        config.get_or("mjolnir.pedestrian_areas", false) && config.get_or("mjolnir.include_pedestrian", true);
+    let pedestrian_areas = config.get_or("mjolnir.pedestrian_areas", false)
+        && config.get_or("mjolnir.include_pedestrian", true);
     if runs(BuildStage::ParseAreaWays) {
         if pedestrian_areas {
-            PBFGraphParser::parse_area_ways(&mjolnir, input_files, &ways_bin, &way_nodes_bin, &mut osm_data)?;
+            PBFGraphParser::parse_area_ways(
+                &mjolnir,
+                input_files,
+                &ways_bin,
+                &way_nodes_bin,
+                &mut osm_data,
+            )?;
             if end_stage <= BuildStage::Enhance {
                 osm_data.write_to_temp_files(&tile_dir)?;
             }
@@ -147,7 +174,12 @@ pub fn build_tile_set(
 
     if runs(BuildStage::BuildAreas) {
         if pedestrian_areas {
-            areabuilder::build_areas(&mjolnir, Path::new(&ways_bin), Path::new(&way_nodes_bin), &mut osm_data)?;
+            areabuilder::build_areas(
+                &mjolnir,
+                Path::new(&ways_bin),
+                Path::new(&way_nodes_bin),
+                &mut osm_data,
+            )?;
             if end_stage <= BuildStage::Enhance {
                 osm_data.write_to_temp_files(&tile_dir)?;
             }
@@ -161,8 +193,17 @@ pub fn build_tile_set(
         if start_stage == BuildStage::ConstructEdges {
             osm_data.read_from_temp_files(&tile_dir)?;
         }
-        tiles = graphbuilder::build_edges(&config, &p(&ways_bin), &p(&way_nodes_bin), &p(&nodes_bin), &p(&edges_bin))?;
-        TileManifest { tileset: tiles.clone() }.log_to_file(&tile_manifest)?;
+        tiles = graphbuilder::build_edges(
+            &config,
+            &p(&ways_bin),
+            &p(&way_nodes_bin),
+            &p(&nodes_bin),
+            &p(&edges_bin),
+        )?;
+        TileManifest {
+            tileset: tiles.clone(),
+        }
+        .log_to_file(&tile_manifest)?;
         log_stage(BuildStage::ConstructEdges);
     }
 

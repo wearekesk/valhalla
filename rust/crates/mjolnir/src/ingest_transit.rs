@@ -59,7 +59,8 @@ fn required<T>(r: std::result::Result<Vec<T>, gtfs::Error>) -> std::result::Resu
 fn optional<T>(
     r: Option<std::result::Result<Vec<T>, gtfs::Error>>,
 ) -> std::result::Result<Vec<T>, String> {
-    r.unwrap_or_else(|| Ok(Vec::new())).map_err(|e| e.to_string())
+    r.unwrap_or_else(|| Ok(Vec::new()))
+        .map_err(|e| e.to_string())
 }
 
 fn range_of<T>(v: &[T], key: impl Fn(&T) -> &str, id: &str) -> std::ops::Range<usize> {
@@ -200,14 +201,20 @@ impl Feed {
         &self.stop_times[range_of(&self.stop_times, |s| &s.trip_id, trip_id)]
     }
 
-    pub fn get_stop_times_for_stop(&self, stop_id: &str) -> impl Iterator<Item = &gtfs::RawStopTime> {
+    pub fn get_stop_times_for_stop(
+        &self,
+        stop_id: &str,
+    ) -> impl Iterator<Item = &gtfs::RawStopTime> {
         let st = &self.stop_times;
         let start = self
             .stop_times_by_id
             .partition_point(|&i| st[i].stop_id.as_str() < stop_id);
         let end = start
-            + self.stop_times_by_id[start..].partition_point(|&i| st[i].stop_id.as_str() <= stop_id);
-        self.stop_times_by_id[start..end].iter().map(move |&i| &st[i])
+            + self.stop_times_by_id[start..]
+                .partition_point(|&i| st[i].stop_id.as_str() <= stop_id);
+        self.stop_times_by_id[start..end]
+            .iter()
+            .map(move |&i| &st[i])
     }
 }
 
@@ -318,7 +325,11 @@ fn chunk_path(tile_path: &Path, ext: u16) -> PathBuf {
 
 /// `to_local_pivot_sec`: seconds of a (local) date since the pivot date, optionally its last second.
 fn to_local_pivot_sec(date: Date, end_of_day: bool) -> u32 {
-    let days = days_from_civil(i32::from(date.year()), date.month() as u32, date.day() as u32);
+    let days = days_from_civil(
+        i32::from(date.year()),
+        date.month() as u32,
+        date.day() as u32,
+    );
     let mut epoch = (days * SECONDS_PER_DAY - pivot_date()) as u32;
     if end_of_day {
         epoch = epoch.wrapping_add((SECONDS_PER_DAY - 1) as u32);
@@ -375,8 +386,7 @@ pub fn select_transit_tiles(gtfs_path: &Path) -> Result<Vec<TileTransitInfo>> {
     let mut dirs = Vec::new();
     feed_dirs(gtfs_path, &mut dirs)?;
     for feed_path in dirs {
-        let is_empty = std::fs::read_dir(&feed_path)
-            .is_ok_and(|mut d| d.next().is_none());
+        let is_empty = std::fs::read_dir(&feed_path).is_ok_and(|mut d| d.next().is_none());
         if is_empty {
             tracing::error!("Feed directory {} is empty", feed_path.display());
             continue;
@@ -389,9 +399,7 @@ pub fn select_transit_tiles(gtfs_path: &Path) -> Result<Vec<TileTransitInfo>> {
         let feed = match Feed::read(&feed_path) {
             Ok(f) => f,
             Err(message) => {
-                tracing::error!(
-                    "Couldn't find a required file for feed {feed_name}: {message}"
-                );
+                tracing::error!("Couldn't find a required file for feed {feed_name}: {message}");
                 continue;
             }
         };
@@ -405,7 +413,9 @@ pub fn select_transit_tiles(gtfs_path: &Path) -> Result<Vec<TileTransitInfo>> {
                 let tile_info = tile_map
                     .entry(graphid)
                     .or_insert_with(|| TileTransitInfo::new(graphid));
-                tile_info.stations.insert(FeedObject::new(&stop.id, &feed_name));
+                tile_info
+                    .stations
+                    .insert(FeedObject::new(&stop.id, &feed_name));
             }
         }
 
@@ -424,7 +434,9 @@ pub fn select_transit_tiles(gtfs_path: &Path) -> Result<Vec<TileTransitInfo>> {
             let parent_station = stop.parent_station.as_deref().unwrap_or("");
             let parent_key = FeedObject::new(parent_station, &feed_name);
             if tile_info.stations.contains(&parent_key) {
-                tile_info.station_children.push((parent_key, stop.id.clone()));
+                tile_info
+                    .station_children
+                    .push((parent_key, stop.id.clone()));
             } else {
                 // we don't have the parent station, if
                 // 1) this stop has none or 2) its parent station is in another tile
@@ -455,8 +467,12 @@ pub fn select_transit_tiles(gtfs_path: &Path) -> Result<Vec<TileTransitInfo>> {
                     continue;
                 }
 
-                tile_info.trips.insert(FeedObject::new(&trip.id, &feed_name));
-                tile_info.routes.insert(FeedObject::new(&route.id, &feed_name));
+                tile_info
+                    .trips
+                    .insert(FeedObject::new(&trip.id, &feed_name));
+                tile_info
+                    .routes
+                    .insert(FeedObject::new(&route.id, &feed_name));
 
                 // shapes are optional, don't keep non-existing shapes around
                 if !shape_id(trip).is_empty() {
@@ -499,9 +515,8 @@ impl FeedCache {
 
     fn load(&mut self, feed: &str) -> Result<()> {
         if !self.cache.contains_key(feed) {
-            let f = Feed::read(&self.gtfs_dir.join(feed)).map_err(|e| {
-                MjolnirError::Runtime(format!("Couldn't read feed {feed}: {e}"))
-            })?;
+            let f = Feed::read(&self.gtfs_dir.join(feed))
+                .map_err(|e| MjolnirError::Runtime(format!("Couldn't read feed {feed}: {e}")))?;
             self.cache.insert(feed.to_string(), f);
         }
         Ok(())
@@ -576,7 +591,9 @@ fn write_stops(
 
     for station in tile_info.stations.iter() {
         let feed = feeds.get(&station.feed);
-        let station_as_stop = feed.get_stop(&station.id).ok_or_else(|| missing(&station.id))?;
+        let station_as_stop = feed
+            .get_stop(&station.id)
+            .ok_or_else(|| missing(&station.id))?;
         let station_children = || {
             children
                 .iter()
@@ -588,14 +605,30 @@ fn write_stops(
         let node_count = tile.nodes.len();
         for child_stop in station_children() {
             if child_stop.location_type == gtfs::LocationType::StationEntrance {
-                setup_stops(tile, child_stop, &mut node_id, &mut platform_node_ids, &station.feed,
-                            NodeType::TransitEgress, false, GraphId::INVALID);
+                setup_stops(
+                    tile,
+                    child_stop,
+                    &mut node_id,
+                    &mut platform_node_ids,
+                    &station.feed,
+                    NodeType::TransitEgress,
+                    false,
+                    GraphId::INVALID,
+                );
             }
         }
         // We require an in/egress so if we didnt add one we need to fake one
         if tile.nodes.len() == node_count {
-            setup_stops(tile, station_as_stop, &mut node_id, &mut platform_node_ids, &station.feed,
-                        NodeType::TransitEgress, true, GraphId::INVALID);
+            setup_stops(
+                tile,
+                station_as_stop,
+                &mut node_id,
+                &mut platform_node_ids,
+                &station.feed,
+                NodeType::TransitEgress,
+                true,
+                GraphId::INVALID,
+            );
         }
 
         // Add the Station
@@ -603,24 +636,52 @@ fn write_stops(
             value: tile.nodes[node_count].graphid.unwrap_or_default(),
         };
         let generated = station_as_stop.location_type != gtfs::LocationType::StopArea;
-        setup_stops(tile, station_as_stop, &mut node_id, &mut platform_node_ids, &station.feed,
-                    NodeType::TransitStation, generated, prev_id);
+        setup_stops(
+            tile,
+            station_as_stop,
+            &mut node_id,
+            &mut platform_node_ids,
+            &station.feed,
+            NodeType::TransitStation,
+            generated,
+            prev_id,
+        );
 
         // Add the Platform
         let node_count = tile.nodes.len();
         let prev_id = GraphId {
-            value: tile.nodes.last().and_then(|n| n.graphid).unwrap_or_default(),
+            value: tile
+                .nodes
+                .last()
+                .and_then(|n| n.graphid)
+                .unwrap_or_default(),
         };
         for child_stop in station_children() {
             if child_stop.location_type == gtfs::LocationType::StopPoint {
-                setup_stops(tile, child_stop, &mut node_id, &mut platform_node_ids, &station.feed,
-                            NodeType::MultiUseTransitPlatform, false, prev_id);
+                setup_stops(
+                    tile,
+                    child_stop,
+                    &mut node_id,
+                    &mut platform_node_ids,
+                    &station.feed,
+                    NodeType::MultiUseTransitPlatform,
+                    false,
+                    prev_id,
+                );
             }
         }
         if tile.nodes.len() == node_count {
             tracing::error!("Generated platform for station {}", station_as_stop.id);
-            setup_stops(tile, station_as_stop, &mut node_id, &mut platform_node_ids, &station.feed,
-                        NodeType::MultiUseTransitPlatform, true, prev_id);
+            setup_stops(
+                tile,
+                station_as_stop,
+                &mut node_id,
+                &mut platform_node_ids,
+                &station.feed,
+                NodeType::MultiUseTransitPlatform,
+                true,
+                prev_id,
+            );
         }
     }
     Ok(platform_node_ids)
@@ -727,8 +788,12 @@ fn write_stop_pair(
         let origin_stop_id = &origin_stop_time.stop_id;
         let dest_stop_id = &dest_stop_time.stop_id;
         let missing = |id: &str| MjolnirError::Runtime(format!("Stop {id} not found in its feed"));
-        let origin_stop = feed.get_stop(origin_stop_id).ok_or_else(|| missing(origin_stop_id))?;
-        let dest_stop = feed.get_stop(dest_stop_id).ok_or_else(|| missing(dest_stop_id))?;
+        let origin_stop = feed
+            .get_stop(origin_stop_id)
+            .ok_or_else(|| missing(origin_stop_id))?;
+        let dest_stop = feed
+            .get_stop(dest_stop_id)
+            .ok_or_else(|| missing(dest_stop_id))?;
         let origin_graphid = platform_node_ids
             .get(&FeedObject::new(origin_stop_id, curr_feed_path))
             .copied();
@@ -835,7 +900,10 @@ fn write_stop_pair(
 
         if let Some(freq) = curr_frequencies.first() {
             if curr_frequencies.len() > 1 {
-                tracing::warn!("More than one frequencies based schedule for {}", curr_trip.id);
+                tracing::warn!(
+                    "More than one frequencies based schedule for {}",
+                    curr_trip.id
+                );
             }
             // the C++ formats the GTFS time and parses it back with seconds_from_midnight
             stop_pair.frequency_end_time = Some(freq.end_time);
@@ -869,7 +937,9 @@ fn write_routes(
         let agency_id = curr_route.agency_id.as_deref().unwrap_or("");
         let agency = feed.get_agency(agency_id);
         let color = |c: Option<rgb::RGB8>| {
-            c.map_or(0, |c| u32::from(c.r) << 16 | u32::from(c.g) << 8 | u32::from(c.b))
+            c.map_or(0, |c| {
+                u32::from(c.r) << 16 | u32::from(c.g) << 8 | u32::from(c.b)
+            })
         };
         tile.routes.push(Route {
             name: Some(curr_route.short_name.clone().unwrap_or_default()),
@@ -990,7 +1060,9 @@ fn ingest_tile(
 
 fn thread_pool(config: &Config) -> Result<rayon::ThreadPool> {
     let hw = std::thread::available_parallelism().map_or(1, |n| n.get() as u32);
-    let threads = config.get_or::<u32>("mjolnir.concurrency", hw.max(1)).max(1);
+    let threads = config
+        .get_or::<u32>("mjolnir.concurrency", hw.max(1))
+        .max(1);
     rayon::ThreadPoolBuilder::new()
         .num_threads(threads as usize)
         .build()
@@ -1003,10 +1075,12 @@ fn thread_pool(config: &Config) -> Result<rayon::ThreadPool> {
 pub fn ingest_transit(config: &Config) -> Result<Vec<GraphId>> {
     // remove transit directory if it exists
     let transit_dir = PathBuf::from(config.get::<String>("mjolnir.transit_dir")?);
-    if transit_dir.exists()
-        && std::fs::read_dir(&transit_dir).is_ok_and(|mut d| d.next().is_some())
+    if transit_dir.exists() && std::fs::read_dir(&transit_dir).is_ok_and(|mut d| d.next().is_some())
     {
-        tracing::warn!("Non-empty {} will be purged of tiles", transit_dir.display());
+        tracing::warn!(
+            "Non-empty {} will be purged of tiles",
+            transit_dir.display()
+        );
         std::fs::remove_dir_all(&transit_dir)
             .map_err(|e| MjolnirError::io(transit_dir.display().to_string(), e))?;
     }
@@ -1143,7 +1217,10 @@ fn stitch_tile(
                 let (graphid, onestop) = if origin {
                     (&mut stop_pair.origin_graphid, &stop_pair.origin_onestop_id)
                 } else {
-                    (&mut stop_pair.destination_graphid, &stop_pair.destination_onestop_id)
+                    (
+                        &mut stop_pair.destination_graphid,
+                        &stop_pair.destination_onestop_id,
+                    )
                 };
                 let onestop = onestop.as_deref().unwrap_or("");
                 if graphid.is_some() {
@@ -1173,7 +1250,8 @@ fn stitch_tile(
 }
 
 fn collect_pbf_tiles(dir: &Path, out: &mut Vec<GraphId>) -> Result<()> {
-    let entries = std::fs::read_dir(dir).map_err(|e| MjolnirError::io(dir.display().to_string(), e))?;
+    let entries =
+        std::fs::read_dir(dir).map_err(|e| MjolnirError::io(dir.display().to_string(), e))?;
     for entry in entries.flatten() {
         let path = entry.path();
         if path.is_dir() {
@@ -1232,7 +1310,10 @@ pub fn read_pbf(file_name: &Path) -> Result<Transit> {
 /// `write_pbf`: writes the tile unless it has no stop pairs, routes or shapes.
 pub fn write_pbf(tile: &Transit, transit_tile: &Path) -> Result<()> {
     if tile.stop_pairs.is_empty() && tile.routes.is_empty() && tile.shapes.is_empty() {
-        tracing::warn!("{} had no data and will not be stored", transit_tile.display());
+        tracing::warn!(
+            "{} had no data and will not be stored",
+            transit_tile.display()
+        );
         return Ok(());
     }
 

@@ -9,8 +9,8 @@ use crate::bitfield;
 use crate::conditional_speed_limit::ConditionalSpeedLimit;
 use crate::error::{Error, Result};
 use crate::graphconstants::{K_LEVEL_RANGE_SEPARATOR, PronunciationAlphabet, TaggedValue};
-use midgard::PointLL;
 use midgard::MidgardError;
+use midgard::PointLL;
 use midgard::encoded::{DECODE_PRECISION, Shape7Decoder};
 
 pub const K_MAX_NAMES_PER_EDGE: usize = 15;
@@ -18,7 +18,8 @@ pub const K_MAX_ENCODED_SHAPE_SIZE: usize = 65535;
 pub const K_MAX_STORED_ELEVATION: u32 = 4095;
 pub const K_ELEVATION_BIN_SIZE: f32 = 2.0;
 pub const K_MIN_ELEVATION: f32 = -500.0;
-pub const K_MAX_ELEVATION: f32 = K_MIN_ELEVATION + (K_ELEVATION_BIN_SIZE * K_MAX_STORED_ELEVATION as f32);
+pub const K_MAX_ELEVATION: f32 =
+    K_MIN_ELEVATION + (K_ELEVATION_BIN_SIZE * K_MAX_STORED_ELEVATION as f32);
 
 pub const K_LINGUISTIC_MAP_TUPLE_LANGUAGE_INDEX: usize = 0;
 pub const K_LINGUISTIC_MAP_TUPLE_PHONETIC_ALPHABET_INDEX: usize = 1;
@@ -101,7 +102,9 @@ impl LinguisticTextHeader {
         let mut b = [0u8; 4];
         let n = bytes.len().min(K_LINGUISTIC_HEADER_SIZE);
         b[..n].copy_from_slice(&bytes[..n]);
-        Self { w0: u32::from_le_bytes(b) }
+        Self {
+            w0: u32::from_le_bytes(b),
+        }
     }
 
     /// The 3 stored bytes.
@@ -150,7 +153,9 @@ fn parse_varint(encoded: &mut &[u8]) -> i32 {
     let mut shift: i32 = 0;
     let mut result: i32 = 0;
     while byte & 0x80 != 0 || shift == 0 {
-        let Some((&b, rest)) = encoded.split_first() else { break };
+        let Some((&b, rest)) = encoded.split_first() else {
+            break;
+        };
         // `char` is signed: the sign extension keeps bit 7 set for continuation bytes.
         byte = i32::from(b as i8);
         result |= (byte & 0x7f).wrapping_shl(shift as u32);
@@ -187,7 +192,11 @@ pub fn decode_levels(encoded: &[u8]) -> (Vec<(f32, f32)>, u32) {
             prev = false;
             continue;
         }
-        let f = if precision == 0 { val as f32 } else { val as f32 / precision as f32 };
+        let f = if precision == 0 {
+            val as f32
+        } else {
+            val as f32 / precision as f32
+        };
         if prev {
             if let Some(last) = decoded.last_mut() {
                 last.1 = f;
@@ -206,7 +215,9 @@ pub fn decode_levels(encoded: &[u8]) -> (Vec<(f32, f32)>, u32) {
 /// Port of `EdgeInfo::TaggedValueSize`: total bytes of the tagged value at the start of `ptr`,
 /// including the tag byte and the trailing NUL.
 pub fn tagged_value_size(ptr: &[u8]) -> Result<usize> {
-    let tag = *ptr.first().ok_or_else(|| Error::runtime("Unknown tag type: 0"))?;
+    let tag = *ptr
+        .first()
+        .ok_or_else(|| Error::runtime("Unknown tag type: 0"))?;
     match TaggedValue(tag) {
         TaggedValue::Layer
         | TaggedValue::BssInfo
@@ -235,7 +246,10 @@ pub fn tagged_value_size(ptr: &[u8]) -> Result<usize> {
             }
             Ok(current + 1)
         }
-        _ => Err(Error::runtime(format!("Unknown tag type: {}", i32::from(tag as i8)))),
+        _ => Err(Error::runtime(format!(
+            "Unknown tag type: {}",
+            i32::from(tag as i8)
+        ))),
     }
 }
 
@@ -381,7 +395,11 @@ impl<'a> EdgeInfo<'a> {
 
     fn raw_at(&self, offset: u32, err: &'static str) -> Result<&'a [u8]> {
         let off = offset as usize;
-        if off < self.names_list.len() { Ok(&self.names_list[off..]) } else { Err(Error::runtime(err)) }
+        if off < self.names_list.len() {
+            Ok(&self.names_list[off..])
+        } else {
+            Err(Error::runtime(err))
+        }
     }
 
     /// `GetNames()`: untagged names only.
@@ -391,7 +409,10 @@ impl<'a> EdgeInfo<'a> {
             if ni.tagged() {
                 continue;
             }
-            let t = self.text_at(ni.name_offset(), "GetNames: offset exceeds size of text list")?;
+            let t = self.text_at(
+                ni.name_offset(),
+                "GetNames: offset exceeds size of text list",
+            )?;
             names.push(String::from_utf8_lossy(t).into_owned());
         }
         Ok(names)
@@ -399,7 +420,10 @@ impl<'a> EdgeInfo<'a> {
 
     /// `GetNames(include_tagged_values)`: (name, is_route_number); tagged values lose their tag
     /// byte and report `false`.
-    pub fn get_names_with_tagged(&self, include_tagged_values: bool) -> Result<Vec<(String, bool)>> {
+    pub fn get_names_with_tagged(
+        &self,
+        include_tagged_values: bool,
+    ) -> Result<Vec<(String, bool)>> {
         const ERR: &str = "GetNames: offset exceeds size of text list";
         let mut out = Vec::with_capacity(self.name_count() as usize);
         for ni in self.name_infos() {
@@ -409,7 +433,10 @@ impl<'a> EdgeInfo<'a> {
             let t = self.text_at(ni.name_offset(), ERR)?;
             if ni.tagged() {
                 if t.first().copied() != Some(TaggedValue::Linguistic.0) {
-                    out.push((String::from_utf8_lossy(t.get(1..).unwrap_or(&[])).into_owned(), false));
+                    out.push((
+                        String::from_utf8_lossy(t.get(1..).unwrap_or(&[])).into_owned(),
+                        false,
+                    ));
                 }
             } else {
                 out.push((String::from_utf8_lossy(t).into_owned(), ni.is_route_num()));
@@ -426,7 +453,10 @@ impl<'a> EdgeInfo<'a> {
             if !ni.tagged() {
                 continue;
             }
-            let raw = self.raw_at(ni.name_offset(), "GetTaggedNames: offset exceeds size of text list")?;
+            let raw = self.raw_at(
+                ni.name_offset(),
+                "GetTaggedNames: offset exceeds size of text list",
+            )?;
             if raw.first() == Some(&TaggedValue::Linguistic.0) {
                 let mut p = 1usize;
                 while p < raw.len() && raw[p] != 0 {
@@ -444,7 +474,10 @@ impl<'a> EdgeInfo<'a> {
     }
 
     /// `GetNamesAndTypes`: (name, is_route_number, tag byte or 0).
-    pub fn get_names_and_types(&self, include_tagged_values: bool) -> Result<Vec<(String, bool, u8)>> {
+    pub fn get_names_and_types(
+        &self,
+        include_tagged_values: bool,
+    ) -> Result<Vec<(String, bool, u8)>> {
         const ERR: &str = "GetNamesAndTypes: offset exceeds size of text list";
         let mut out = Vec::with_capacity(self.name_count() as usize);
         for ni in self.name_infos() {
@@ -455,10 +488,18 @@ impl<'a> EdgeInfo<'a> {
             if ni.tagged() {
                 let tag = t.first().copied().unwrap_or(0);
                 if tag != TaggedValue::Linguistic.0 {
-                    out.push((String::from_utf8_lossy(t.get(1..).unwrap_or(&[])).into_owned(), false, tag));
+                    out.push((
+                        String::from_utf8_lossy(t.get(1..).unwrap_or(&[])).into_owned(),
+                        false,
+                        tag,
+                    ));
                 }
             } else {
-                out.push((String::from_utf8_lossy(t).into_owned(), ni.is_route_num(), 0));
+                out.push((
+                    String::from_utf8_lossy(t).into_owned(),
+                    ni.is_route_num(),
+                    0,
+                ));
             }
         }
         Ok(out)
@@ -471,7 +512,10 @@ impl<'a> EdgeInfo<'a> {
             if !ni.tagged() {
                 continue;
             }
-            let raw = self.raw_at(ni.name_offset(), "GetTaggedNames: offset exceeds size of text list")?;
+            let raw = self.raw_at(
+                ni.name_offset(),
+                "GetTaggedNames: offset exceeds size of text list",
+            )?;
             if let Ok(Some(contents)) = get_tagged_value(raw) {
                 out.push(contents.to_vec());
             }
@@ -487,9 +531,15 @@ impl<'a> EdgeInfo<'a> {
             if !ni.tagged() {
                 continue;
             }
-            let raw = self.raw_at(ni.name_offset(), "GetTags: offset exceeds size of text list")?;
+            let raw = self.raw_at(
+                ni.name_offset(),
+                "GetTags: offset exceeds size of text list",
+            )?;
             if let Ok(Some(contents)) = get_tagged_value(raw) {
-                tags.push((TaggedValue(raw[0]), contents.get(1..).unwrap_or(&[]).to_vec()));
+                tags.push((
+                    TaggedValue(raw[0]),
+                    contents.get(1..).unwrap_or(&[]).to_vec(),
+                ));
             }
         }
         tags.sort_by_key(|(t, _)| *t);
@@ -498,12 +548,16 @@ impl<'a> EdgeInfo<'a> {
 
     /// `GetLinguisticMap`: name index -> (language, phonetic alphabet, pronunciation).
     pub fn get_linguistic_map(&self) -> Result<HashMap<u8, (u8, u8, Vec<u8>)>> {
-        let mut map: HashMap<u8, (u8, u8, Vec<u8>)> = HashMap::with_capacity(self.name_count() as usize);
+        let mut map: HashMap<u8, (u8, u8, Vec<u8>)> =
+            HashMap::with_capacity(self.name_count() as usize);
         for ni in self.name_infos() {
             if !ni.tagged() {
                 continue;
             }
-            let raw = self.raw_at(ni.name_offset(), "GetLinguisticMap: offset exceeds size of text list")?;
+            let raw = self.raw_at(
+                ni.name_offset(),
+                "GetLinguisticMap: offset exceeds size of text list",
+            )?;
             if raw.first() != Some(&TaggedValue::Linguistic.0) {
                 continue;
             }
@@ -570,7 +624,13 @@ impl<'a> EdgeInfo<'a> {
         let interval = midgard::elevation_encoding::sampling_interval(f64::from(length));
         let n = (midgard::elevation_encoding::encoded_elevation_count(length) as usize)
             .min(self.encoded_elevation.len());
-        (self.encoded_elevation[..n].iter().map(|&b| b as i8).collect(), interval)
+        (
+            self.encoded_elevation[..n]
+                .iter()
+                .map(|&b| b as i8)
+                .collect(),
+            interval,
+        )
     }
 
     pub fn conditional_speed_limits(&self) -> Result<Vec<ConditionalSpeedLimit>> {

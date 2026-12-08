@@ -187,7 +187,11 @@ pub fn write(path: &std::path::Path, nodes: &[Node], ways: &[Way], relations: &[
         let mut m = Vec::new();
         int_field(&mut m, 1, r.id as u64);
         tags_of(&mut t, &mut m, &r.tags);
-        let roles: Vec<u64> = r.members.iter().map(|mb| u64::from(t.id(&mb.role))).collect();
+        let roles: Vec<u64> = r
+            .members
+            .iter()
+            .map(|mb| u64::from(t.id(&mb.role)))
+            .collect();
         packed(&mut m, 8, roles);
         let mut prev = 0i64;
         packed(

@@ -81,7 +81,9 @@ static SUITE: Mutex<Suite> = Mutex::new(Suite {
 });
 
 fn suite() -> MutexGuard<'static, Suite> {
-    let mut suite = SUITE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut suite = SUITE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     if suite.map.is_none() {
         let (layout, ways) = (layout(), ways());
         suite.map = Some(buildtiles_with(
@@ -141,8 +143,14 @@ fn check_result(
     map: &Map,
     props: &[String; 3],
 ) {
-    try_check_result(exclude_parameter_value, waypoints, expected_names, map, props)
-        .unwrap_or_else(|e| panic!("{e}"));
+    try_check_result(
+        exclude_parameter_value,
+        waypoints,
+        expected_names,
+        map,
+        props,
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
 }
 
 fn expect_no_route(map: &Map, props: &[String; 3]) {
@@ -254,7 +262,10 @@ fn exclusion_test_shortcut() {
             .put(&format!("{hierarchy_limits}.max_up_transitions.2"), &0)
             .unwrap();
         map.config
-            .put(&format!("{hierarchy_limits}.expand_within_distance.2"), &200)
+            .put(
+                &format!("{hierarchy_limits}.expand_within_distance.2"),
+                &200,
+            )
             .unwrap();
         check_result("0", &["A", "E"], &["AB", "BC", "CD", "DE"], &map, &p);
         check_result("1", &["A", "E"], &["AB", "BC", "CD", "DE"], &map, &p);

@@ -43,15 +43,26 @@ pub fn get_best_non_ferry_class(edges: &[(Edge, usize)]) -> u32 {
     for (e, _) in edges {
         let fwd = e.fwd_access & K_VEHICULAR_ACCESS;
         let rev = e.rev_access & K_VEHICULAR_ACCESS;
-        if !e.drivable_ferry() && !e.link() && !e.reclass_ferry() && (fwd != 0 || rev != 0) && e.importance() < bestrc {
+        if !e.drivable_ferry()
+            && !e.link()
+            && !e.reclass_ferry()
+            && (fwd != 0 || rev != 0)
+            && e.importance() < bestrc
+        {
             bestrc = e.importance();
         }
     }
     bestrc
 }
 
-pub(crate) fn edge_shape(edge_shapes: &Sequence<OSMWayNodeShape>, idx: usize, count: usize) -> Vec<PointLL> {
-    (0..count).map(|i| edge_shapes.get(idx + i).latlng()).collect()
+pub(crate) fn edge_shape(
+    edge_shapes: &Sequence<OSMWayNodeShape>,
+    idx: usize,
+    count: usize,
+) -> Vec<PointLL> {
+    (0..count)
+        .map(|i| edge_shapes.get(idx + i).latlng())
+        .collect()
 }
 
 struct Seqs {
@@ -72,7 +83,9 @@ fn shortest_path(
     let mut edge_count = 0u32;
     let mut overall_access_before: u16 = K_VEHICULAR_ACCESS;
     let mut overall_access_after: u16 = 0;
-    while overall_access_after != K_VEHICULAR_ACCESS && overall_access_before != overall_access_after {
+    while overall_access_after != K_VEHICULAR_ACCESS
+        && overall_access_before != overall_access_after
+    {
         overall_access_before = overall_access_after;
         let access_filter = K_VEHICULAR_ACCESS ^ overall_access_before;
         let mut node_status: HashMap<u32, NodeStatusInfo> = HashMap::new();
@@ -88,7 +101,13 @@ fn shortest_path(
             dest_only: first_edge_destonly,
             access: K_VEHICULAR_ACCESS,
         });
-        node_status.insert(node_idx, NodeStatusInfo { set: K_TEMPORARY, index: nodelabel_index });
+        node_status.insert(
+            node_idx,
+            NodeStatusInfo {
+                set: K_TEMPORARY,
+                index: nodelabel_index,
+            },
+        );
         adjset.push((0.0, nodelabel_index));
         nodelabel_index += 1;
 
@@ -113,14 +132,26 @@ fn shortest_path(
                 }
             }
             n += 1;
-            node_status.insert(expand_node_idx, NodeStatusInfo { set: K_PERMANENT, index: label_idx });
+            node_status.insert(
+                expand_node_idx,
+                NodeStatusInfo {
+                    set: K_PERMANENT,
+                    index: label_idx,
+                },
+            );
 
             for (edge, _) in &expanded_bundle.node_edges {
-                if edge.drivable_ferry() || edge.sourcenode_ == start_node_idx || edge.targetnode_ == start_node_idx {
+                if edge.drivable_ferry()
+                    || edge.sourcenode_ == start_node_idx
+                    || edge.targetnode_ == start_node_idx
+                {
                     continue;
                 }
                 let w = s.ways.get(edge.wayindex_ as usize);
-                if w.use_() != Use::Other && w.use_() != Use::ServiceRoad && w.use_().0 > Use::TurnChannel.0 {
+                if w.use_() != Use::Other
+                    && w.use_() != Use::ServiceRoad
+                    && w.use_().0 > Use::TurnChannel.0
+                {
                     continue;
                 }
                 let forward = edge.sourcenode_ == expand_node_idx;
@@ -133,8 +164,14 @@ fn shortest_path(
                 if access & access_filter == 0 {
                     continue;
                 }
-                let endnode = if forward { edge.targetnode_ } else { edge.sourcenode_ };
-                if node_status.entry(endnode).or_default().set == K_PERMANENT || endnode == expand_node_idx {
+                let endnode = if forward {
+                    edge.targetnode_
+                } else {
+                    edge.sourcenode_
+                };
+                if node_status.entry(endnode).or_default().set == K_PERMANENT
+                    || endnode == expand_node_idx
+                {
                     continue;
                 }
                 let penalized = if first_edge_destonly {
@@ -143,9 +180,14 @@ fn shortest_path(
                     w.destination_only()
                 };
                 let penalty: f32 = if penalized { 300.0 } else { 0.0 };
-                let shape = edge_shape(&s.edge_shapes, edge.llindex_ as usize, edge.llcount() as usize);
+                let shape = edge_shape(
+                    &s.edge_shapes,
+                    edge.llindex_ as usize,
+                    edge.llcount() as usize,
+                );
                 let len = midgard::util::length(&shape);
-                let cost = (f64::from(current_cost) + (len * f64::from(3.6f32)) / f64::from(w.speed())
+                let cost = (f64::from(current_cost)
+                    + (len * f64::from(3.6f32)) / f64::from(w.speed())
                     + f64::from(penalty)) as f32;
                 let st = *node_status.entry(endnode).or_default();
                 if st.set == K_TEMPORARY && node_labels[st.index as usize].cost < cost {
@@ -159,7 +201,13 @@ fn shortest_path(
                     dest_only: w.destination_only(),
                     access,
                 });
-                node_status.insert(endnode, NodeStatusInfo { set: K_TEMPORARY, index: nodelabel_index });
+                node_status.insert(
+                    endnode,
+                    NodeStatusInfo {
+                        set: K_TEMPORARY,
+                        index: nodelabel_index,
+                    },
+                );
                 adjset.push((cost, nodelabel_index));
                 nodelabel_index += 1;
             }
@@ -205,7 +253,11 @@ fn short_ferry(node_index: u32, bundle: &NodeBundle, s: &Seqs) -> bool {
         if !edge.drivable_ferry() {
             continue;
         }
-        let endnode = if edge.sourcenode_ == node_index { edge.targetnode_ } else { edge.sourcenode_ };
+        let endnode = if edge.sourcenode_ == node_index {
+            edge.targetnode_
+        } else {
+            edge.sourcenode_
+        };
         let bundle2 = collect_node_edges(endnode as usize, &s.nodes, &s.edges);
         for (e2, _) in &bundle.node_edges {
             if e2.llindex_ != edge.llindex_ && e2.drivable_ferry() {
@@ -218,7 +270,11 @@ fn short_ferry(node_index: u32, bundle: &NodeBundle, s: &Seqs) -> bool {
             }
         }
         if bundle2.node.non_ferry_edge() {
-            let shape = edge_shape(&s.edge_shapes, edge.llindex_ as usize, edge.llcount() as usize);
+            let shape = edge_shape(
+                &s.edge_shapes,
+                edge.llindex_ as usize,
+                edge.llcount() as usize,
+            );
             if midgard::util::length(&shape) < 2000.0 {
                 short_edge = true;
             }
@@ -268,7 +324,11 @@ pub fn reclassify_ferry_connections(
                 if edge.drivable_ferry() || (fwd == 0 && rev == 0) {
                     continue;
                 }
-                let end_node_idx = if edge.sourcenode_ == pos { edge.targetnode_ } else { edge.sourcenode_ };
+                let end_node_idx = if edge.sourcenode_ == pos {
+                    edge.targetnode_
+                } else {
+                    edge.sourcenode_
+                };
                 let remove_destonly = s.ways.get(edge.wayindex_ as usize).destination_only();
                 if fwd == rev {
                     let ret1 = shortest_path(pos, end_node_idx, &mut s, true, remove_destonly);
@@ -289,7 +349,11 @@ pub fn reclassify_ferry_connections(
                         total_count += 1;
                     }
                 } else {
-                    let inbound = if edge.sourcenode_ == pos { rev != 0 } else { fwd != 0 };
+                    let inbound = if edge.sourcenode_ == pos {
+                        rev != 0
+                    } else {
+                        fwd != 0
+                    };
                     let ret = shortest_path(pos, end_node_idx, &mut s, inbound, remove_destonly);
                     total_count += ret.0;
                     if ret.1 {
@@ -310,13 +374,25 @@ pub fn reclassify_ferry_connections(
                 ferry_endpoint_count += 1;
             }
             if !inbound_path_found && !outbound_path_found {
-                tracing::debug!("Reclassification fails in both directions to ferry at LL ={},{}", ll.lat(), ll.lng());
+                tracing::debug!(
+                    "Reclassification fails in both directions to ferry at LL ={},{}",
+                    ll.lat(),
+                    ll.lng()
+                );
                 BuildStats::get().increment(Counter::FailedFerryReclassBoth);
             } else if !inbound_path_found {
-                tracing::debug!("Reclassification fails inbound to ferry at LL ={},{}", ll.lat(), ll.lng());
+                tracing::debug!(
+                    "Reclassification fails inbound to ferry at LL ={},{}",
+                    ll.lat(),
+                    ll.lng()
+                );
                 BuildStats::get().increment(Counter::FailedFerryReclassInbound);
             } else if !outbound_path_found {
-                tracing::debug!("Reclassification fails outbound from ferry at LL ={},{}", ll.lat(), ll.lng());
+                tracing::debug!(
+                    "Reclassification fails outbound from ferry at LL ={},{}",
+                    ll.lat(),
+                    ll.lng()
+                );
                 BuildStats::get().increment(Counter::FailedFerryReclassOutbound);
             }
         }

@@ -77,9 +77,9 @@ fn to_multipolygon(rings: &[PolygonRing<shapefile::Point>]) -> MultiPolygon<f64>
         let mother = exteriors.iter_mut().find(|(ext, _)| {
             bbox_within(&inner, &ext.0)
                 && (Polygon::new(ext.clone(), vec![]).contains(&probe)
-                    || inner.iter().any(|c| {
-                        Polygon::new(ext.clone(), vec![]).contains(&Point::from(*c))
-                    }))
+                    || inner
+                        .iter()
+                        .any(|c| Polygon::new(ext.clone(), vec![]).contains(&Point::from(*c))))
         });
         match mother {
             Some((_, holes)) => holes.push(LineString(inner)),

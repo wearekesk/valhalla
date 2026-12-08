@@ -22,6 +22,7 @@ fn main() -> ExitCode {
     let args = Args::parse();
     let help = Args::command().render_help().to_string();
     cli::run(PROGRAM, &help, &args.common, None, |config| {
-        mjolnir::connectivity::build_connectivity(&config, std::path::Path::new(".")).map_err(|e| e.to_string())
+        mjolnir::connectivity::build_connectivity(&config, std::path::Path::new("."))
+            .map_err(|e| e.to_string())
     })
 }

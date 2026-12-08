@@ -13,7 +13,10 @@ use clap::{ArgAction, Parser};
 use tile_store::tar::{Member, TarArchive, build_traffic_extract, write_indexed_tar};
 
 #[derive(Parser, Debug)]
-#[command(name = "valhalla_build_extract", about = "Builds a tar extract from the tiles in mjolnir.tile_dir to the path specified in mjolnir.tile_extract.")]
+#[command(
+    name = "valhalla_build_extract",
+    about = "Builds a tar extract from the tiles in mjolnir.tile_dir to the path specified in mjolnir.tile_extract."
+)]
 struct Args {
     /// Absolute or relative path to the Valhalla config JSON.
     #[arg(short = 'c', long = "config")]
@@ -71,30 +74,48 @@ fn parse_bbox(s: &str) -> Result<(f64, f64, f64, f64), String> {
         .collect::<Result<_, _>>()
         .map_err(|_| format!("BBOX {s} is not a comma-separated string of coordinates."))?;
     let [min_x, min_y, max_x, max_y] = v[..] else {
-        return Err(format!("BBOX {s} is not a comma-separated string of coordinates."));
+        return Err(format!(
+            "BBOX {s} is not a comma-separated string of coordinates."
+        ));
     };
-    if min_x >= max_x || min_x < -180.0 || max_x > 180.0 || min_y >= max_y || min_y < -90.0 || max_y > 90.0 {
-        return Err(format!("Bbox invalid: [{min_x}, {min_y}, {max_x}, {max_y}]"));
+    if min_x >= max_x
+        || min_x < -180.0
+        || max_x > 180.0
+        || min_y >= max_y
+        || min_y < -90.0
+        || max_y > 90.0
+    {
+        return Err(format!(
+            "Bbox invalid: [{min_x}, {min_y}, {max_x}, {max_y}]"
+        ));
     }
     Ok((min_x, min_y, max_x, max_y))
 }
 
 fn outside(t: (f64, f64, f64, f64), b: (f64, f64, f64, f64)) -> bool {
-    (t.0 < b.0 && t.2 < b.0) || (t.1 < b.1 && t.3 < b.1) || (t.0 > b.2 && t.2 > b.2) || (t.1 > b.3 && t.3 > b.3)
+    (t.0 < b.0 && t.2 < b.0)
+        || (t.1 < b.1 && t.3 < b.1)
+        || (t.0 > b.2 && t.2 > b.2)
+        || (t.1 > b.3 && t.3 > b.3)
 }
 
 fn main() -> ExitCode {
     let args = Args::parse();
     cli::init_logging();
     if args.geojson_dir.is_some() || args.region.is_some() {
-        return fail("--geojson-dir and --region are not supported by the Rust valhalla_build_extract");
+        return fail(
+            "--geojson-dir and --region are not supported by the Rust valhalla_build_extract",
+        );
     }
     if args.config.is_none() && args.inline_config == "{}" {
         return fail("No valid config file or inline config used.");
     }
     let mut config = serde_json::json!({});
     if let Some(path) = &args.config {
-        match std::fs::read_to_string(path).map_err(|e| e.to_string()).and_then(|s| serde_json::from_str(&s).map_err(|e| e.to_string())) {
+        match std::fs::read_to_string(path)
+            .map_err(|e| e.to_string())
+            .and_then(|s| serde_json::from_str(&s).map_err(|e| e.to_string()))
+        {
             Ok(v) => config = v,
             Err(e) => return fail(format!("Failed to read {}: {e}", path.display())),
         }
@@ -112,14 +133,20 @@ fn main() -> ExitCode {
         return fail("No output file path specified in 'mjolnir.tile_extract' or --extract-tar.");
     };
     if out.is_file() && !args.overwrite {
-        return fail(format!("File exists. Specify --overwrite to overwrite {}", out.display()));
+        return fail(format!(
+            "File exists. Specify --overwrite to overwrite {}",
+            out.display()
+        ));
     }
     let tile_dir = PathBuf::from(mjolnir["tile_dir"].as_str().unwrap_or("/dev/null"));
     let extract_in = mjolnir["tile_extract"].as_str().map(PathBuf::from);
 
     // (name, bytes) of every tile, sorted by path
     let mut tiles: Vec<(String, Vec<u8>)> = Vec::new();
-    if let (Some(_), Some(src)) = (&args.extract_tar, extract_in.as_ref().filter(|p| p.is_file())) {
+    if let (Some(_), Some(src)) = (
+        &args.extract_tar,
+        extract_in.as_ref().filter(|p| p.is_file()),
+    ) {
         let tar = match TarArchive::open(src) {
             Ok(t) => t,
             Err(e) => return fail(e),
@@ -159,7 +186,10 @@ fn main() -> ExitCode {
     }
     let members: Vec<Member<'_>> = tiles
         .iter()
-        .map(|(name, data)| Member { name: name.clone(), data: data.as_slice().into() })
+        .map(|(name, data)| Member {
+            name: name.clone(),
+            data: data.as_slice().into(),
+        })
         .collect();
     let mtime = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -167,15 +197,23 @@ fn main() -> ExitCode {
     if let Err(e) = write_indexed_tar(&members, &out, mtime) {
         return fail(e);
     }
-    tracing::info!("Finished tarring {} tiles to {}", members.len(), out.display());
+    tracing::info!(
+        "Finished tarring {} tiles to {}",
+        members.len(),
+        out.display()
+    );
     if args.with_traffic {
-        let traffic = mjolnir["traffic_extract"]
-            .as_str()
-            .map_or_else(|| out.parent().unwrap_or(Path::new(".")).join("traffic.tar"), PathBuf::from);
+        let traffic = mjolnir["traffic_extract"].as_str().map_or_else(
+            || out.parent().unwrap_or(Path::new(".")).join("traffic.tar"),
+            PathBuf::from,
+        );
         if let Err(e) = build_traffic_extract(&out, &traffic) {
             return fail(e);
         }
-        tracing::info!("Finished creating the traffic extract at {}", traffic.display());
+        tracing::info!(
+            "Finished creating the traffic extract at {}",
+            traffic.display()
+        );
     }
     let _ = args.verbosity;
     ExitCode::SUCCESS

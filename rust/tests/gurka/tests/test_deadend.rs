@@ -48,7 +48,13 @@ fn standalone_birectional_deadend() {
 
     let layout = map_to_coordinates_default(ascii_map, gridsize);
 
-    let map = buildtiles(&layout, &ways, &nodes, &Relations::new(), "test/data/deadend");
+    let map = buildtiles(
+        &layout,
+        &ways,
+        &nodes,
+        &Relations::new(),
+        "test/data/deadend",
+    );
 
     // NOTE: Origin and destination edges should not be connected, otherwise it will be considered a
     // trivial route and handled by a* instead of bidirectional.

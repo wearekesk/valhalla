@@ -22,7 +22,9 @@ use midgard::{DistanceApproximator, PointLL};
 use rayon::prelude::*;
 
 use crate::error::{MjolnirError, Result};
-use crate::graphtilebuilder::{Bins, GraphTileBuilder, Tweeners, empty_bins, get_lane_connectivity, read_tile};
+use crate::graphtilebuilder::{
+    Bins, GraphTileBuilder, Tweeners, empty_bins, get_lane_connectivity, read_tile,
+};
 use crate::util::{BuildStats, Counter};
 
 fn err(e: impl std::fmt::Display) -> MjolnirError {
@@ -31,7 +33,10 @@ fn err(e: impl std::fmt::Display) -> MjolnirError {
 
 /// `graphid_less`: level descending, then tile id, then id.
 fn graphid_cmp(a: GraphId, b: GraphId) -> std::cmp::Ordering {
-    b.level().cmp(&a.level()).then(a.tileid().cmp(&b.tileid())).then(a.id().cmp(&b.id()))
+    b.level()
+        .cmp(&a.level())
+        .then(a.tileid().cmp(&b.tileid()))
+        .then(a.id().cmp(&b.id()))
 }
 
 struct OppResult {
@@ -52,7 +57,10 @@ fn get_opposing_edge_index(
     dupcount: &mut u32,
     transit_level: u32,
 ) -> Result<OppResult> {
-    let mut out = OppResult { index: K_MAX_EDGES_PER_NODE, end_iso: String::new() };
+    let mut out = OppResult {
+        index: K_MAX_EDGES_PER_NODE,
+        end_iso: String::new(),
+    };
     let Some(end_tile) = end_tile else {
         tracing::warn!("End tile invalid.");
         return Ok(out);
@@ -63,11 +71,14 @@ fn get_opposing_edge_index(
     if nodeinfo.edge_count() == 0 {
         return Ok(out);
     }
-    out.end_iso = end_tile.admin(nodeinfo.admin_index() as usize)?.country_iso();
+    out.end_iso = end_tile
+        .admin(nodeinfo.admin_index() as usize)?
+        .country_iso();
     edge.set_deadend(nodeinfo.intersection() == IntersectionType::DeadEnd);
 
     let mut opp_index = ABSURD;
-    let shape_of = |t: &GraphTile, e: &DirectedEdge| -> Result<Vec<PointLL>> { Ok(t.edgeinfo(e)?.shape()?) };
+    let shape_of =
+        |t: &GraphTile, e: &DirectedEdge| -> Result<Vec<PointLL>> { Ok(t.edgeinfo(e)?.shape()?) };
     for i in 0..nodeinfo.edge_count() {
         let de = end_tile.directededge((nodeinfo.edge_index() + i) as usize)?;
         if de.endnode() != startnode
@@ -77,7 +88,10 @@ fn get_opposing_edge_index(
             continue;
         }
         let (eu, du) = (edge.use_type(), de.use_type());
-        if eu == Use::TransitConnection && du == Use::TransitConnection && wayid == end_tile.edgeinfo(de)?.wayid() {
+        if eu == Use::TransitConnection
+            && du == Use::TransitConnection
+            && wayid == end_tile.edgeinfo(de)?.wayid()
+        {
             opp_index = i;
             continue;
         }
@@ -94,7 +108,10 @@ fn get_opposing_edge_index(
         if startnode.level() == transit_level {
             if edge.is_transit_line() && de.is_transit_line() && edge.lineid() == de.lineid() {
                 if opp_index != ABSURD {
-                    tracing::error!("Multiple transit edges have the same line Id = {}", edge.lineid());
+                    tracing::error!(
+                        "Multiple transit edges have the same line Id = {}",
+                        edge.lineid()
+                    );
                     *dupcount += 1;
                 }
                 opp_index = i;
@@ -138,7 +155,10 @@ fn get_opposing_edge_index(
 
     if opp_index == ABSURD {
         let eu = edge.use_type();
-        if eu == Use::TransitConnection || eu == Use::EgressConnection || eu == Use::PlatformConnection {
+        if eu == Use::TransitConnection
+            || eu == Use::EgressConnection
+            || eu == Use::PlatformConnection
+        {
             tracing::error!(
                 "No opposing transit/egress/platform connection edge: endstop = {} has {}",
                 nodeinfo.stop_index(),
@@ -198,7 +218,11 @@ fn sort_bins(bins: &mut Bins) {
 }
 
 #[allow(clippy::too_many_lines, clippy::explicit_counter_loop)]
-fn validate_tile(reader: &GraphReader, tile_id: GraphId, build_bounding_circles: bool) -> Result<ValidateResult> {
+fn validate_tile(
+    reader: &GraphReader,
+    tile_id: GraphId,
+    build_bounding_circles: bool,
+) -> Result<ValidateResult> {
     let transit_level = u32::from(TileHierarchy::get_transit_level().level);
     let levels = TileHierarchy::levels();
     let tiles = if tile_id.level() == transit_level {
@@ -247,13 +271,14 @@ fn validate_tile(reader: &GraphReader, tile_id: GraphId, build_bounding_circles:
             if directededge.shortcut() == 0 {
                 roadlength += directededge.length() as f32;
             }
-            let endnode_tile: Option<GraphTilePtr> = if tile_id == directededge.endnode().tile_base() {
-                directededge.set_leaves_tile(false);
-                Some(tile.clone())
-            } else {
-                directededge.set_leaves_tile(true);
-                reader.get_graph_tile(directededge.endnode())
-            };
+            let endnode_tile: Option<GraphTilePtr> =
+                if tile_id == directededge.endnode().tile_base() {
+                    directededge.set_leaves_tile(false);
+                    Some(tile.clone())
+                } else {
+                    directededge.set_leaves_tile(true);
+                    reader.get_graph_tile(directededge.endnode())
+                };
             let wayid = tile.edgeinfo(&directededge)?.wayid();
             let opp = get_opposing_edge_index(
                 node,
@@ -283,7 +308,9 @@ fn validate_tile(reader: &GraphReader, tile_id: GraphId, build_bounding_circles:
                 let mut mode = 1u32;
                 while mode < all {
                     if de.end_restriction() & mode != 0
-                        && !tile.get_complex_restrictions(true, edgeid, u64::from(mode)).is_empty()
+                        && !tile
+                            .get_complex_restrictions(true, edgeid, u64::from(mode))
+                            .is_empty()
                     {
                         modes |= mode;
                     }
@@ -296,7 +323,9 @@ fn validate_tile(reader: &GraphReader, tile_id: GraphId, build_bounding_circles:
                 let mut mode = 1u32;
                 while mode < all {
                     if de.start_restriction() & mode != 0
-                        && !tile.get_complex_restrictions(false, edgeid, u64::from(mode)).is_empty()
+                        && !tile
+                            .get_complex_restrictions(false, edgeid, u64::from(mode))
+                            .is_empty()
                     {
                         modes |= mode;
                     }
@@ -316,8 +345,9 @@ fn validate_tile(reader: &GraphReader, tile_id: GraphId, build_bounding_circles:
     let bb = tiles.tile_bounds_id(tile_id.tileid() as i32);
     let km = f64::from(K_KM_PER_METER);
     let area = (((bb.maxy() - bb.miny()) * K_METERS_PER_DEGREE_LAT * km)
-        * ((bb.maxx() - bb.minx()) * DistanceApproximator::<f64>::meters_per_lng_degree(bb.center().y()) * km))
-        as f32;
+        * ((bb.maxx() - bb.minx())
+            * DistanceApproximator::<f64>::meters_per_lng_degree(bb.center().y())
+            * km)) as f32;
     let density = (roadlength * 0.0005f32) / area;
     let relative_density = match tile_id.level() {
         0 => (density * 100.0) as u32,
@@ -333,14 +363,24 @@ fn validate_tile(reader: &GraphReader, tile_id: GraphId, build_bounding_circles:
         let reloaded = read_tile(std::path::Path::new(&tile_dir), tile_id)?
             .ok_or_else(|| MjolnirError::Runtime(format!("Failed to reload tile {tile_id}")))?;
         sort_bins(&mut bins);
-        GraphTileBuilder::add_bins(std::path::Path::new(&tile_dir), &reloaded, &bins, build_bounding_circles)?;
+        GraphTileBuilder::add_bins(
+            std::path::Path::new(&tile_dir),
+            &reloaded,
+            &bins,
+            build_bounding_circles,
+        )?;
     }
     if reader.over_committed() {
         reader.trim();
     }
     BuildStats::get().increment_by(Counter::CountNodes, nodes.len() as u32);
     BuildStats::get().increment_by(Counter::CountEdges, directededges.len() as u32);
-    Ok(ValidateResult { level: tile_id.level() as usize, dupcount, density, tweeners })
+    Ok(ValidateResult {
+        level: tile_id.level() as usize,
+        dupcount,
+        density,
+        tweeners,
+    })
 }
 
 /// `GraphValidator::Validate`.
@@ -348,12 +388,15 @@ pub fn validate(config: &config::Config) -> Result<()> {
     tracing::info!("Validating, finishing and binning tiles...");
     let mjolnir = config.get_child("mjolnir")?;
     let tile_dir: String = mjolnir.get("tile_dir")?;
-    let build_bounding_circles = config.get_or("mjolnir.data_processing.build_bounding_circles", true);
+    let build_bounding_circles =
+        config.get_or("mjolnir.data_processing.build_bounding_circles", true);
     let reader = GraphReader::new(&mjolnir).map_err(err)?;
     let tileset = reader.get_tile_set();
     BuildStats::get().increment_by(Counter::CountTiles, tileset.len() as u32);
     let Some(&first) = tileset.first() else {
-        return Err(MjolnirError::Runtime("GraphValidator: no tiles to validate".into()));
+        return Err(MjolnirError::Runtime(
+            "GraphValidator: no tiles to validate".into(),
+        ));
     };
     let dataset_id = get_tile(&reader, first)?.header().dataset_id();
     let pool = rayon::ThreadPoolBuilder::new()
@@ -388,18 +431,22 @@ pub fn validate(config: &config::Config) -> Result<()> {
     let dir = std::path::PathBuf::from(&tile_dir);
     let tweeners: Vec<(GraphId, Bins)> = tweeners.into_iter().collect();
     pool.install(|| {
-        tweeners.into_par_iter().try_for_each(|(id, mut bins)| -> Result<()> {
-            let tile = if let Some(t) = read_tile(&dir, id)? {
-                t
-            } else {
-                let mut empty = GraphTileBuilder::new(&dir, id, false, true)?;
-                empty.header_builder_mut().set_dataset_id(dataset_id);
-                empty.store_tile_data()?;
-                read_tile(&dir, id)?.ok_or_else(|| MjolnirError::Runtime(format!("Failed to create tile {id}")))?
-            };
-            sort_bins(&mut bins);
-            GraphTileBuilder::add_bins(&dir, &tile, &bins, build_bounding_circles)
-        })
+        tweeners
+            .into_par_iter()
+            .try_for_each(|(id, mut bins)| -> Result<()> {
+                let tile = if let Some(t) = read_tile(&dir, id)? {
+                    t
+                } else {
+                    let mut empty = GraphTileBuilder::new(&dir, id, false, true)?;
+                    empty.header_builder_mut().set_dataset_id(dataset_id);
+                    empty.store_tile_data()?;
+                    read_tile(&dir, id)?.ok_or_else(|| {
+                        MjolnirError::Runtime(format!("Failed to create tile {id}"))
+                    })?
+                };
+                sort_bins(&mut bins);
+                GraphTileBuilder::add_bins(&dir, &tile, &bins, build_bounding_circles)
+            })
     })?;
     tracing::info!("Finished");
     for (level, d) in duplicates.iter().enumerate().take(nlevels) {

@@ -31,7 +31,11 @@ impl EdgeInfoBuilder {
         self.ei.set_extended_wayid1(((wayid >> 40) & 0xFF) as u8);
         self.extended_wayid2 = ((wayid >> 48) & 0xFF) as u8;
         self.extended_wayid3 = ((wayid >> 56) & 0xFF) as u8;
-        let size = if self.extended_wayid3 > 0 { 2 } else { u32::from(self.extended_wayid2 > 0) };
+        let size = if self.extended_wayid3 > 0 {
+            2
+        } else {
+            u32::from(self.extended_wayid2 > 0)
+        };
         self.ei.set_extended_wayid_size(size);
     }
 
@@ -116,7 +120,9 @@ impl EdgeInfoBuilder {
     }
 
     pub fn has_name_info(&self, offset: u32) -> bool {
-        self.name_info_list.iter().any(|n| n.name_offset() == offset)
+        self.name_info_list
+            .iter()
+            .any(|n| n.name_offset() == offset)
     }
 
     /// Size without the trailing 4-byte padding.

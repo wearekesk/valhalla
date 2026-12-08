@@ -16,32 +16,79 @@ fn graphtile_file_suffix() {
     assert_eq!(suffix(GraphId::new(4, 2, 0)).unwrap(), "2/000/000/004.gph");
     assert_eq!(suffix(GraphId::new(64799, 1, 0)).unwrap(), "1/064/799.gph");
     assert_eq!(suffix(GraphId::new(49, 0, 0)).unwrap(), "0/000/049.gph");
-    assert_eq!(suffix(GraphId::new(1_000_000, 3, 1)).unwrap(), "3/001/000/000.gph");
-    assert!(matches!(suffix(GraphId::new(64800, 1, 0)), Err(Error::Runtime(_))));
-    assert!(matches!(suffix(GraphId::new(1337, 6, 0)), Err(Error::Runtime(_))));
-    assert!(matches!(suffix(GraphId::new(1_036_800, 2, 0)), Err(Error::Runtime(_))));
-    assert!(matches!(suffix(GraphId::new(4050, 0, 0)), Err(Error::Runtime(_))));
-    assert!(matches!(suffix(GraphId::new(1_036_800, 3, 0)), Err(Error::Runtime(_))));
+    assert_eq!(
+        suffix(GraphId::new(1_000_000, 3, 1)).unwrap(),
+        "3/001/000/000.gph"
+    );
+    assert!(matches!(
+        suffix(GraphId::new(64800, 1, 0)),
+        Err(Error::Runtime(_))
+    ));
+    assert!(matches!(
+        suffix(GraphId::new(1337, 6, 0)),
+        Err(Error::Runtime(_))
+    ));
+    assert!(matches!(
+        suffix(GraphId::new(1_036_800, 2, 0)),
+        Err(Error::Runtime(_))
+    ));
+    assert!(matches!(
+        suffix(GraphId::new(4050, 0, 0)),
+        Err(Error::Runtime(_))
+    ));
+    assert!(matches!(
+        suffix(GraphId::new(1_036_800, 3, 0)),
+        Err(Error::Runtime(_))
+    ));
 
     let level = TileLevel {
         level: 7,
         importance: RoadClass::Secondary,
         name: "half_degree_is_a_multiple_of_3",
-        tiles: midgard::Tiles::new(&midgard::AABB2::new(-180.0, -90.0, 180.0, 90.0), 0.5, 1, true),
+        tiles: midgard::Tiles::new(
+            &midgard::AABB2::new(-180.0, -90.0, 180.0, 90.0),
+            0.5,
+            1,
+            true,
+        ),
     };
-    assert_eq!(GraphTile::file_suffix(GraphId::new(1234, 7, 0), ".qux", Some(&level)).unwrap(), "7/001/234.qux");
-    assert_eq!(GraphTile::file_suffix(GraphId::new(123_456, 7, 0), ".qux", Some(&level)).unwrap(), "7/123/456.qux");
+    assert_eq!(
+        GraphTile::file_suffix(GraphId::new(1234, 7, 0), ".qux", Some(&level)).unwrap(),
+        "7/001/234.qux"
+    );
+    assert_eq!(
+        GraphTile::file_suffix(GraphId::new(123_456, 7, 0), ".qux", Some(&level)).unwrap(),
+        "7/123/456.qux"
+    );
 }
 
 #[test]
 fn graphtile_id_from_string() {
     let p = GraphId::from_tile_path;
-    assert_eq!(p("foo/bar/baz/qux/corge/1/000/002.gph").unwrap(), GraphId::new(2, 1, 0));
-    assert_eq!(p("foo2/8675309/bar/1baz2/qux42corge/1/000/002.gph").unwrap(), GraphId::new(2, 1, 0));
-    assert_eq!(p("foo2/8675309/bar/1baz2/qux42corge/2/001/000/002.gph").unwrap(), GraphId::new(1_000_002, 2, 0));
-    assert_eq!(p("foo2/8675309/bar/1baz2/qux42corge/3/001/000/002.gph").unwrap(), GraphId::new(1_000_002, 3, 0));
-    assert_eq!(p("foo2/8675309/bar/1baz2/qux42corge/3/001/000/002").unwrap(), GraphId::new(1_000_002, 3, 0));
-    assert_eq!(p("2/000/791/317.gph.gz").unwrap(), GraphId::new(791_317, 2, 0));
+    assert_eq!(
+        p("foo/bar/baz/qux/corge/1/000/002.gph").unwrap(),
+        GraphId::new(2, 1, 0)
+    );
+    assert_eq!(
+        p("foo2/8675309/bar/1baz2/qux42corge/1/000/002.gph").unwrap(),
+        GraphId::new(2, 1, 0)
+    );
+    assert_eq!(
+        p("foo2/8675309/bar/1baz2/qux42corge/2/001/000/002.gph").unwrap(),
+        GraphId::new(1_000_002, 2, 0)
+    );
+    assert_eq!(
+        p("foo2/8675309/bar/1baz2/qux42corge/3/001/000/002.gph").unwrap(),
+        GraphId::new(1_000_002, 3, 0)
+    );
+    assert_eq!(
+        p("foo2/8675309/bar/1baz2/qux42corge/3/001/000/002").unwrap(),
+        GraphId::new(1_000_002, 3, 0)
+    );
+    assert_eq!(
+        p("2/000/791/317.gph.gz").unwrap(),
+        GraphId::new(791_317, 2, 0)
+    );
     for bad in [
         "foo2/8675309/bar/1baz2/qux42corge/1/000/002/.gph",
         "foo2/8675309/bar/1baz2/qux42corge/0/004/050.gph",
@@ -72,8 +119,9 @@ fn bins_tile(offsets: &[u32; K_BIN_COUNT], bins: &[GraphId]) -> GraphTile {
 
 #[test]
 fn graphtile_bin() {
-    let mut offsets: [u32; K_BIN_COUNT] =
-        [1, 2, 3, 0, 1, 2, 3, 1, 1, 2, 3, 2, 1, 2, 3, 3, 1, 2, 3, 4, 1, 2, 3, 5, 1];
+    let mut offsets: [u32; K_BIN_COUNT] = [
+        1, 2, 3, 0, 1, 2, 3, 1, 1, 2, 3, 2, 1, 2, 3, 3, 1, 2, 3, 4, 1, 2, 3, 5, 1,
+    ];
     let mut offs = vec![0u32];
     let mut bins = Vec::new();
     let mut offset = 0u32;
@@ -103,13 +151,19 @@ fn graphtile_bin() {
 
 #[test]
 fn graph_tile_integrity_size_zero() {
-    assert!(matches!(GraphTile::new(GraphId::default(), Bytes::new()), Err(Error::Runtime(_))));
+    assert!(matches!(
+        GraphTile::new(GraphId::default(), Bytes::new()),
+        Err(Error::Runtime(_))
+    ));
 }
 
 #[test]
 fn graph_tile_integrity_size_less_than_header() {
     let size = std::mem::size_of::<GraphTileHeader>() - 1;
-    assert!(matches!(GraphTile::new(GraphId::default(), Bytes::from(vec![0u8; size])), Err(Error::Runtime(_))));
+    assert!(matches!(
+        GraphTile::new(GraphId::default(), Bytes::from(vec![0u8; size])),
+        Err(Error::Runtime(_))
+    ));
 }
 
 #[test]
@@ -119,9 +173,15 @@ fn graph_tile_integrity_size_less_than_payload() {
     header.set_end_offset(tile_size as u32 - 1);
     let mut tile_data = vec![0u8; tile_size];
     tile_data[..272].copy_from_slice(bytemuck::bytes_of(&header));
-    assert!(matches!(GraphTile::new(GraphId::default(), Bytes::from(tile_data)), Err(Error::Runtime(_))));
+    assert!(matches!(
+        GraphTile::new(GraphId::default(), Bytes::from(tile_data)),
+        Err(Error::Runtime(_))
+    ));
     // the C++ test actually hands over zeroed memory, whose end offset is 0
-    assert!(matches!(GraphTile::new(GraphId::default(), Bytes::from(vec![0u8; tile_size])), Err(Error::Runtime(_))));
+    assert!(matches!(
+        GraphTile::new(GraphId::default(), Bytes::from(vec![0u8; tile_size])),
+        Err(Error::Runtime(_))
+    ));
 }
 
 #[derive(Default)]
@@ -228,7 +288,11 @@ fn complex_restriction_view_mode_filtering() {
     b.add_restriction(gid(3), gid(100), 0x4, &[]);
     b.add_restriction(gid(4), gid(100), 0x8, &[]);
     b.add_restriction(gid(5), gid(100), 0x1F, &[]);
-    let count = |modes| ComplexRestrictionView::new(&b.data, gid(100), modes, true).iter().count();
+    let count = |modes| {
+        ComplexRestrictionView::new(&b.data, gid(100), modes, true)
+            .iter()
+            .count()
+    };
     assert_eq!(count(0x1), 2);
     assert_eq!(count(0x2), 2);
     assert_eq!(count(0x3), 3);
@@ -239,7 +303,9 @@ fn complex_restriction_view_skips_vias() {
     let mut b = RestrictionBuilder::default();
     b.add_restriction(gid(1), gid(100), 0x1, &[gid(7), gid(8)]);
     b.add_restriction(gid(2), gid(100), 0x1, &[]);
-    let found: Vec<_> = ComplexRestrictionView::new(&b.data, gid(100), 0x1, true).iter().collect();
+    let found: Vec<_> = ComplexRestrictionView::new(&b.data, gid(100), 0x1, true)
+        .iter()
+        .collect();
     assert_eq!(found.len(), 2);
     assert_eq!(found[0].vias().collect::<Vec<_>>(), vec![gid(7), gid(8)]);
     assert_eq!(found[1].from_graphid(), gid(2));

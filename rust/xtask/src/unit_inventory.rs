@@ -27,8 +27,10 @@ pub fn rust_test_fns(source: &str) -> BTreeSet<String> {
         if is_test {
             let decl = t.trim_start_matches("pub ").trim_start_matches("async ");
             if let Some(rest) = decl.strip_prefix("fn ") {
-                let ident: String =
-                    rest.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
+                let ident: String = rest
+                    .chars()
+                    .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+                    .collect();
                 if !ident.is_empty() {
                     fns.insert(ident);
                 }
@@ -40,7 +42,9 @@ pub fn rust_test_fns(source: &str) -> BTreeSet<String> {
 }
 
 fn rust_sources(dir: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(rd) = std::fs::read_dir(dir) else { return };
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return;
+    };
     for e in rd.flatten() {
         let p = e.path();
         let name = p.file_name().and_then(|n| n.to_str()).unwrap_or_default();
@@ -94,7 +98,8 @@ pub fn run(source_dir: &Path, args: &[String]) -> Result<(), String> {
     let mut rows = Vec::new();
     for rel in cpp_sources(source_dir)? {
         let path = source_dir.join(&rel);
-        let source = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let source =
+            std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
         let tests = cpp_tests(&source);
         if tests.is_empty() {
             continue;
@@ -113,7 +118,10 @@ pub fn run(source_dir: &Path, args: &[String]) -> Result<(), String> {
         }
         rows.push((rel, tests.len(), missing.len()));
     }
-    println!("{:<44} {:>5} {:>5} {:>7}", "C++ file", "total", "found", "missing");
+    println!(
+        "{:<44} {:>5} {:>5} {:>7}",
+        "C++ file", "total", "found", "missing"
+    );
     for (rel, n, miss) in &rows {
         if !quiet || *miss > 0 {
             println!("{rel:<44} {n:>5} {:>5} {miss:>7}", n - miss);
@@ -139,6 +147,9 @@ mod tests {
     fn finds_attributed_test_fns() {
         let src = "#[test]\nfn a_b() {}\nfn helper() {}\n#[test]\n#[ignore = \"x\"]\n// c\nfn c_d() {}\n#[tokio::test]\nasync fn e_f() {}\n";
         let fns = rust_test_fns(src);
-        assert_eq!(fns.into_iter().collect::<Vec<_>>(), vec!["a_b", "c_d", "e_f"]);
+        assert_eq!(
+            fns.into_iter().collect::<Vec<_>>(),
+            vec!["a_b", "c_d", "e_f"]
+        );
     }
 }

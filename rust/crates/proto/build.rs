@@ -21,9 +21,13 @@ fn main() {
     proto_files.sort();
 
     // protox is a pure-Rust protobuf compiler: no protoc binary needed.
-    let fds = protox::compile(&proto_files, [&descriptors_dir]).expect("failed to parse .proto files");
+    let fds =
+        protox::compile(&proto_files, [&descriptors_dir]).expect("failed to parse .proto files");
 
-    write_wire_schema(&fds, &PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("wire_schema.rs"));
+    write_wire_schema(
+        &fds,
+        &PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("wire_schema.rs"),
+    );
 
     prost_build::Config::new()
         .enable_type_names()

@@ -40,7 +40,13 @@ bitfield! { Sign {
 
 impl Sign {
     #[must_use]
-    pub fn new(idx: u32, sign_type: SignType, rn_type: bool, tagged: bool, text_offset: u32) -> Self {
+    pub fn new(
+        idx: u32,
+        sign_type: SignType,
+        rn_type: bool,
+        tagged: bool,
+        text_offset: u32,
+    ) -> Self {
         let mut s = Self { w0: 0, text_offset };
         s.set_index(idx);
         s.set_sign_type(sign_type);
@@ -60,6 +66,8 @@ impl Sign {
     /// other fields that equality compares.
     #[must_use]
     pub fn cpp_cmp(&self, other: &Self) -> std::cmp::Ordering {
-        self.index().cmp(&other.index()).then(self.sign_type().cmp(&other.sign_type()))
+        self.index()
+            .cmp(&other.index())
+            .then(self.sign_type().cmp(&other.sign_type()))
     }
 }

@@ -23,13 +23,20 @@ fn traffic_tile_construction() {
     speed3.set_breakpoint1(255);
     let speeds = [TrafficSpeed::default(), TrafficSpeed::default(), speed3];
 
-    let tile = TrafficTile::new(baldr::graph_tile::align_bytes(tile_bytes(TRAFFIC_TILE_VERSION, &speeds))).unwrap();
+    let tile = TrafficTile::new(baldr::graph_tile::align_bytes(tile_bytes(
+        TRAFFIC_TILE_VERSION,
+        &speeds,
+    )))
+    .unwrap();
     let speed = tile.trafficspeed(2).unwrap();
     assert!(speed.speed_valid());
     assert!(!speed.closed());
     assert_eq!(speed.get_overall_speed(), 98);
     assert_eq!(speed.get_speed(0).unwrap(), 98);
-    assert_eq!(u32::from(speed.get_speed(1).unwrap()), UNKNOWN_TRAFFIC_SPEED_RAW << 1);
+    assert_eq!(
+        u32::from(speed.get_speed(1).unwrap()),
+        UNKNOWN_TRAFFIC_SPEED_RAW << 1
+    );
 
     assert_eq!(3, TRAFFIC_TILE_VERSION);
 
@@ -37,7 +44,11 @@ fn traffic_tile_construction() {
     let tile = TrafficTile::new(baldr::graph_tile::align_bytes(tile_bytes(78, &speeds))).unwrap();
     assert!(!tile.trafficspeed(2).unwrap().speed_valid());
 
-    let tile = TrafficTile::new(baldr::graph_tile::align_bytes(tile_bytes(TRAFFIC_TILE_VERSION, &speeds))).unwrap();
+    let tile = TrafficTile::new(baldr::graph_tile::align_bytes(tile_bytes(
+        TRAFFIC_TILE_VERSION,
+        &speeds,
+    )))
+    .unwrap();
     assert!(tile.trafficspeed(3).is_err());
 }
 
@@ -103,5 +114,9 @@ fn traffic_invalid_speed_constant() {
     assert_eq!(s.breakpoint1(), 0);
     assert!(!s.speed_valid());
     assert!(!s.closed_subsegment(3).unwrap());
-    assert!(TrafficSpeed::new(1, 1, 1, 1, 255, 0, 0, 0, 0, false).closed_subsegment(3).is_err());
+    assert!(
+        TrafficSpeed::new(1, 1, 1, 1, 255, 0, 0, 0, 0, false)
+            .closed_subsegment(3)
+            .is_err()
+    );
 }

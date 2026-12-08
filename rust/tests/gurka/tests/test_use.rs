@@ -104,7 +104,10 @@ fn osrm_steps(result: &mut proto::Api, expected_steps: usize) -> Vec<serde_json:
     let d = convert_to_json(result, Format::Osrm).unwrap();
     assert_eq!(d["routes"].as_array().unwrap().len(), 1);
     assert_eq!(d["routes"][0]["legs"].as_array().unwrap().len(), 1);
-    let steps = d["routes"][0]["legs"][0]["steps"].as_array().unwrap().clone();
+    let steps = d["routes"][0]["legs"][0]["steps"]
+        .as_array()
+        .unwrap()
+        .clone();
     assert_eq!(steps.len(), expected_steps);
     steps
 }
@@ -120,10 +123,7 @@ fn has_rest_stop(intersection: &serde_json::Value) -> bool {
 fn check_passing(result: &mut proto::Api, rest_type: &str, rest_name: &str) {
     let steps = osrm_steps(result, 2);
 
-    assert::raw::expect_maneuvers(
-        result,
-        &[ManeuverType::KStart, ManeuverType::KDestination],
-    );
+    assert::raw::expect_maneuvers(result, &[ManeuverType::KStart, ManeuverType::KDestination]);
 
     // Expect only the second intersection of the first step to have rest_stop
     let mut step_idx = 0;

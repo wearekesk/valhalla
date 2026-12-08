@@ -1,7 +1,9 @@
 //! Port of `valhalla/mjolnir/complexrestrictionbuilder.h` / `src/mjolnir/complexrestrictionbuilder.cc`.
 
-use baldr::complex_restriction::{ComplexRestriction, ComplexRestrictionRef, K_MAX_VIAS_PER_RESTRICTION};
 use baldr::GraphId;
+use baldr::complex_restriction::{
+    ComplexRestriction, ComplexRestrictionRef, K_MAX_VIAS_PER_RESTRICTION,
+};
 
 /// A complex restriction head plus its via edges, serializable into a tile.
 #[derive(Debug, Clone, Default)]

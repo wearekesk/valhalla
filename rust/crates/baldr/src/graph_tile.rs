@@ -17,19 +17,21 @@ use crate::edge_info::EdgeInfo;
 use crate::error::{Error, Result};
 use crate::graph_id::{GraphId, suffix_digit_groups};
 use crate::graph_tile_header::{GraphTileHeader, K_BIN_COUNT, K_BINS_DIM, VALHALLA_VERSION_MAJOR};
+use crate::graphconstants::{
+    K_CONSTRAINED_FLOW_MASK, K_CURRENT_FLOW_MASK, K_FREE_FLOW_MASK, K_INVALID_SECONDS_OF_WEEK,
+    K_NO_FLOW_MASK, K_PREDICTED_FLOW_MASK, valid_speed,
+};
 use crate::lane_connectivity::LaneConnectivity;
 use crate::node_info::NodeInfo;
 use crate::node_transition::NodeTransition;
-use crate::sign::Sign;
 use crate::predicted_speeds::K_COEFFICIENT_COUNT;
-use crate::tile_hierarchy::{TileHierarchy, TileLevel};
-use crate::graphconstants::{
-    K_CONSTRAINED_FLOW_MASK, K_CURRENT_FLOW_MASK, K_FREE_FLOW_MASK, K_INVALID_SECONDS_OF_WEEK, K_NO_FLOW_MASK,
-    K_PREDICTED_FLOW_MASK, valid_speed,
-};
 use crate::predicted_speeds::PredictedSpeeds;
+use crate::sign::Sign;
+use crate::tile_hierarchy::{TileHierarchy, TileLevel};
 use crate::traffic_tile::{INVALID_SPEED, TrafficSpeed, TrafficTile, UNKNOWN_TRAFFIC_SPEED_RAW};
-use crate::transit::{TransitDeparture, TransitRoute, TransitSchedule, TransitStop, TransitTransfer};
+use crate::transit::{
+    TransitDeparture, TransitRoute, TransitSchedule, TransitStop, TransitTransfer,
+};
 use crate::turn_lanes::TurnLanes;
 
 pub const SUFFIX_NON_COMPRESSED: &str = ".gph";
@@ -63,7 +65,10 @@ pub fn align_bytes(bytes: Bytes) -> Bytes {
 pub fn aligned_copy(data: &[u8]) -> Bytes {
     let mut words = vec![0u64; data.len().div_ceil(8)];
     bytemuck::cast_slice_mut::<u64, u8>(&mut words)[..data.len()].copy_from_slice(data);
-    Bytes::from_owner(AlignedBuf { words, len: data.len() })
+    Bytes::from_owner(AlignedBuf {
+        words,
+        len: data.len(),
+    })
 }
 
 /// Gunzips a compressed tile (`.gph.gz`).
@@ -138,7 +143,13 @@ impl std::fmt::Debug for GraphTile {
     }
 }
 
-fn section(start: usize, count: usize, size: usize, len: usize, name: &str) -> Result<Range<usize>> {
+fn section(
+    start: usize,
+    count: usize,
+    size: usize,
+    len: usize,
+    name: &str,
+) -> Result<Range<usize>> {
     let end = count
         .checked_mul(size)
         .and_then(|b| start.checked_add(b))
@@ -150,7 +161,9 @@ fn section(start: usize, count: usize, size: usize, len: usize, name: &str) -> R
 fn offset_range(start: u32, end: u32, len: usize, name: &str) -> Result<Range<usize>> {
     let (s, e) = (start as usize, end as usize);
     if s > e || e > len {
-        return Err(Error::runtime(format!("Tile section {name} exceeds the tile size")));
+        return Err(Error::runtime(format!(
+            "Tile section {name} exceeds the tile size"
+        )));
     }
     Ok(s..e)
 }
@@ -192,7 +205,13 @@ impl GraphTile {
         let mut ptr = 272usize;
         macro_rules! next {
             ($field:ident, $count:expr, $ty:ty) => {{
-                s.$field = section(ptr, $count as usize, std::mem::size_of::<$ty>(), len, stringify!($field))?;
+                s.$field = section(
+                    ptr,
+                    $count as usize,
+                    std::mem::size_of::<$ty>(),
+                    len,
+                    stringify!($field),
+                )?;
                 ptr = s.$field.end;
             }};
         }
@@ -204,7 +223,11 @@ impl GraphTile {
         } else {
             s.ext_edges = ptr..ptr;
         }
-        next!(access_restrictions, h.access_restriction_count(), AccessRestriction);
+        next!(
+            access_restrictions,
+            h.access_restriction_count(),
+            AccessRestriction
+        );
         next!(departures, h.departurecount(), TransitDeparture);
         next!(stops, h.stopcount(), TransitStop);
         next!(routes, h.routecount(), TransitRoute);
@@ -236,7 +259,12 @@ impl GraphTile {
             "complex_restriction_reverse",
         )?;
         s.edgeinfo = offset_range(h.edgeinfo_offset(), h.textlist_offset(), len, "edgeinfo")?;
-        s.textlist = offset_range(h.textlist_offset(), h.lane_connectivity_offset(), len, "textlist")?;
+        s.textlist = offset_range(
+            h.textlist_offset(),
+            h.lane_connectivity_offset(),
+            len,
+            "textlist",
+        )?;
         if h.predictedspeeds_count() > 0 {
             s.lane_connectivity = offset_range(
                 h.lane_connectivity_offset(),
@@ -245,7 +273,13 @@ impl GraphTile {
                 "lane_connectivity",
             )?;
             let p = h.predictedspeeds_offset() as usize;
-            s.predicted_offsets = section(p, h.directededgecount() as usize, 4, len, "predicted_offsets")?;
+            s.predicted_offsets = section(
+                p,
+                h.directededgecount() as usize,
+                4,
+                len,
+                "predicted_offsets",
+            )?;
             s.predicted_profiles = section(
                 s.predicted_offsets.end,
                 h.predictedspeeds_count() as usize * K_COEFFICIENT_COUNT as usize,
@@ -254,8 +288,12 @@ impl GraphTile {
                 "predicted_profiles",
             )?;
         } else {
-            s.lane_connectivity =
-                offset_range(h.lane_connectivity_offset(), h.end_offset(), len, "lane_connectivity")?;
+            s.lane_connectivity = offset_range(
+                h.lane_connectivity_offset(),
+                h.end_offset(),
+                len,
+                "lane_connectivity",
+            )?;
             let e = s.lane_connectivity.end;
             s.predicted_offsets = e..e;
             s.predicted_profiles = e..e;
@@ -317,7 +355,9 @@ impl GraphTile {
             }
         }
         if !s.predicted_profiles.start.is_multiple_of(2) && !s.predicted_profiles.is_empty() {
-            return Err(Error::runtime("Tile section predicted_profiles is misaligned"));
+            return Err(Error::runtime(
+                "Tile section predicted_profiles is misaligned",
+            ));
         }
         Ok(())
     }
@@ -329,11 +369,17 @@ impl GraphTile {
 
     /// `GraphTile::FileSuffix`: e.g. `2/000/756/425.gph`. The tile id is zero padded to a multiple
     /// of 3 digits and split into directories of 1000. `tiles` overrides the level description.
-    pub fn file_suffix(graphid: GraphId, suffix: &str, tiles: Option<&TileLevel>) -> Result<String> {
+    pub fn file_suffix(
+        graphid: GraphId,
+        suffix: &str,
+        tiles: Option<&TileLevel>,
+    ) -> Result<String> {
         let level = match tiles {
             Some(t) if u32::from(t.level) == graphid.level() => Some(&t.tiles),
             Some(_) => None,
-            None => u8::try_from(graphid.level()).ok().and_then(|l| TileHierarchy::get_tiling(l).ok()),
+            None => u8::try_from(graphid.level())
+                .ok()
+                .and_then(|l| TileHierarchy::get_tiling(l).ok()),
         };
         let Some(level) = level else {
             return Err(Error::runtime(format!(
@@ -451,7 +497,10 @@ impl GraphTile {
             }
             for (i, stop) in self.transit_stops().iter().enumerate() {
                 if let Ok(name) = self.get_name(stop.one_stop_offset()) {
-                    s.stops.insert(name, GraphId::new(graphid.tileid(), graphid.level(), i as u32));
+                    s.stops.insert(
+                        name,
+                        GraphId::new(graphid.tileid(), graphid.level(), i as u32),
+                    );
                 }
             }
             let routes = self.transit_routes();
@@ -536,7 +585,11 @@ impl GraphTile {
     /// Raw complex restriction section, forward or reverse.
     #[must_use]
     pub fn complex_restriction_bytes(&self, forward: bool) -> &[u8] {
-        let r = if forward { &self.sections.complex_forward } else { &self.sections.complex_reverse };
+        let r = if forward {
+            &self.sections.complex_forward
+        } else {
+            &self.sections.complex_reverse
+        };
         &self.memory[r.clone()]
     }
 
@@ -554,7 +607,9 @@ impl GraphTile {
 
     #[inline]
     pub fn node(&self, idx: usize) -> Result<&NodeInfo> {
-        self.nodes().get(idx).ok_or_else(|| self.node_out_of_bounds(idx))
+        self.nodes()
+            .get(idx)
+            .ok_or_else(|| self.node_out_of_bounds(idx))
     }
 
     #[inline]
@@ -570,7 +625,9 @@ impl GraphTile {
 
     #[inline]
     pub fn directededge(&self, idx: usize) -> Result<&DirectedEdge> {
-        self.directed_edges().get(idx).ok_or_else(|| self.edge_out_of_bounds(idx))
+        self.directed_edges()
+            .get(idx)
+            .ok_or_else(|| self.edge_out_of_bounds(idx))
     }
 
     #[inline]
@@ -580,7 +637,10 @@ impl GraphTile {
 
     pub fn ext_directededge(&self, idx: usize) -> Result<&DirectedEdgeExt> {
         self.ext_directed_edges().get(idx).ok_or_else(|| {
-            Error::runtime(format!("GraphTile DirectedEdgeExt index out of bounds: {},{idx}", self.id))
+            Error::runtime(format!(
+                "GraphTile DirectedEdgeExt index out of bounds: {},{idx}",
+                self.id
+            ))
         })
     }
 
@@ -597,19 +657,28 @@ impl GraphTile {
     #[cold]
     #[inline(never)]
     fn node_out_of_bounds(&self, idx: usize) -> Error {
-        Error::logic(format!("GraphTile NodeInfo index out of bounds: {},{idx}", self.id))
+        Error::logic(format!(
+            "GraphTile NodeInfo index out of bounds: {},{idx}",
+            self.id
+        ))
     }
 
     #[cold]
     #[inline(never)]
     fn edge_out_of_bounds(&self, idx: usize) -> Error {
-        Error::logic(format!("GraphTile DirectedEdge index out of bounds: {},{idx}", self.id))
+        Error::logic(format!(
+            "GraphTile DirectedEdge index out of bounds: {},{idx}",
+            self.id
+        ))
     }
 
     #[cold]
     #[inline(never)]
     fn edge_range_out_of_bounds(&self, idx: usize) -> Error {
-        Error::logic(format!("GraphTile edge range out of bounds: {},{idx}", self.id))
+        Error::logic(format!(
+            "GraphTile edge range out of bounds: {},{idx}",
+            self.id
+        ))
     }
 
     /// `GetNodeTransitions`.
@@ -626,8 +695,12 @@ impl GraphTile {
     pub fn opposing_edge_id(&self, edge: &DirectedEdge) -> Result<GraphId> {
         let endnode = edge.endnode();
         let n = self.node(endnode.id() as usize)?;
-        GraphId::try_new(endnode.tileid(), endnode.level(), n.edge_index() + edge.opp_index())
-            .map_err(Error::logic)
+        GraphId::try_new(
+            endnode.tileid(),
+            endnode.level(),
+            n.edge_index() + edge.opp_index(),
+        )
+        .map_err(Error::logic)
     }
 
     /// The edge info record of a directed edge.
@@ -647,7 +720,10 @@ impl GraphTile {
         if off >= t.len() {
             return Err(Error::runtime("GetName: offset exceeds size of text list"));
         }
-        let end = t[off..].iter().position(|&b| b == 0).map_or(t.len(), |p| off + p);
+        let end = t[off..]
+            .iter()
+            .position(|&b| b == 0)
+            .map_or(t.len(), |p| off + p);
         Ok(String::from_utf8_lossy(&t[off..end]).into_owned())
     }
 
@@ -662,15 +738,20 @@ impl GraphTile {
     }
 
     pub fn admin(&self, idx: usize) -> Result<&Admin> {
-        self.admins()
-            .get(idx)
-            .ok_or_else(|| Error::runtime(format!("GraphTile Admin index out of bounds: {},{idx}", self.id)))
+        self.admins().get(idx).ok_or_else(|| {
+            Error::runtime(format!(
+                "GraphTile Admin index out of bounds: {},{idx}",
+                self.id
+            ))
+        })
     }
 
     /// `GetBin(index)`.
     pub fn get_bin(&self, index: usize) -> Result<&[GraphId]> {
         let (b, e) = self.header().bin_offset(index)?;
-        self.edge_bins().get(b as usize..e as usize).ok_or_else(|| Error::runtime("Bin out of bounds"))
+        self.edge_bins()
+            .get(b as usize..e as usize)
+            .ok_or_else(|| Error::runtime("Bin out of bounds"))
     }
 
     /// `GetBin(column, row)`.
@@ -684,12 +765,19 @@ impl GraphTile {
             return Ok(&[]);
         }
         let (b, e) = self.header().bin_offset(index)?;
-        self.bounding_circles().get(b as usize..e as usize).ok_or_else(|| Error::runtime("Bin out of bounds"))
+        self.bounding_circles()
+            .get(b as usize..e as usize)
+            .ok_or_else(|| Error::runtime("Bin out of bounds"))
     }
 
     /// `GetComplexRestrictions`.
     #[must_use]
-    pub fn get_complex_restrictions(&self, forward: bool, id: GraphId, modes: u64) -> ComplexRestrictionView<'_> {
+    pub fn get_complex_restrictions(
+        &self,
+        forward: bool,
+        id: GraphId,
+        modes: u64,
+    ) -> ComplexRestrictionView<'_> {
         ComplexRestrictionView::new(self.complex_restriction_bytes(forward), id, modes, forward)
     }
 
@@ -735,18 +823,34 @@ impl GraphTile {
     pub fn get_access_restrictions_all(&self, idx: u32) -> (&[AccessRestriction], usize) {
         let all = self.access_restrictions();
         let start = all.partition_point(|r| r.edgeindex() < idx);
-        let end = start + all[start..].iter().take_while(|r| r.edgeindex() == idx).count();
+        let end = start
+            + all[start..]
+                .iter()
+                .take_while(|r| r.edgeindex() == idx)
+                .count();
         (&all[start..end], start)
     }
 
     /// `GetAccessRestrictions(edgeid, access)`: restrictions of the edge applying to `access`.
-    pub fn get_access_restrictions(&self, idx: u32, access: u32) -> impl Iterator<Item = &AccessRestriction> {
-        self.get_access_restrictions_all(idx).0.iter().filter(move |r| r.modes() & access != 0)
+    pub fn get_access_restrictions(
+        &self,
+        idx: u32,
+        access: u32,
+    ) -> impl Iterator<Item = &AccessRestriction> {
+        self.get_access_restrictions_all(idx)
+            .0
+            .iter()
+            .filter(move |r| r.modes() & access != 0)
     }
 
     /// `GetAccessRestrictionAtIndex`.
     #[must_use]
-    pub fn get_access_restriction_at_index(&self, idx: u32, access: u32, index: usize) -> Option<&AccessRestriction> {
+    pub fn get_access_restriction_at_index(
+        &self,
+        idx: u32,
+        access: u32,
+        index: usize,
+    ) -> Option<&AccessRestriction> {
         self.get_access_restrictions(idx, access).nth(index)
     }
 
@@ -774,7 +878,14 @@ impl GraphTile {
     /// `GetSpeed` with its C++ defaults: constrained flow only, no time.
     #[must_use]
     pub fn get_speed_default(&self, de: &DirectedEdge) -> u32 {
-        self.get_speed(de, K_CONSTRAINED_FLOW_MASK, K_INVALID_SECONDS_OF_WEEK, false, None, 0)
+        self.get_speed(
+            de,
+            K_CONSTRAINED_FLOW_MASK,
+            K_INVALID_SECONDS_OF_WEEK,
+            false,
+            None,
+            0,
+        )
     }
 
     /// `GetSpeed`: live, then predicted, then constrained (7:00-19:00) or free flow (otherwise),
@@ -797,7 +908,8 @@ impl GraphTile {
         let flow_sources = flow_sources.unwrap_or(&mut temp_sources);
         *flow_sources = K_NO_FLOW_MASK;
 
-        let live_traffic_multiplier = (1. - (seconds_from_now as f64 * LIVE_SPEED_FADE).min(1.)) as f32;
+        let live_traffic_multiplier =
+            (1. - (seconds_from_now as f64 * LIVE_SPEED_FADE).min(1.)) as f32;
         let mut partial_live_speed: u32 = 0;
         let mut partial_live_pct: f32 = 0.;
         let invalid_time = seconds == K_INVALID_SECONDS_OF_WEEK;
@@ -805,8 +917,9 @@ impl GraphTile {
             && (flow_mask & K_CURRENT_FLOW_MASK) != 0
             && self.traffic.is_present()
             && live_traffic_multiplier != 0.
-            && let Some(live_speed) =
-                self.edge_index_of(de).and_then(|i| self.traffic.trafficspeed(i).ok())
+            && let Some(live_speed) = self
+                .edge_index_of(de)
+                .and_then(|i| self.traffic.trafficspeed(i).ok())
             && live_speed.speed_valid()
         {
             partial_live_speed = u32::from(live_speed.get_overall_speed());
@@ -818,9 +931,19 @@ impl GraphTile {
                     let b1 = live_speed.breakpoint1() as i32;
                     let b2 = live_speed.breakpoint2() as i32;
                     let known = |s: u32| s != UNKNOWN_TRAFFIC_SPEED_RAW;
-                    let covered = if known(live_speed.encoded_speed1()) { b1 } else { 0 }
-                        + if known(live_speed.encoded_speed2()) { b2 - b1 } else { 0 }
-                        + if known(live_speed.encoded_speed3()) { 255 - b2 } else { 0 };
+                    let covered = if known(live_speed.encoded_speed1()) {
+                        b1
+                    } else {
+                        0
+                    } + if known(live_speed.encoded_speed2()) {
+                        b2 - b1
+                    } else {
+                        0
+                    } + if known(live_speed.encoded_speed3()) {
+                        255 - b2
+                    } else {
+                        0
+                    };
                     partial_live_pct = (f64::from(covered) / 255.0) as f32;
                 }
                 partial_live_pct *= live_traffic_multiplier;
@@ -838,8 +961,11 @@ impl GraphTile {
             && let Some(idx) = self.edge_index_of(de)
         {
             seconds %= u64::from(midgard::constants::K_SECONDS_PER_WEEK);
-            let speed = PredictedSpeeds::new(self.predicted_speed_offsets(), self.predicted_speed_profiles())
-                .speed(idx, seconds as u32);
+            let speed = PredictedSpeeds::new(
+                self.predicted_speed_offsets(),
+                self.predicted_speed_profiles(),
+            )
+            .speed(idx, seconds as u32);
             *flow_sources |= K_PREDICTED_FLOW_MASK;
             return (live_part + (1. - partial_live_pct) * (speed.max(0.5) + 0.5)) as u32;
         }
@@ -851,7 +977,8 @@ impl GraphTile {
             && valid_speed(de.constrained_flow_speed())
         {
             *flow_sources |= K_CONSTRAINED_FLOW_MASK;
-            return (live_part + (1. - partial_live_pct) * de.constrained_flow_speed() as f32) as u32;
+            return (live_part + (1. - partial_live_pct) * de.constrained_flow_speed() as f32)
+                as u32;
         }
 
         if (invalid_time || !is_daytime)
@@ -863,7 +990,11 @@ impl GraphTile {
         }
 
         let speed = (live_part + (1. - partial_live_pct) * de.speed() as f32) as u32;
-        if is_truck && de.truck_speed() > 0 { de.truck_speed().min(speed) } else { speed }
+        if is_truck && de.truck_speed() > 0 {
+            de.truck_speed().min(speed)
+        } else {
+            speed
+        }
     }
 }
 
@@ -957,7 +1088,12 @@ impl GraphTile {
         let tl = self.textlist();
         let country = String::from_utf8_lossy(c_str_at(tl, admin.country_offset() as usize));
         let state = String::from_utf8_lossy(c_str_at(tl, admin.state_offset() as usize));
-        Ok(crate::AdminInfo::new(&country, &state, &admin.country_iso(), &admin.state_iso()))
+        Ok(crate::AdminInfo::new(
+            &country,
+            &state,
+            &admin.country_iso(),
+            &admin.state_iso(),
+        ))
     }
 
     /// `GetSigns(idx, index_linguistic_map, signs_on_node)`: the signs of an edge (or of a node

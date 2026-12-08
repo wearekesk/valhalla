@@ -49,5 +49,8 @@ pub fn tile_hilbert_index(ll: &PointLL, tiling: &Tiles<PointLL>, tileid: i32) ->
             steps as u32
         }
     };
-    hilbert_index(quantize(ll.lng() - base.lng()), quantize(ll.lat() - base.lat()))
+    hilbert_index(
+        quantize(ll.lng() - base.lng()),
+        quantize(ll.lat() - base.lat()),
+    )
 }

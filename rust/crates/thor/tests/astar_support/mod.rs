@@ -427,5 +427,7 @@ pub fn maneuver_names(api: &Api) -> Vec<String> {
 
 /// The number of maneuvers of the first leg of the first route.
 pub fn maneuver_count(api: &Api) -> usize {
-    api.directions.as_ref().unwrap().routes[0].legs[0].maneuver.len()
+    api.directions.as_ref().unwrap().routes[0].legs[0]
+        .maneuver
+        .len()
 }

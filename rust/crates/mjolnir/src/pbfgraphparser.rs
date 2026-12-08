@@ -15,10 +15,9 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use baldr::complex_restriction::K_MAX_VIAS_PER_RESTRICTION;
 use baldr::graphconstants::{
-    K_AUTO_ACCESS, K_BICYCLE_ACCESS, K_BUS_ACCESS, K_EMERGENCY_ACCESS,
-    K_MOPED_ACCESS, K_MOTORCYCLE_ACCESS, K_PEDESTRIAN_ACCESS, K_TAXI_ACCESS,
-    K_TRUCK_ACCESS, K_WHEELCHAIR_ACCESS, NodeType, PronunciationAlphabet, RestrictionType,
-    RoadClass, Surface, Use,
+    K_AUTO_ACCESS, K_BICYCLE_ACCESS, K_BUS_ACCESS, K_EMERGENCY_ACCESS, K_MOPED_ACCESS,
+    K_MOTORCYCLE_ACCESS, K_PEDESTRIAN_ACCESS, K_TAXI_ACCESS, K_TRUCK_ACCESS, K_WHEELCHAIR_ACCESS,
+    NodeType, PronunciationAlphabet, RestrictionType, RoadClass, Surface, Use,
 };
 use baldr::tile_hierarchy::TileHierarchy;
 use config::Config;
@@ -153,10 +152,12 @@ impl CuldesacProcessor {
             }
             if let Some(loops) = self.node_to_loop_way.get(&way_node.node.osmid_) {
                 for loop_way_id in loops {
-                    if osm_way.way_id() != *loop_way_id && osm_way.use_() == Use::Road
-                        && let Some(meta) = self.loops_meta.get_mut(loop_way_id) {
-                            meta.node_ids_of_intersections.insert(way_node.node.osmid_);
-                        }
+                    if osm_way.way_id() != *loop_way_id
+                        && osm_way.use_() == Use::Road
+                        && let Some(meta) = self.loops_meta.get_mut(loop_way_id)
+                    {
+                        meta.node_ids_of_intersections.insert(way_node.node.osmid_);
+                    }
                 }
             }
             count_node += 1;
@@ -330,7 +331,10 @@ impl<'a> GraphParser<'a> {
     }
 
     fn get_pronunciation_index(&self, t: u8, alpha: u8) -> u32 {
-        self.pronunciation_map.get(&(t, alpha)).copied().unwrap_or(0)
+        self.pronunciation_map
+            .get(&(t, alpha))
+            .copied()
+            .unwrap_or(0)
     }
 
     fn get_lang_index(&self, t: u8, alpha: u8) -> u32 {
@@ -397,7 +401,12 @@ impl<'a> GraphParser<'a> {
     // nodes
 
     fn way_node_at(&self, i: usize) -> Result<OSMWayNode> {
-        Ok(self.out.way_nodes.as_ref().ok_or_else(|| missing("way_nodes"))?.get(i))
+        Ok(self
+            .out
+            .way_nodes
+            .as_ref()
+            .ok_or_else(|| missing("way_nodes"))?
+            .get(i))
     }
 
     fn way_nodes_size(&self) -> usize {
@@ -418,7 +427,10 @@ impl<'a> GraphParser<'a> {
         }
 
         if osmid > self.way_node_at(self.current_way_node_index)?.node.osmid_ {
-            let target = OSMWayNode { node: OSMNode::new(osmid), ..OSMWayNode::default() };
+            let target = OSMWayNode {
+                node: OSMNode::new(osmid),
+                ..OSMWayNode::default()
+            };
             let start = self.current_way_node_index;
             self.current_way_node_index = self
                 .out
@@ -503,7 +515,9 @@ impl<'a> GraphParser<'a> {
                     self.s.r#ref.clone_from(value);
                     self.osmdata.node_ref_count += 1;
                 }
-                "name" if (is_highway_junction || maybe_named_junction || is_toll_node) && has_tag => {
+                "name"
+                    if (is_highway_junction || maybe_named_junction || is_toll_node) && has_tag =>
+                {
                     self.s.name.clone_from(value);
                     self.osmdata.node_name_count += 1;
                     named_junction = maybe_named_junction;
@@ -530,7 +544,11 @@ impl<'a> GraphParser<'a> {
                     set_type(&mut n, NodeType::TollBooth, &mut self.osmdata.edge_count);
                 }
                 "border_control" if value == "true" => {
-                    set_type(&mut n, NodeType::BorderControl, &mut self.osmdata.edge_count);
+                    set_type(
+                        &mut n,
+                        NodeType::BorderControl,
+                        &mut self.osmdata.edge_count,
+                    );
                 }
                 "cash_only_toll" if value == "true" => {
                     set_type(&mut n, NodeType::TollBooth, &mut self.osmdata.edge_count);
@@ -543,7 +561,11 @@ impl<'a> GraphParser<'a> {
                     set_type(&mut n, NodeType::SumpBuster, &mut self.osmdata.edge_count);
                 }
                 "building_entrance" if value == "true" => {
-                    set_type(&mut n, NodeType::BuildingEntrance, &mut self.osmdata.edge_count);
+                    set_type(
+                        &mut n,
+                        NodeType::BuildingEntrance,
+                        &mut self.osmdata.edge_count,
+                    );
                 }
                 "elevator" if value == "true" => {
                     set_type(&mut n, NodeType::Elevator, &mut self.osmdata.edge_count);
@@ -663,7 +685,11 @@ impl<'a> GraphParser<'a> {
         let size = self.way_nodes_size();
         if !intersection
             && self.current_way_node_index < size - 1
-            && osmid == self.way_node_at(self.current_way_node_index + 1)?.node.osmid_
+            && osmid
+                == self
+                    .way_node_at(self.current_way_node_index + 1)?
+                    .node
+                    .osmid_
         {
             intersection = true;
         }
@@ -682,7 +708,11 @@ impl<'a> GraphParser<'a> {
             n.set_flat_loop(way_node.node.flat_loop());
             way_node.node = n;
             let idx = self.current_way_node_index;
-            self.out.way_nodes.as_mut().ok_or_else(|| missing("way_nodes"))?.set(idx, way_node);
+            self.out
+                .way_nodes
+                .as_mut()
+                .ok_or_else(|| missing("way_nodes"))?
+                .set(idx, way_node);
             self.current_way_node_index += 1;
             self.osmdata.edge_count += u64::from(intersection);
         }
@@ -690,8 +720,10 @@ impl<'a> GraphParser<'a> {
         if self.osmdata.osm_node_count.is_multiple_of(5_000_000) {
             debug!("Processed {} nodes on ways", self.osmdata.osm_node_count);
         }
-        self.osmdata.edge_count =
-            self.osmdata.edge_count.wrapping_sub(u64::from(intersection));
+        self.osmdata.edge_count = self
+            .osmdata
+            .edge_count
+            .wrapping_sub(u64::from(intersection));
         Ok(())
     }
 
@@ -699,7 +731,11 @@ impl<'a> GraphParser<'a> {
     // ways
 
     /// `graph_parser::transform_way`: runs on the rayon pool.
-    fn transform_way(transform: &dyn TagTransform, empty_way_tags: &Tags, way: OwnedWay) -> Option<Way> {
+    fn transform_way(
+        transform: &dyn TagTransform,
+        empty_way_tags: &Tags,
+        way: OwnedWay,
+    ) -> Option<Way> {
         if way.nodes.len() < 2 {
             return None;
         }
@@ -708,11 +744,20 @@ impl<'a> GraphParser<'a> {
         {
             return None;
         }
-        let tags = if way.tags.is_empty() { empty_way_tags.clone() } else { transform.way(&way.tags) };
+        let tags = if way.tags.is_empty() {
+            empty_way_tags.clone()
+        } else {
+            transform.way(&way.tags)
+        };
         if tags.is_empty() {
             return None;
         }
-        Some(Way { osmid: way.id, nodes: way.nodes, tags, changeset_id: way.changeset })
+        Some(Way {
+            osmid: way.id,
+            nodes: way.nodes,
+            tags,
+            changeset_id: way.changeset,
+        })
     }
 
     fn process_way(&mut self, w: &Way) -> Result<()> {
@@ -762,18 +807,28 @@ impl<'a> GraphParser<'a> {
 
         // Add the refs to the reference list and mark the nodes that care about when processing
         self.loop_nodes.clear();
-        let ways_size = self.out.ways.as_ref().ok_or_else(|| missing("ways"))?.size();
-        let way_nodes = self.out.way_nodes.as_mut().ok_or_else(|| missing("way_nodes"))?;
+        let ways_size = self
+            .out
+            .ways
+            .as_ref()
+            .ok_or_else(|| missing("ways"))?
+            .size();
+        let way_nodes = self
+            .out
+            .way_nodes
+            .as_mut()
+            .ok_or_else(|| missing("way_nodes"))?;
         let way_node_index = way_nodes.size();
         for (i, &node) in nodes.iter().enumerate() {
             let mut osm_node = OSMNode::new(node);
-            let (first_index, inserted) = if let Some(&idx) = self.loop_nodes.get(&node) { (idx, false) } else {
+            let (first_index, inserted) = if let Some(&idx) = self.loop_nodes.get(&node) {
+                (idx, false)
+            } else {
                 self.loop_nodes.insert(node, i);
                 (i, true)
             };
-            let flattening = first_index > 0
-                && i < nodes.len() - 1
-                && nodes[i + 1] == nodes[first_index - 1];
+            let flattening =
+                first_index > 0 && i < nodes.len() - 1 && nodes[i + 1] == nodes[first_index - 1];
             let unflattening =
                 i > 0 && first_index < nodes.len() - 1 && nodes[i - 1] == nodes[first_index + 1];
             osm_node.set_flat_loop(flattening || unflattening);
@@ -848,7 +903,9 @@ impl<'a> GraphParser<'a> {
             }
         }
 
-        if self.cfg.use_rest_area && self.s.service == "rest_area" && self.way.use_() != Use::Construction
+        if self.cfg.use_rest_area
+            && self.s.service == "rest_area"
+            && self.way.use_() != Use::Construction
         {
             if self.s.amenity == "yes" {
                 self.way.set_use(Use::ServiceArea);
@@ -877,7 +934,11 @@ impl<'a> GraphParser<'a> {
                 let (r, d) = self.ref_direction_pronunciation(alpha, int_ref);
                 if !r.is_empty() {
                     let merged = names::merge_direction(&r, &d);
-                    let t = if int_ref { lt(LingType::IntRef) } else { lt(LingType::Ref) };
+                    let t = if int_ref {
+                        lt(LingType::IntRef)
+                    } else {
+                        lt(LingType::Ref)
+                    };
                     let i = self.osmdata.name_offset_map.index(&merged);
                     self.pronunciation_map.insert((t, alpha), i);
                 }
@@ -958,7 +1019,8 @@ impl<'a> GraphParser<'a> {
             && self.way.use_() == Use::Road
             && self.way.road_class() > RoadClass::Tertiary
         {
-            self.culdesac.add_candidate(self.way.way_id(), ways_size, nodes);
+            self.culdesac
+                .add_candidate(self.way.way_id(), ways_size, nodes);
         }
 
         if self.has_user_tags {
@@ -974,18 +1036,26 @@ impl<'a> GraphParser<'a> {
             self.way.set_has_pronunciation_tags(true);
             for (&(t, a), &offset) in &self.pronunciation_map {
                 if offset != 0 {
-                    self.osmdata.pronunciations.insert(self.osmid, OSMLinguistic::new(t, a, offset));
+                    self.osmdata
+                        .pronunciations
+                        .insert(self.osmid, OSMLinguistic::new(t, a, offset));
                 }
             }
             for (&(t, a), &offset) in &self.lang_map {
                 if offset != 0 {
-                    self.osmdata.langs.insert(self.osmid, OSMLinguistic::new(t, a, offset));
+                    self.osmdata
+                        .langs
+                        .insert(self.osmid, OSMLinguistic::new(t, a, offset));
                 }
             }
         }
 
         let way = self.way;
-        self.out.ways.as_mut().ok_or_else(|| missing("ways"))?.push_back(way)?;
+        self.out
+            .ways
+            .as_mut()
+            .ok_or_else(|| missing("ways"))?
+            .push_back(way)?;
         Ok(())
     }
 
@@ -1119,8 +1189,14 @@ impl<'a> GraphParser<'a> {
                     self.way.set_surface(Surface::PavedSmooth);
                 } else {
                     let u = self.way.use_();
-                    let surface = if [Use::Footway, Use::Pedestrian, Use::Sidewalk, Use::Path, Use::Bridleway]
-                        .contains(&u)
+                    let surface = if [
+                        Use::Footway,
+                        Use::Pedestrian,
+                        Use::Sidewalk,
+                        Use::Path,
+                        Use::Bridleway,
+                    ]
+                    .contains(&u)
                     {
                         Surface::Compacted
                     } else if u == Use::Track {
@@ -1173,14 +1249,16 @@ impl<'a> GraphParser<'a> {
             if self.way.oneway() {
                 self.way.set_speed(self.default_speed);
             } else {
-                self.way.set_backward_speed(f32::from(self.way.forward_speed()));
+                self.way
+                    .set_backward_speed(f32::from(self.way.forward_speed()));
                 self.way.set_backward_tagged_speed(true);
             }
         } else if !self.way.forward_tagged_speed() && self.way.backward_tagged_speed() {
             if self.way.oneway() {
                 self.way.set_speed(self.default_speed);
             } else {
-                self.way.set_forward_speed(f32::from(self.way.backward_speed()));
+                self.way
+                    .set_forward_speed(f32::from(self.way.backward_speed()));
                 self.way.set_forward_tagged_speed(true);
             }
         }
@@ -1249,42 +1327,153 @@ impl<'a> GraphParser<'a> {
                 LingType::Name,
                 [F::NameIpa, F::NameKatakana, F::NameJeita, F::NameNtSampa],
                 &[
-                    (LingType::NameLeft, [F::NameLeftIpa, F::NameLeftKatakana, F::NameLeftJeita, F::NameLeftNtSampa]),
-                    (LingType::NameRight, [F::NameRightIpa, F::NameRightKatakana, F::NameRightJeita, F::NameRightNtSampa]),
-                    (LingType::NameBackward, [F::NameBackwardIpa, F::NameBackwardKatakana, F::NameBackwardJeita, F::NameBackwardNtSampa]),
-                    (LingType::NameForward, [F::NameForwardIpa, F::NameForwardKatakana, F::NameForwardJeita, F::NameForwardNtSampa]),
+                    (
+                        LingType::NameLeft,
+                        [
+                            F::NameLeftIpa,
+                            F::NameLeftKatakana,
+                            F::NameLeftJeita,
+                            F::NameLeftNtSampa,
+                        ],
+                    ),
+                    (
+                        LingType::NameRight,
+                        [
+                            F::NameRightIpa,
+                            F::NameRightKatakana,
+                            F::NameRightJeita,
+                            F::NameRightNtSampa,
+                        ],
+                    ),
+                    (
+                        LingType::NameBackward,
+                        [
+                            F::NameBackwardIpa,
+                            F::NameBackwardKatakana,
+                            F::NameBackwardJeita,
+                            F::NameBackwardNtSampa,
+                        ],
+                    ),
+                    (
+                        LingType::NameForward,
+                        [
+                            F::NameForwardIpa,
+                            F::NameForwardKatakana,
+                            F::NameForwardJeita,
+                            F::NameForwardNtSampa,
+                        ],
+                    ),
                 ],
             ),
             (
                 LingType::AltName,
-                [F::AltNameIpa, F::AltNameKatakana, F::AltNameJeita, F::AltNameNtSampa],
+                [
+                    F::AltNameIpa,
+                    F::AltNameKatakana,
+                    F::AltNameJeita,
+                    F::AltNameNtSampa,
+                ],
                 &[
-                    (LingType::AltNameLeft, [F::AltNameLeftIpa, F::AltNameLeftKatakana, F::AltNameLeftJeita, F::AltNameLeftNtSampa]),
-                    (LingType::AltNameRight, [F::AltNameRightIpa, F::AltNameRightKatakana, F::AltNameRightJeita, F::AltNameRightNtSampa]),
+                    (
+                        LingType::AltNameLeft,
+                        [
+                            F::AltNameLeftIpa,
+                            F::AltNameLeftKatakana,
+                            F::AltNameLeftJeita,
+                            F::AltNameLeftNtSampa,
+                        ],
+                    ),
+                    (
+                        LingType::AltNameRight,
+                        [
+                            F::AltNameRightIpa,
+                            F::AltNameRightKatakana,
+                            F::AltNameRightJeita,
+                            F::AltNameRightNtSampa,
+                        ],
+                    ),
                 ],
             ),
             (
                 LingType::OfficialName,
-                [F::OfficialNameIpa, F::OfficialNameKatakana, F::OfficialNameJeita, F::OfficialNameNtSampa],
+                [
+                    F::OfficialNameIpa,
+                    F::OfficialNameKatakana,
+                    F::OfficialNameJeita,
+                    F::OfficialNameNtSampa,
+                ],
                 &[
-                    (LingType::OfficialNameLeft, [F::OfficialNameLeftIpa, F::OfficialNameLeftKatakana, F::OfficialNameLeftJeita, F::OfficialNameLeftNtSampa]),
-                    (LingType::OfficialNameRight, [F::OfficialNameRightIpa, F::OfficialNameRightKatakana, F::OfficialNameRightJeita, F::OfficialNameRightNtSampa]),
+                    (
+                        LingType::OfficialNameLeft,
+                        [
+                            F::OfficialNameLeftIpa,
+                            F::OfficialNameLeftKatakana,
+                            F::OfficialNameLeftJeita,
+                            F::OfficialNameLeftNtSampa,
+                        ],
+                    ),
+                    (
+                        LingType::OfficialNameRight,
+                        [
+                            F::OfficialNameRightIpa,
+                            F::OfficialNameRightKatakana,
+                            F::OfficialNameRightJeita,
+                            F::OfficialNameRightNtSampa,
+                        ],
+                    ),
                 ],
             ),
             (
                 LingType::TunnelName,
-                [F::TunnelNameIpa, F::TunnelNameKatakana, F::TunnelNameJeita, F::TunnelNameNtSampa],
+                [
+                    F::TunnelNameIpa,
+                    F::TunnelNameKatakana,
+                    F::TunnelNameJeita,
+                    F::TunnelNameNtSampa,
+                ],
                 &[
-                    (LingType::TunnelNameLeft, [F::TunnelNameLeftIpa, F::TunnelNameLeftKatakana, F::TunnelNameLeftJeita, F::TunnelNameLeftNtSampa]),
-                    (LingType::TunnelNameRight, [F::TunnelNameRightIpa, F::TunnelNameRightKatakana, F::TunnelNameRightJeita, F::TunnelNameRightNtSampa]),
+                    (
+                        LingType::TunnelNameLeft,
+                        [
+                            F::TunnelNameLeftIpa,
+                            F::TunnelNameLeftKatakana,
+                            F::TunnelNameLeftJeita,
+                            F::TunnelNameLeftNtSampa,
+                        ],
+                    ),
+                    (
+                        LingType::TunnelNameRight,
+                        [
+                            F::TunnelNameRightIpa,
+                            F::TunnelNameRightKatakana,
+                            F::TunnelNameRightJeita,
+                            F::TunnelNameRightNtSampa,
+                        ],
+                    ),
                 ],
             ),
             (
                 LingType::Ref,
                 [F::RefIpa, F::RefKatakana, F::RefJeita, F::RefNtSampa],
                 &[
-                    (LingType::RefLeft, [F::RefLeftIpa, F::RefLeftKatakana, F::RefLeftJeita, F::RefLeftNtSampa]),
-                    (LingType::RefRight, [F::RefRightIpa, F::RefRightKatakana, F::RefRightJeita, F::RefRightNtSampa]),
+                    (
+                        LingType::RefLeft,
+                        [
+                            F::RefLeftIpa,
+                            F::RefLeftKatakana,
+                            F::RefLeftJeita,
+                            F::RefLeftNtSampa,
+                        ],
+                    ),
+                    (
+                        LingType::RefRight,
+                        [
+                            F::RefRightIpa,
+                            F::RefRightKatakana,
+                            F::RefRightJeita,
+                            F::RefRightNtSampa,
+                        ],
+                    ),
                 ],
             ),
         ];
@@ -1330,15 +1519,69 @@ impl<'a> GraphParser<'a> {
                 self.way.$set_lang(i);
             }};
         }
-        dest!(destination_w_lang, destination, destination_language, set_destination_index, set_destination_lang_index);
-        dest!(destination_forward_w_lang, destination_forward, destination_forward_language, set_destination_forward_index, set_destination_forward_lang_index);
-        dest!(destination_backward_w_lang, destination_backward, destination_backward_language, set_destination_backward_index, set_destination_backward_lang_index);
-        dest!(junction_ref_w_lang, junction_ref, junction_ref_language, set_junction_ref_index, set_junction_ref_lang_index);
-        dest!(junction_name_w_lang, junction_name, junction_name_language, set_junction_name_index, set_junction_name_lang_index);
-        dest!(destination_ref_w_lang, destination_ref, destination_ref_language, set_destination_ref_index, set_destination_ref_lang_index);
-        dest!(destination_ref_to_w_lang, destination_ref_to, destination_ref_to_language, set_destination_ref_to_index, set_destination_ref_to_lang_index);
-        dest!(destination_street_to_w_lang, destination_street_to, destination_street_to_language, set_destination_street_to_index, set_destination_street_to_lang_index);
-        dest!(destination_street_w_lang, destination_street, destination_street_language, set_destination_street_index, set_destination_street_lang_index);
+        dest!(
+            destination_w_lang,
+            destination,
+            destination_language,
+            set_destination_index,
+            set_destination_lang_index
+        );
+        dest!(
+            destination_forward_w_lang,
+            destination_forward,
+            destination_forward_language,
+            set_destination_forward_index,
+            set_destination_forward_lang_index
+        );
+        dest!(
+            destination_backward_w_lang,
+            destination_backward,
+            destination_backward_language,
+            set_destination_backward_index,
+            set_destination_backward_lang_index
+        );
+        dest!(
+            junction_ref_w_lang,
+            junction_ref,
+            junction_ref_language,
+            set_junction_ref_index,
+            set_junction_ref_lang_index
+        );
+        dest!(
+            junction_name_w_lang,
+            junction_name,
+            junction_name_language,
+            set_junction_name_index,
+            set_junction_name_lang_index
+        );
+        dest!(
+            destination_ref_w_lang,
+            destination_ref,
+            destination_ref_language,
+            set_destination_ref_index,
+            set_destination_ref_lang_index
+        );
+        dest!(
+            destination_ref_to_w_lang,
+            destination_ref_to,
+            destination_ref_to_language,
+            set_destination_ref_to_index,
+            set_destination_ref_to_lang_index
+        );
+        dest!(
+            destination_street_to_w_lang,
+            destination_street_to,
+            destination_street_to_language,
+            set_destination_street_to_index,
+            set_destination_street_to_lang_index
+        );
+        dest!(
+            destination_street_w_lang,
+            destination_street,
+            destination_street_language,
+            set_destination_street_index,
+            set_destination_street_lang_index
+        );
 
         let t = lt(LingType::Destination);
         let dest_base: Vec<(String, String)> = ALPHABETS
@@ -1351,12 +1594,33 @@ impl<'a> GraphParser<'a> {
             })
             .collect();
         for (k, &a) in ALPHABETS.iter().enumerate() {
-            let f = [F::DestinationIpa, F::DestinationKatakana, F::DestinationJeita, F::DestinationNtSampa][k];
+            let f = [
+                F::DestinationIpa,
+                F::DestinationKatakana,
+                F::DestinationJeita,
+                F::DestinationNtSampa,
+            ][k];
             self.ppn(LingType::Destination, a, f);
         }
         for (lt_type, fields) in [
-            (LingType::DestinationForward, [F::DestinationForwardIpa, F::DestinationForwardKatakana, F::DestinationForwardJeita, F::DestinationForwardNtSampa]),
-            (LingType::DestinationBackward, [F::DestinationBackwardIpa, F::DestinationBackwardKatakana, F::DestinationBackwardJeita, F::DestinationBackwardNtSampa]),
+            (
+                LingType::DestinationForward,
+                [
+                    F::DestinationForwardIpa,
+                    F::DestinationForwardKatakana,
+                    F::DestinationForwardJeita,
+                    F::DestinationForwardNtSampa,
+                ],
+            ),
+            (
+                LingType::DestinationBackward,
+                [
+                    F::DestinationBackwardIpa,
+                    F::DestinationBackwardKatakana,
+                    F::DestinationBackwardJeita,
+                    F::DestinationBackwardNtSampa,
+                ],
+            ),
         ] {
             for (k, &a) in ALPHABETS.iter().enumerate() {
                 if fields[k].get_mut(&mut self.s).is_empty() {
@@ -1373,12 +1637,60 @@ impl<'a> GraphParser<'a> {
             }
         }
         for (lt_type, fields) in [
-            (LingType::DestinationRef, [F::DestinationRefIpa, F::DestinationRefKatakana, F::DestinationRefJeita, F::DestinationRefNtSampa]),
-            (LingType::DestinationRefTo, [F::DestinationRefToIpa, F::DestinationRefToKatakana, F::DestinationRefToJeita, F::DestinationRefToNtSampa]),
-            (LingType::DestinationStreet, [F::DestinationStreetIpa, F::DestinationStreetKatakana, F::DestinationStreetJeita, F::DestinationStreetNtSampa]),
-            (LingType::DestinationStreetTo, [F::DestinationStreetToIpa, F::DestinationStreetToKatakana, F::DestinationStreetToJeita, F::DestinationStreetToNtSampa]),
-            (LingType::JunctionRef, [F::JunctionRefIpa, F::JunctionRefKatakana, F::JunctionRefJeita, F::JunctionRefNtSampa]),
-            (LingType::JunctionName, [F::JunctionNameIpa, F::JunctionNameKatakana, F::JunctionNameJeita, F::JunctionNameNtSampa]),
+            (
+                LingType::DestinationRef,
+                [
+                    F::DestinationRefIpa,
+                    F::DestinationRefKatakana,
+                    F::DestinationRefJeita,
+                    F::DestinationRefNtSampa,
+                ],
+            ),
+            (
+                LingType::DestinationRefTo,
+                [
+                    F::DestinationRefToIpa,
+                    F::DestinationRefToKatakana,
+                    F::DestinationRefToJeita,
+                    F::DestinationRefToNtSampa,
+                ],
+            ),
+            (
+                LingType::DestinationStreet,
+                [
+                    F::DestinationStreetIpa,
+                    F::DestinationStreetKatakana,
+                    F::DestinationStreetJeita,
+                    F::DestinationStreetNtSampa,
+                ],
+            ),
+            (
+                LingType::DestinationStreetTo,
+                [
+                    F::DestinationStreetToIpa,
+                    F::DestinationStreetToKatakana,
+                    F::DestinationStreetToJeita,
+                    F::DestinationStreetToNtSampa,
+                ],
+            ),
+            (
+                LingType::JunctionRef,
+                [
+                    F::JunctionRefIpa,
+                    F::JunctionRefKatakana,
+                    F::JunctionRefJeita,
+                    F::JunctionRefNtSampa,
+                ],
+            ),
+            (
+                LingType::JunctionName,
+                [
+                    F::JunctionNameIpa,
+                    F::JunctionNameKatakana,
+                    F::JunctionNameJeita,
+                    F::JunctionNameNtSampa,
+                ],
+            ),
         ] {
             for (k, &a) in ALPHABETS.iter().enumerate() {
                 self.ppn(lt_type, a, fields[k]);
@@ -1398,14 +1710,38 @@ impl<'a> GraphParser<'a> {
 
     fn ling_indices(ling: &OSMNodeLinguistic, t: LingType, alpha: u8) -> (u32, u32) {
         match (t, alpha) {
-            (LingType::NodeName, IPA) => (ling.name_pronunciation_ipa_index(), ling.name_pronunciation_ipa_lang_index()),
-            (LingType::NodeName, KATAKANA) => (ling.name_pronunciation_katakana_index(), ling.name_pronunciation_katakana_lang_index()),
-            (LingType::NodeName, JEITA) => (ling.name_pronunciation_jeita_index(), ling.name_pronunciation_jeita_lang_index()),
-            (LingType::NodeName, NT_SAMPA) => (ling.name_pronunciation_nt_sampa_index(), ling.name_pronunciation_nt_sampa_lang_index()),
-            (LingType::NodeRef, IPA) => (ling.ref_pronunciation_ipa_index(), ling.ref_pronunciation_ipa_lang_index()),
-            (LingType::NodeRef, KATAKANA) => (ling.ref_pronunciation_katakana_index(), ling.ref_pronunciation_katakana_lang_index()),
-            (LingType::NodeRef, JEITA) => (ling.ref_pronunciation_jeita_index(), ling.ref_pronunciation_jeita_lang_index()),
-            (LingType::NodeRef, NT_SAMPA) => (ling.ref_pronunciation_nt_sampa_index(), ling.ref_pronunciation_nt_sampa_lang_index()),
+            (LingType::NodeName, IPA) => (
+                ling.name_pronunciation_ipa_index(),
+                ling.name_pronunciation_ipa_lang_index(),
+            ),
+            (LingType::NodeName, KATAKANA) => (
+                ling.name_pronunciation_katakana_index(),
+                ling.name_pronunciation_katakana_lang_index(),
+            ),
+            (LingType::NodeName, JEITA) => (
+                ling.name_pronunciation_jeita_index(),
+                ling.name_pronunciation_jeita_lang_index(),
+            ),
+            (LingType::NodeName, NT_SAMPA) => (
+                ling.name_pronunciation_nt_sampa_index(),
+                ling.name_pronunciation_nt_sampa_lang_index(),
+            ),
+            (LingType::NodeRef, IPA) => (
+                ling.ref_pronunciation_ipa_index(),
+                ling.ref_pronunciation_ipa_lang_index(),
+            ),
+            (LingType::NodeRef, KATAKANA) => (
+                ling.ref_pronunciation_katakana_index(),
+                ling.ref_pronunciation_katakana_lang_index(),
+            ),
+            (LingType::NodeRef, JEITA) => (
+                ling.ref_pronunciation_jeita_index(),
+                ling.ref_pronunciation_jeita_lang_index(),
+            ),
+            (LingType::NodeRef, NT_SAMPA) => (
+                ling.ref_pronunciation_nt_sampa_index(),
+                ling.ref_pronunciation_nt_sampa_lang_index(),
+            ),
             _ => (0, 0),
         }
     }
@@ -1420,7 +1756,10 @@ impl<'a> GraphParser<'a> {
     ) -> (String, String) {
         let (name, lang) = match linguistics {
             Some(l) => Self::ling_indices(l, t, alpha),
-            None => (self.get_pronunciation_index(lt(t), alpha), self.get_lang_index(lt(t), alpha)),
+            None => (
+                self.get_pronunciation_index(lt(t), alpha),
+                self.get_lang_index(lt(t), alpha),
+            ),
         };
         let lookup = |i: u32| -> String {
             if i == 0 {
@@ -1452,7 +1791,13 @@ impl<'a> GraphParser<'a> {
     }
 
     /// `ProcessLeftRightPronunciationTag`.
-    fn process_left_right_pronunciation_tag(&mut self, t: LingType, alpha: u8, key: &str, value: &str) {
+    fn process_left_right_pronunciation_tag(
+        &mut self,
+        t: LingType,
+        alpha: u8,
+        key: &str,
+        value: &str,
+    ) {
         let (mut name_w_lang, mut language) = self.current_pronunciation(t, alpha, None);
         if names::process_left_right_name_tag(
             self.cfg.use_admin_db,
@@ -1589,7 +1934,10 @@ impl<'a> GraphParser<'a> {
         let tags = if relation.tags.is_empty() {
             self.empty_relation_tags.clone()
         } else {
-            relation.transformed.clone().unwrap_or_else(|| self.transform.relation(&relation.tags))
+            relation
+                .transformed
+                .clone()
+                .unwrap_or_else(|| self.transform.relation(&relation.tags))
         };
         if tags.is_empty() {
             return Ok(());
@@ -1598,8 +1946,10 @@ impl<'a> GraphParser<'a> {
         let mut restriction = OSMRestriction::default();
         let mut to_restriction = OSMRestriction::default();
         let mut from_way_id: u64 = 0;
-        let (mut is_restriction, mut is_type_restriction, mut has_restriction) = (false, false, false);
-        let (mut is_road, mut is_route, mut is_bicycle, mut is_connectivity) = (false, false, false, false);
+        let (mut is_restriction, mut is_type_restriction, mut has_restriction) =
+            (false, false, false);
+        let (mut is_road, mut is_route, mut is_bicycle, mut is_connectivity) =
+            (false, false, false, false);
         let (mut is_multipolygon, mut is_pedestrian, mut is_area) = (false, false, false);
         let (mut is_conditional, mut is_probable, mut has_multiple_times) = (false, false, false);
         let mut bike_network_mask: u32 = 0;
@@ -1650,9 +2000,15 @@ impl<'a> GraphParser<'a> {
                 "ref" => r#ref.clone_from(v),
                 "name" => name.clone_from(v),
                 "except" => except.clone_from(v),
-                "restriction" | "restriction:motorcar" | "restriction:motorcycle"
-                | "restriction:taxi" | "restriction:bus" | "restriction:bicycle"
-                | "restriction:hgv" | "restriction:hazmat" | "restriction:emergency"
+                "restriction"
+                | "restriction:motorcar"
+                | "restriction:motorcycle"
+                | "restriction:taxi"
+                | "restriction:bus"
+                | "restriction:bicycle"
+                | "restriction:hgv"
+                | "restriction:hazmat"
+                | "restriction:emergency"
                 | "restriction:foot"
                     if !v.is_empty() =>
                 {
@@ -1730,10 +2086,9 @@ impl<'a> GraphParser<'a> {
                         is_pedestrian = true;
                     }
                 }
-                "area"
-                    if v == "yes" => {
-                        is_area = true;
-                    }
+                "area" if v == "yes" => {
+                    is_area = true;
+                }
                 _ => {}
             }
         }
@@ -1756,9 +2111,24 @@ impl<'a> GraphParser<'a> {
             let value = net[2].to_lowercase();
             special_network = matches!(
                 value.as_str(),
-                "turnpike" | "tp" | "fm" | "rm" | "loop" | "spur" | "truck" | "business"
-                    | "bypass" | "belt" | "alternate" | "alt" | "toll" | "cr" | "byway"
-                    | "scenic" | "connector" | "county"
+                "turnpike"
+                    | "tp"
+                    | "fm"
+                    | "rm"
+                    | "loop"
+                    | "spur"
+                    | "truck"
+                    | "business"
+                    | "bypass"
+                    | "belt"
+                    | "alternate"
+                    | "alt"
+                    | "toll"
+                    | "cr"
+                    | "byway"
+                    | "scenic"
+                    | "connector"
+                    | "county"
             );
         }
 
@@ -1806,15 +2176,18 @@ impl<'a> GraphParser<'a> {
                     continue;
                 }
                 direction.clone_from(&m.role);
-                self.osmdata.add_to_name_map(m.id, &direction, &reference, true);
+                self.osmdata
+                    .add_to_name_map(m.id, &direction, &reference, true);
                 bfound = true;
             }
             if !direction.is_empty() && !bfound {
                 for m in members {
                     if m.role == "forward" {
-                        self.osmdata.add_to_name_map(m.id, &direction, &reference, true);
+                        self.osmdata
+                            .add_to_name_map(m.id, &direction, &reference, true);
                     } else if m.role == "backward" {
-                        self.osmdata.add_to_name_map(m.id, &direction, &reference, false);
+                        self.osmdata
+                            .add_to_name_map(m.id, &direction, &reference, false);
                     }
                 }
             }
@@ -1832,9 +2205,14 @@ impl<'a> GraphParser<'a> {
                 }
             }
             if from_way != 0 && to_way != 0 {
-                let to_idx = self.osmdata.name_offset_map.index(std::cmp::max(&to, &to_lanes));
-                let from_idx =
-                    self.osmdata.name_offset_map.index(std::cmp::max(&from, &from_lanes));
+                let to_idx = self
+                    .osmdata
+                    .name_offset_map
+                    .index(std::cmp::max(&to, &to_lanes));
+                let from_idx = self
+                    .osmdata
+                    .name_offset_map
+                    .index(std::cmp::max(&from, &from_lanes));
                 self.osmdata.lane_connectivity_map.insert(
                     u64::from(to_way),
                     OSMLaneConnectivity {
@@ -1875,7 +2253,9 @@ impl<'a> GraphParser<'a> {
                 from_way_id = 0;
             }
 
-            if from_way_id != 0 && (restriction.via() != 0 || !vias.is_empty()) && restriction.to() != 0
+            if from_way_id != 0
+                && (restriction.via() != 0 || !vias.is_empty())
+                && restriction.to() != 0
             {
                 if !is_type_restriction {
                     modes = u32::from(
@@ -1906,10 +2286,7 @@ impl<'a> GraphParser<'a> {
                 }
 
                 if vias.is_empty()
-                    && (is_type_restriction
-                        || is_conditional
-                        || is_probable
-                        || !except.is_empty())
+                    && (is_type_restriction || is_conditional || is_probable || !except.is_empty())
                 {
                     restriction.set_via(0);
                     vias.push(restriction.to());
@@ -2008,7 +2385,9 @@ impl<'a> GraphParser<'a> {
                     "inner" => false,
                     _ => continue,
                 };
-                self.osmdata.area_relations.insert(osmid, OSMAreaMember::new(m.id, is_outer));
+                self.osmdata
+                    .area_relations
+                    .insert(osmid, OSMAreaMember::new(m.id, is_outer));
             }
         }
         Ok(())
@@ -2032,7 +2411,14 @@ impl PBFGraphParser {
         access_file: &str,
     ) -> Result<OSMData> {
         let transform = transform_from_config(pt)?;
-        Self::parse_ways_with(pt, &transform, input_files, ways_file, way_nodes_file, access_file)
+        Self::parse_ways_with(
+            pt,
+            &transform,
+            input_files,
+            ways_file,
+            way_nodes_file,
+            access_file,
+        )
     }
 
     /// `ParseWays`: writes `ways.bin`, `way_nodes.bin` (unsorted, no coordinates yet) and
@@ -2097,7 +2483,11 @@ impl PBFGraphParser {
         info!("Sorting osm access tags by way id...");
         {
             let mut access: Sequence<OSMAccess> = open_seq(access_file, false)?;
-            access.sort(|a, b| a.way_id() < b.way_id(), concurrency, Sequence::<OSMAccess>::default_sort_buffer_size())?;
+            access.sort(
+                |a, b| a.way_id() < b.way_id(),
+                concurrency,
+                Sequence::<OSMAccess>::default_sort_buffer_size(),
+            )?;
         }
         info!("Finished");
         osmdata.initialized = true;
@@ -2160,14 +2550,24 @@ impl PBFGraphParser {
             }
             parser.reset(Outputs::default())?;
         }
-        info!("Finished with {} simple turn restrictions", osmdata.restrictions.len());
-        info!("Finished with {} lane connections", osmdata.lane_connectivity_map.len());
+        info!(
+            "Finished with {} simple turn restrictions",
+            osmdata.restrictions.len()
+        );
+        info!(
+            "Finished with {} lane connections",
+            osmdata.lane_connectivity_map.len()
+        );
 
         let concurrency = concurrency(pt);
         info!("Sorting complex restrictions by from id...");
         for file in [complex_restriction_from_file, complex_restriction_to_file] {
             let mut seq: Sequence<OSMRestriction> = open_seq(file, false)?;
-            seq.sort(|a, b| a < b, concurrency, Sequence::<OSMRestriction>::default_sort_buffer_size())?;
+            seq.sort(
+                |a, b| a < b,
+                concurrency,
+                Sequence::<OSMRestriction>::default_sort_buffer_size(),
+            )?;
         }
         info!("Finished");
         Ok(())
@@ -2188,9 +2588,15 @@ impl PBFGraphParser {
         if osmdata.area_relations.is_empty() {
             return Ok(());
         }
-        let needed_way_ids: HashSet<u64> =
-            osmdata.area_relations.iter().map(|(_, m)| m.way_id).collect();
-        info!("Parsing area ways... looking for {} ways", needed_way_ids.len());
+        let needed_way_ids: HashSet<u64> = osmdata
+            .area_relations
+            .iter()
+            .map(|(_, m)| m.way_id)
+            .collect();
+        info!(
+            "Parsing area ways... looking for {} ways",
+            needed_way_ids.len()
+        );
 
         let mut ways: Sequence<OSMWay> = open_seq(ways_file, false)?;
         let mut way_nodes: Sequence<OSMWayNode> = open_seq(way_nodes_file, false)?;
@@ -2339,7 +2745,10 @@ impl PBFGraphParser {
             max_osm_id = parser.last_node;
             parser.reset(Outputs::default())?;
         }
-        info!("Finished with {} nodes contained in routable ways", osmdata.osm_node_count);
+        info!(
+            "Finished with {} nodes contained in routable ways",
+            osmdata.osm_node_count
+        );
 
         info!("Sorting osm way node references by way index and node shape index...");
         {
@@ -2364,14 +2773,29 @@ impl PBFGraphParser {
         } else {
             info!("Finished: changeset id {}", osmdata.max_changeset_id_);
         }
-        info!("Number of nodes with refs (exits) = {}", osmdata.node_ref_count);
-        info!("Number of nodes with exit_to = {}", osmdata.node_exit_to_count);
+        info!(
+            "Number of nodes with refs (exits) = {}",
+            osmdata.node_ref_count
+        );
+        info!(
+            "Number of nodes with exit_to = {}",
+            osmdata.node_exit_to_count
+        );
         info!("Number of nodes with names = {}", osmdata.node_name_count);
-        info!("Number of nodes with linguistics = {}", osmdata.node_linguistic_count);
+        info!(
+            "Number of nodes with linguistics = {}",
+            osmdata.node_linguistic_count
+        );
         info!("Number of way refs = {}", osmdata.way_ref.len());
         info!("Number of reverse way refs = {}", osmdata.way_ref_rev.len());
-        info!("Unique Node Strings (names, refs, etc.) = {}", osmdata.node_names.size());
-        info!("Unique Strings (names, refs, etc.) = {}", osmdata.name_offset_map.size());
+        info!(
+            "Unique Node Strings (names, refs, etc.) = {}",
+            osmdata.node_names.size()
+        );
+        info!(
+            "Unique Strings (names, refs, etc.) = {}",
+            osmdata.name_offset_map.size()
+        );
         Ok(())
     }
 }
@@ -2400,32 +2824,110 @@ fn alphabet_of(key: &str) -> u8 {
 /// Which `ParserStrings` member a pronunciation string lives in.
 #[derive(Clone, Copy, Debug)]
 enum StrField {
-    NameIpa, NameKatakana, NameJeita, NameNtSampa,
-    NameLeftIpa, NameLeftKatakana, NameLeftJeita, NameLeftNtSampa,
-    NameRightIpa, NameRightKatakana, NameRightJeita, NameRightNtSampa,
-    NameForwardIpa, NameForwardKatakana, NameForwardJeita, NameForwardNtSampa,
-    NameBackwardIpa, NameBackwardKatakana, NameBackwardJeita, NameBackwardNtSampa,
-    AltNameIpa, AltNameKatakana, AltNameJeita, AltNameNtSampa,
-    AltNameLeftIpa, AltNameLeftKatakana, AltNameLeftJeita, AltNameLeftNtSampa,
-    AltNameRightIpa, AltNameRightKatakana, AltNameRightJeita, AltNameRightNtSampa,
-    OfficialNameIpa, OfficialNameKatakana, OfficialNameJeita, OfficialNameNtSampa,
-    OfficialNameLeftIpa, OfficialNameLeftKatakana, OfficialNameLeftJeita, OfficialNameLeftNtSampa,
-    OfficialNameRightIpa, OfficialNameRightKatakana, OfficialNameRightJeita, OfficialNameRightNtSampa,
-    TunnelNameIpa, TunnelNameKatakana, TunnelNameJeita, TunnelNameNtSampa,
-    TunnelNameLeftIpa, TunnelNameLeftKatakana, TunnelNameLeftJeita, TunnelNameLeftNtSampa,
-    TunnelNameRightIpa, TunnelNameRightKatakana, TunnelNameRightJeita, TunnelNameRightNtSampa,
-    RefIpa, RefKatakana, RefJeita, RefNtSampa,
-    RefLeftIpa, RefLeftKatakana, RefLeftJeita, RefLeftNtSampa,
-    RefRightIpa, RefRightKatakana, RefRightJeita, RefRightNtSampa,
-    DestinationIpa, DestinationKatakana, DestinationJeita, DestinationNtSampa,
-    DestinationForwardIpa, DestinationForwardKatakana, DestinationForwardJeita, DestinationForwardNtSampa,
-    DestinationBackwardIpa, DestinationBackwardKatakana, DestinationBackwardJeita, DestinationBackwardNtSampa,
-    DestinationRefIpa, DestinationRefKatakana, DestinationRefJeita, DestinationRefNtSampa,
-    DestinationRefToIpa, DestinationRefToKatakana, DestinationRefToJeita, DestinationRefToNtSampa,
-    DestinationStreetIpa, DestinationStreetKatakana, DestinationStreetJeita, DestinationStreetNtSampa,
-    DestinationStreetToIpa, DestinationStreetToKatakana, DestinationStreetToJeita, DestinationStreetToNtSampa,
-    JunctionRefIpa, JunctionRefKatakana, JunctionRefJeita, JunctionRefNtSampa,
-    JunctionNameIpa, JunctionNameKatakana, JunctionNameJeita, JunctionNameNtSampa,
+    NameIpa,
+    NameKatakana,
+    NameJeita,
+    NameNtSampa,
+    NameLeftIpa,
+    NameLeftKatakana,
+    NameLeftJeita,
+    NameLeftNtSampa,
+    NameRightIpa,
+    NameRightKatakana,
+    NameRightJeita,
+    NameRightNtSampa,
+    NameForwardIpa,
+    NameForwardKatakana,
+    NameForwardJeita,
+    NameForwardNtSampa,
+    NameBackwardIpa,
+    NameBackwardKatakana,
+    NameBackwardJeita,
+    NameBackwardNtSampa,
+    AltNameIpa,
+    AltNameKatakana,
+    AltNameJeita,
+    AltNameNtSampa,
+    AltNameLeftIpa,
+    AltNameLeftKatakana,
+    AltNameLeftJeita,
+    AltNameLeftNtSampa,
+    AltNameRightIpa,
+    AltNameRightKatakana,
+    AltNameRightJeita,
+    AltNameRightNtSampa,
+    OfficialNameIpa,
+    OfficialNameKatakana,
+    OfficialNameJeita,
+    OfficialNameNtSampa,
+    OfficialNameLeftIpa,
+    OfficialNameLeftKatakana,
+    OfficialNameLeftJeita,
+    OfficialNameLeftNtSampa,
+    OfficialNameRightIpa,
+    OfficialNameRightKatakana,
+    OfficialNameRightJeita,
+    OfficialNameRightNtSampa,
+    TunnelNameIpa,
+    TunnelNameKatakana,
+    TunnelNameJeita,
+    TunnelNameNtSampa,
+    TunnelNameLeftIpa,
+    TunnelNameLeftKatakana,
+    TunnelNameLeftJeita,
+    TunnelNameLeftNtSampa,
+    TunnelNameRightIpa,
+    TunnelNameRightKatakana,
+    TunnelNameRightJeita,
+    TunnelNameRightNtSampa,
+    RefIpa,
+    RefKatakana,
+    RefJeita,
+    RefNtSampa,
+    RefLeftIpa,
+    RefLeftKatakana,
+    RefLeftJeita,
+    RefLeftNtSampa,
+    RefRightIpa,
+    RefRightKatakana,
+    RefRightJeita,
+    RefRightNtSampa,
+    DestinationIpa,
+    DestinationKatakana,
+    DestinationJeita,
+    DestinationNtSampa,
+    DestinationForwardIpa,
+    DestinationForwardKatakana,
+    DestinationForwardJeita,
+    DestinationForwardNtSampa,
+    DestinationBackwardIpa,
+    DestinationBackwardKatakana,
+    DestinationBackwardJeita,
+    DestinationBackwardNtSampa,
+    DestinationRefIpa,
+    DestinationRefKatakana,
+    DestinationRefJeita,
+    DestinationRefNtSampa,
+    DestinationRefToIpa,
+    DestinationRefToKatakana,
+    DestinationRefToJeita,
+    DestinationRefToNtSampa,
+    DestinationStreetIpa,
+    DestinationStreetKatakana,
+    DestinationStreetJeita,
+    DestinationStreetNtSampa,
+    DestinationStreetToIpa,
+    DestinationStreetToKatakana,
+    DestinationStreetToJeita,
+    DestinationStreetToNtSampa,
+    JunctionRefIpa,
+    JunctionRefKatakana,
+    JunctionRefJeita,
+    JunctionRefNtSampa,
+    JunctionNameIpa,
+    JunctionNameKatakana,
+    JunctionNameJeita,
+    JunctionNameNtSampa,
 }
 
 impl StrField {

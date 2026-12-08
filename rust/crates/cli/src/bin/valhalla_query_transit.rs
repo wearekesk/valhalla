@@ -50,12 +50,18 @@ fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
     let help = Args::command().render_help().to_string();
-    let Some(config) = args.config.as_deref().and_then(|p| config::Config::from_path(p).ok()) else {
+    let Some(config) = args
+        .config
+        .as_deref()
+        .and_then(|p| config::Config::from_path(p).ok())
+    else {
         eprintln!("Configuration is required\n\n{help}\n\n");
         return ExitCode::FAILURE;
     };
     cli::init_logging();
-    let (Some(o_onestop_id), Some(o_lat), Some(o_lng)) = (args.o_onestop_id.clone(), args.o_lat, args.o_lng) else {
+    let (Some(o_onestop_id), Some(o_lat), Some(o_lng)) =
+        (args.o_onestop_id.clone(), args.o_lat, args.o_lng)
+    else {
         let missing = if args.o_onestop_id.is_none() {
             "o_onestop_id"
         } else if args.o_lat.is_none() {

@@ -9,8 +9,8 @@
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
-use jiff::tz::{AmbiguousOffset, TimeZone as JiffTimeZone};
 use jiff::Timestamp;
+use jiff::tz::{AmbiguousOffset, TimeZone as JiffTimeZone};
 
 use crate::graphconstants::{
     K_DOW_NONE, K_FRIDAY, K_MONDAY, K_PIVOT_DATE, K_SATURDAY, K_SUNDAY, K_THURSDAY, K_TUESDAY,
@@ -23,7 +23,6 @@ const SECONDS_PER_MINUTE: i64 = 60;
 const SECONDS_PER_HOUR: i64 = 3600;
 const SECONDS_PER_DAY: i64 = 86400;
 const SECONDS_PER_WEEK: i64 = 604_800;
-
 
 // timedomain.h
 const K_YMD: bool = false;
@@ -307,11 +306,7 @@ fn last_day_of_month(y: i32, m: u32) -> u32 {
 
 /// `date::weekday(unsigned)` constructor
 fn weekday_new(wd: u32) -> u32 {
-    if wd == 7 {
-        0
-    } else {
-        wd & 0xff
-    }
+    if wd == 7 { 0 } else { wd & 0xff }
 }
 
 /// `weekday - weekday` in days

@@ -16,7 +16,10 @@ fn load(tileid: u32) -> (GraphTile, usize) {
     let id = GraphId::new(tileid, 2, 0);
     let raw = std::fs::read(tile_path(id)).expect("fixture tile");
     let len = raw.len();
-    (GraphTile::new(id, Bytes::from(raw)).expect("tile parses"), len)
+    (
+        GraphTile::new(id, Bytes::from(raw)).expect("tile parses"),
+        len,
+    )
 }
 
 fn check_tile(tileid: u32) {
@@ -48,8 +51,16 @@ fn check_tile(tileid: u32) {
         assert_eq!(n.edge_index(), next_edge, "node {i}");
         next_edge += n.edge_count();
         let ll = n.latlng(tile.base_ll());
-        assert!(ll.lng() >= min_x - 1e-6 && ll.lng() <= max_x + 1e-6, "node {i} lng {}", ll.lng());
-        assert!(ll.lat() >= min_y - 1e-6 && ll.lat() <= max_y + 1e-6, "node {i} lat {}", ll.lat());
+        assert!(
+            ll.lng() >= min_x - 1e-6 && ll.lng() <= max_x + 1e-6,
+            "node {i} lng {}",
+            ll.lng()
+        );
+        assert!(
+            ll.lat() >= min_y - 1e-6 && ll.lat() <= max_y + 1e-6,
+            "node {i} lat {}",
+            ll.lat()
+        );
         assert!(tile.node_transitions(n).is_ok());
         assert!(n.local_edge_count() >= 1 && n.local_edge_count() <= 8);
     }
@@ -71,12 +82,23 @@ fn check_tile(tileid: u32) {
             let shape = ei.shape().expect("shape decodes");
             assert!(shape.len() >= 2, "edge {edge_idx}");
             for p in &shape {
-                assert!(p.lng() > min_x - 0.25 && p.lng() < max_x + 0.25, "edge {edge_idx} {p:?}");
-                assert!(p.lat() > min_y - 0.25 && p.lat() < max_y + 0.25, "edge {edge_idx} {p:?}");
+                assert!(
+                    p.lng() > min_x - 0.25 && p.lng() < max_x + 0.25,
+                    "edge {edge_idx} {p:?}"
+                );
+                assert!(
+                    p.lat() > min_y - 0.25 && p.lat() < max_y + 0.25,
+                    "edge {edge_idx} {p:?}"
+                );
             }
-            let start = if e.forward() { shape[0] } else { shape[shape.len() - 1] };
+            let start = if e.forward() {
+                shape[0]
+            } else {
+                shape[shape.len() - 1]
+            };
             assert!(
-                (start.lng() - node_ll.lng()).abs() < 2e-6 && (start.lat() - node_ll.lat()).abs() < 2e-6,
+                (start.lng() - node_ll.lng()).abs() < 2e-6
+                    && (start.lat() - node_ll.lat()).abs() < 2e-6,
                 "edge {edge_idx} starts at {start:?} but node is at {node_ll:?}"
             );
             ei.get_names().expect("names decode");
@@ -91,8 +113,15 @@ fn check_tile(tileid: u32) {
             }
             let end_node = tile.node_by_id(end).expect("end node in tile");
             let end_ll = end_node.latlng(tile.base_ll());
-            let last = if e.forward() { shape[shape.len() - 1] } else { shape[0] };
-            assert!((last.lng() - end_ll.lng()).abs() < 2e-6 && (last.lat() - end_ll.lat()).abs() < 2e-6);
+            let last = if e.forward() {
+                shape[shape.len() - 1]
+            } else {
+                shape[0]
+            };
+            assert!(
+                (last.lng() - end_ll.lng()).abs() < 2e-6
+                    && (last.lat() - end_ll.lat()).abs() < 2e-6
+            );
             assert!(e.opp_index() < end_node.edge_count(), "edge {edge_idx}");
 
             let opp: Vec<_> = tile

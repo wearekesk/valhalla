@@ -2,7 +2,11 @@
 //! `ProcessEdgeTransitions` and its stop impact / u-turn logic.
 
 // branch structure and index loops follow util.cc
-#![allow(clippy::implicit_saturating_sub, clippy::if_same_then_else, clippy::needless_range_loop)]
+#![allow(
+    clippy::implicit_saturating_sub,
+    clippy::if_same_then_else,
+    clippy::needless_range_loop
+)]
 
 use baldr::graphconstants::{K_AUTO_ACCESS, K_MAX_STOP_IMPACT, RoadClass, Use};
 use baldr::node_info::K_MAX_EDGES_PER_NODE;
@@ -33,7 +37,10 @@ pub fn shapes_match(shape1: &[PointLL], shape2: &[PointLL]) -> bool {
 }
 
 fn shape_of(tile: &GraphTile, edge: &DirectedEdge) -> Vec<PointLL> {
-    tile.edgeinfo(edge).ok().and_then(|ei| ei.shape().ok()).unwrap_or_default()
+    tile.edgeinfo(edge)
+        .ok()
+        .and_then(|ei| ei.shape().ok())
+        .unwrap_or_default()
 }
 
 /// `GetOpposingEdgeIndex`: local index of the opposing edge at the end node.
@@ -47,7 +54,9 @@ pub fn get_opposing_edge_index(
     if let Ok(nodeinfo) = endnodetile.node(edge.endnode().id() as usize) {
         let start = nodeinfo.edge_index() as usize;
         for i in 0..nodeinfo.edge_count() {
-            let Ok(de) = endnodetile.directededge(start + i as usize) else { break };
+            let Ok(de) = endnodetile.directededge(start + i as usize) else {
+                break;
+            };
             if de.endnode() == startnode && de.length() == edge.length() {
                 if same_tile && de.edgeinfo_offset() == edge.edgeinfo_offset() {
                     return i;
@@ -76,13 +85,15 @@ fn is_pencil_point_uturn(
     let oneways = (fe.forwardaccess() & AUTO == 0 && fe.reverseaccess() & AUTO != 0)
         && (de.forwardaccess() & AUTO != 0 && de.reverseaccess() & AUTO == 0);
     if node.drive_on_right() {
-        ((turn_degree > 179 && turn_degree < 211) || (short && turn_degree > 179 && turn_degree < 226))
+        ((turn_degree > 179 && turn_degree < 211)
+            || (short && turn_degree > 179 && turn_degree < 226))
             && oneways
             && de.edge_to_right(from_u)
             && !de.edge_to_left(from_u)
             && edges[to].name_consistency_at(from_u)
     } else {
-        ((turn_degree > 149 && turn_degree < 181) || (short && turn_degree > 134 && turn_degree < 181))
+        ((turn_degree > 149 && turn_degree < 181)
+            || (short && turn_degree > 134 && turn_degree < 181))
             && oneways
             && !de.edge_to_right(from_u)
             && de.edge_to_left(from_u)
@@ -90,7 +101,13 @@ fn is_pencil_point_uturn(
     }
 }
 
-fn is_cycleway_uturn(from: usize, to: usize, edges: &[DirectedEdge], node: &NodeInfo, turn_degree: u32) -> bool {
+fn is_cycleway_uturn(
+    from: usize,
+    to: usize,
+    edges: &[DirectedEdge],
+    node: &NodeInfo,
+    turn_degree: u32,
+) -> bool {
     if edges[from].use_type() != Use::Cycleway || edges[to].use_type() != Use::Cycleway {
         return false;
     }
@@ -98,9 +115,11 @@ fn is_cycleway_uturn(from: usize, to: usize, edges: &[DirectedEdge], node: &Node
     let from_u = from as u32;
     let short = edges[from].length() < 50 || de.length() < 50;
     let ok = if node.drive_on_right() {
-        (turn_degree > 179 && turn_degree < 211) || (short && turn_degree > 179 && turn_degree < 226)
+        (turn_degree > 179 && turn_degree < 211)
+            || (short && turn_degree > 179 && turn_degree < 226)
     } else {
-        (turn_degree > 149 && turn_degree < 181) || (short && turn_degree > 134 && turn_degree < 181)
+        (turn_degree > 149 && turn_degree < 181)
+            || (short && turn_degree > 134 && turn_degree < 181)
     };
     ok && de.edge_to_right(from_u) && de.edge_to_left(from_u)
 }
@@ -165,10 +184,14 @@ fn get_stop_impact(
     let mut stop_impact: u32 = if impact < -3 { 0 } else { (impact + 3) as u32 };
 
     let turn_type = TurnType::from_degree(turn_degree);
-    let is_sharp = turn_type == TurnType::SharpLeft || turn_type == TurnType::SharpRight || turn_type == TurnType::Reverse;
-    let is_slight =
-        turn_type == TurnType::Straight || turn_type == TurnType::SlightRight || turn_type == TurnType::SlightLeft;
-    let signal_or_stop = nodeinfo.traffic_signal() || edges[from].traffic_signal() || edges[from].stop_sign();
+    let is_sharp = turn_type == TurnType::SharpLeft
+        || turn_type == TurnType::SharpRight
+        || turn_type == TurnType::Reverse;
+    let is_slight = turn_type == TurnType::Straight
+        || turn_type == TurnType::SlightRight
+        || turn_type == TurnType::SlightLeft;
+    let signal_or_stop =
+        nodeinfo.traffic_signal() || edges[from].traffic_signal() || edges[from].stop_sign();
     let to_rc = edges[to].classification();
     if all_ramps {
         if is_sharp {
@@ -184,7 +207,8 @@ fn get_stop_impact(
         } else if count > 3 {
             stop_impact += 2;
         }
-    } else if fu == Use::Ramp && tu != Use::Ramp && !edges[from].internal() && !edges[to].internal() {
+    } else if fu == Use::Ramp && tu != Use::Ramp && !edges[from].internal() && !edges[to].internal()
+    {
         if is_sharp {
             stop_impact += 3;
         } else if is_slight {

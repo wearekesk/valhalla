@@ -1317,7 +1317,10 @@ fn check_deadend(api: &Api) {
         .map(|(_, name)| name)
         .last()
         .unwrap_or_default();
-    assert_eq!(uturn_street, "Quay Street", "We did not find the expected u-turn");
+    assert_eq!(
+        uturn_street, "Quay Street",
+        "We did not find the expected u-turn"
+    );
 }
 
 #[test]
@@ -1595,36 +1598,55 @@ fn timed_conditional_restriction_nh(mode: &str, datetime: &str) -> Result<Api, V
 #[ignore = "needs pa_ar fixture (xtask fixtures)"]
 fn astar_test_timed_no_conditional_restriction_1() {
     let api = timed_conditional_restriction_pa("auto", "2018-11-01T06:30");
-    assert!(three_maneuvers(&api), "This route should turn R onto Dickinson Ave.");
+    assert!(
+        three_maneuvers(&api),
+        "This route should turn R onto Dickinson Ave."
+    );
 }
 
 #[test]
 #[ignore = "needs pa_ar fixture (xtask fixtures)"]
 fn astar_test_timed_no_conditional_restriction_2() {
     let api = timed_conditional_restriction_pa("auto", "2018-11-01T10:00");
-    assert!(three_maneuvers(&api), "This route should turn R onto Dickinson Ave.");
+    assert!(
+        three_maneuvers(&api),
+        "This route should turn R onto Dickinson Ave."
+    );
 }
 
 #[test]
 #[ignore = "needs nh_ar fixture (xtask fixtures)"]
 fn astar_test_timed_no_conditional_restriction_3() {
     let api = timed_conditional_restriction_nh("truck", "2018-05-02T18:00").unwrap();
-    assert_eq!(api.trip.as_ref().unwrap().routes[0].legs.len(), 1, "Should have 1 leg");
-    assert!(maneuver_count(&api) <= 3, "This route should turn R onto Old Derry Rd.");
+    assert_eq!(
+        api.trip.as_ref().unwrap().routes[0].legs.len(),
+        1,
+        "Should have 1 leg"
+    );
+    assert!(
+        maneuver_count(&api) <= 3,
+        "This route should turn R onto Old Derry Rd."
+    );
 }
 
 #[test]
 #[ignore = "needs pa_ar fixture (xtask fixtures)"]
 fn astar_test_timed_conditional_restriction_1() {
     let api = timed_conditional_restriction_pa("auto", "2018-11-01T07:00");
-    assert!(!three_maneuvers(&api), "This route should turn L onto Dickinson Ave.");
+    assert!(
+        !three_maneuvers(&api),
+        "This route should turn L onto Dickinson Ave."
+    );
 }
 
 #[test]
 #[ignore = "needs pa_ar fixture (xtask fixtures)"]
 fn astar_test_timed_conditional_restriction_2() {
     let api = timed_conditional_restriction_pa("auto", "2018-11-01T09:00");
-    assert!(!three_maneuvers(&api), "This route should turn L onto Dickinson Ave.");
+    assert!(
+        !three_maneuvers(&api),
+        "This route should turn L onto Dickinson Ave."
+    );
 }
 
 #[test]

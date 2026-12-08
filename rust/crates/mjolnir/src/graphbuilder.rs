@@ -9,12 +9,12 @@ use std::path::Path;
 use std::sync::Mutex;
 
 use baldr::edge_info::LinguisticTextHeader;
+use baldr::graphconstants::K_MAX_TURN_RESTRICTION_EDGES;
+use baldr::graphconstants::RestrictionType;
 use baldr::graphconstants::{
     CycleLane, IntersectionType, K_AUTO_ACCESS, K_MAX_DENSITY, K_MAX_INTERNAL_LENGTH, K_MCN,
     K_NO_ELEVATION_DATA, Language, NodeType, PronunciationAlphabet, RoadClass, TaggedValue, Use,
 };
-use baldr::graphconstants::RestrictionType;
-use baldr::graphconstants::K_MAX_TURN_RESTRICTION_EDGES;
 use baldr::sign::SignType;
 use baldr::turn_lanes::TurnLanes;
 use baldr::{AccessRestriction, GraphId, LaneConnectivity, NodeInfo, SignInfo, TileHierarchy};
@@ -41,10 +41,11 @@ use crate::osmnodelinguistic::OSMNodeLinguistic;
 use crate::osmrestriction::OSMRestriction;
 use crate::osmway::{LinguisticMap, OSMWay};
 use crate::uniquenames::UniqueNames;
-use crate::util::{BuildStats, Counter, K_MINOR, K_STOP_SIGN, K_YIELD_SIGN, compute_curvature, get_tag_tokens};
+use crate::util::{
+    BuildStats, Counter, K_MINOR, K_STOP_SIGN, K_YIELD_SIGN, compute_curvature, get_tag_tokens,
+};
 
 pub use crate::refs::get_ref;
-
 
 /// `GetSortKey`: key used to sort nodes spatially within a tile.
 pub fn get_sort_key(node: &OSMNode, tiling: &Tiles<PointLL>) -> u32 {
@@ -86,7 +87,9 @@ fn sequence_sort<T: bytemuck::Pod + Send + Sync>(
     concurrency: usize,
 ) -> Result<()> {
     let buffer_size = (1024 * 1024 * 512 / std::mem::size_of::<T>()).max(1);
-    let count = std::fs::metadata(file).map_err(|e| MjolnirError::io(p(file), e))?.len() as usize
+    let count = std::fs::metadata(file)
+        .map_err(|e| MjolnirError::io(p(file), e))?
+        .len() as usize
         / std::mem::size_of::<T>();
     if count == 0 {
         return Ok(());
@@ -102,17 +105,25 @@ fn sequence_sort<T: bytemuck::Pod + Send + Sync>(
 }
 
 /// `SortGraph`: sort nodes by tile then spatially, assign node ids and point edges at them.
-fn sort_graph(nodes_file: &Path, edges_file: &Path, concurrency: u32) -> Result<BTreeMap<GraphId, usize>> {
+fn sort_graph(
+    nodes_file: &Path,
+    edges_file: &Path,
+    concurrency: u32,
+) -> Result<BTreeMap<GraphId, usize>> {
     tracing::info!("Sorting graph...");
     sequence_sort::<Node>(nodes_file, node_less, concurrency as usize)?;
 
     let starts_file = edges_file.with_file_name(format!(
         "{}.starts.tmp",
-        edges_file.file_name().map_or_default(|f| f.to_string_lossy().into_owned())
+        edges_file
+            .file_name()
+            .map_or_default(|f| f.to_string_lossy().into_owned())
     ));
     let ends_file = edges_file.with_file_name(format!(
         "{}.ends.tmp",
-        edges_file.file_name().map_or_default(|f| f.to_string_lossy().into_owned())
+        edges_file
+            .file_name()
+            .map_or_default(|f| f.to_string_lossy().into_owned())
     ));
     let mut tiles: BTreeMap<GraphId, usize> = BTreeMap::new();
     let mut node_count = 0usize;
@@ -192,25 +203,42 @@ fn build_edge_shapes(
     edge_node_ids_file: &Path,
     keep_node_ids: bool,
 ) -> Result<()> {
-    let size = std::fs::metadata(way_nodes_file).map_err(|e| MjolnirError::io(p(way_nodes_file), e))?.len();
+    let size = std::fs::metadata(way_nodes_file)
+        .map_err(|e| MjolnirError::io(p(way_nodes_file), e))?
+        .len();
     let count = size as usize / std::mem::size_of::<OSMWayNode>();
     if count == 0 {
         return Ok(());
     }
     tracing::info!("Building edge shapes from {count} way nodes...");
-    let way_nodes = MemMap::<OSMWayNode>::open(&p(way_nodes_file), count, MemAdvice::Sequential, true)?;
+    let way_nodes =
+        MemMap::<OSMWayNode>::open(&p(way_nodes_file), count, MemAdvice::Sequential, true)?;
     let mut shapes = MemMap::<OSMWayNodeShape>::new();
     shapes.create(&p(edge_shapes_file), count, MemAdvice::Normal)?;
     let src = way_nodes.as_slice();
-    shapes.as_mut_slice().par_iter_mut().zip(src.par_iter()).for_each(|(s, wn)| {
-        *s = OSMWayNodeShape { lng7: wn.node.lng7_, lat7: wn.node.lat7_ };
-    });
+    shapes
+        .as_mut_slice()
+        .par_iter_mut()
+        .zip(src.par_iter())
+        .for_each(|(s, wn)| {
+            *s = OSMWayNodeShape {
+                lng7: wn.node.lng7_,
+                lat7: wn.node.lat7_,
+            };
+        });
     if keep_node_ids {
         let mut ids = MemMap::<u64>::new();
         ids.create(&p(edge_node_ids_file), count, MemAdvice::Normal)?;
-        ids.as_mut_slice().par_iter_mut().zip(src.par_iter()).for_each(|(id, wn)| {
-            *id = if wn.node.synthetic() { 0 } else { wn.node.osmid_ };
-        });
+        ids.as_mut_slice()
+            .par_iter_mut()
+            .zip(src.par_iter())
+            .for_each(|(id, wn)| {
+                *id = if wn.node.synthetic() {
+                    0
+                } else {
+                    wn.node.osmid_
+                };
+            });
     }
     Ok(())
 }
@@ -230,7 +258,8 @@ fn construct_edges(
     let way_nodes = Sequence::<OSMWayNode>::open(&p(way_nodes_file), false)?;
     let mut edges = Sequence::<Edge>::open(&p(edges_file), true)?;
     let mut nodes = Sequence::<Node>::open(&p(nodes_file), true)?;
-    let length = |idx1: usize, node2: &OSMNode| way_nodes.get(idx1).node.latlng().distance(&node2.latlng());
+    let length =
+        |idx1: usize, node2: &OSMNode| way_nodes.get(idx1).node.latlng().distance(&node2.latlng());
 
     let n_way_nodes = way_nodes.size();
     let mut current = 0usize;
@@ -264,11 +293,18 @@ fn construct_edges(
         }
 
         let mut prev_edge = Edge::new(0, 0);
-        let mut edge = Edge::make_edge(way_node.way_index, current as u32, &way, infer_turn_channels);
+        let mut edge = Edge::make_edge(
+            way_node.way_index,
+            current as u32,
+            &way,
+            infer_turn_channels,
+        );
         edge.set_way_begin(way_node.way_shape_node_index == 0);
 
         way_node.node.set_link_edge(way.link());
-        way_node.node.set_non_link_edge(!way.link() && (way.auto_forward() || way.auto_backward()));
+        way_node
+            .node
+            .set_non_link_edge(!way.link() && (way.auto_forward() || way.auto_backward()));
         nodes.push_back(Node::new(
             way_node.node,
             edges.size() as u32,
@@ -284,10 +320,14 @@ fn construct_edges(
 
             if way_node.node.intersection() {
                 edge.set_shortlink(
-                    way.link() && length(edge.llindex_ as usize, &way_node.node) < f64::from(K_MAX_INTERNAL_LENGTH),
+                    way.link()
+                        && length(edge.llindex_ as usize, &way_node.node)
+                            < f64::from(K_MAX_INTERNAL_LENGTH),
                 );
                 way_node.node.set_link_edge(way.link());
-                way_node.node.set_non_link_edge(!way.link() && (way.auto_forward() || way.auto_backward()));
+                way_node
+                    .node
+                    .set_non_link_edge(!way.link() && (way.auto_forward() || way.auto_backward()));
                 let end_of = (edges.size() + usize::from(prev_edge.is_valid())) as u32;
                 nodes.push_back(Node::new(
                     way_node.node,
@@ -318,13 +358,21 @@ fn construct_edges(
                     current += usize::from(!doubled_back);
                     break;
                 }
-                edge = Edge::make_edge(way_node.way_index, current as u32, &way, infer_turn_channels);
+                edge = Edge::make_edge(
+                    way_node.way_index,
+                    current as u32,
+                    &way,
+                    infer_turn_channels,
+                );
                 let last_idx = nodes.size() - 1;
                 let mut node = nodes.get(last_idx);
                 node.start_of = (edges.size() + 1) as u32;
                 nodes.set(last_idx, node);
                 if way.multiple_levels() {
-                    tracing::debug!("Multilevel Way [ID:{}] - Additional edge created", way.way_id());
+                    tracing::debug!(
+                        "Multilevel Way [ID:{}] - Additional edge created",
+                        way.way_id()
+                    );
                 }
             } else if way_node.node.traffic_signal() {
                 edge.set_traffic_signal(true);
@@ -362,19 +410,32 @@ struct TileInputs {
 }
 
 /// `CreateSimpleTurnRestriction`.
-fn create_simple_turn_restriction(wayid: u64, endnode: usize, inp: &TileInputs, osmdata: &OSMData) -> u32 {
+fn create_simple_turn_restriction(
+    wayid: u64,
+    endnode: usize,
+    inp: &TileInputs,
+    osmdata: &OSMData,
+) -> u32 {
     let res = osmdata.restrictions.equal_range(wayid);
     if res.is_empty() {
         return 0;
     }
     let node = inp.nodes.get(endnode);
     // libstdc++ unordered_multimap yields equal keys newest first
-    let trs: Vec<&OSMRestriction> = res.iter().rev().filter(|r| r.via() == node.node.osmid_).collect();
+    let trs: Vec<&OSMRestriction> = res
+        .iter()
+        .rev()
+        .filter(|r| r.via() == node.node.osmid_)
+        .collect();
     if trs.is_empty() {
         return 0;
     }
     let bundle = collect_node_edges(endnode, &inp.nodes, &inp.edges);
-    let wayids: Vec<u64> = bundle.node_edges.iter().map(|(e, _)| inp.ways.get(e.wayindex_ as usize).osmwayid_).collect();
+    let wayids: Vec<u64> = bundle
+        .node_edges
+        .iter()
+        .map(|(e, _)| inp.ways.get(e.wayindex_ as usize).osmwayid_)
+        .collect();
     let mut mask = 0u32;
     for tr in trs {
         match tr.type_() {
@@ -389,7 +450,9 @@ fn create_simple_turn_restriction(wayid: u64, endnode: usize, inp: &TileInputs, 
                     mask |= 1u32.wrapping_shl(idx as u32);
                 }
             }
-            RestrictionType::OnlyRightTurn | RestrictionType::OnlyLeftTurn | RestrictionType::OnlyStraightOn => {
+            RestrictionType::OnlyRightTurn
+            | RestrictionType::OnlyLeftTurn
+            | RestrictionType::OnlyStraightOn => {
                 for (idx, &w) in wayids.iter().enumerate() {
                     if w != tr.to() {
                         mask |= 1u32.wrapping_shl(idx as u32);
@@ -418,7 +481,10 @@ fn add_access_restrictions(
     let mut modes = 0u32;
     for r in osmdata.access_restrictions.equal_range(wayid).iter().rev() {
         let direction = r.direction();
-        if direction == D::Both || (forward && direction == D::Forward) || (!forward && direction == D::Backward) {
+        if direction == D::Both
+            || (forward && direction == D::Forward)
+            || (!forward && direction == D::Backward)
+        {
             graphtile.add_access_restriction(AccessRestriction::new(
                 edgeid,
                 r.type_(),
@@ -468,17 +534,26 @@ fn compute_ferry_speeds(ways_file: &Path, way_nodes_file: &Path) -> Result<HashM
             wn_index += 1;
         }
         let speed = ((length * 3.6) / f64::from(way.duration_)) as u32;
-        ferry_speeds.entry(way.way_id()).or_insert(if speed == 0 { 1 } else { speed });
+        ferry_speeds
+            .entry(way.way_id())
+            .or_insert(if speed == 0 { 1 } else { speed });
     }
     Ok(ferry_speeds)
 }
 
 impl AdminBuilder for GraphTileBuilder {
-    fn add_admin(&mut self, country_name: &str, state_name: &str, country_iso: &str, state_iso: &str) -> u32 {
+    fn add_admin(
+        &mut self,
+        country_name: &str,
+        state_name: &str,
+        country_iso: &str,
+        state_iso: &str,
+    ) -> u32 {
         GraphTileBuilder::add_admin(self, country_name, state_name, country_iso, state_iso)
     }
     fn admin_has_state(&self, index: u32) -> bool {
-        self.admins_builder(index as usize).is_ok_and(|a| a.state_offset() != 0)
+        self.admins_builder(index as usize)
+            .is_ok_and(|a| a.state_offset() != 0)
     }
 }
 
@@ -530,20 +605,51 @@ pub fn get_pronunciation_tokens(
     let mut t = PronunciationTokens::default();
     let process = |idx: u32, lang_idx: u32, tokens: &mut Vec<String>, langs: &mut Vec<Language>| {
         if idx != 0 {
-            OSMWay::process_names_pronunciations(uniquenames, default_languages, idx, lang_idx, tokens, langs, false, true);
+            OSMWay::process_names_pronunciations(
+                uniquenames,
+                default_languages,
+                idx,
+                lang_idx,
+                tokens,
+                langs,
+                false,
+                true,
+            );
         }
     };
-    process(ipa_index, ipa_lang_index, &mut t.ipa_tokens, &mut t.ipa_langs);
-    process(nt_sampa_index, nt_sampa_lang_index, &mut t.nt_sampa_tokens, &mut t.nt_sampa_langs);
-    process(katakana_index, katakana_lang_index, &mut t.katakana_tokens, &mut t.katakana_langs);
-    process(jeita_index, jeita_lang_index, &mut t.jeita_tokens, &mut t.jeita_langs);
+    process(
+        ipa_index,
+        ipa_lang_index,
+        &mut t.ipa_tokens,
+        &mut t.ipa_langs,
+    );
+    process(
+        nt_sampa_index,
+        nt_sampa_lang_index,
+        &mut t.nt_sampa_tokens,
+        &mut t.nt_sampa_langs,
+    );
+    process(
+        katakana_index,
+        katakana_lang_index,
+        &mut t.katakana_tokens,
+        &mut t.katakana_langs,
+    );
+    process(
+        jeita_index,
+        jeita_lang_index,
+        &mut t.jeita_tokens,
+        &mut t.jeita_langs,
+    );
     t
 }
 
 /// `AddLanguage`.
 pub fn add_language(index: usize, lang: Language, linguistics: &mut Vec<Vec<u8>>) {
     if lang != Language::None {
-        linguistics.push(linguistic_header(lang.0, 0, PronunciationAlphabet::None.0, index as u8).to_vec());
+        linguistics.push(
+            linguistic_header(lang.0, 0, PronunciationAlphabet::None.0, index as u8).to_vec(),
+        );
     }
 }
 
@@ -583,7 +689,11 @@ pub fn add_pronunciations_with_lang(
             } else {
                 alphabet = verbal_type.0;
                 length = t.len() as u8;
-                language = if pronunciation_langs.is_empty() { Language::None.0 } else { pronunciation_langs[i].0 };
+                language = if pronunciation_langs.is_empty() {
+                    Language::None.0
+                } else {
+                    pronunciation_langs[i].0
+                };
                 let mut v = linguistic_header(language, length, alphabet, name_index).to_vec();
                 v.extend_from_slice(t.as_bytes());
                 out.push(v);
@@ -601,7 +711,9 @@ pub fn add_pronunciations_with_lang(
     let mut index_map: BTreeMap<usize, usize> = BTreeMap::new();
     let mut k = key;
     if (pronunciation_langs.is_empty() && token_langs.is_empty())
-        || (!pronunciation_langs.is_empty() && token_langs.is_empty() && pronunciation_langs.len() <= token_size)
+        || (!pronunciation_langs.is_empty()
+            && token_langs.is_empty()
+            && pronunciation_langs.len() <= token_size)
     {
         process = true;
     } else {
@@ -641,20 +753,45 @@ pub fn build_pronunciations(
 ) {
     let sets = [
         (&t.ipa_tokens, &t.ipa_langs, PronunciationAlphabet::Ipa),
-        (&t.nt_sampa_tokens, &t.nt_sampa_langs, PronunciationAlphabet::NtSampa),
-        (&t.katakana_tokens, &t.katakana_langs, PronunciationAlphabet::Katakana),
-        (&t.jeita_tokens, &t.jeita_langs, PronunciationAlphabet::Jeita),
+        (
+            &t.nt_sampa_tokens,
+            &t.nt_sampa_langs,
+            PronunciationAlphabet::NtSampa,
+        ),
+        (
+            &t.katakana_tokens,
+            &t.katakana_langs,
+            PronunciationAlphabet::Katakana,
+        ),
+        (
+            &t.jeita_tokens,
+            &t.jeita_langs,
+            PronunciationAlphabet::Jeita,
+        ),
     ];
     for (tokens, langs, alphabet) in sets {
         if !tokens.is_empty() {
-            add_pronunciations_with_lang(pronunciations, lang_map, alphabet, tokens, langs, token_langs, token_size, key);
+            add_pronunciations_with_lang(
+                pronunciations,
+                lang_map,
+                alphabet,
+                tokens,
+                langs,
+                token_langs,
+                token_size,
+                key,
+            );
         }
     }
 }
 
 /// `CreateSignInfoList`: exit, guide and guidance view signs of an edge leaving `node` on `way`.
 /// Returns whether guide signs or guidance views were added.
-#[allow(clippy::too_many_arguments, clippy::fn_params_excessive_bools, clippy::explicit_counter_loop)]
+#[allow(
+    clippy::too_many_arguments,
+    clippy::fn_params_excessive_bools,
+    clippy::explicit_counter_loop
+)]
 pub fn create_sign_info_list(
     node: &OSMNode,
     way: &OSMWay,
@@ -756,17 +893,39 @@ pub fn create_sign_info_list(
             OSMNodeLinguistic::default()
         }
     };
-    let process = |names: &UniqueNames, idx: u32, lang: u32, sn: &mut Vec<String>, sl: &mut Vec<Language>| {
-        OSMWay::process_names_pronunciations(names, default_languages, idx, lang, sn, sl, false, false);
-    };
+    let process =
+        |names: &UniqueNames, idx: u32, lang: u32, sn: &mut Vec<String>, sl: &mut Vec<Language>| {
+            OSMWay::process_names_pronunciations(
+                names,
+                default_languages,
+                idx,
+                lang,
+                sn,
+                sl,
+                false,
+                false,
+            );
+        };
 
     // NUMBER
     if way.junction_ref_index_ != 0 {
-        process(&osmdata.name_offset_map, way.junction_ref_index_, way.junction_ref_lang_index_, &mut sign_names, &mut sign_langs);
+        process(
+            &osmdata.name_offset_map,
+            way.junction_ref_index_,
+            way.junction_ref_lang_index_,
+            &mut sign_names,
+            &mut sign_langs,
+        );
         has_phoneme = way_pronunciations(OSMLinguisticType::JunctionRef as u8, &mut tokens);
     } else if node.has_ref() && !fork && ramp {
         let ling = ling_of(node);
-        process(&osmdata.node_names, node.ref_index(), ling.ref_lang_index(), &mut sign_names, &mut sign_langs);
+        process(
+            &osmdata.node_names,
+            node.ref_index(),
+            ling.ref_lang_index(),
+            &mut sign_names,
+            &mut sign_langs,
+        );
         tokens = get_pronunciation_tokens(
             &osmdata.node_names,
             default_languages,
@@ -781,44 +940,110 @@ pub fn create_sign_info_list(
         );
         has_phoneme = tokens.any();
     }
-    add_sign_info(&sign_names, &sign_langs, SignType::ExitNumber, false, has_phoneme, &tokens, exit_list, linguistics);
+    add_sign_info(
+        &sign_names,
+        &sign_langs,
+        SignType::ExitNumber,
+        false,
+        has_phoneme,
+        &tokens,
+        exit_list,
+        linguistics,
+    );
     sign_names.clear();
     sign_langs.clear();
 
     // BRANCH
     let mut has_branch = false;
     if way.destination_ref_index_ != 0 {
-        process(&osmdata.name_offset_map, way.destination_ref_index_, way.destination_ref_lang_index_, &mut sign_names, &mut sign_langs);
-        sign_type = if is_branch_or_toward { SignType::GuideBranch } else { SignType::ExitBranch };
+        process(
+            &osmdata.name_offset_map,
+            way.destination_ref_index_,
+            way.destination_ref_lang_index_,
+            &mut sign_names,
+            &mut sign_langs,
+        );
+        sign_type = if is_branch_or_toward {
+            SignType::GuideBranch
+        } else {
+            SignType::ExitBranch
+        };
         has_branch = true;
         has_guide = is_branch_or_toward;
         has_phoneme = way_pronunciations(OSMLinguisticType::DestinationRef as u8, &mut tokens);
     }
-    add_sign_info(&sign_names, &sign_langs, sign_type, true, has_phoneme, &tokens, exit_list, linguistics);
+    add_sign_info(
+        &sign_names,
+        &sign_langs,
+        sign_type,
+        true,
+        has_phoneme,
+        &tokens,
+        exit_list,
+        linguistics,
+    );
     sign_names.clear();
     sign_langs.clear();
 
     if way.destination_street_index_ != 0 {
-        process(&osmdata.name_offset_map, way.destination_street_index_, way.destination_street_lang_index_, &mut sign_names, &mut sign_langs);
-        sign_type = if is_branch_or_toward { SignType::GuideBranch } else { SignType::ExitBranch };
+        process(
+            &osmdata.name_offset_map,
+            way.destination_street_index_,
+            way.destination_street_lang_index_,
+            &mut sign_names,
+            &mut sign_langs,
+        );
+        sign_type = if is_branch_or_toward {
+            SignType::GuideBranch
+        } else {
+            SignType::ExitBranch
+        };
         has_branch = true;
         has_guide = is_branch_or_toward;
         has_phoneme = way_pronunciations(OSMLinguisticType::DestinationStreet as u8, &mut tokens);
     }
-    add_sign_info(&sign_names, &sign_langs, sign_type, false, has_phoneme, &tokens, exit_list, linguistics);
+    add_sign_info(
+        &sign_names,
+        &sign_langs,
+        sign_type,
+        false,
+        has_phoneme,
+        &tokens,
+        exit_list,
+        linguistics,
+    );
     sign_names.clear();
     sign_langs.clear();
 
     // TOWARD
     let mut has_toward = false;
     if way.destination_ref_to_index_ != 0 {
-        process(&osmdata.name_offset_map, way.destination_ref_to_index_, way.destination_ref_to_lang_index_, &mut sign_names, &mut sign_langs);
-        sign_type = if is_branch_or_toward { SignType::GuideToward } else { SignType::ExitToward };
+        process(
+            &osmdata.name_offset_map,
+            way.destination_ref_to_index_,
+            way.destination_ref_to_lang_index_,
+            &mut sign_names,
+            &mut sign_langs,
+        );
+        sign_type = if is_branch_or_toward {
+            SignType::GuideToward
+        } else {
+            SignType::ExitToward
+        };
         has_toward = true;
         has_guide = is_branch_or_toward;
         has_phoneme = way_pronunciations(OSMLinguisticType::DestinationRefTo as u8, &mut tokens);
     }
-    add_sign_info(&sign_names, &sign_langs, sign_type, true, has_phoneme, &tokens, exit_list, linguistics);
+    add_sign_info(
+        &sign_names,
+        &sign_langs,
+        sign_type,
+        true,
+        has_phoneme,
+        &tokens,
+        exit_list,
+        linguistics,
+    );
     sign_names.clear();
     sign_langs.clear();
 
@@ -830,12 +1055,25 @@ pub fn create_sign_info_list(
             &mut sign_names,
             &mut sign_langs,
         );
-        sign_type = if is_branch_or_toward { SignType::GuideToward } else { SignType::ExitToward };
+        sign_type = if is_branch_or_toward {
+            SignType::GuideToward
+        } else {
+            SignType::ExitToward
+        };
         has_toward = true;
         has_guide = is_branch_or_toward;
         has_phoneme = way_pronunciations(OSMLinguisticType::DestinationStreetTo as u8, &mut tokens);
     }
-    add_sign_info(&sign_names, &sign_langs, sign_type, false, has_phoneme, &tokens, exit_list, linguistics);
+    add_sign_info(
+        &sign_names,
+        &sign_langs,
+        sign_type,
+        false,
+        has_phoneme,
+        &tokens,
+        exit_list,
+        linguistics,
+    );
     sign_names.clear();
     sign_langs.clear();
 
@@ -857,8 +1095,18 @@ pub fn create_sign_info_list(
         } else {
             way.destination_backward_lang_index_
         };
-        process(&osmdata.name_offset_map, index, lang_index, &mut sign_names, &mut sign_langs);
-        sign_type = if is_branch_or_toward { SignType::GuideToward } else { SignType::ExitToward };
+        process(
+            &osmdata.name_offset_map,
+            index,
+            lang_index,
+            &mut sign_names,
+            &mut sign_langs,
+        );
+        sign_type = if is_branch_or_toward {
+            SignType::GuideToward
+        } else {
+            SignType::ExitToward
+        };
         has_toward = true;
         has_guide = is_branch_or_toward;
         let td = OSMLinguisticType::Destination as u8;
@@ -888,7 +1136,16 @@ pub fn create_sign_info_list(
         );
         has_phoneme = tokens.any();
     }
-    add_sign_info(&sign_names, &sign_langs, sign_type, false, has_phoneme, &tokens, exit_list, linguistics);
+    add_sign_info(
+        &sign_names,
+        &sign_langs,
+        sign_type,
+        false,
+        has_phoneme,
+        &tokens,
+        exit_list,
+        linguistics,
+    );
     sign_names.clear();
     sign_langs.clear();
 
@@ -896,7 +1153,8 @@ pub fn create_sign_info_list(
     if !has_branch && !has_toward && node.has_exit_to() && !fork {
         for exit_to in get_tag_tokens(&osmdata.node_names.name(node.exit_to_index()), ';') {
             let tmp = exit_to.to_ascii_lowercase();
-            let sign = |ty: SignType, text: &str| SignInfo::new(ty, false, false, false, 0, 0, text);
+            let sign =
+                |ty: SignType, text: &str| SignInfo::new(ty, false, false, false, 0, 0, text);
             if tmp.starts_with("to ") {
                 exit_list.push(sign(SignType::ExitToward, &exit_to[3..]));
                 continue;
@@ -929,7 +1187,13 @@ pub fn create_sign_info_list(
     if node.has_name() && !node.named_intersection() && !fork && ramp {
         sign_type = SignType::ExitName;
         let ling = ling_of(node);
-        process(&osmdata.node_names, node.name_index(), ling.name_lang_index(), &mut sign_names, &mut sign_langs);
+        process(
+            &osmdata.node_names,
+            node.name_index(),
+            ling.name_lang_index(),
+            &mut sign_names,
+            &mut sign_langs,
+        );
         tokens = get_pronunciation_tokens(
             &osmdata.node_names,
             default_languages,
@@ -944,16 +1208,40 @@ pub fn create_sign_info_list(
         );
         has_phoneme = tokens.any();
     }
-    add_sign_info(&sign_names, &sign_langs, sign_type, false, has_phoneme, &tokens, exit_list, linguistics);
+    add_sign_info(
+        &sign_names,
+        &sign_langs,
+        sign_type,
+        false,
+        has_phoneme,
+        &tokens,
+        exit_list,
+        linguistics,
+    );
     sign_names.clear();
     sign_langs.clear();
 
     if way.junction_name_index_ != 0 {
-        process(&osmdata.name_offset_map, way.junction_name_index_, way.junction_name_lang_index_, &mut sign_names, &mut sign_langs);
+        process(
+            &osmdata.name_offset_map,
+            way.junction_name_index_,
+            way.junction_name_lang_index_,
+            &mut sign_names,
+            &mut sign_langs,
+        );
         sign_type = SignType::ExitName;
         has_phoneme = way_pronunciations(OSMLinguisticType::JunctionName as u8, &mut tokens);
     }
-    add_sign_info(&sign_names, &sign_langs, sign_type, false, has_phoneme, &tokens, exit_list, linguistics);
+    add_sign_info(
+        &sign_names,
+        &sign_langs,
+        sign_type,
+        false,
+        has_phoneme,
+        &tokens,
+        exit_list,
+        linguistics,
+    );
     sign_names.clear();
     sign_langs.clear();
 
@@ -965,25 +1253,55 @@ pub fn create_sign_info_list(
     };
     let mut has_guidance_view_jct = false;
     if forward && way.fwd_jct_base_index_ > 0 {
-        add_views(way.fwd_jct_base_index_, SignType::GuidanceViewJunction, true, exit_list);
+        add_views(
+            way.fwd_jct_base_index_,
+            SignType::GuidanceViewJunction,
+            true,
+            exit_list,
+        );
         has_guidance_view_jct = true;
     } else if !forward && way.bwd_jct_base_index_ > 0 {
-        add_views(way.bwd_jct_base_index_, SignType::GuidanceViewJunction, true, exit_list);
+        add_views(
+            way.bwd_jct_base_index_,
+            SignType::GuidanceViewJunction,
+            true,
+            exit_list,
+        );
         has_guidance_view_jct = true;
     }
     if forward && way.fwd_jct_overlay_index_ > 0 {
-        add_views(way.fwd_jct_overlay_index_, SignType::GuidanceViewJunction, false, exit_list);
+        add_views(
+            way.fwd_jct_overlay_index_,
+            SignType::GuidanceViewJunction,
+            false,
+            exit_list,
+        );
         has_guidance_view_jct = true;
     } else if !forward && way.bwd_jct_overlay_index_ > 0 {
-        add_views(way.bwd_jct_overlay_index_, SignType::GuidanceViewJunction, false, exit_list);
+        add_views(
+            way.bwd_jct_overlay_index_,
+            SignType::GuidanceViewJunction,
+            false,
+            exit_list,
+        );
         has_guidance_view_jct = true;
     }
     let mut has_guidance_view_signboard = false;
     if forward && way.fwd_signboard_base_index_ > 0 {
-        add_views(way.fwd_signboard_base_index_, SignType::GuidanceViewSignboard, true, exit_list);
+        add_views(
+            way.fwd_signboard_base_index_,
+            SignType::GuidanceViewSignboard,
+            true,
+            exit_list,
+        );
         has_guidance_view_signboard = true;
     } else if !forward && way.bwd_signboard_base_index_ > 0 {
-        add_views(way.bwd_signboard_base_index_, SignType::GuidanceViewSignboard, true, exit_list);
+        add_views(
+            way.bwd_signboard_base_index_,
+            SignType::GuidanceViewSignboard,
+            true,
+            exit_list,
+        );
         has_guidance_view_signboard = true;
     }
 
@@ -1020,17 +1338,26 @@ fn tile_aabb(tiling: &Tiles<PointLL>, id: u32) -> Aabb {
 }
 
 fn tz_index(name: &str) -> u32 {
-    baldr::datetime::get_tz_db().to_index(name).map_or(0, |i| i as u32)
+    baldr::datetime::get_tz_db()
+        .to_index(name)
+        .map_or(0, |i| i as u32)
 }
 
 /// `BuildTileSet` for one tile.
 #[allow(clippy::too_many_lines, clippy::explicit_counter_loop)]
-fn build_tile(ctx: &BuildContext<'_>, inp: &mut TileInputs, tile: (GraphId, usize), stats: &mut DataQuality) -> Result<()> {
+fn build_tile(
+    ctx: &BuildContext<'_>,
+    inp: &mut TileInputs,
+    tile: (GraphId, usize),
+    stats: &mut DataQuality,
+) -> Result<()> {
     let osmdata = ctx.osmdata;
     let tiling = &TileHierarchy::levels().last().expect("tile levels").tiles;
     let tile_id = tile.0.tile_base();
     let mut graphtile = GraphTileBuilder::new(ctx.tile_dir, tile_id, false, true)?;
-    graphtile.header_builder_mut().set_dataset_id(ctx.dataset_id);
+    graphtile
+        .header_builder_mut()
+        .set_dataset_id(ctx.dataset_id);
     graphtile.header_builder_mut().set_raw_checksum(0);
     let id = tile_id.tileid();
     let base_ll = tiling.base(id as i32);
@@ -1079,10 +1406,16 @@ fn build_tile(ctx: &BuildContext<'_>, inp: &mut TileInputs, tile: (GraphId, usiz
             admin_index = if admin_polys.len() == 1 {
                 admin_polys.iter().next().map_or(0, |(k, _)| *k)
             } else {
-                get_multi_poly_id_with_admins(&admin_polys, node_ll.lng(), node_ll.lat(), &graphtile)
+                get_multi_poly_id_with_admins(
+                    &admin_polys,
+                    node_ll.lng(),
+                    node_ll.lat(),
+                    &graphtile,
+                )
             };
             dor = drive_on_right.get(&admin_index).copied().unwrap_or(false);
-            default_languages = get_multi_poly_indexes(&language_polys, node_ll.lng(), node_ll.lat());
+            default_languages =
+                get_multi_poly_indexes(&language_polys, node_ll.lng(), node_ll.lat());
         }
 
         let n_edges = bundle.node_edges.len();
@@ -1090,7 +1423,8 @@ fn build_tile(ctx: &BuildContext<'_>, inp: &mut TileInputs, tile: (GraphId, usiz
             && (bundle.link_count == n_edges
                 || (node.type_() == NodeType::MotorWayJunction
                     && (bundle.link_count == 0
-                        || (bundle.link_count == bundle.driveforward_count && n_edges == bundle.link_count + 1))));
+                        || (bundle.link_count == bundle.driveforward_count
+                            && n_edges == bundle.link_count + 1))));
 
         let mut n: u32 = 0;
         for &(edge, edge_idx) in &bundle.node_edges {
@@ -1111,7 +1445,11 @@ fn build_tile(ctx: &BuildContext<'_>, inp: &mut TileInputs, tile: (GraphId, usiz
                 speed = u32::from(w.backward_speed());
             }
             let speed_limit = u32::from(w.speed_limit());
-            let directed_truck_speed = if forward { w.truck_speed_forward() } else { w.truck_speed_backward() };
+            let directed_truck_speed = if forward {
+                w.truck_speed_forward()
+            } else {
+                w.truck_speed_backward()
+            };
             let truck_speed = if w.truck_speed() != 0 && directed_truck_speed != 0 {
                 u32::from(w.truck_speed().min(directed_truck_speed))
             } else {
@@ -1159,10 +1497,16 @@ fn build_tile(ctx: &BuildContext<'_>, inp: &mut TileInputs, tile: (GraphId, usiz
                 dual_refs = iter.is_some() && iter_rev.is_some();
                 if dual_refs && !forward {
                     if let Some(&r) = iter_rev {
-                        ref_ = get_ref(&osmdata.name_offset_map.name(w.ref_index_), &osmdata.name_offset_map.name(r));
+                        ref_ = get_ref(
+                            &osmdata.name_offset_map.name(w.ref_index_),
+                            &osmdata.name_offset_map.name(r),
+                        );
                     }
                 } else if let Some(&r) = iter {
-                    ref_ = get_ref(&osmdata.name_offset_map.name(w.ref_index_), &osmdata.name_offset_map.name(r));
+                    ref_ = get_ref(
+                        &osmdata.name_offset_map.name(w.ref_index_),
+                        &osmdata.name_offset_map.name(r),
+                    );
                 }
             }
 
@@ -1184,12 +1528,18 @@ fn build_tile(ctx: &BuildContext<'_>, inp: &mut TileInputs, tile: (GraphId, usiz
                 || (w.tunnel_name_left_index_ != 0 && w.tunnel_name_right_index_ != 0)
                 || dual_refs
                 || (w.name_forward_index_ != 0 && w.name_backward_index_ != 0);
-            let existing = if need_new { None } else { graphtile.has_edge_info(edge_idx as u32, src_gid, tgt_gid) };
+            let existing = if need_new {
+                None
+            } else {
+                graphtile.has_edge_info(edge_idx as u32, src_gid, tgt_gid)
+            };
             let found: (u32, (f64, u32)) = if let Some(edge_info_offset) = existing {
                 let v = geo_attribute_cache
                     .get(&edge_info_offset)
                     .copied()
-                    .ok_or_else(|| MjolnirError::Runtime("GeoAttributes cached object should be there!".into()))?;
+                    .ok_or_else(|| {
+                        MjolnirError::Runtime("GeoAttributes cached object should be there!".into())
+                    })?;
                 (edge_info_offset, v)
             } else {
                 // shape (and osm node ids when kept) of the edge
@@ -1222,32 +1572,41 @@ fn build_tile(ctx: &BuildContext<'_>, inp: &mut TileInputs, tile: (GraphId, usiz
                     diff_names = true;
                     type_ = DiffType::Left;
                 } else if w.name_forward_index_ != 0 && forward {
-                    (name_index, name_lang_index) = (w.name_forward_index_, w.name_forward_lang_index_);
+                    (name_index, name_lang_index) =
+                        (w.name_forward_index_, w.name_forward_lang_index_);
                     diff_names = true;
                     type_ = DiffType::Forward;
                 } else if w.name_backward_index_ != 0 && !forward {
-                    (name_index, name_lang_index) = (w.name_backward_index_, w.name_backward_lang_index_);
+                    (name_index, name_lang_index) =
+                        (w.name_backward_index_, w.name_backward_lang_index_);
                     diff_names = true;
                     type_ = DiffType::Backward;
                 }
-                let mut pick = |idx: u32, lang: u32, right: (u32, u32), left: (u32, u32)| -> (u32, u32) {
-                    if right.0 != 0 && forward {
-                        diff_names = true;
-                        type_ = DiffType::Right;
-                        right
-                    } else if left.0 != 0 && !forward {
-                        diff_names = true;
-                        type_ = DiffType::Left;
-                        left
-                    } else {
-                        (idx, lang)
-                    }
-                };
+                let mut pick =
+                    |idx: u32, lang: u32, right: (u32, u32), left: (u32, u32)| -> (u32, u32) {
+                        if right.0 != 0 && forward {
+                            diff_names = true;
+                            type_ = DiffType::Right;
+                            right
+                        } else if left.0 != 0 && !forward {
+                            diff_names = true;
+                            type_ = DiffType::Left;
+                            left
+                        } else {
+                            (idx, lang)
+                        }
+                    };
                 let (official_name_index, official_name_lang_index) = pick(
                     w.official_name_index_,
                     w.official_name_lang_index_,
-                    (w.official_name_right_index_, w.official_name_right_lang_index_),
-                    (w.official_name_left_index_, w.official_name_left_lang_index_),
+                    (
+                        w.official_name_right_index_,
+                        w.official_name_right_lang_index_,
+                    ),
+                    (
+                        w.official_name_left_index_,
+                        w.official_name_left_lang_index_,
+                    ),
                 );
                 let (alt_name_index, alt_name_lang_index) = pick(
                     w.alt_name_index_,
@@ -1305,7 +1664,12 @@ fn build_tile(ctx: &BuildContext<'_>, inp: &mut TileInputs, tile: (GraphId, usiz
                     type_,
                     diff_names,
                 );
-                for c in osmdata.conditional_speeds.equal_range(w.way_id()).iter().rev() {
+                for c in osmdata
+                    .conditional_speeds
+                    .equal_range(w.way_id())
+                    .iter()
+                    .rev()
+                {
                     let mut value = vec![TaggedValue::ConditionalSpeedLimits.0];
                     value.extend_from_slice(bytemuck::bytes_of(c));
                     tagged_values.push(value);
@@ -1318,7 +1682,11 @@ fn build_tile(ctx: &BuildContext<'_>, inp: &mut TileInputs, tile: (GraphId, usiz
                 } else {
                     bike_network = w.bike_network();
                 }
-                let wayid = if w.way_id() > osmdata.max_way_id { 0 } else { w.way_id() };
+                let wayid = if w.way_id() > osmdata.max_way_id {
+                    0
+                } else {
+                    w.way_id()
+                };
                 let names_b: Vec<Vec<u8>> = names.into_iter().map(String::into_bytes).collect();
                 let (edge_info_offset, added) = graphtile.add_edge_info(
                     edge_idx as u32,
@@ -1340,7 +1708,9 @@ fn build_tile(ctx: &BuildContext<'_>, inp: &mut TileInputs, tile: (GraphId, usiz
                 }
                 let length = midgard::util::length(&shape);
                 let curvature = compute_curvature(&shape);
-                let v = *geo_attribute_cache.entry(edge_info_offset).or_insert((length, curvature));
+                let v = *geo_attribute_cache
+                    .entry(edge_info_offset)
+                    .or_insert((length, curvature));
                 (edge_info_offset, v)
             };
 
@@ -1364,7 +1734,11 @@ fn build_tile(ctx: &BuildContext<'_>, inp: &mut TileInputs, tile: (GraphId, usiz
                     signal: has_signal,
                     stop_sign: has_stop,
                     yield_sign: has_yield,
-                    minor: if has_stop || has_yield { node.minor() } else { false },
+                    minor: if has_stop || has_yield {
+                        node.minor()
+                    } else {
+                        false
+                    },
                     restrictions,
                     bike_network,
                     reclass_ferry: edge.reclass_ferry(),
@@ -1385,10 +1759,17 @@ fn build_tile(ctx: &BuildContext<'_>, inp: &mut TileInputs, tile: (GraphId, usiz
             directededge.set_curvature(found.1.1);
             if edge.turn_channel() && use_ != Use::Construction {
                 directededge.set_use(Use::TurnChannel);
-            } else if edge.link() && use_ != Use::ServiceArea && use_ != Use::RestArea && use_ != Use::Construction {
+            } else if edge.link()
+                && use_ != Use::ServiceArea
+                && use_ != Use::RestArea
+                && use_ != Use::Construction
+            {
                 directededge.set_use(Use::Ramp);
             }
-            if w.internal() && directededge.use_type() != Use::Ramp && directededge.use_type() != Use::TurnChannel {
+            if w.internal()
+                && directededge.use_type() != Use::Ramp
+                && directededge.use_type() != Use::TurnChannel
+            {
                 directededge.set_internal(true);
             }
 
@@ -1411,7 +1792,8 @@ fn build_tile(ctx: &BuildContext<'_>, inp: &mut TileInputs, tile: (GraphId, usiz
             );
             if !signs.is_empty()
                 && (directededge.forwardaccess() & u32::from(K_AUTO_ACCESS)) != 0
-                && ((directededge.link() && !(bundle.link_count == 2 && bundle.driveforward_count == 1))
+                && ((directededge.link()
+                    && !(bundle.link_count == 2 && bundle.driveforward_count == 1))
                     || fork
                     || has_guide)
             {
@@ -1419,7 +1801,11 @@ fn build_tile(ctx: &BuildContext<'_>, inp: &mut TileInputs, tile: (GraphId, usiz
                 directededge.set_sign(true);
             }
 
-            let turn_lanes_index = if forward { w.fwd_turn_lanes_index_ } else { w.bwd_turn_lanes_index_ };
+            let turn_lanes_index = if forward {
+                w.fwd_turn_lanes_index_
+            } else {
+                w.bwd_turn_lanes_index_
+            };
             if turn_lanes_index > 0 {
                 let tags = osmdata.name_offset_map.name(turn_lanes_index);
                 if !tags.is_empty() && !TurnLanes::get_turn_lane_string(&tags).is_empty() {
@@ -1448,14 +1834,21 @@ fn build_tile(ctx: &BuildContext<'_>, inp: &mut TileInputs, tile: (GraphId, usiz
                         directededge.set_laneconnectivity(true);
                     }
                     Err(e) => {
-                        tracing::debug!("Failed to import lane connectivity for way: {} : {e}", w.way_id());
+                        tracing::debug!(
+                            "Failed to import lane connectivity for way: {} : {e}",
+                            w.way_id()
+                        );
                         BuildStats::get().increment(Counter::FailedLaneConnectivity);
                     }
                 }
             }
 
             if w.forward_tagged_lanes() && w.backward_tagged_lanes() {
-                directededge.set_lanecount(if forward { w.forward_lanes() } else { w.backward_lanes() });
+                directededge.set_lanecount(if forward {
+                    w.forward_lanes()
+                } else {
+                    w.backward_lanes()
+                });
             } else if w.oneway() || w.oneway_reverse() {
                 directededge.set_lanecount(w.lanes());
             } else {
@@ -1463,7 +1856,13 @@ fn build_tile(ctx: &BuildContext<'_>, inp: &mut TileInputs, tile: (GraphId, usiz
             }
 
             if directededge.forwardaccess() != 0 {
-                let ar_modes = add_access_restrictions(idx, w.way_id(), osmdata, directededge.forward(), &mut graphtile);
+                let ar_modes = add_access_restrictions(
+                    idx,
+                    w.way_id(),
+                    osmdata,
+                    directededge.forward(),
+                    &mut graphtile,
+                );
                 if ar_modes != 0 {
                     directededge.set_access_restriction(ar_modes);
                 }
@@ -1496,9 +1895,17 @@ fn build_tile(ctx: &BuildContext<'_>, inp: &mut TileInputs, tile: (GraphId, usiz
             }
 
             if forward {
-                directededge.set_shoulder(if dor { w.shoulder_right() } else { w.shoulder_left() });
+                directededge.set_shoulder(if dor {
+                    w.shoulder_right()
+                } else {
+                    w.shoulder_left()
+                });
             } else {
-                directededge.set_shoulder(if dor { w.shoulder_left() } else { w.shoulder_right() });
+                directededge.set_shoulder(if dor {
+                    w.shoulder_left()
+                } else {
+                    w.shoulder_right()
+                });
             }
 
             let (right_fwd, left_fwd) = if w.bike_forward() && !w.bike_backward() {
@@ -1515,8 +1922,16 @@ fn build_tile(ctx: &BuildContext<'_>, inp: &mut TileInputs, tile: (GraphId, usiz
                 (r, l)
             } else {
                 (
-                    if w.cyclelane_right_opposite() { !dor } else { dor },
-                    if w.cyclelane_left_opposite() { dor } else { !dor },
+                    if w.cyclelane_right_opposite() {
+                        !dor
+                    } else {
+                        dor
+                    },
+                    if w.cyclelane_left_opposite() {
+                        dor
+                    } else {
+                        !dor
+                    },
                 )
             };
             directededge.set_cyclelane(CycleLane::None);
@@ -1537,7 +1952,11 @@ fn build_tile(ctx: &BuildContext<'_>, inp: &mut TileInputs, tile: (GraphId, usiz
             }
 
             let u = directededge.use_type();
-            if (u == Use::Footway || u == Use::Steps || u == Use::Ladder || u == Use::Sidewalk || u == Use::Pedestrian)
+            if (u == Use::Footway
+                || u == Use::Steps
+                || u == Use::Ladder
+                || u == Use::Sidewalk
+                || u == Use::Pedestrian)
                 && directededge.classification() != RoadClass::ServiceOther
             {
                 directededge.set_classification(RoadClass::ServiceOther);
@@ -1582,11 +2001,22 @@ fn build_tile(ctx: &BuildContext<'_>, inp: &mut TileInputs, tile: (GraphId, usiz
         let node_pos = graphtile.nodes().len() - 1;
 
         if node.named_intersection()
-            && ((admin_index != 0 && allow_intersection_names.get(&admin_index).copied().unwrap_or(false))
+            && ((admin_index != 0
+                && allow_intersection_names
+                    .get(&admin_index)
+                    .copied()
+                    .unwrap_or(false))
                 || node.type_() == NodeType::TollBooth
                 || node.type_() == NodeType::TollGantry)
         {
-            add_node_name_signs(osmdata, &default_languages, &node, &inp.linguistic_node, &mut graphtile, node_pos);
+            add_node_name_signs(
+                osmdata,
+                &default_languages,
+                &node,
+                &inp.linguistic_node,
+                &mut graphtile,
+                node_pos,
+            );
         }
 
         let tz = if tz_polys.len() == 1 {
@@ -1610,7 +2040,11 @@ fn build_tile(ctx: &BuildContext<'_>, inp: &mut TileInputs, tile: (GraphId, usiz
     }
 
     graphtile.store_tile_data()?;
-    tracing::debug!("Wrote tile {}: {} bytes", tile.0, graphtile.header_builder().end_offset());
+    tracing::debug!(
+        "Wrote tile {}: {} bytes",
+        tile.0,
+        graphtile.header_builder().end_offset()
+    );
     Ok(())
 }
 
@@ -1660,7 +2094,14 @@ fn add_node_name_signs(
     let mut key = signs.len();
     let mut add_phoneme = tokens.any();
     if add_phoneme {
-        build_pronunciations(&tokens, &node_langs, signs.len(), key, &mut linguistics, &mut lang_map);
+        build_pronunciations(
+            &tokens,
+            &node_langs,
+            signs.len(),
+            key,
+            &mut linguistics,
+            &mut lang_map,
+        );
         phoneme_count = linguistics.len() as u32;
         if phoneme_count == 0 {
             add_phoneme = false;
@@ -1677,11 +2118,12 @@ fn add_node_name_signs(
             phoneme_count = (linguistics.len() - phoneme_start_index) as u32;
             key += 1;
         }
-        let sign_type = if node.type_() == NodeType::TollBooth || node.type_() == NodeType::TollGantry {
-            SignType::TollName
-        } else {
-            SignType::JunctionName
-        };
+        let sign_type =
+            if node.type_() == NodeType::TollBooth || node.type_() == NodeType::TollGantry {
+                SignType::TollName
+            } else {
+                SignType::JunctionName
+            };
         signs.push(SignInfo::new(
             sign_type,
             false,
@@ -1713,7 +2155,11 @@ fn open_inputs(
     Ok(TileInputs {
         ways: Sequence::open(&p(ways_file), false)?,
         edge_shapes: Sequence::open(&p(edge_shapes_file), false)?,
-        edge_node_ids: if keep_node_ids { Some(Sequence::open(&p(edge_node_ids_file), false)?) } else { None },
+        edge_node_ids: if keep_node_ids {
+            Some(Sequence::open(&p(edge_node_ids_file), false)?)
+        } else {
+            None
+        },
         edges: Sequence::open(&p(edges_file), false)?,
         nodes: Sequence::open(&p(nodes_file), false)?,
         cr_from: Sequence::open(&p(cr_from_file), false)?,
@@ -1744,7 +2190,9 @@ pub fn build_edges(
         &|node: &OSMNode| get_sort_key(node, tiling),
         config.get_or("mjolnir.data_processing.infer_turn_channels", true),
     )?;
-    let concurrency = config.get_or::<u32>("mjolnir.concurrency", hardware_concurrency()).max(1);
+    let concurrency = config
+        .get_or::<u32>("mjolnir.concurrency", hardware_concurrency())
+        .max(1);
     sort_graph(nodes_file, edges_file, concurrency)
 }
 
@@ -1765,15 +2213,30 @@ pub fn build(
     linguistic_node_file: &Path,
     tiles: &BTreeMap<GraphId, usize>,
 ) -> Result<()> {
-    let concurrency = config.get_or::<u32>("mjolnir.concurrency", hardware_concurrency()).max(1);
+    let concurrency = config
+        .get_or::<u32>("mjolnir.concurrency", hardware_concurrency())
+        .max(1);
     let keep_all = config.get_or("mjolnir.keep_all_osm_node_ids", false);
     let keep_graph = config.get_or("mjolnir.keep_osm_node_ids", false);
-    build_edge_shapes(way_nodes_file, edge_shapes_file, edge_node_ids_file, keep_all || keep_graph)?;
+    build_edge_shapes(
+        way_nodes_file,
+        edge_shapes_file,
+        edge_node_ids_file,
+        keep_all || keep_graph,
+    )?;
 
     let reclassify = config.get_or("mjolnir.reclassify_links", true);
     let infer_turn_channels = config.get_or("mjolnir.data_processing.infer_turn_channels", true);
     if reclassify || infer_turn_channels {
-        reclassify_links(ways_file, nodes_file, edges_file, edge_shapes_file, osmdata, reclassify, infer_turn_channels)?;
+        reclassify_links(
+            ways_file,
+            nodes_file,
+            edges_file,
+            edge_shapes_file,
+            osmdata,
+            reclassify,
+            infer_turn_channels,
+        )?;
     } else {
         tracing::warn!("Not reclassifying link graph edges or inferring turn channels");
     }
@@ -1783,7 +2246,8 @@ pub fn build(
         tracing::warn!("Not reclassifying ferry connections since no hierarches are being created");
     }
 
-    let mut stats = DataQuality::new(config.get_or::<String>("mjolnir.data_quality_dir", String::new()));
+    let mut stats =
+        DataQuality::new(config.get_or::<String>("mjolnir.data_quality_dir", String::new()));
     let tile_dir: String = config.get("mjolnir.tile_dir")?;
     build_local_tiles(
         concurrency,
@@ -1825,7 +2289,10 @@ fn build_local_tiles(
     pt_full: &Config,
 ) -> Result<()> {
     let ferry_speeds = compute_ferry_speeds(ways_file, way_nodes_file)?;
-    tracing::info!("Building {} tiles with {thread_count} threads...", tiles.len());
+    tracing::info!(
+        "Building {} tiles with {thread_count} threads...",
+        tiles.len()
+    );
     let pt = pt_full.get_child("mjolnir")?;
 
     let use_admin_db = pt.get_or("data_processing.use_admin_db", true);

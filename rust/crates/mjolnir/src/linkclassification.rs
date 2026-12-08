@@ -77,7 +77,11 @@ struct Data<'a> {
 
 impl Data<'_> {
     fn edge_shape(&self, edge: &Edge) -> Vec<PointLL> {
-        seq_edge_shape(&self.edge_shapes, edge.llindex_ as usize, edge.llcount() as usize)
+        seq_edge_shape(
+            &self.edge_shapes,
+            edge.llindex_ as usize,
+            edge.llcount() as usize,
+        )
     }
     fn bundle(&self, idx: usize) -> NodeBundle {
         collect_node_edges(idx, &self.nodes, &self.edges)
@@ -129,7 +133,10 @@ impl WayTags {
     fn parse(way: &OSMWay, osmdata: &OSMData) -> Self {
         let mut t = WayTags::default();
         if way.destination_ref_index_ != 0 {
-            t.dest_refs = get_tag_tokens(&osmdata.name_offset_map.name(way.destination_ref_index_), ';');
+            t.dest_refs = get_tag_tokens(
+                &osmdata.name_offset_map.name(way.destination_ref_index_),
+                ';',
+            );
         }
         if way.ref_index_ != 0 {
             t.refs = get_tag_tokens(&osmdata.name_offset_map.name(way.ref_index_), ';');
@@ -164,7 +171,9 @@ fn has_common_destination(l1: &WayTags, l2: &WayTags) -> bool {
 }
 
 fn has_common_destination3(l1: &WayTags, l2: &WayTags, l3: &WayTags) -> bool {
-    l1.dest_refs.iter().any(|d| is_destination_ref(d, l2) && is_destination_ref(d, l3))
+    l1.dest_refs
+        .iter()
+        .any(|d| is_destination_ref(d, l2) && is_destination_ref(d, l3))
 }
 
 fn is_destination_node(node: &NodeBundle, link: &WayTags, data: &Data<'_>) -> bool {
@@ -204,7 +213,11 @@ fn check_if_node_leads_to_destination(
             if !is_drive_forward_link(e) {
                 continue;
             }
-            let end = if e.sourcenode_ as usize == idx { e.targetnode_ } else { e.sourcenode_ };
+            let end = if e.sourcenode_ as usize == idx {
+                e.targetnode_
+            } else {
+                e.sourcenode_
+            };
             queue.push_back(end as usize);
         }
     }
@@ -219,7 +232,9 @@ fn can_go_through_node(
     visited: &HashSet<usize>,
     data: &Data<'_>,
 ) -> bool {
-    if !has_common_destination(root_link, inbound_link) && !is_the_same_road(root_link, inbound_link) {
+    if !has_common_destination(root_link, inbound_link)
+        && !is_the_same_road(root_link, inbound_link)
+    {
         return false;
     }
     let mut has_common_dest = false;
@@ -259,14 +274,19 @@ impl<'d, 'a> LinkGraphBuilder<'d, 'a> {
     fn build(mut self, exit_node: usize, classification: u32) -> Result<Vec<LinkGraphNode>> {
         let exit_bundle = self.data.bundle(exit_node);
         let edges = exit_bundle.node_edges.clone();
-        self.graph.push(LinkGraphNode::new(exit_node as u32, classification, exit_bundle));
+        self.graph.push(LinkGraphNode::new(
+            exit_node as u32,
+            classification,
+            exit_bundle,
+        ));
         self.in_progress.insert(exit_node);
         for (e, idx) in &edges {
             if !is_drive_forward_link(e) || e.reclass_link() {
                 continue;
             }
             if e.importance() <= u32::from(RoadClass::Trunk.0) {
-                self.root_link = WayTags::parse(&self.data.ways.get(e.wayindex_ as usize), self.data.osmdata);
+                self.root_link =
+                    WayTags::parse(&self.data.ways.get(e.wayindex_ as usize), self.data.osmdata);
             }
             self.expand_link(e, *idx as u32, 0)?;
         }
@@ -289,15 +309,26 @@ impl<'d, 'a> LinkGraphBuilder<'d, 'a> {
         let rc = get_best_non_link_class(&bundle.node_edges);
         let graph_idx = self.graph.len() as u32;
         let non_link = bundle.node.non_link_edge();
-        self.graph.push(LinkGraphNode::new(end_node as u32, rc, bundle));
+        self.graph
+            .push(LinkGraphNode::new(end_node as u32, rc, bundle));
         self.add_graph_edge(parent, graph_idx, in_edge_idx)?;
 
         if non_link && rc <= u32::from(RoadClass::Residential.0) {
-            let edge_tags = WayTags::parse(&self.data.ways.get(in_edge.wayindex_ as usize), self.data.osmdata);
+            let edge_tags = WayTags::parse(
+                &self.data.ways.get(in_edge.wayindex_ as usize),
+                self.data.osmdata,
+            );
             let b = &self.graph[graph_idx as usize].bundle;
             if edge_tags.is_empty()
                 || is_destination_node(b, &self.root_link, self.data)
-                || !can_go_through_node(b, end_node, &edge_tags, &self.root_link, &self.in_progress, self.data)
+                || !can_go_through_node(
+                    b,
+                    end_node,
+                    &edge_tags,
+                    &self.root_link,
+                    &self.in_progress,
+                    self.data,
+                )
             {
                 return Ok(());
             }
@@ -364,7 +395,9 @@ impl RoadName {
         !l.is_empty() && !r.is_empty() && !l[0].is_empty() && !r[0].is_empty() && l[0] == r[0]
     }
     fn same(&self, rhs: &RoadName) -> bool {
-        self.way_id == rhs.way_id || Self::equal(&self.names, &rhs.names) || Self::equal(&self.refs, &rhs.refs)
+        self.way_id == rhs.way_id
+            || Self::equal(&self.names, &rhs.names)
+            || Self::equal(&self.refs, &rhs.refs)
     }
 }
 
@@ -379,7 +412,11 @@ fn is_edge_drivable_in_direction(from_node: u32, edge: &Edge, forward: bool) -> 
 }
 
 fn end_node(from_node: u32, edge: &Edge) -> u32 {
-    if from_node == edge.sourcenode_ { edge.targetnode_ } else { edge.sourcenode_ }
+    if from_node == edge.sourcenode_ {
+        edge.targetnode_
+    } else {
+        edge.sourcenode_
+    }
 }
 
 fn go_towards_intersection(
@@ -403,7 +440,9 @@ fn go_towards_intersection(
             .node_edges
             .iter()
             .filter(|(e, _)| {
-                !e.link() && is_edge_drivable_in_direction(node, e, forward) && !visited.contains(&end_node(node, e))
+                !e.link()
+                    && is_edge_drivable_in_direction(node, e, forward)
+                    && !visited.contains(&end_node(node, e))
             })
             .copied()
             .collect();
@@ -412,8 +451,10 @@ fn go_towards_intersection(
             chosen = Some(candidates[0].0);
         } else if candidates.len() > 1 {
             let prev_name = RoadName::new(data, &prev_edge);
-            let name_candidates: Vec<&(Edge, usize)> =
-                candidates.iter().filter(|(e, _)| prev_name.same(&RoadName::new(data, e))).collect();
+            let name_candidates: Vec<&(Edge, usize)> = candidates
+                .iter()
+                .filter(|(e, _)| prev_name.same(&RoadName::new(data, e)))
+                .collect();
             if let Some(c) = name_candidates.first() {
                 chosen = Some(c.0);
             }
@@ -443,8 +484,20 @@ struct SlipLaneInput {
 }
 
 fn is_slip_lane(data: &Data<'_>, input: &SlipLaneInput, traverse_threshold: f64) -> bool {
-    let forward_nodes = go_towards_intersection(input.first_node, input.fork_edge, true, traverse_threshold, data);
-    let reverse_nodes = go_towards_intersection(input.last_node, input.merge_edge, false, traverse_threshold, data);
+    let forward_nodes = go_towards_intersection(
+        input.first_node,
+        input.fork_edge,
+        true,
+        traverse_threshold,
+        data,
+    );
+    let reverse_nodes = go_towards_intersection(
+        input.last_node,
+        input.merge_edge,
+        false,
+        traverse_threshold,
+        data,
+    );
     reverse_nodes.iter().any(|n| forward_nodes.contains(n))
 }
 
@@ -476,13 +529,28 @@ fn get_slip_lane_input(data: &Data<'_>, link_edges: &[u32]) -> SlipLaneInput {
         }
         best
     };
-    let first_link = data.edges.get(*link_edges.last().expect("link edges") as usize);
-    let first_node = if (first_link.fwd_access & K_AUTO_ACCESS) != 0 { first_link.sourcenode_ } else { first_link.targetnode_ };
+    let first_link = data
+        .edges
+        .get(*link_edges.last().expect("link edges") as usize);
+    let first_node = if (first_link.fwd_access & K_AUTO_ACCESS) != 0 {
+        first_link.sourcenode_
+    } else {
+        first_link.targetnode_
+    };
     let fork_edge = find_closest(first_node, &first_link, true);
     let last_link = data.edges.get(link_edges[0] as usize);
-    let last_node = if (last_link.fwd_access & K_AUTO_ACCESS) != 0 { last_link.targetnode_ } else { last_link.sourcenode_ };
+    let last_node = if (last_link.fwd_access & K_AUTO_ACCESS) != 0 {
+        last_link.targetnode_
+    } else {
+        last_link.sourcenode_
+    };
     let merge_edge = find_closest(last_node, &last_link, false);
-    SlipLaneInput { first_node, last_node, fork_edge, merge_edge }
+    SlipLaneInput {
+        first_node,
+        last_node,
+        fork_edge,
+        merge_edge,
+    }
 }
 
 fn is_turn_channel(data: &Data<'_>, link_edges: &[u32]) -> bool {
@@ -514,8 +582,9 @@ fn reclassify_link_graph(
 ) -> (u32, u32) {
     let mut reclass_count = 0u32;
     let mut tc_count = 0u32;
-    let mut leaves: VecDeque<usize> =
-        (0..link_graph.len()).filter(|&i| link_graph[i].children.is_empty()).collect();
+    let mut leaves: VecDeque<usize> = (0..link_graph.len())
+        .filter(|&i| link_graph[i].children.is_empty())
+        .collect();
     while let Some(leaf_idx) = leaves.pop_front() {
         let parents = link_graph[leaf_idx].parents.clone();
         for &first_parent in &parents {
@@ -539,7 +608,10 @@ fn reclassify_link_graph(
                 if parent.has_exit {
                     has_exit = true;
                 }
-                if parent.classification != K_ABSURD_ROAD_CLASS || parent.children.len() > 1 || parent.parents.len() != 1 {
+                if parent.classification != K_ABSURD_ROAD_CLASS
+                    || parent.children.len() > 1
+                    || parent.parents.len() != 1
+                {
                     parent.classification = parent.classification.min(leaf_class);
                     if parent.children_reclassified as usize == parent.children.len() {
                         leaves.push_back(parent_idx);
@@ -550,7 +622,8 @@ fn reclassify_link_graph(
                 current_idx = parent_idx;
                 parent_idx = link_graph[current_idx].parents[0] as usize;
             }
-            ends_have_non_link = ends_have_non_link && link_graph[current_idx].bundle.non_link_count > 0;
+            ends_have_non_link =
+                ends_have_non_link && link_graph[current_idx].bundle.non_link_count > 0;
             let mut leaf_classification = link_graph[leaf_idx].classification;
             if leaf_classification == K_ABSURD_ROAD_CLASS {
                 if link_graph[current_idx].classification == K_ABSURD_ROAD_CLASS {
@@ -634,6 +707,8 @@ pub fn reclassify_links(
             tc_count += counts.1;
         }
     }
-    tracing::info!("Finished with {reclass_count} link edges reclassified.  Turn channel count = {tc_count}");
+    tracing::info!(
+        "Finished with {reclass_count} link edges reclassified.  Turn channel count = {tc_count}"
+    );
     Ok(())
 }

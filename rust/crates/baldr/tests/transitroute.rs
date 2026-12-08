@@ -31,7 +31,9 @@ fn transit_route_test_write_read() {
         [111, 222, 333, 444, 555, 666, 777, 888, m],
     ];
     for a in bad {
-        let r = TransitRoute::new(route_type, a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8]);
+        let r = TransitRoute::new(
+            route_type, a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8],
+        );
         assert!(matches!(r, Err(Error::Runtime(_))), "{a:?}");
     }
 }

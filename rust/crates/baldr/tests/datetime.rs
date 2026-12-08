@@ -176,7 +176,11 @@ fn try_is_restricted(td: &TimeDomain, date: &str, expected_value: bool) {
         "Is Restricted {date} test failed.  Expected: {expected_value}"
     );
     let now = dt::seconds_since_epoch(date, Some(tz));
-    assert_eq!(td.is_active(now, Some(tz)), expected_value, "TimeDomain::is_active {date}");
+    assert_eq!(
+        td.is_active(now, Some(tz)),
+        expected_value,
+        "TimeDomain::is_active {date}"
+    );
     let tz_index = dt::get_tz_db().to_index("America/New_York").unwrap() as u32;
     assert_eq!(
         TzConditionalEvaluator.is_conditional_active(&td.conditional(), now, tz_index),
@@ -911,7 +915,7 @@ fn date_time_test_is_restricted() {
     try_is_restricted(&td, "2020-03-02T21:21", false);
 
     td = TimeDomain::from_value(74766824767740); // Jan 04-Jan 01 Mo-Sa
-                                          // Jan 03
+    // Jan 03
     try_is_restricted(&td, "2020-01-03T22:21", false);
     try_is_restricted(&td, "2021-01-03T21:21", false);
     // sundays
@@ -925,7 +929,7 @@ fn date_time_test_is_restricted() {
     try_is_restricted(&td, "2020-03-02T16:00", true);
 
     td = TimeDomain::from_value(74766824773120); // Jan 04-Jan 01 22:00-24:00
-                                          // Jan 03
+    // Jan 03
     try_is_restricted(&td, "2020-01-03T22:21", false);
     try_is_restricted(&td, "2021-01-03T21:21", false);
 
@@ -939,7 +943,7 @@ fn date_time_test_is_restricted() {
     try_is_restricted(&td, "2020-03-01T21:21", false);
 
     td = TimeDomain::from_value(74766824767488); // Jan 04-Jan 01
-                                          // Jan 03
+    // Jan 03
     try_is_restricted(&td, "2020-01-03T22:21", false);
     try_is_restricted(&td, "2020-01-03T21:21", false);
 

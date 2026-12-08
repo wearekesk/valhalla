@@ -46,11 +46,27 @@ fn directed_edge_test_write_read() {
 #[test]
 fn directed_edge_test_max_slope() {
     let mut edge = DirectedEdge::default();
-    for (s, want) in [(5.0, 5), (15.0, 15), (-5.0, 0), (25.0, 28), (71.5, 72), (88.0, 76), (15.7, 16)] {
+    for (s, want) in [
+        (5.0, 5),
+        (15.0, 15),
+        (-5.0, 0),
+        (25.0, 28),
+        (71.5, 72),
+        (88.0, 76),
+        (15.7, 16),
+    ] {
         edge.set_max_up_slope(s);
         assert_eq!(edge.max_up_slope(), want, "up {s}");
     }
-    for (s, want) in [(-5.5, -6), (-15.0, -15), (5.0, 0), (-25.0, -28), (-71.5, -72), (-88.0, -76), (-15.7, -16)] {
+    for (s, want) in [
+        (-5.5, -6),
+        (-15.0, -15),
+        (5.0, 0),
+        (-25.0, -28),
+        (-71.5, -72),
+        (-88.0, -76),
+        (-15.7, -16),
+    ] {
         edge.set_max_down_slope(s);
         assert_eq!(edge.max_down_slope(), want, "down {s}");
     }

@@ -39,7 +39,10 @@ fn map() -> &'static Map {
             &Nodes::new(),
             &Relations::new(),
             "test/data/gurka_instructions_collapse_double_turn",
-            [("mjolnir.data_processing.infer_internal_intersections", "false")],
+            [(
+                "mjolnir.data_processing.infer_internal_intersections",
+                "false",
+            )],
         )
     })
 }
@@ -60,7 +63,12 @@ fn instructions_collapse_double_turn_collapse_to_one_left() {
         None,
     );
     // Verify steps
-    osrm::expect_steps(&mut result, &["AG", "South River Road", "CD"], true, "routes");
+    osrm::expect_steps(
+        &mut result,
+        &["AG", "South River Road", "CD"],
+        true,
+        "routes",
+    );
 
     // Verify maneuver types
     raw::expect_maneuvers(

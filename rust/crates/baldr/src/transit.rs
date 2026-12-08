@@ -88,11 +88,15 @@ impl TransitDeparture {
         let mut d = Self::default();
         d.set_departure_type(departure_type);
         if lineid > K_MAX_TRANSIT_LINE_ID {
-            return Err(Error::runtime("TransitDeparture: Exceeded maximum transit line Ids per tile"));
+            return Err(Error::runtime(
+                "TransitDeparture: Exceeded maximum transit line Ids per tile",
+            ));
         }
         d.set_lineid(lineid);
         if routeindex > K_MAX_TRANSIT_ROUTES {
-            return Err(Error::runtime("TransitDeparture: Exceeded maximum transit routes per tile"));
+            return Err(Error::runtime(
+                "TransitDeparture: Exceeded maximum transit routes per tile",
+            ));
         }
         d.set_routeindex(routeindex);
         if tripid > K_MAX_TRIP_ID {
@@ -104,7 +108,9 @@ impl TransitDeparture {
         }
         d.set_headsign_offset(headsign_offset);
         if blockid > K_MAX_TRANSIT_BLOCK_ID {
-            return Err(Error::runtime("TransitDeparture: Exceeded maximum transit block Id"));
+            return Err(Error::runtime(
+                "TransitDeparture: Exceeded maximum transit block Id",
+            ));
         }
         d.set_blockid(blockid);
         if schedule_index > K_MAX_TRANSIT_SCHEDULES {
@@ -145,7 +151,9 @@ impl TransitDeparture {
             "TransitDeparture: Exceeded maximum headsign offset",
         )?;
         if departure_time > K_MAX_TRANSIT_DEPARTURE_TIME {
-            return Err(Error::runtime("TransitDeparture: Exceeded maximum transit departure time"));
+            return Err(Error::runtime(
+                "TransitDeparture: Exceeded maximum transit departure time",
+            ));
         }
         let mut f = FixedDeparture::default();
         f.set_departure_time(departure_time);
@@ -195,7 +203,9 @@ impl TransitDeparture {
         }
         f.set_departure_time(departure_time);
         if end_time > K_MAX_END_TIME {
-            return Err(Error::runtime("TransitDeparture: Exceeded maximum transit schedule end time"));
+            return Err(Error::runtime(
+                "TransitDeparture: Exceeded maximum transit schedule end time",
+            ));
         }
         f.set_end_time(end_time);
         if frequency > K_MAX_FREQUENCY {
@@ -282,7 +292,12 @@ bitfield! { TransitStop {
 }}
 
 impl TransitStop {
-    pub fn new(one_stop_offset: u32, name_offset: u32, generated: bool, traversability: u32) -> Result<Self> {
+    pub fn new(
+        one_stop_offset: u32,
+        name_offset: u32,
+        generated: bool,
+        traversability: u32,
+    ) -> Result<Self> {
         let mut s = Self::default();
         s.set_generated(generated);
         s.set_traversability(Traversability(traversability as u8));
@@ -356,7 +371,11 @@ impl TransitRoute {
                 Ok(v)
             }
         };
-        let mut r = Self { route_color, route_text_color, ..Self::default() };
+        let mut r = Self {
+            route_color,
+            route_text_color,
+            ..Self::default()
+        };
         r.set_route_type(route_type);
         r.set_one_stop_offset(check(one_stop_offset)?);
         r.set_op_by_onestop_id_offset(check(op_by_onestop_id_offset)?);
@@ -402,7 +421,9 @@ impl TransitSchedule {
     pub fn new(days: u64, dow: u32, end_day: u32) -> Result<Self> {
         let mut s = Self { days, w0: 0 };
         if dow > u32::from(K_ALL_DAYS_OF_WEEK) {
-            return Err(Error::runtime("TransitSchedule: Exceeded days of week mask"));
+            return Err(Error::runtime(
+                "TransitSchedule: Exceeded days of week mask",
+            ));
         }
         s.set_days_of_week(dow);
         if end_day > K_MAX_END_DAY {
@@ -468,8 +489,17 @@ bitfield! { TransitTransfer {
 
 impl TransitTransfer {
     #[must_use]
-    pub fn new(from_stopid: u32, to_stopid: u32, transfer_type: TransferType, mintime: u32) -> Self {
-        let mut t = Self { from_stopid, to_stopid, w0: 0 };
+    pub fn new(
+        from_stopid: u32,
+        to_stopid: u32,
+        transfer_type: TransferType,
+        mintime: u32,
+    ) -> Self {
+        let mut t = Self {
+            from_stopid,
+            to_stopid,
+            w0: 0,
+        };
         t.set_transfer_type(transfer_type);
         if mintime > K_MAX_TRANSFER_TIME {
             tracing::error!("TransitTransfer: Exceeded maximum transfer time");
@@ -493,6 +523,8 @@ impl TransitTransfer {
     /// The C++ `operator<`: from stop, then to stop.
     #[must_use]
     pub fn cpp_cmp(&self, other: &Self) -> Ordering {
-        self.from_stopid.cmp(&other.from_stopid).then(self.to_stopid.cmp(&other.to_stopid))
+        self.from_stopid
+            .cmp(&other.from_stopid)
+            .then(self.to_stopid.cmp(&other.to_stopid))
     }
 }

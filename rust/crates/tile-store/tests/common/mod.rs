@@ -12,10 +12,10 @@ use axum::body::Body;
 use axum::extract::{Request, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use tile_store::header::synth_tile;
 use baldr::GraphTile;
 use baldr::graph_tile::SUFFIX_NON_COMPRESSED;
 use tile_store::GraphId;
+use tile_store::header::synth_tile;
 use tile_store::tar::build_extract;
 use tower_http::services::ServeFile;
 
@@ -44,12 +44,7 @@ fn body_len(i: usize) -> usize {
 }
 
 pub fn make_tile(id: GraphId, build_id: u16, body: usize) -> Vec<u8> {
-    synth_tile(
-        id,
-        10 + u32::try_from(body % 50).unwrap(),
-        build_id,
-        body,
-    )
+    synth_tile(id, 10 + u32::try_from(body % 50).unwrap(), build_id, body)
 }
 
 pub struct Fixture {

@@ -13,9 +13,9 @@ use tile_store::blocking::{BlockingAdapter, IoRuntime};
 use tile_store::object::{
     Credentials, ObjectStoreConfig, ObjectTarOptions, ObjectTarSource, StoreType, build_store,
 };
-use tile_store::{AsyncTileSource, StoreError, TileKey, TileSource};
 use tile_store::remote_tar::forget_index;
 use tile_store::upload::{latest_key, upload_tileset};
+use tile_store::{AsyncTileSource, StoreError, TileKey, TileSource};
 
 async fn put(store: &InMemory, key: &str, data: Vec<u8>) {
     store

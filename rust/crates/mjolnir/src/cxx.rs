@@ -115,7 +115,12 @@ fn unguarded_linear_insert<T: Clone>(v: &mut [T], mut last: usize, less: &impl F
     v[last] = val;
 }
 
-fn insertion_sort<T: Clone>(v: &mut [T], first: usize, last: usize, less: &impl Fn(&T, &T) -> bool) {
+fn insertion_sort<T: Clone>(
+    v: &mut [T],
+    first: usize,
+    last: usize,
+    less: &impl Fn(&T, &T) -> bool,
+) {
     if first == last {
         return;
     }
@@ -132,7 +137,12 @@ fn insertion_sort<T: Clone>(v: &mut [T], first: usize, last: usize, less: &impl 
     }
 }
 
-fn final_insertion_sort<T: Clone>(v: &mut [T], first: usize, last: usize, less: &impl Fn(&T, &T) -> bool) {
+fn final_insertion_sort<T: Clone>(
+    v: &mut [T],
+    first: usize,
+    last: usize,
+    less: &impl Fn(&T, &T) -> bool,
+) {
     if last - first > S_THRESHOLD {
         insertion_sort(v, first, first + S_THRESHOLD, less);
         for i in first + S_THRESHOLD..last {
@@ -211,7 +221,10 @@ pub struct PriorityQueue<T, F> {
 
 impl<T: Clone, F: Fn(&T, &T) -> bool> PriorityQueue<T, F> {
     pub fn new(less: F) -> Self {
-        Self { v: Vec::new(), less }
+        Self {
+            v: Vec::new(),
+            less,
+        }
     }
 
     pub fn is_empty(&self) -> bool {
@@ -265,7 +278,9 @@ mod tests {
         for n in [0usize, 1, 2, 5, 16, 17, 33, 100, 1000, 5000] {
             let mut v: Vec<(u32, usize)> = (0..n)
                 .map(|i| {
-                    seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                    seed = seed
+                        .wrapping_mul(6364136223846793005)
+                        .wrapping_add(1442695040888963407);
                     (((seed >> 33) % 50) as u32, i)
                 })
                 .collect();

@@ -3,6 +3,7 @@
 //!
 //! Most arms are transcribed mechanically from the C++ lambdas (one arm per `tag_handlers_` key).
 
+use baldr::ConditionalSpeedLimit;
 use baldr::graphconstants::{
     AccessType, CycleLane, HOVEdgeType, K_ALL_ACCESS, K_AUTO_ACCESS, K_BICYCLE_ACCESS,
     K_BUS_ACCESS, K_EMERGENCY_ACCESS, K_HOV_ACCESS, K_MAX_ASSUMED_SPEED, K_MOPED_ACCESS,
@@ -10,7 +11,6 @@ use baldr::graphconstants::{
     K_UNLIMITED_SPEED_LIMIT, K_WHEELCHAIR_ACCESS, PronunciationAlphabet, RoadClass, SacScale,
     Surface, Use,
 };
-use baldr::ConditionalSpeedLimit;
 use tracing::debug;
 
 use super::num::{U32Stream, to_float, to_int};
@@ -62,7 +62,10 @@ impl GraphParser<'_> {
         let handled = match self.way_tag_handler(key, v) {
             Ok(handled) => handled,
             Err(e) => {
-                debug!("Error during parsing of `{key}` tag on the way {}: {e}", self.osmid);
+                debug!(
+                    "Error during parsing of `{key}` tag on the way {}: {e}",
+                    self.osmid
+                );
                 BuildStats::get().increment(Counter::InvalidOSMTag);
                 true
             }
@@ -85,16 +88,46 @@ impl GraphParser<'_> {
     fn way_tag_handler(&mut self, key: &str, v: &str) -> Result<bool, String> {
         match key {
             "tagged_internal_intersection" => self.way.set_internal(v == "true"),
-            "auto_tag" => { self.osm_access.set_auto_tag(true); self.has_user_tags = true; }
-            "truck_tag" => { self.osm_access.set_truck_tag(true); self.has_user_tags = true; }
-            "bus_tag" => { self.osm_access.set_bus_tag(true); self.has_user_tags = true; }
-            "foot_tag" => { self.osm_access.set_foot_tag(true); self.has_user_tags = true; }
-            "bike_tag" => { self.osm_access.set_bike_tag(true); self.has_user_tags = true; }
-            "moped_tag" => { self.osm_access.set_moped_tag(true); self.has_user_tags = true; }
-            "motorcycle_tag" => { self.osm_access.set_motorcycle_tag(true); self.has_user_tags = true; }
-            "hov_tag" => { self.osm_access.set_hov_tag(true); self.has_user_tags = true; }
-            "taxi_tag" => { self.osm_access.set_taxi_tag(true); self.has_user_tags = true; }
-            "motorroad_tag" => { self.osm_access.set_motorroad_tag(true); self.has_user_tags = true; }
+            "auto_tag" => {
+                self.osm_access.set_auto_tag(true);
+                self.has_user_tags = true;
+            }
+            "truck_tag" => {
+                self.osm_access.set_truck_tag(true);
+                self.has_user_tags = true;
+            }
+            "bus_tag" => {
+                self.osm_access.set_bus_tag(true);
+                self.has_user_tags = true;
+            }
+            "foot_tag" => {
+                self.osm_access.set_foot_tag(true);
+                self.has_user_tags = true;
+            }
+            "bike_tag" => {
+                self.osm_access.set_bike_tag(true);
+                self.has_user_tags = true;
+            }
+            "moped_tag" => {
+                self.osm_access.set_moped_tag(true);
+                self.has_user_tags = true;
+            }
+            "motorcycle_tag" => {
+                self.osm_access.set_motorcycle_tag(true);
+                self.has_user_tags = true;
+            }
+            "hov_tag" => {
+                self.osm_access.set_hov_tag(true);
+                self.has_user_tags = true;
+            }
+            "taxi_tag" => {
+                self.osm_access.set_taxi_tag(true);
+                self.has_user_tags = true;
+            }
+            "motorroad_tag" => {
+                self.osm_access.set_motorroad_tag(true);
+                self.has_user_tags = true;
+            }
             "auto_forward" => self.way.set_auto_forward(v == "true"),
             "truck_forward" => self.way.set_truck_forward(v == "true"),
             "bus_forward" => self.way.set_bus_forward(v == "true"),
@@ -128,129 +161,731 @@ impl GraphParser<'_> {
             "name:right" => set_nonempty(&mut self.s.name_right, v),
             "name:forward" => set_nonempty(&mut self.s.name_forward, v),
             "name:backward" => set_nonempty(&mut self.s.name_backward, v),
-            "alt_name" => if !v.is_empty() && self.cfg.allow_alt_name { self.s.alt_name = v.to_string(); },
-            "alt_name:left" => if !v.is_empty() && self.cfg.allow_alt_name { self.s.alt_name_left = v.to_string(); },
-            "alt_name:right" => if !v.is_empty() && self.cfg.allow_alt_name { self.s.alt_name_right = v.to_string(); },
+            "alt_name" => {
+                if !v.is_empty() && self.cfg.allow_alt_name {
+                    self.s.alt_name = v.to_string();
+                }
+            }
+            "alt_name:left" => {
+                if !v.is_empty() && self.cfg.allow_alt_name {
+                    self.s.alt_name_left = v.to_string();
+                }
+            }
+            "alt_name:right" => {
+                if !v.is_empty() && self.cfg.allow_alt_name {
+                    self.s.alt_name_right = v.to_string();
+                }
+            }
             "official_name" => set_nonempty(&mut self.s.official_name, v),
             "official_name:left" => set_nonempty(&mut self.s.official_name_left, v),
             "official_name:right" => set_nonempty(&mut self.s.official_name_right, v),
             "tunnel:name" => set_nonempty(&mut self.s.tunnel_name, v),
             "tunnel:name:left" => set_nonempty(&mut self.s.tunnel_name_left, v),
             "tunnel:name:right" => set_nonempty(&mut self.s.tunnel_name_right, v),
-            "name:pronunciation" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.name_ipa = v.to_string(); },
-            "name:left:pronunciation" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.name_left_ipa = v.to_string(); },
-            "name:right:pronunciation" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.name_right_ipa = v.to_string(); },
-            "name:forward:pronunciation" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.name_forward_ipa = v.to_string(); },
-            "name:backward:pronunciation" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.name_backward_ipa = v.to_string(); },
-            "alt_name:pronunciation" => if !v.is_empty() && self.cfg.allow_alt_name { self.has_pronunciation_tags = true; self.s.alt_name_ipa = v.to_string(); },
-            "alt_name:left:pronunciation" => if !v.is_empty() && self.cfg.allow_alt_name { self.has_pronunciation_tags = true; self.s.alt_name_left_ipa = v.to_string(); },
-            "alt_name:right:pronunciation" => if !v.is_empty() && self.cfg.allow_alt_name { self.has_pronunciation_tags = true; self.s.alt_name_right_ipa = v.to_string(); },
-            "official_name:pronunciation" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.official_name_ipa = v.to_string(); },
-            "official_name:left:pronunciation" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.official_name_left_ipa = v.to_string(); },
-            "official_name:right:pronunciation" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.official_name_right_ipa = v.to_string(); },
-            "tunnel:name:pronunciation" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.tunnel_name_ipa = v.to_string(); },
-            "tunnel:name:left:pronunciation" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.tunnel_name_left_ipa = v.to_string(); },
-            "tunnel:name:right:pronunciation" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.tunnel_name_right_ipa = v.to_string(); },
-            "name:pronunciation:nt-sampa" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.name_nt_sampa = v.to_string(); },
-            "name:left:pronunciation:nt-sampa" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.name_left_nt_sampa = v.to_string(); },
-            "name:right:pronunciation:nt-sampa" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.name_right_nt_sampa = v.to_string(); },
-            "name:forward:pronunciation:nt-sampa" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.name_forward_nt_sampa = v.to_string(); },
-            "name:backward:pronunciation:nt-sampa" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.name_backward_nt_sampa = v.to_string(); },
-            "alt_name:pronunciation:nt-sampa" => if !v.is_empty() && self.cfg.allow_alt_name { self.has_pronunciation_tags = true; self.s.alt_name_nt_sampa = v.to_string(); },
-            "alt_name:left:pronunciation:nt-sampa" => if !v.is_empty() && self.cfg.allow_alt_name { self.has_pronunciation_tags = true; self.s.alt_name_left_nt_sampa = v.to_string(); },
-            "alt_name:right:pronunciation:nt-sampa" => if !v.is_empty() && self.cfg.allow_alt_name { self.has_pronunciation_tags = true; self.s.alt_name_right_nt_sampa = v.to_string(); },
-            "official_name:pronunciation:nt-sampa" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.official_name_nt_sampa = v.to_string(); },
-            "official_name:left:pronunciation:nt-sampa" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.official_name_left_nt_sampa = v.to_string(); },
-            "official_name:right:pronunciation:nt-sampa" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.official_name_right_nt_sampa = v.to_string(); },
-            "tunnel:name:pronunciation:nt-sampa" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.tunnel_name_nt_sampa = v.to_string(); },
-            "tunnel:name:left:pronunciation:nt-sampa" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.tunnel_name_left_nt_sampa = v.to_string(); },
-            "tunnel:name:right:pronunciation:nt-sampa" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.tunnel_name_right_nt_sampa = v.to_string(); },
-            "name:pronunciation:katakana" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.name_katakana = v.to_string(); },
-            "name:left:pronunciation:katakana" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.name_left_katakana = v.to_string(); },
-            "name:right:pronunciation:katakana" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.name_right_katakana = v.to_string(); },
-            "name:forward:pronunciation:katakana" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.name_forward_katakana = v.to_string(); },
-            "name:backward:pronunciation:katakana" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.name_backward_katakana = v.to_string(); },
-            "alt_name:pronunciation:katakana" => if !v.is_empty() && self.cfg.allow_alt_name { self.has_pronunciation_tags = true; self.s.alt_name_katakana = v.to_string(); },
-            "alt_name:left:pronunciation:katakana" => if !v.is_empty() && self.cfg.allow_alt_name { self.has_pronunciation_tags = true; self.s.alt_name_left_katakana = v.to_string(); },
-            "alt_name:right:pronunciation:katakana" => if !v.is_empty() && self.cfg.allow_alt_name { self.has_pronunciation_tags = true; self.s.alt_name_right_katakana = v.to_string(); },
-            "official_name:pronunciation:katakana" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.official_name_katakana = v.to_string(); },
-            "official_name:left:pronunciation:katakana" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.official_name_left_katakana = v.to_string(); },
-            "official_name:right:pronunciation:katakana" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.official_name_right_katakana = v.to_string(); },
-            "tunnel:name:pronunciation:katakana" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.tunnel_name_katakana = v.to_string(); },
-            "tunnel:name:left:pronunciation:katakana" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.tunnel_name_left_katakana = v.to_string(); },
-            "tunnel:name:right:pronunciation:katakana" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.tunnel_name_right_katakana = v.to_string(); },
-            "name:pronunciation:jeita" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.name_jeita = v.to_string(); },
-            "name:left:pronunciation:jeita" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.name_left_jeita = v.to_string(); },
-            "name:right:pronunciation:jeita" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.name_right_jeita = v.to_string(); },
-            "name:forward:pronunciation:jeita" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.name_forward_jeita = v.to_string(); },
-            "name:backward:pronunciation:jeita" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.name_backward_jeita = v.to_string(); },
-            "alt_name:pronunciation:jeita" => if !v.is_empty() && self.cfg.allow_alt_name { self.has_pronunciation_tags = true; self.s.alt_name_jeita = v.to_string(); },
-            "alt_name:left:pronunciation:jeita" => if !v.is_empty() && self.cfg.allow_alt_name { self.has_pronunciation_tags = true; self.s.alt_name_left_jeita = v.to_string(); },
-            "alt_name:right:pronunciation:jeita" => if !v.is_empty() && self.cfg.allow_alt_name { self.has_pronunciation_tags = true; self.s.alt_name_right_jeita = v.to_string(); },
-            "official_name:pronunciation:jeita" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.official_name_jeita = v.to_string(); },
-            "official_name:left:pronunciation:jeita" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.official_name_left_jeita = v.to_string(); },
-            "official_name:right:pronunciation:jeita" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.official_name_right_jeita = v.to_string(); },
-            "tunnel:name:pronunciation:jeita" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.tunnel_name_jeita = v.to_string(); },
-            "tunnel:name:left:pronunciation:jeita" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.tunnel_name_left_jeita = v.to_string(); },
-            "tunnel:name:right:pronunciation:jeita" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.tunnel_name_right_jeita = v.to_string(); },
+            "name:pronunciation" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.name_ipa = v.to_string();
+                }
+            }
+            "name:left:pronunciation" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.name_left_ipa = v.to_string();
+                }
+            }
+            "name:right:pronunciation" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.name_right_ipa = v.to_string();
+                }
+            }
+            "name:forward:pronunciation" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.name_forward_ipa = v.to_string();
+                }
+            }
+            "name:backward:pronunciation" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.name_backward_ipa = v.to_string();
+                }
+            }
+            "alt_name:pronunciation" => {
+                if !v.is_empty() && self.cfg.allow_alt_name {
+                    self.has_pronunciation_tags = true;
+                    self.s.alt_name_ipa = v.to_string();
+                }
+            }
+            "alt_name:left:pronunciation" => {
+                if !v.is_empty() && self.cfg.allow_alt_name {
+                    self.has_pronunciation_tags = true;
+                    self.s.alt_name_left_ipa = v.to_string();
+                }
+            }
+            "alt_name:right:pronunciation" => {
+                if !v.is_empty() && self.cfg.allow_alt_name {
+                    self.has_pronunciation_tags = true;
+                    self.s.alt_name_right_ipa = v.to_string();
+                }
+            }
+            "official_name:pronunciation" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.official_name_ipa = v.to_string();
+                }
+            }
+            "official_name:left:pronunciation" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.official_name_left_ipa = v.to_string();
+                }
+            }
+            "official_name:right:pronunciation" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.official_name_right_ipa = v.to_string();
+                }
+            }
+            "tunnel:name:pronunciation" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.tunnel_name_ipa = v.to_string();
+                }
+            }
+            "tunnel:name:left:pronunciation" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.tunnel_name_left_ipa = v.to_string();
+                }
+            }
+            "tunnel:name:right:pronunciation" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.tunnel_name_right_ipa = v.to_string();
+                }
+            }
+            "name:pronunciation:nt-sampa" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.name_nt_sampa = v.to_string();
+                }
+            }
+            "name:left:pronunciation:nt-sampa" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.name_left_nt_sampa = v.to_string();
+                }
+            }
+            "name:right:pronunciation:nt-sampa" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.name_right_nt_sampa = v.to_string();
+                }
+            }
+            "name:forward:pronunciation:nt-sampa" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.name_forward_nt_sampa = v.to_string();
+                }
+            }
+            "name:backward:pronunciation:nt-sampa" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.name_backward_nt_sampa = v.to_string();
+                }
+            }
+            "alt_name:pronunciation:nt-sampa" => {
+                if !v.is_empty() && self.cfg.allow_alt_name {
+                    self.has_pronunciation_tags = true;
+                    self.s.alt_name_nt_sampa = v.to_string();
+                }
+            }
+            "alt_name:left:pronunciation:nt-sampa" => {
+                if !v.is_empty() && self.cfg.allow_alt_name {
+                    self.has_pronunciation_tags = true;
+                    self.s.alt_name_left_nt_sampa = v.to_string();
+                }
+            }
+            "alt_name:right:pronunciation:nt-sampa" => {
+                if !v.is_empty() && self.cfg.allow_alt_name {
+                    self.has_pronunciation_tags = true;
+                    self.s.alt_name_right_nt_sampa = v.to_string();
+                }
+            }
+            "official_name:pronunciation:nt-sampa" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.official_name_nt_sampa = v.to_string();
+                }
+            }
+            "official_name:left:pronunciation:nt-sampa" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.official_name_left_nt_sampa = v.to_string();
+                }
+            }
+            "official_name:right:pronunciation:nt-sampa" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.official_name_right_nt_sampa = v.to_string();
+                }
+            }
+            "tunnel:name:pronunciation:nt-sampa" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.tunnel_name_nt_sampa = v.to_string();
+                }
+            }
+            "tunnel:name:left:pronunciation:nt-sampa" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.tunnel_name_left_nt_sampa = v.to_string();
+                }
+            }
+            "tunnel:name:right:pronunciation:nt-sampa" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.tunnel_name_right_nt_sampa = v.to_string();
+                }
+            }
+            "name:pronunciation:katakana" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.name_katakana = v.to_string();
+                }
+            }
+            "name:left:pronunciation:katakana" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.name_left_katakana = v.to_string();
+                }
+            }
+            "name:right:pronunciation:katakana" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.name_right_katakana = v.to_string();
+                }
+            }
+            "name:forward:pronunciation:katakana" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.name_forward_katakana = v.to_string();
+                }
+            }
+            "name:backward:pronunciation:katakana" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.name_backward_katakana = v.to_string();
+                }
+            }
+            "alt_name:pronunciation:katakana" => {
+                if !v.is_empty() && self.cfg.allow_alt_name {
+                    self.has_pronunciation_tags = true;
+                    self.s.alt_name_katakana = v.to_string();
+                }
+            }
+            "alt_name:left:pronunciation:katakana" => {
+                if !v.is_empty() && self.cfg.allow_alt_name {
+                    self.has_pronunciation_tags = true;
+                    self.s.alt_name_left_katakana = v.to_string();
+                }
+            }
+            "alt_name:right:pronunciation:katakana" => {
+                if !v.is_empty() && self.cfg.allow_alt_name {
+                    self.has_pronunciation_tags = true;
+                    self.s.alt_name_right_katakana = v.to_string();
+                }
+            }
+            "official_name:pronunciation:katakana" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.official_name_katakana = v.to_string();
+                }
+            }
+            "official_name:left:pronunciation:katakana" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.official_name_left_katakana = v.to_string();
+                }
+            }
+            "official_name:right:pronunciation:katakana" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.official_name_right_katakana = v.to_string();
+                }
+            }
+            "tunnel:name:pronunciation:katakana" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.tunnel_name_katakana = v.to_string();
+                }
+            }
+            "tunnel:name:left:pronunciation:katakana" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.tunnel_name_left_katakana = v.to_string();
+                }
+            }
+            "tunnel:name:right:pronunciation:katakana" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.tunnel_name_right_katakana = v.to_string();
+                }
+            }
+            "name:pronunciation:jeita" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.name_jeita = v.to_string();
+                }
+            }
+            "name:left:pronunciation:jeita" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.name_left_jeita = v.to_string();
+                }
+            }
+            "name:right:pronunciation:jeita" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.name_right_jeita = v.to_string();
+                }
+            }
+            "name:forward:pronunciation:jeita" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.name_forward_jeita = v.to_string();
+                }
+            }
+            "name:backward:pronunciation:jeita" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.name_backward_jeita = v.to_string();
+                }
+            }
+            "alt_name:pronunciation:jeita" => {
+                if !v.is_empty() && self.cfg.allow_alt_name {
+                    self.has_pronunciation_tags = true;
+                    self.s.alt_name_jeita = v.to_string();
+                }
+            }
+            "alt_name:left:pronunciation:jeita" => {
+                if !v.is_empty() && self.cfg.allow_alt_name {
+                    self.has_pronunciation_tags = true;
+                    self.s.alt_name_left_jeita = v.to_string();
+                }
+            }
+            "alt_name:right:pronunciation:jeita" => {
+                if !v.is_empty() && self.cfg.allow_alt_name {
+                    self.has_pronunciation_tags = true;
+                    self.s.alt_name_right_jeita = v.to_string();
+                }
+            }
+            "official_name:pronunciation:jeita" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.official_name_jeita = v.to_string();
+                }
+            }
+            "official_name:left:pronunciation:jeita" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.official_name_left_jeita = v.to_string();
+                }
+            }
+            "official_name:right:pronunciation:jeita" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.official_name_right_jeita = v.to_string();
+                }
+            }
+            "tunnel:name:pronunciation:jeita" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.tunnel_name_jeita = v.to_string();
+                }
+            }
+            "tunnel:name:left:pronunciation:jeita" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.tunnel_name_left_jeita = v.to_string();
+                }
+            }
+            "tunnel:name:right:pronunciation:jeita" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.tunnel_name_right_jeita = v.to_string();
+                }
+            }
             "truck_route" => self.way.set_truck_route(v == "true"),
-            "hazmat" => self.access_restriction_tag(AccessType::Hazmat, K_TRUCK_ACCESS, None, ValueSetter::Bool, v)?,
-            "hazmat_forward" => self.access_restriction_tag(AccessType::Hazmat, K_TRUCK_ACCESS, Some(AccessRestrictionDirection::Forward), ValueSetter::Bool, v)?,
-            "hazmat_backward" => self.access_restriction_tag(AccessType::Hazmat, K_TRUCK_ACCESS, Some(AccessRestrictionDirection::Backward), ValueSetter::Bool, v)?,
-            "maxheight" => self.access_restriction_tag(AccessType::MaxHeight, K_TRUCK_ACCESS | K_AUTO_ACCESS | K_HOV_ACCESS | K_TAXI_ACCESS | K_BUS_ACCESS, None, ValueSetter::Float100, v)?,
-            "maxheight_forward" => self.access_restriction_tag(AccessType::MaxHeight, K_TRUCK_ACCESS | K_AUTO_ACCESS | K_HOV_ACCESS | K_TAXI_ACCESS | K_BUS_ACCESS, Some(AccessRestrictionDirection::Forward), ValueSetter::Float100, v)?,
-            "maxheight_backward" => self.access_restriction_tag(AccessType::MaxHeight, K_TRUCK_ACCESS | K_AUTO_ACCESS | K_HOV_ACCESS | K_TAXI_ACCESS | K_BUS_ACCESS, Some(AccessRestrictionDirection::Backward), ValueSetter::Float100, v)?,
-            "maxwidth" => self.access_restriction_tag(AccessType::MaxWidth, K_TRUCK_ACCESS | K_AUTO_ACCESS | K_HOV_ACCESS | K_TAXI_ACCESS | K_BUS_ACCESS, None, ValueSetter::Float100, v)?,
-            "maxwidth_forward" => self.access_restriction_tag(AccessType::MaxWidth, K_TRUCK_ACCESS | K_AUTO_ACCESS | K_HOV_ACCESS | K_TAXI_ACCESS | K_BUS_ACCESS, Some(AccessRestrictionDirection::Forward), ValueSetter::Float100, v)?,
-            "maxwidth_backward" => self.access_restriction_tag(AccessType::MaxWidth, K_TRUCK_ACCESS | K_AUTO_ACCESS | K_HOV_ACCESS | K_TAXI_ACCESS | K_BUS_ACCESS, Some(AccessRestrictionDirection::Backward), ValueSetter::Float100, v)?,
-            "maxlength" => self.access_restriction_tag(AccessType::MaxLength, K_TRUCK_ACCESS | K_AUTO_ACCESS | K_HOV_ACCESS | K_TAXI_ACCESS | K_BUS_ACCESS, None, ValueSetter::Float100, v)?,
-            "maxlength_forward" => self.access_restriction_tag(AccessType::MaxLength, K_TRUCK_ACCESS | K_AUTO_ACCESS | K_HOV_ACCESS | K_TAXI_ACCESS | K_BUS_ACCESS, Some(AccessRestrictionDirection::Forward), ValueSetter::Float100, v)?,
-            "maxlength_backward" => self.access_restriction_tag(AccessType::MaxLength, K_TRUCK_ACCESS | K_AUTO_ACCESS | K_HOV_ACCESS | K_TAXI_ACCESS | K_BUS_ACCESS, Some(AccessRestrictionDirection::Backward), ValueSetter::Float100, v)?,
-            "maxweight" => self.access_restriction_tag(AccessType::MaxWeight, K_TRUCK_ACCESS | K_AUTO_ACCESS | K_HOV_ACCESS | K_TAXI_ACCESS | K_BUS_ACCESS, None, ValueSetter::Float100, v)?,
-            "maxweight_forward" => self.access_restriction_tag(AccessType::MaxWeight, K_TRUCK_ACCESS | K_AUTO_ACCESS | K_HOV_ACCESS | K_TAXI_ACCESS | K_BUS_ACCESS, Some(AccessRestrictionDirection::Forward), ValueSetter::Float100, v)?,
-            "maxweight_backward" => self.access_restriction_tag(AccessType::MaxWeight, K_TRUCK_ACCESS | K_AUTO_ACCESS | K_HOV_ACCESS | K_TAXI_ACCESS | K_BUS_ACCESS, Some(AccessRestrictionDirection::Backward), ValueSetter::Float100, v)?,
-            "maxaxleload" => self.access_restriction_tag(AccessType::MaxAxleLoad, K_TRUCK_ACCESS, None, ValueSetter::Float100, v)?,
-            "maxaxles" => self.access_restriction_tag(AccessType::MaxAxles, K_TRUCK_ACCESS, None, ValueSetter::Float, v)?,
+            "hazmat" => self.access_restriction_tag(
+                AccessType::Hazmat,
+                K_TRUCK_ACCESS,
+                None,
+                ValueSetter::Bool,
+                v,
+            )?,
+            "hazmat_forward" => self.access_restriction_tag(
+                AccessType::Hazmat,
+                K_TRUCK_ACCESS,
+                Some(AccessRestrictionDirection::Forward),
+                ValueSetter::Bool,
+                v,
+            )?,
+            "hazmat_backward" => self.access_restriction_tag(
+                AccessType::Hazmat,
+                K_TRUCK_ACCESS,
+                Some(AccessRestrictionDirection::Backward),
+                ValueSetter::Bool,
+                v,
+            )?,
+            "maxheight" => self.access_restriction_tag(
+                AccessType::MaxHeight,
+                K_TRUCK_ACCESS | K_AUTO_ACCESS | K_HOV_ACCESS | K_TAXI_ACCESS | K_BUS_ACCESS,
+                None,
+                ValueSetter::Float100,
+                v,
+            )?,
+            "maxheight_forward" => self.access_restriction_tag(
+                AccessType::MaxHeight,
+                K_TRUCK_ACCESS | K_AUTO_ACCESS | K_HOV_ACCESS | K_TAXI_ACCESS | K_BUS_ACCESS,
+                Some(AccessRestrictionDirection::Forward),
+                ValueSetter::Float100,
+                v,
+            )?,
+            "maxheight_backward" => self.access_restriction_tag(
+                AccessType::MaxHeight,
+                K_TRUCK_ACCESS | K_AUTO_ACCESS | K_HOV_ACCESS | K_TAXI_ACCESS | K_BUS_ACCESS,
+                Some(AccessRestrictionDirection::Backward),
+                ValueSetter::Float100,
+                v,
+            )?,
+            "maxwidth" => self.access_restriction_tag(
+                AccessType::MaxWidth,
+                K_TRUCK_ACCESS | K_AUTO_ACCESS | K_HOV_ACCESS | K_TAXI_ACCESS | K_BUS_ACCESS,
+                None,
+                ValueSetter::Float100,
+                v,
+            )?,
+            "maxwidth_forward" => self.access_restriction_tag(
+                AccessType::MaxWidth,
+                K_TRUCK_ACCESS | K_AUTO_ACCESS | K_HOV_ACCESS | K_TAXI_ACCESS | K_BUS_ACCESS,
+                Some(AccessRestrictionDirection::Forward),
+                ValueSetter::Float100,
+                v,
+            )?,
+            "maxwidth_backward" => self.access_restriction_tag(
+                AccessType::MaxWidth,
+                K_TRUCK_ACCESS | K_AUTO_ACCESS | K_HOV_ACCESS | K_TAXI_ACCESS | K_BUS_ACCESS,
+                Some(AccessRestrictionDirection::Backward),
+                ValueSetter::Float100,
+                v,
+            )?,
+            "maxlength" => self.access_restriction_tag(
+                AccessType::MaxLength,
+                K_TRUCK_ACCESS | K_AUTO_ACCESS | K_HOV_ACCESS | K_TAXI_ACCESS | K_BUS_ACCESS,
+                None,
+                ValueSetter::Float100,
+                v,
+            )?,
+            "maxlength_forward" => self.access_restriction_tag(
+                AccessType::MaxLength,
+                K_TRUCK_ACCESS | K_AUTO_ACCESS | K_HOV_ACCESS | K_TAXI_ACCESS | K_BUS_ACCESS,
+                Some(AccessRestrictionDirection::Forward),
+                ValueSetter::Float100,
+                v,
+            )?,
+            "maxlength_backward" => self.access_restriction_tag(
+                AccessType::MaxLength,
+                K_TRUCK_ACCESS | K_AUTO_ACCESS | K_HOV_ACCESS | K_TAXI_ACCESS | K_BUS_ACCESS,
+                Some(AccessRestrictionDirection::Backward),
+                ValueSetter::Float100,
+                v,
+            )?,
+            "maxweight" => self.access_restriction_tag(
+                AccessType::MaxWeight,
+                K_TRUCK_ACCESS | K_AUTO_ACCESS | K_HOV_ACCESS | K_TAXI_ACCESS | K_BUS_ACCESS,
+                None,
+                ValueSetter::Float100,
+                v,
+            )?,
+            "maxweight_forward" => self.access_restriction_tag(
+                AccessType::MaxWeight,
+                K_TRUCK_ACCESS | K_AUTO_ACCESS | K_HOV_ACCESS | K_TAXI_ACCESS | K_BUS_ACCESS,
+                Some(AccessRestrictionDirection::Forward),
+                ValueSetter::Float100,
+                v,
+            )?,
+            "maxweight_backward" => self.access_restriction_tag(
+                AccessType::MaxWeight,
+                K_TRUCK_ACCESS | K_AUTO_ACCESS | K_HOV_ACCESS | K_TAXI_ACCESS | K_BUS_ACCESS,
+                Some(AccessRestrictionDirection::Backward),
+                ValueSetter::Float100,
+                v,
+            )?,
+            "maxaxleload" => self.access_restriction_tag(
+                AccessType::MaxAxleLoad,
+                K_TRUCK_ACCESS,
+                None,
+                ValueSetter::Float100,
+                v,
+            )?,
+            "maxaxles" => self.access_restriction_tag(
+                AccessType::MaxAxles,
+                K_TRUCK_ACCESS,
+                None,
+                ValueSetter::Float,
+                v,
+            )?,
             "ref" => set_nonempty(&mut self.s.r#ref, v),
             "ref:left" => set_nonempty(&mut self.s.ref_left, v),
             "ref:right" => set_nonempty(&mut self.s.ref_right, v),
             "int_ref" => set_nonempty(&mut self.s.int_ref, v),
             "int_ref:left" => set_nonempty(&mut self.s.int_ref_left, v),
             "int_ref:right" => set_nonempty(&mut self.s.int_ref_right, v),
-            "ref:pronunciation" => if !v.is_empty() { self.has_pronunciation_tags = true; if self.cfg.use_direction_on_ways { self.s.ref_ipa = v.to_string(); } else { let i = self.osmdata.name_offset_map.index(v); self.pronunciation_map.insert((lt(LingType::Ref), PronunciationAlphabet::Ipa.0), i); } },
-            "ref:left:pronunciation" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.ref_left_ipa = v.to_string(); },
-            "ref:right:pronunciation" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.ref_right_ipa = v.to_string(); },
-            "int_ref:pronunciation" => if !v.is_empty() { self.has_pronunciation_tags = true; if self.cfg.use_direction_on_ways { self.s.int_ref_ipa = v.to_string(); } else { let i = self.osmdata.name_offset_map.index(v); self.pronunciation_map.insert((lt(LingType::IntRef), PronunciationAlphabet::Ipa.0), i); } },
-            "int_ref:left:pronunciation" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.int_ref_left_ipa = v.to_string(); },
-            "int_ref:right:pronunciation" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.int_ref_right_ipa = v.to_string(); },
-            "ref:pronunciation:nt-sampa" => if !v.is_empty() { self.has_pronunciation_tags = true; if self.cfg.use_direction_on_ways { self.s.ref_nt_sampa = v.to_string(); } else { let i = self.osmdata.name_offset_map.index(v); self.pronunciation_map.insert((lt(LingType::Ref), PronunciationAlphabet::NtSampa.0), i); } },
-            "ref:left:pronunciation:nt-sampa" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.ref_left_nt_sampa = v.to_string(); },
-            "ref:right:pronunciation:nt-sampa" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.ref_right_nt_sampa = v.to_string(); },
-            "int_ref:pronunciation:nt-sampa" => if !v.is_empty() { self.has_pronunciation_tags = true; if self.cfg.use_direction_on_ways { self.s.int_ref_nt_sampa = v.to_string(); } else { let i = self.osmdata.name_offset_map.index(v); self.pronunciation_map.insert((lt(LingType::IntRef), PronunciationAlphabet::NtSampa.0), i); } },
-            "int_ref:left:pronunciation:nt-sampa" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.int_ref_left_nt_sampa = v.to_string(); },
-            "int_ref:right:pronunciation:nt-sampa" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.int_ref_right_nt_sampa = v.to_string(); },
-            "ref:pronunciation:katakana" => if !v.is_empty() { self.has_pronunciation_tags = true; if self.cfg.use_direction_on_ways { self.s.ref_katakana = v.to_string(); } else { let i = self.osmdata.name_offset_map.index(v); self.pronunciation_map.insert((lt(LingType::Ref), PronunciationAlphabet::Katakana.0), i); } },
-            "ref:left:pronunciation:katakana" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.ref_left_katakana = v.to_string(); },
-            "ref:right:pronunciation:katakana" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.ref_right_katakana = v.to_string(); },
-            "int_ref:pronunciation:katakana" => if !v.is_empty() { self.has_pronunciation_tags = true; if self.cfg.use_direction_on_ways { self.s.int_ref_katakana = v.to_string(); } else { let i = self.osmdata.name_offset_map.index(v); self.pronunciation_map.insert((lt(LingType::IntRef), PronunciationAlphabet::Katakana.0), i); } },
-            "int_ref:left:pronunciation:katakana" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.int_ref_left_katakana = v.to_string(); },
-            "int_ref:right:pronunciation:katakana" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.int_ref_right_katakana = v.to_string(); },
-            "ref:pronunciation:jeita" => if !v.is_empty() { self.has_pronunciation_tags = true; if self.cfg.use_direction_on_ways { self.s.ref_jeita = v.to_string(); } else { let i = self.osmdata.name_offset_map.index(v); self.pronunciation_map.insert((lt(LingType::Ref), PronunciationAlphabet::Jeita.0), i); } },
-            "ref:left:pronunciation:jeita" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.ref_left_jeita = v.to_string(); },
-            "ref:right:pronunciation:jeita" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.ref_right_jeita = v.to_string(); },
-            "int_ref:pronunciation:jeita" => if !v.is_empty() { self.has_pronunciation_tags = true; if self.cfg.use_direction_on_ways { self.s.int_ref_jeita = v.to_string(); } else { let i = self.osmdata.name_offset_map.index(v); self.pronunciation_map.insert((lt(LingType::IntRef), PronunciationAlphabet::Jeita.0), i); } },
-            "int_ref:left:pronunciation:jeita" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.int_ref_left_jeita = v.to_string(); },
-            "int_ref:right:pronunciation:jeita" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.int_ref_right_jeita = v.to_string(); },
-            "direction" => if !v.is_empty() && self.cfg.use_direction_on_ways { self.s.direction = v.to_string(); },
-            "int_direction" => if !v.is_empty() && self.cfg.use_direction_on_ways { self.s.int_direction = v.to_string(); },
-            "direction:pronunciation" => if !v.is_empty() && self.cfg.use_direction_on_ways { self.s.direction_pronunciation = v.to_string(); },
-            "int_direction:pronunciation" => if !v.is_empty() && self.cfg.use_direction_on_ways { self.s.int_direction_pronunciation = v.to_string(); },
-            "direction:pronunciation:nt-sampa" => if !v.is_empty() && self.cfg.use_direction_on_ways { self.s.direction_pronunciation_nt_sampa = v.to_string(); },
-            "int_direction:pronunciation:nt-sampa" => if !v.is_empty() && self.cfg.use_direction_on_ways { self.s.int_direction_pronunciation_nt_sampa = v.to_string(); },
-            "direction:pronunciation:katakana" => if !v.is_empty() && self.cfg.use_direction_on_ways { self.s.direction_pronunciation_katakana = v.to_string(); },
-            "int_direction:pronunciation:katakana" => if !v.is_empty() && self.cfg.use_direction_on_ways { self.s.int_direction_pronunciation_katakana = v.to_string(); },
-            "direction:pronunciation:jeita" => if !v.is_empty() && self.cfg.use_direction_on_ways { self.s.direction_pronunciation_jeita = v.to_string(); },
-            "int_direction:pronunciation:jeita" => if !v.is_empty() && self.cfg.use_direction_on_ways { self.s.int_direction_pronunciation_jeita = v.to_string(); },
+            "ref:pronunciation" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    if self.cfg.use_direction_on_ways {
+                        self.s.ref_ipa = v.to_string();
+                    } else {
+                        let i = self.osmdata.name_offset_map.index(v);
+                        self.pronunciation_map
+                            .insert((lt(LingType::Ref), PronunciationAlphabet::Ipa.0), i);
+                    }
+                }
+            }
+            "ref:left:pronunciation" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.ref_left_ipa = v.to_string();
+                }
+            }
+            "ref:right:pronunciation" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.ref_right_ipa = v.to_string();
+                }
+            }
+            "int_ref:pronunciation" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    if self.cfg.use_direction_on_ways {
+                        self.s.int_ref_ipa = v.to_string();
+                    } else {
+                        let i = self.osmdata.name_offset_map.index(v);
+                        self.pronunciation_map
+                            .insert((lt(LingType::IntRef), PronunciationAlphabet::Ipa.0), i);
+                    }
+                }
+            }
+            "int_ref:left:pronunciation" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.int_ref_left_ipa = v.to_string();
+                }
+            }
+            "int_ref:right:pronunciation" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.int_ref_right_ipa = v.to_string();
+                }
+            }
+            "ref:pronunciation:nt-sampa" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    if self.cfg.use_direction_on_ways {
+                        self.s.ref_nt_sampa = v.to_string();
+                    } else {
+                        let i = self.osmdata.name_offset_map.index(v);
+                        self.pronunciation_map
+                            .insert((lt(LingType::Ref), PronunciationAlphabet::NtSampa.0), i);
+                    }
+                }
+            }
+            "ref:left:pronunciation:nt-sampa" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.ref_left_nt_sampa = v.to_string();
+                }
+            }
+            "ref:right:pronunciation:nt-sampa" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.ref_right_nt_sampa = v.to_string();
+                }
+            }
+            "int_ref:pronunciation:nt-sampa" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    if self.cfg.use_direction_on_ways {
+                        self.s.int_ref_nt_sampa = v.to_string();
+                    } else {
+                        let i = self.osmdata.name_offset_map.index(v);
+                        self.pronunciation_map
+                            .insert((lt(LingType::IntRef), PronunciationAlphabet::NtSampa.0), i);
+                    }
+                }
+            }
+            "int_ref:left:pronunciation:nt-sampa" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.int_ref_left_nt_sampa = v.to_string();
+                }
+            }
+            "int_ref:right:pronunciation:nt-sampa" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.int_ref_right_nt_sampa = v.to_string();
+                }
+            }
+            "ref:pronunciation:katakana" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    if self.cfg.use_direction_on_ways {
+                        self.s.ref_katakana = v.to_string();
+                    } else {
+                        let i = self.osmdata.name_offset_map.index(v);
+                        self.pronunciation_map
+                            .insert((lt(LingType::Ref), PronunciationAlphabet::Katakana.0), i);
+                    }
+                }
+            }
+            "ref:left:pronunciation:katakana" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.ref_left_katakana = v.to_string();
+                }
+            }
+            "ref:right:pronunciation:katakana" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.ref_right_katakana = v.to_string();
+                }
+            }
+            "int_ref:pronunciation:katakana" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    if self.cfg.use_direction_on_ways {
+                        self.s.int_ref_katakana = v.to_string();
+                    } else {
+                        let i = self.osmdata.name_offset_map.index(v);
+                        self.pronunciation_map
+                            .insert((lt(LingType::IntRef), PronunciationAlphabet::Katakana.0), i);
+                    }
+                }
+            }
+            "int_ref:left:pronunciation:katakana" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.int_ref_left_katakana = v.to_string();
+                }
+            }
+            "int_ref:right:pronunciation:katakana" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.int_ref_right_katakana = v.to_string();
+                }
+            }
+            "ref:pronunciation:jeita" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    if self.cfg.use_direction_on_ways {
+                        self.s.ref_jeita = v.to_string();
+                    } else {
+                        let i = self.osmdata.name_offset_map.index(v);
+                        self.pronunciation_map
+                            .insert((lt(LingType::Ref), PronunciationAlphabet::Jeita.0), i);
+                    }
+                }
+            }
+            "ref:left:pronunciation:jeita" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.ref_left_jeita = v.to_string();
+                }
+            }
+            "ref:right:pronunciation:jeita" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.ref_right_jeita = v.to_string();
+                }
+            }
+            "int_ref:pronunciation:jeita" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    if self.cfg.use_direction_on_ways {
+                        self.s.int_ref_jeita = v.to_string();
+                    } else {
+                        let i = self.osmdata.name_offset_map.index(v);
+                        self.pronunciation_map
+                            .insert((lt(LingType::IntRef), PronunciationAlphabet::Jeita.0), i);
+                    }
+                }
+            }
+            "int_ref:left:pronunciation:jeita" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.int_ref_left_jeita = v.to_string();
+                }
+            }
+            "int_ref:right:pronunciation:jeita" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.int_ref_right_jeita = v.to_string();
+                }
+            }
+            "direction" => {
+                if !v.is_empty() && self.cfg.use_direction_on_ways {
+                    self.s.direction = v.to_string();
+                }
+            }
+            "int_direction" => {
+                if !v.is_empty() && self.cfg.use_direction_on_ways {
+                    self.s.int_direction = v.to_string();
+                }
+            }
+            "direction:pronunciation" => {
+                if !v.is_empty() && self.cfg.use_direction_on_ways {
+                    self.s.direction_pronunciation = v.to_string();
+                }
+            }
+            "int_direction:pronunciation" => {
+                if !v.is_empty() && self.cfg.use_direction_on_ways {
+                    self.s.int_direction_pronunciation = v.to_string();
+                }
+            }
+            "direction:pronunciation:nt-sampa" => {
+                if !v.is_empty() && self.cfg.use_direction_on_ways {
+                    self.s.direction_pronunciation_nt_sampa = v.to_string();
+                }
+            }
+            "int_direction:pronunciation:nt-sampa" => {
+                if !v.is_empty() && self.cfg.use_direction_on_ways {
+                    self.s.int_direction_pronunciation_nt_sampa = v.to_string();
+                }
+            }
+            "direction:pronunciation:katakana" => {
+                if !v.is_empty() && self.cfg.use_direction_on_ways {
+                    self.s.direction_pronunciation_katakana = v.to_string();
+                }
+            }
+            "int_direction:pronunciation:katakana" => {
+                if !v.is_empty() && self.cfg.use_direction_on_ways {
+                    self.s.int_direction_pronunciation_katakana = v.to_string();
+                }
+            }
+            "direction:pronunciation:jeita" => {
+                if !v.is_empty() && self.cfg.use_direction_on_ways {
+                    self.s.direction_pronunciation_jeita = v.to_string();
+                }
+            }
+            "int_direction:pronunciation:jeita" => {
+                if !v.is_empty() && self.cfg.use_direction_on_ways {
+                    self.s.int_direction_pronunciation_jeita = v.to_string();
+                }
+            }
             "shoulder_right" => self.way.set_shoulder_right(v == "true"),
             "shoulder_left" => self.way.set_shoulder_left(v == "true"),
             "cycle_lane_right_opposite" => self.way.set_cyclelane_right_opposite(v == "true"),
@@ -259,65 +894,338 @@ impl GraphParser<'_> {
             "toll" => self.way.set_toll(v == "true"),
             "bridge" => self.way.set_bridge(v == "true"),
             "indoor" => self.way.set_indoor(v == "yes"),
-            "destination" => if !v.is_empty() { self.s.destination = v.to_string(); self.way.set_exit(true); },
-            "destination:forward" => if !v.is_empty() { self.s.destination_forward = v.to_string(); self.way.set_exit(true); },
-            "destination:backward" => if !v.is_empty() { self.s.destination_backward = v.to_string(); self.way.set_exit(true); },
-            "destination:ref" => if !v.is_empty() { self.s.destination_ref = v.to_string(); self.way.set_exit(true); },
-            "destination:ref:to" => if !v.is_empty() { self.s.destination_ref_to = v.to_string(); self.way.set_exit(true); },
-            "destination:int_ref" => if !v.is_empty() { let i = self.osmdata.name_offset_map.index(v); self.way.set_destination_int_ref_index(i); self.way.set_exit(true); },
-            "destination:int_ref:to" => if !v.is_empty() { let i = self.osmdata.name_offset_map.index(v); self.way.set_destination_int_ref_to_index(i); self.way.set_exit(true); },
-            "destination:street" => if !v.is_empty() { self.s.destination_street = v.to_string(); self.way.set_exit(true); },
-            "destination:street:to" => if !v.is_empty() { self.s.destination_street_to = v.to_string(); self.way.set_exit(true); },
-            "junction:ref" => if !v.is_empty() { self.s.junction_ref = v.to_string(); self.way.set_exit(true); },
-            "junction:name" => if !v.is_empty() { self.s.junction_name = v.to_string(); self.way.set_exit(true); },
-            "destination:pronunciation" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.destination_ipa = v.to_string(); },
-            "destination:forward:pronunciation" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.destination_forward_ipa = v.to_string(); },
-            "destination:backward:pronunciation" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.destination_backward_ipa = v.to_string(); },
-            "destination:ref:pronunciation" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.destination_ref_ipa = v.to_string(); },
-            "destination:ref:to:pronunciation" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.destination_ref_to_ipa = v.to_string(); },
-            "destination:street:pronunciation" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.destination_street_ipa = v.to_string(); },
-            "destination:street:to:pronunciation" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.destination_street_to_ipa = v.to_string(); },
-            "junction:ref:pronunciation" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.junction_ref_ipa = v.to_string(); },
-            "junction:name:pronunciation" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.junction_name_ipa = v.to_string(); },
-            "destination:pronunciation:nt-sampa" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.destination_nt_sampa = v.to_string(); },
-            "destination:forward:pronunciation:nt-sampa" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.destination_forward_nt_sampa = v.to_string(); },
-            "destination:backward:pronunciation:nt-sampa" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.destination_backward_nt_sampa = v.to_string(); },
-            "destination:ref:pronunciation:nt-sampa" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.destination_ref_nt_sampa = v.to_string(); },
-            "destination:ref:to:pronunciation:nt-sampa" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.destination_ref_to_nt_sampa = v.to_string(); },
-            "destination:street:pronunciation:nt-sampa" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.destination_street_nt_sampa = v.to_string(); },
-            "destination:street:to:pronunciation:nt-sampa" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.destination_street_to_nt_sampa = v.to_string(); },
-            "junction:ref:pronunciation:nt-sampa" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.junction_ref_nt_sampa = v.to_string(); },
-            "junction:name:pronunciation:nt-sampa" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.junction_name_nt_sampa = v.to_string(); },
-            "destination:pronunciation:katakana" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.destination_katakana = v.to_string(); },
-            "destination:forward:pronunciation:katakana" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.destination_forward_katakana = v.to_string(); },
-            "destination:backward:pronunciation:katakana" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.destination_backward_katakana = v.to_string(); },
-            "destination:ref:pronunciation:katakana" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.destination_ref_katakana = v.to_string(); },
-            "destination:ref:to:pronunciation:katakana" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.destination_ref_to_katakana = v.to_string(); },
-            "destination:street:pronunciation:katakana" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.destination_street_katakana = v.to_string(); },
-            "destination:street:to:pronunciation:katakana" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.destination_street_to_katakana = v.to_string(); },
-            "junction:ref:pronunciation:katakana" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.junction_ref_katakana = v.to_string(); },
-            "junction:name:pronunciation:katakana" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.junction_name_katakana = v.to_string(); },
-            "destination:pronunciation:jeita" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.destination_jeita = v.to_string(); },
-            "destination:forward:pronunciation:jeita" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.destination_forward_jeita = v.to_string(); },
-            "destination:backward:pronunciation:jeita" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.destination_backward_jeita = v.to_string(); },
-            "destination:ref:pronunciation:jeita" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.destination_ref_jeita = v.to_string(); },
-            "destination:ref:to:pronunciation:jeita" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.destination_ref_to_jeita = v.to_string(); },
-            "destination:street:pronunciation:jeita" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.destination_street_jeita = v.to_string(); },
-            "destination:street:to:pronunciation:jeita" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.destination_street_to_jeita = v.to_string(); },
-            "junction:ref:pronunciation:jeita" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.junction_ref_jeita = v.to_string(); },
-            "junction:name:pronunciation:jeita" => if !v.is_empty() { self.has_pronunciation_tags = true; self.s.junction_name_jeita = v.to_string(); },
-            "turn:lanes" => { let i = self.osmdata.name_offset_map.index(v); self.way.set_fwd_turn_lanes_index(i); }
-            "turn:lanes:forward" => { let i = self.osmdata.name_offset_map.index(v); self.way.set_fwd_turn_lanes_index(i); }
-            "turn:lanes:backward" => { let i = self.osmdata.name_offset_map.index(v); self.way.set_bwd_turn_lanes_index(i); }
-            "guidance_view:jct:base" => { let i = self.osmdata.name_offset_map.index(v); self.way.set_fwd_jct_base_index(i); }
-            "guidance_view:jct:base:forward" => { let i = self.osmdata.name_offset_map.index(v); self.way.set_fwd_jct_base_index(i); }
-            "guidance_view:jct:overlay" => { let i = self.osmdata.name_offset_map.index(v); self.way.set_fwd_jct_overlay_index(i); }
-            "guidance_view:jct:overlay:forward" => { let i = self.osmdata.name_offset_map.index(v); self.way.set_fwd_jct_overlay_index(i); }
-            "guidance_view:jct:base:backward" => { let i = self.osmdata.name_offset_map.index(v); self.way.set_bwd_jct_base_index(i); }
-            "guidance_view:jct:overlay:backward" => { let i = self.osmdata.name_offset_map.index(v); self.way.set_bwd_jct_overlay_index(i); }
-            "guidance_view:signboard:base" => { let i = self.osmdata.name_offset_map.index(v); self.way.set_fwd_signboard_base_index(i); }
-            "guidance_view:signboard:base:forward" => { let i = self.osmdata.name_offset_map.index(v); self.way.set_fwd_signboard_base_index(i); }
-            "guidance_view:signboard:base:backward" => { let i = self.osmdata.name_offset_map.index(v); self.way.set_bwd_signboard_base_index(i); }
+            "destination" => {
+                if !v.is_empty() {
+                    self.s.destination = v.to_string();
+                    self.way.set_exit(true);
+                }
+            }
+            "destination:forward" => {
+                if !v.is_empty() {
+                    self.s.destination_forward = v.to_string();
+                    self.way.set_exit(true);
+                }
+            }
+            "destination:backward" => {
+                if !v.is_empty() {
+                    self.s.destination_backward = v.to_string();
+                    self.way.set_exit(true);
+                }
+            }
+            "destination:ref" => {
+                if !v.is_empty() {
+                    self.s.destination_ref = v.to_string();
+                    self.way.set_exit(true);
+                }
+            }
+            "destination:ref:to" => {
+                if !v.is_empty() {
+                    self.s.destination_ref_to = v.to_string();
+                    self.way.set_exit(true);
+                }
+            }
+            "destination:int_ref" => {
+                if !v.is_empty() {
+                    let i = self.osmdata.name_offset_map.index(v);
+                    self.way.set_destination_int_ref_index(i);
+                    self.way.set_exit(true);
+                }
+            }
+            "destination:int_ref:to" => {
+                if !v.is_empty() {
+                    let i = self.osmdata.name_offset_map.index(v);
+                    self.way.set_destination_int_ref_to_index(i);
+                    self.way.set_exit(true);
+                }
+            }
+            "destination:street" => {
+                if !v.is_empty() {
+                    self.s.destination_street = v.to_string();
+                    self.way.set_exit(true);
+                }
+            }
+            "destination:street:to" => {
+                if !v.is_empty() {
+                    self.s.destination_street_to = v.to_string();
+                    self.way.set_exit(true);
+                }
+            }
+            "junction:ref" => {
+                if !v.is_empty() {
+                    self.s.junction_ref = v.to_string();
+                    self.way.set_exit(true);
+                }
+            }
+            "junction:name" => {
+                if !v.is_empty() {
+                    self.s.junction_name = v.to_string();
+                    self.way.set_exit(true);
+                }
+            }
+            "destination:pronunciation" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.destination_ipa = v.to_string();
+                }
+            }
+            "destination:forward:pronunciation" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.destination_forward_ipa = v.to_string();
+                }
+            }
+            "destination:backward:pronunciation" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.destination_backward_ipa = v.to_string();
+                }
+            }
+            "destination:ref:pronunciation" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.destination_ref_ipa = v.to_string();
+                }
+            }
+            "destination:ref:to:pronunciation" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.destination_ref_to_ipa = v.to_string();
+                }
+            }
+            "destination:street:pronunciation" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.destination_street_ipa = v.to_string();
+                }
+            }
+            "destination:street:to:pronunciation" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.destination_street_to_ipa = v.to_string();
+                }
+            }
+            "junction:ref:pronunciation" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.junction_ref_ipa = v.to_string();
+                }
+            }
+            "junction:name:pronunciation" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.junction_name_ipa = v.to_string();
+                }
+            }
+            "destination:pronunciation:nt-sampa" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.destination_nt_sampa = v.to_string();
+                }
+            }
+            "destination:forward:pronunciation:nt-sampa" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.destination_forward_nt_sampa = v.to_string();
+                }
+            }
+            "destination:backward:pronunciation:nt-sampa" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.destination_backward_nt_sampa = v.to_string();
+                }
+            }
+            "destination:ref:pronunciation:nt-sampa" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.destination_ref_nt_sampa = v.to_string();
+                }
+            }
+            "destination:ref:to:pronunciation:nt-sampa" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.destination_ref_to_nt_sampa = v.to_string();
+                }
+            }
+            "destination:street:pronunciation:nt-sampa" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.destination_street_nt_sampa = v.to_string();
+                }
+            }
+            "destination:street:to:pronunciation:nt-sampa" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.destination_street_to_nt_sampa = v.to_string();
+                }
+            }
+            "junction:ref:pronunciation:nt-sampa" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.junction_ref_nt_sampa = v.to_string();
+                }
+            }
+            "junction:name:pronunciation:nt-sampa" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.junction_name_nt_sampa = v.to_string();
+                }
+            }
+            "destination:pronunciation:katakana" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.destination_katakana = v.to_string();
+                }
+            }
+            "destination:forward:pronunciation:katakana" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.destination_forward_katakana = v.to_string();
+                }
+            }
+            "destination:backward:pronunciation:katakana" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.destination_backward_katakana = v.to_string();
+                }
+            }
+            "destination:ref:pronunciation:katakana" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.destination_ref_katakana = v.to_string();
+                }
+            }
+            "destination:ref:to:pronunciation:katakana" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.destination_ref_to_katakana = v.to_string();
+                }
+            }
+            "destination:street:pronunciation:katakana" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.destination_street_katakana = v.to_string();
+                }
+            }
+            "destination:street:to:pronunciation:katakana" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.destination_street_to_katakana = v.to_string();
+                }
+            }
+            "junction:ref:pronunciation:katakana" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.junction_ref_katakana = v.to_string();
+                }
+            }
+            "junction:name:pronunciation:katakana" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.junction_name_katakana = v.to_string();
+                }
+            }
+            "destination:pronunciation:jeita" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.destination_jeita = v.to_string();
+                }
+            }
+            "destination:forward:pronunciation:jeita" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.destination_forward_jeita = v.to_string();
+                }
+            }
+            "destination:backward:pronunciation:jeita" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.destination_backward_jeita = v.to_string();
+                }
+            }
+            "destination:ref:pronunciation:jeita" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.destination_ref_jeita = v.to_string();
+                }
+            }
+            "destination:ref:to:pronunciation:jeita" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.destination_ref_to_jeita = v.to_string();
+                }
+            }
+            "destination:street:pronunciation:jeita" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.destination_street_jeita = v.to_string();
+                }
+            }
+            "destination:street:to:pronunciation:jeita" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.destination_street_to_jeita = v.to_string();
+                }
+            }
+            "junction:ref:pronunciation:jeita" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.junction_ref_jeita = v.to_string();
+                }
+            }
+            "junction:name:pronunciation:jeita" => {
+                if !v.is_empty() {
+                    self.has_pronunciation_tags = true;
+                    self.s.junction_name_jeita = v.to_string();
+                }
+            }
+            "turn:lanes" => {
+                let i = self.osmdata.name_offset_map.index(v);
+                self.way.set_fwd_turn_lanes_index(i);
+            }
+            "turn:lanes:forward" => {
+                let i = self.osmdata.name_offset_map.index(v);
+                self.way.set_fwd_turn_lanes_index(i);
+            }
+            "turn:lanes:backward" => {
+                let i = self.osmdata.name_offset_map.index(v);
+                self.way.set_bwd_turn_lanes_index(i);
+            }
+            "guidance_view:jct:base" => {
+                let i = self.osmdata.name_offset_map.index(v);
+                self.way.set_fwd_jct_base_index(i);
+            }
+            "guidance_view:jct:base:forward" => {
+                let i = self.osmdata.name_offset_map.index(v);
+                self.way.set_fwd_jct_base_index(i);
+            }
+            "guidance_view:jct:overlay" => {
+                let i = self.osmdata.name_offset_map.index(v);
+                self.way.set_fwd_jct_overlay_index(i);
+            }
+            "guidance_view:jct:overlay:forward" => {
+                let i = self.osmdata.name_offset_map.index(v);
+                self.way.set_fwd_jct_overlay_index(i);
+            }
+            "guidance_view:jct:base:backward" => {
+                let i = self.osmdata.name_offset_map.index(v);
+                self.way.set_bwd_jct_base_index(i);
+            }
+            "guidance_view:jct:overlay:backward" => {
+                let i = self.osmdata.name_offset_map.index(v);
+                self.way.set_bwd_jct_overlay_index(i);
+            }
+            "guidance_view:signboard:base" => {
+                let i = self.osmdata.name_offset_map.index(v);
+                self.way.set_fwd_signboard_base_index(i);
+            }
+            "guidance_view:signboard:base:forward" => {
+                let i = self.osmdata.name_offset_map.index(v);
+                self.way.set_fwd_signboard_base_index(i);
+            }
+            "guidance_view:signboard:base:backward" => {
+                let i = self.osmdata.name_offset_map.index(v);
+                self.way.set_bwd_signboard_base_index(i);
+            }
             "lit" => self.way.set_lit(v == "true"),
             "driving_side" => {
                 if !self.cfg.use_admin_db {
@@ -349,7 +1257,11 @@ impl GraphParser<'_> {
                     RoadClass::Unclassified,
                     RoadClass::Residential,
                 ];
-                self.way.set_road_class(if known.contains(&rc) { rc } else { RoadClass::ServiceOther });
+                self.way.set_road_class(if known.contains(&rc) {
+                    rc
+                } else {
+                    RoadClass::ServiceOther
+                });
             }
             "wheelchair" => {
                 self.way.set_wheelchair_tag(true);
@@ -447,7 +1359,8 @@ impl GraphParser<'_> {
                         min = min.wrapping_mul(60);
                         ss.read(&mut sec);
                     }
-                    self.way.set_duration(hour.wrapping_add(min).wrapping_add(sec));
+                    self.way
+                        .set_duration(hour.wrapping_add(min).wrapping_add(sec));
                 }
             }
             "level" => {
@@ -618,7 +1531,9 @@ impl GraphParser<'_> {
         };
         restriction.set_value(converted);
         restriction.set_except_destination(pos.is_some());
-        self.osmdata.access_restrictions.insert(self.osmid, restriction);
+        self.osmdata
+            .access_restrictions
+            .insert(self.osmid, restriction);
         Ok(())
     }
 
@@ -765,7 +1680,9 @@ impl GraphParser<'_> {
             restriction.set_type(access_type);
             restriction.set_modes(mode);
             restriction.set_value(value);
-            self.osmdata.access_restrictions.insert(self.osmid, restriction);
+            self.osmdata
+                .access_restrictions
+                .insert(self.osmid, restriction);
         }
     }
 
@@ -776,63 +1693,233 @@ impl GraphParser<'_> {
         let s = &mut self.s;
         let k = |p: &str| key.starts_with(p);
         let stripped = if k("name:left:") {
-            names::process_left_right_name_tag(adm, key, v, &mut s.name_left_w_lang, &mut s.lang_left, false)
+            names::process_left_right_name_tag(
+                adm,
+                key,
+                v,
+                &mut s.name_left_w_lang,
+                &mut s.lang_left,
+                false,
+            )
         } else if k("name:right:") {
-            names::process_left_right_name_tag(adm, key, v, &mut s.name_right_w_lang, &mut s.lang_right, false)
+            names::process_left_right_name_tag(
+                adm,
+                key,
+                v,
+                &mut s.name_right_w_lang,
+                &mut s.lang_right,
+                false,
+            )
         } else if k("name:forward:") {
-            names::process_left_right_name_tag(adm, key, v, &mut s.name_forward_w_lang, &mut s.lang_forward, false)
+            names::process_left_right_name_tag(
+                adm,
+                key,
+                v,
+                &mut s.name_forward_w_lang,
+                &mut s.lang_forward,
+                false,
+            )
         } else if k("name:backward:") {
-            names::process_left_right_name_tag(adm, key, v, &mut s.name_backward_w_lang, &mut s.lang_backward, false)
+            names::process_left_right_name_tag(
+                adm,
+                key,
+                v,
+                &mut s.name_backward_w_lang,
+                &mut s.lang_backward,
+                false,
+            )
         } else if k("name:") {
             names::process_name_tag(key, v, &mut s.name_w_lang, &mut s.language, false)
         } else if k("official_name:left:") {
-            names::process_left_right_name_tag(adm, key, v, &mut s.official_name_left_w_lang, &mut s.official_lang_left, false)
+            names::process_left_right_name_tag(
+                adm,
+                key,
+                v,
+                &mut s.official_name_left_w_lang,
+                &mut s.official_lang_left,
+                false,
+            )
         } else if k("official_name:right:") {
-            names::process_left_right_name_tag(adm, key, v, &mut s.official_name_right_w_lang, &mut s.official_lang_right, false)
+            names::process_left_right_name_tag(
+                adm,
+                key,
+                v,
+                &mut s.official_name_right_w_lang,
+                &mut s.official_lang_right,
+                false,
+            )
         } else if k("official_name:") {
-            names::process_name_tag(key, v, &mut s.official_name_w_lang, &mut s.official_language, false)
+            names::process_name_tag(
+                key,
+                v,
+                &mut s.official_name_w_lang,
+                &mut s.official_language,
+                false,
+            )
         } else if alt && k("alt_name:left:") {
-            names::process_left_right_name_tag(adm, key, v, &mut s.alt_name_left_w_lang, &mut s.alt_lang_left, false)
+            names::process_left_right_name_tag(
+                adm,
+                key,
+                v,
+                &mut s.alt_name_left_w_lang,
+                &mut s.alt_lang_left,
+                false,
+            )
         } else if alt && k("alt_name:right:") {
-            names::process_left_right_name_tag(adm, key, v, &mut s.alt_name_right_w_lang, &mut s.alt_lang_right, false)
+            names::process_left_right_name_tag(
+                adm,
+                key,
+                v,
+                &mut s.alt_name_right_w_lang,
+                &mut s.alt_lang_right,
+                false,
+            )
         } else if alt && k("alt_name:") {
             names::process_name_tag(key, v, &mut s.alt_name_w_lang, &mut s.alt_language, false)
         } else if k("ref:left:") {
-            names::process_left_right_name_tag(adm, key, v, &mut s.ref_left_w_lang, &mut s.ref_lang_left, false)
+            names::process_left_right_name_tag(
+                adm,
+                key,
+                v,
+                &mut s.ref_left_w_lang,
+                &mut s.ref_lang_left,
+                false,
+            )
         } else if k("ref:right:") {
-            names::process_left_right_name_tag(adm, key, v, &mut s.ref_right_w_lang, &mut s.ref_lang_right, false)
+            names::process_left_right_name_tag(
+                adm,
+                key,
+                v,
+                &mut s.ref_right_w_lang,
+                &mut s.ref_lang_right,
+                false,
+            )
         } else if k("ref:") {
             names::process_name_tag(key, v, &mut s.ref_w_lang, &mut s.ref_language, false)
         } else if k("int_ref:left:") {
-            names::process_left_right_name_tag(adm, key, v, &mut s.int_ref_left_w_lang, &mut s.int_ref_lang_left, false)
+            names::process_left_right_name_tag(
+                adm,
+                key,
+                v,
+                &mut s.int_ref_left_w_lang,
+                &mut s.int_ref_lang_left,
+                false,
+            )
         } else if k("int_ref:right:") {
-            names::process_left_right_name_tag(adm, key, v, &mut s.int_ref_right_w_lang, &mut s.int_ref_lang_right, false)
+            names::process_left_right_name_tag(
+                adm,
+                key,
+                v,
+                &mut s.int_ref_right_w_lang,
+                &mut s.int_ref_lang_right,
+                false,
+            )
         } else if k("int_ref:") {
-            names::process_name_tag(key, v, &mut s.int_ref_w_lang, &mut s.int_ref_language, false)
+            names::process_name_tag(
+                key,
+                v,
+                &mut s.int_ref_w_lang,
+                &mut s.int_ref_language,
+                false,
+            )
         } else if k("tunnel:name:left:") {
-            names::process_left_right_name_tag(adm, key, v, &mut s.tunnel_name_left_w_lang, &mut s.tunnel_lang_left, false)
+            names::process_left_right_name_tag(
+                adm,
+                key,
+                v,
+                &mut s.tunnel_name_left_w_lang,
+                &mut s.tunnel_lang_left,
+                false,
+            )
         } else if k("tunnel:name:right:") {
-            names::process_left_right_name_tag(adm, key, v, &mut s.tunnel_name_right_w_lang, &mut s.tunnel_lang_right, false)
+            names::process_left_right_name_tag(
+                adm,
+                key,
+                v,
+                &mut s.tunnel_name_right_w_lang,
+                &mut s.tunnel_lang_right,
+                false,
+            )
         } else if k("tunnel:name:") {
-            names::process_name_tag(key, v, &mut s.tunnel_name_w_lang, &mut s.tunnel_language, false)
+            names::process_name_tag(
+                key,
+                v,
+                &mut s.tunnel_name_w_lang,
+                &mut s.tunnel_language,
+                false,
+            )
         } else if k("destination:backward:") {
-            names::process_name_tag(key, v, &mut s.destination_backward_w_lang, &mut s.destination_backward_language, false)
+            names::process_name_tag(
+                key,
+                v,
+                &mut s.destination_backward_w_lang,
+                &mut s.destination_backward_language,
+                false,
+            )
         } else if k("destination:forward:") {
-            names::process_name_tag(key, v, &mut s.destination_forward_w_lang, &mut s.destination_forward_language, false)
+            names::process_name_tag(
+                key,
+                v,
+                &mut s.destination_forward_w_lang,
+                &mut s.destination_forward_language,
+                false,
+            )
         } else if k("destination:ref:to:") {
-            names::process_name_tag(key, v, &mut s.destination_ref_to_w_lang, &mut s.destination_ref_to_language, false)
+            names::process_name_tag(
+                key,
+                v,
+                &mut s.destination_ref_to_w_lang,
+                &mut s.destination_ref_to_language,
+                false,
+            )
         } else if k("destination:ref:") {
-            names::process_name_tag(key, v, &mut s.destination_ref_w_lang, &mut s.destination_ref_language, false)
+            names::process_name_tag(
+                key,
+                v,
+                &mut s.destination_ref_w_lang,
+                &mut s.destination_ref_language,
+                false,
+            )
         } else if k("destination:street:to:") {
-            names::process_name_tag(key, v, &mut s.destination_street_to_w_lang, &mut s.destination_street_to_language, false)
+            names::process_name_tag(
+                key,
+                v,
+                &mut s.destination_street_to_w_lang,
+                &mut s.destination_street_to_language,
+                false,
+            )
         } else if k("destination:street:") {
-            names::process_name_tag(key, v, &mut s.destination_street_w_lang, &mut s.destination_street_language, false)
+            names::process_name_tag(
+                key,
+                v,
+                &mut s.destination_street_w_lang,
+                &mut s.destination_street_language,
+                false,
+            )
         } else if k("destination:") {
-            names::process_name_tag(key, v, &mut s.destination_w_lang, &mut s.destination_language, false)
+            names::process_name_tag(
+                key,
+                v,
+                &mut s.destination_w_lang,
+                &mut s.destination_language,
+                false,
+            )
         } else if k("junction:ref:") {
-            names::process_name_tag(key, v, &mut s.junction_ref_w_lang, &mut s.junction_ref_language, false)
+            names::process_name_tag(
+                key,
+                v,
+                &mut s.junction_ref_w_lang,
+                &mut s.junction_ref_language,
+                false,
+            )
         } else if k("junction:name:") {
-            names::process_name_tag(key, v, &mut s.junction_name_w_lang, &mut s.junction_name_language, false)
+            names::process_name_tag(
+                key,
+                v,
+                &mut s.junction_name_w_lang,
+                &mut s.junction_name_language,
+                false,
+            )
         } else {
             false
         };
@@ -846,7 +1933,8 @@ impl GraphParser<'_> {
         let alphabet = alphabet_of(t);
         let alt = self.cfg.allow_alt_name;
         let k = |p: &str| t.starts_with(p);
-        let lr = |p: &mut Self, ty: LingType| p.process_left_right_pronunciation_tag(ty, alphabet, t, v);
+        let lr =
+            |p: &mut Self, ty: LingType| p.process_left_right_pronunciation_tag(ty, alphabet, t, v);
         let pt = |p: &mut Self, ty: LingType| p.process_pronunciation_tag(ty, alphabet, t, v, None);
         if k("name:left:") {
             lr(self, LingType::NameLeft);

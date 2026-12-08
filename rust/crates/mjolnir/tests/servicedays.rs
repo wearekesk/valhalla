@@ -2,7 +2,9 @@
 #![allow(clippy::unreadable_literal)]
 
 use baldr::datetime::{days_from_pivot_date, get_formatted_date, get_tz_db, iso_date_time};
-use baldr::{K_DOW_NONE, K_FRIDAY, K_MONDAY, K_SATURDAY, K_SUNDAY, K_THURSDAY, K_TUESDAY, K_WEDNESDAY};
+use baldr::{
+    K_DOW_NONE, K_FRIDAY, K_MONDAY, K_SATURDAY, K_SUNDAY, K_THURSDAY, K_TUESDAY, K_WEDNESDAY,
+};
 use mjolnir::servicedays::{
     SysDays, add_service_day, floor_days, get_service_days, pivot_days, remove_service_day,
     to_iso_extended_string,
@@ -178,7 +180,14 @@ fn service_days_test_service_days() {
     let startdate = d;
     let enddate = d + 100;
     // Test getting the service days from today.  end date should change to today's date + 59.
-    try_get_service_days_check(false, startdate, d + 59, enddate, dow_mask, 1152921504606846975);
+    try_get_service_days_check(
+        false,
+        startdate,
+        d + 59,
+        enddate,
+        dow_mask,
+        1152921504606846975,
+    );
 
     // Test weekends for 60 days.
     dow_mask = u32::from(K_DOW_NONE);
@@ -187,7 +196,13 @@ fn service_days_test_service_days() {
     try_get_service_days("2015-09-25", "2017-09-28", dow_mask, 435749860008887046);
 
     // Test weekends for 60 days plus Columbus Day
-    try_add_service_days(435749860008887046, "2015-09-25", "2017-09-28", "2015-10-12", 435749860009018118);
+    try_add_service_days(
+        435749860008887046,
+        "2015-09-25",
+        "2017-09-28",
+        "2015-10-12",
+        435749860009018118,
+    );
 
     // Test adding 1 day where 21 and 24 already active.
     try_add_service_days(9, "2017-02-21", "2017-02-24", "2017-02-22", 11);
@@ -211,13 +226,31 @@ fn service_days_test_service_days() {
     try_remove_service_days(11, "2017-02-21", "2017-02-24", "2017-02-25", 11);
 
     // Try to add a date out of the date range
-    try_add_service_days(435749860008887046, "2015-09-25", "2017-09-28", "2018-10-12", 435749860008887046);
+    try_add_service_days(
+        435749860008887046,
+        "2015-09-25",
+        "2017-09-28",
+        "2018-10-12",
+        435749860008887046,
+    );
 
     // Test weekends for 60 days remove Columbus Day
-    try_remove_service_days(435749860009018118, "2015-09-25", "2017-09-28", "2015-10-12", 435749860008887046);
+    try_remove_service_days(
+        435749860009018118,
+        "2015-09-25",
+        "2017-09-28",
+        "2015-10-12",
+        435749860008887046,
+    );
 
     // Try to remove a date out of the date range
-    try_remove_service_days(435749860009018118, "2015-09-25", "2017-09-28", "2018-10-12", 435749860009018118);
+    try_remove_service_days(
+        435749860009018118,
+        "2015-09-25",
+        "2017-09-28",
+        "2018-10-12",
+        435749860009018118,
+    );
 
     // Test weekdays for 60 days.
     dow_mask = u32::from(K_DOW_NONE);
@@ -232,10 +265,22 @@ fn service_days_test_service_days() {
     try_test_service_end_date("2015-09-25", "2017-09-28", "2015-11-23", dow_mask);
 
     // Start date is after the tile date but before end date.
-    try_get_service_days_tile("2016-08-03", "2016-09-01", "2016-10-28", dow_mask, 562843568692002816);
+    try_get_service_days_tile(
+        "2016-08-03",
+        "2016-09-01",
+        "2016-10-28",
+        dow_mask,
+        562843568692002816,
+    );
 
     // Start date before tile date.
-    try_get_service_days_tile("2016-08-03", "2016-07-05", "2016-08-31", dow_mask, 486142951);
+    try_get_service_days_tile(
+        "2016-08-03",
+        "2016-07-05",
+        "2016-08-31",
+        dow_mask,
+        486142951,
+    );
 
     // Start date is in the future.
     try_get_service_days_tile("2016-08-03", "2016-10-28", "2016-12-28", dow_mask, 0);
@@ -249,6 +294,18 @@ fn service_days_test_iso_string() {
 
 #[test]
 fn service_days_test_is_service_available() {
-    try_is_service_days_using_shift("2015-11-11", "2016-01-09", "2016-01-09", 580999813345182728, true);
-    try_is_service_days_using_shift("2015-11-11", "2016-01-10", "2016-01-09", 580999813345182728, false);
+    try_is_service_days_using_shift(
+        "2015-11-11",
+        "2016-01-09",
+        "2016-01-09",
+        580999813345182728,
+        true,
+    );
+    try_is_service_days_using_shift(
+        "2015-11-11",
+        "2016-01-10",
+        "2016-01-09",
+        580999813345182728,
+        false,
+    );
 }

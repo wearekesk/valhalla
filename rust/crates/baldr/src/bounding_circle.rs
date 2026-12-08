@@ -56,7 +56,13 @@ impl Default for DiscretizedBoundingCircle {
 impl std::fmt::Display for DiscretizedBoundingCircle {
     /// `std::to_string(circle)`.
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "x={}|y={}|r={}", self.x_offset(), self.y_offset(), self.radius_index())
+        write!(
+            f,
+            "x={}|y={}|r={}",
+            self.x_offset(),
+            self.y_offset(),
+            self.radius_index()
+        )
     }
 }
 
@@ -81,13 +87,17 @@ impl DiscretizedBoundingCircle {
         let off_lat = circle_center.lat() - bin_center.lat();
         let x_meters = off_lng * bin_center_approx.get_lng_scale() * lat_m;
         let y_meters = off_lat * lat_m;
-        if x_meters.abs() >= K_MAX_OFFSET_METERS - 0.5 || y_meters.abs() >= K_MAX_OFFSET_METERS - 0.5 {
+        if x_meters.abs() >= K_MAX_OFFSET_METERS - 0.5
+            || y_meters.abs() >= K_MAX_OFFSET_METERS - 0.5
+        {
             return Self::default();
         }
         let x_inc = ((x_meters + K_MAX_OFFSET_METERS) / K_OFFSET_INCREMENT + 0.5) as u32;
         let y_inc = ((y_meters + K_MAX_OFFSET_METERS) / K_OFFSET_INCREMENT + 0.5) as u32;
-        let dy = (f64::from(y_inc) / f64::from(K_MAX_OFFSET_VALUE)) * K_MAX_OFFSET_METERS * 2.0 - K_MAX_OFFSET_METERS;
-        let dx = (f64::from(x_inc) / f64::from(K_MAX_OFFSET_VALUE)) * K_MAX_OFFSET_METERS * 2.0 - K_MAX_OFFSET_METERS;
+        let dy = (f64::from(y_inc) / f64::from(K_MAX_OFFSET_VALUE)) * K_MAX_OFFSET_METERS * 2.0
+            - K_MAX_OFFSET_METERS;
+        let dx = (f64::from(x_inc) / f64::from(K_MAX_OFFSET_VALUE)) * K_MAX_OFFSET_METERS * 2.0
+            - K_MAX_OFFSET_METERS;
         let discretized_center = PointLL::new(
             (dx / (bin_center_approx.get_lng_scale() * lat_m)) + bin_center.lng(),
             dy / lat_m + bin_center.lat(),
@@ -110,21 +120,30 @@ impl DiscretizedBoundingCircle {
 
     #[must_use]
     pub fn is_valid(&self) -> bool {
-        !(self.x_offset() == K_MAX_OFFSET_VALUE && self.y_offset() == K_MAX_OFFSET_VALUE && self.radius_index() == 0)
+        !(self.x_offset() == K_MAX_OFFSET_VALUE
+            && self.y_offset() == K_MAX_OFFSET_VALUE
+            && self.radius_index() == 0)
     }
 
     /// `get`: the circle center and radius in meters. `meters_per_lng_degree` is
     /// `DistanceApproximator::GetMetersPerLngDegree()` at the bin center.
     #[must_use]
     pub fn get(&self, meters_per_lng_degree: f64, bin_center: PointLL) -> (PointLL, f64) {
-        let y = (f64::from(self.y_offset()) / f64::from(K_MAX_OFFSET_VALUE)) * K_MAX_OFFSET_METERS * 2.0
+        let y = (f64::from(self.y_offset()) / f64::from(K_MAX_OFFSET_VALUE))
+            * K_MAX_OFFSET_METERS
+            * 2.0
             - K_MAX_OFFSET_METERS;
-        let x = (f64::from(self.x_offset()) / f64::from(K_MAX_OFFSET_VALUE)) * K_MAX_OFFSET_METERS * 2.0
+        let x = (f64::from(self.x_offset()) / f64::from(K_MAX_OFFSET_VALUE))
+            * K_MAX_OFFSET_METERS
+            * 2.0
             - K_MAX_OFFSET_METERS;
         let center = PointLL::new(
             (x / meters_per_lng_degree) + bin_center.lng(),
             y / K_METERS_PER_DEGREE_LAT + bin_center.lat(),
         );
-        (center, K_BOUNDING_CIRCLE_RADII[self.radius_index() as usize])
+        (
+            center,
+            K_BOUNDING_CIRCLE_RADII[self.radius_index() as usize],
+        )
     }
 }

@@ -747,7 +747,10 @@ impl MapMatcher {
             };
 
             let prev_de = reader.directededge(prev_edge, &mut tile);
-            if prev_de.as_ref().is_some_and(|de| de.endnode() == candidate_node) {
+            if prev_de
+                .as_ref()
+                .is_some_and(|de| de.endnode() == candidate_node)
+            {
                 return candidate_result(
                     edge,
                     prev_edge,
@@ -760,7 +763,10 @@ impl MapMatcher {
             }
 
             let next_opp_de = reader.get_opposing_edge(next_edge, &mut tile);
-            if next_opp_de.as_ref().is_some_and(|de| de.endnode() == candidate_node) {
+            if next_opp_de
+                .as_ref()
+                .is_some_and(|de| de.endnode() == candidate_node)
+            {
                 return candidate_result(
                     edge,
                     next_edge,

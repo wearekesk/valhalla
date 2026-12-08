@@ -1,4 +1,8 @@
-#![allow(clippy::unreadable_literal, clippy::doc_markdown, clippy::cast_possible_wrap)]
+#![allow(
+    clippy::unreadable_literal,
+    clippy::doc_markdown,
+    clippy::cast_possible_wrap
+)]
 //! The database parts of `test/gurka/test_landmarks.cc` (TestBuildDatabase, the query half of
 //! TestParseLandmarks) and the landmark tagged value round trip. The tile tests need the gurka
 //! framework.
@@ -12,10 +16,19 @@ fn landmark_test_test_build_database() {
     let db_path = dir.path().join("landmarks/landmarks.fgb");
     {
         let mut db = LandmarkDatabase::new(&db_path, false).unwrap();
-        db.insert_landmark("Statue of Liberty", LandmarkType::Theatre, -74.044548, 40.689253).unwrap();
-        db.insert_landmark("Eiffel Tower", LandmarkType::Cafe, 2.294481, 48.858370).unwrap();
-        db.insert_landmark("A", LandmarkType::Bank, 40., 40.).unwrap();
-        db.insert_landmark("B", LandmarkType::FireStation, 30., 30.).unwrap();
+        db.insert_landmark(
+            "Statue of Liberty",
+            LandmarkType::Theatre,
+            -74.044548,
+            40.689253,
+        )
+        .unwrap();
+        db.insert_landmark("Eiffel Tower", LandmarkType::Cafe, 2.294481, 48.858370)
+            .unwrap();
+        db.insert_landmark("A", LandmarkType::Bank, 40., 40.)
+            .unwrap();
+        db.insert_landmark("B", LandmarkType::FireStation, 30., 30.)
+            .unwrap();
     }
     let db = LandmarkDatabase::new(&db_path, true).unwrap();
     assert_eq!(db.get_landmarks_by_bbox(30., 30., 40., 40.).len(), 2);
@@ -26,7 +39,11 @@ fn landmark_test_test_build_database() {
     assert_eq!(l.len(), 4);
     assert_eq!(l[0].name, "Statue of Liberty");
     assert_eq!(l[3].type_, LandmarkType::FireStation);
-    assert_eq!(db.get_landmarks_by_ids(&[0, 937, 45, 15, 200, 353, 2386]).len(), 0);
+    assert_eq!(
+        db.get_landmarks_by_ids(&[0, 937, 45, 15, 200, 353, 2386])
+            .len(),
+        0
+    );
     assert_eq!(db.get_landmarks_by_ids(&[2, 3, 5, 7, 11]).len(), 2);
     assert_eq!(db.get_landmarks_by_ids(&[3, 2, 1]).len(), 3);
 
@@ -50,8 +67,11 @@ fn landmark_read_only_missing_db_errors() {
 fn landmark_test_parse_landmarks_from_pbf() {
     let dir = tempfile::tempdir().unwrap();
     let db_path = dir.path().join("landmarks.fgb");
-    let pbf = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../test/data/utrecht_netherlands.osm.pbf");
-    let pt = config::Config::from_value(serde_json::json!({ "landmarks": db_path.to_str().unwrap() })).unwrap();
+    let pbf = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../test/data/utrecht_netherlands.osm.pbf");
+    let pt =
+        config::Config::from_value(serde_json::json!({ "landmarks": db_path.to_str().unwrap() }))
+            .unwrap();
     assert!(build_landmark_from_pbf(&pt, &[pbf.to_str().unwrap().to_string()]).unwrap());
     let db = LandmarkDatabase::new(&db_path, true).unwrap();
     let all = db.get_landmarks_by_bbox(-180., -90., 180., 90.);

@@ -19,7 +19,7 @@
 
 use std::collections::BTreeSet;
 
-use baldr::double_bucket_queue::{DoubleBucketQueue, SortCost, K_INVALID_LABEL};
+use baldr::double_bucket_queue::{DoubleBucketQueue, K_INVALID_LABEL, SortCost};
 
 #[derive(Clone, Copy, Default)]
 struct SimpleLabel {

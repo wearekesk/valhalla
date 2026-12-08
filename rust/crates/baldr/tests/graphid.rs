@@ -22,9 +22,18 @@ fn graph_id_test_values() {
 
 #[test]
 fn graph_id_test_invalid_values() {
-    assert_eq!(GraphId::try_new(111, K_MAX_GRAPH_HIERARCHY + 1, 222), Err("Level out of valid range"));
-    assert_eq!(GraphId::try_new(K_MAX_GRAPH_TILE_ID + 1, 0, 222), Err("Tile id out of valid range"));
-    assert_eq!(GraphId::try_new(111, 1, K_MAX_GRAPH_ID + 1), Err("Id out of valid range"));
+    assert_eq!(
+        GraphId::try_new(111, K_MAX_GRAPH_HIERARCHY + 1, 222),
+        Err("Level out of valid range")
+    );
+    assert_eq!(
+        GraphId::try_new(K_MAX_GRAPH_TILE_ID + 1, 0, 222),
+        Err("Tile id out of valid range")
+    );
+    assert_eq!(
+        GraphId::try_new(111, 1, K_MAX_GRAPH_ID + 1),
+        Err("Id out of valid range")
+    );
     assert!(std::panic::catch_unwind(|| GraphId::new(111, 1, K_MAX_GRAPH_ID + 1)).is_err());
 }
 
@@ -73,7 +82,10 @@ fn graph_id_test_is_valid() {
     let mut id = GraphId::new(1, 2, 3);
     assert!(id.is_valid());
     id = GraphId::default();
-    assert!(!id.is_valid(), "Default constructor should never return valid graphid");
+    assert!(
+        !id.is_valid(),
+        "Default constructor should never return valid graphid"
+    );
 }
 
 fn try_op_post_increment(gid: &mut GraphId, expected: u32) {
@@ -100,7 +112,11 @@ fn graph_id_test_op_less_than() {
 
 #[test]
 fn graph_id_test_op_equal_to() {
-    for g in [GraphId::new(0, 0, 0), GraphId::new(10, 5, 1), GraphId::new(5, 1, 50)] {
+    for g in [
+        GraphId::new(0, 0, 0),
+        GraphId::new(10, 5, 1),
+        GraphId::new(5, 1, 50),
+    ] {
         let e = g;
         assert_eq!(e, g);
         assert_eq!(g, e);
@@ -110,10 +126,20 @@ fn graph_id_test_op_equal_to() {
 #[test]
 fn graph_id_test_format() {
     assert_eq!(format!("{}", GraphId::new(123, 2, 8)), "2/123/8");
-    assert_eq!(format!("edge {} of {}", GraphId::new(0, 0, 7), GraphId::new(1, 1, 2)), "edge 0/0/7 of 1/1/2");
+    assert_eq!(
+        format!(
+            "edge {} of {}",
+            GraphId::new(0, 0, 7),
+            GraphId::new(1, 1, 2)
+        ),
+        "edge 0/0/7 of 1/1/2"
+    );
     assert_eq!(format!("{:>9}", GraphId::new(0, 0, 7)), "    0/0/7");
     assert_eq!(
-        format!("{}", GraphId::new(K_MAX_GRAPH_TILE_ID, K_MAX_GRAPH_HIERARCHY, K_MAX_GRAPH_ID)),
+        format!(
+            "{}",
+            GraphId::new(K_MAX_GRAPH_TILE_ID, K_MAX_GRAPH_HIERARCHY, K_MAX_GRAPH_ID)
+        ),
         "7/4194303/2097151"
     );
     assert_eq!(GraphId::new(123, 2, 8).to_string(), "2/123/8");
@@ -121,7 +147,10 @@ fn graph_id_test_format() {
 
 #[test]
 fn graph_id_from_string_and_hash() {
-    assert_eq!("2/123/8".parse::<GraphId>().unwrap(), GraphId::new(123, 2, 8));
+    assert_eq!(
+        "2/123/8".parse::<GraphId>().unwrap(),
+        GraphId::new(123, 2, 8)
+    );
     assert!("2/123".parse::<GraphId>().is_err());
     assert!("2/x/8".parse::<GraphId>().is_err());
     let mut h = GraphId::new(123, 2, 8).value;
@@ -131,7 +160,10 @@ fn graph_id_from_string_and_hash() {
     h = h.wrapping_mul(0xc4ce_b9fe_1a85_ec53);
     h ^= h >> 33;
     assert_eq!(GraphId::new(123, 2, 8).hash_value(), h);
-    assert_eq!(GraphId::cache_cmp(&GraphId::new(5, 0, 9), &GraphId::new(1, 1, 0)), std::cmp::Ordering::Less);
+    assert_eq!(
+        GraphId::cache_cmp(&GraphId::new(5, 0, 9), &GraphId::new(1, 1, 0)),
+        std::cmp::Ordering::Less
+    );
 }
 
 #[test]

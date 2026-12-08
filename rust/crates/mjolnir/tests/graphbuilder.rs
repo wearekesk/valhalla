@@ -1,6 +1,14 @@
 //! Port of `test/graphbuilder.cc`.
 
-#![allow(clippy::unreadable_literal, clippy::excessive_precision, clippy::cast_possible_truncation, clippy::manual_midpoint, clippy::field_reassign_with_default, unused_variables, unused_assignments)]
+#![allow(
+    clippy::unreadable_literal,
+    clippy::excessive_precision,
+    clippy::cast_possible_truncation,
+    clippy::manual_midpoint,
+    clippy::field_reassign_with_default,
+    unused_variables,
+    unused_assignments
+)]
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -10,7 +18,9 @@ use baldr::graphconstants::{RoadClass, Use};
 use baldr::{GraphId, NodeInfo, TileHierarchy};
 use config::Config;
 use midgard::PointLL;
-use mjolnir::admin::{Aabb, get_admin_info, get_multi_poly_id_with_admins, get_time_zones, open_admin_source};
+use mjolnir::admin::{
+    Aabb, get_admin_info, get_multi_poly_id_with_admins, get_time_zones, open_admin_source,
+};
 use mjolnir::directededgebuilder::{DirectedEdgeArgs, build_directed_edge};
 use mjolnir::graphbuilder;
 use mjolnir::graphtilebuilder::{GraphTileBuilder, read_tile};
@@ -19,7 +29,9 @@ use mjolnir::osmway::OSMWay;
 use mjolnir::pbfgraphparser::PBFGraphParser;
 
 fn source(name: &str) -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..").join(name)
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../..")
+        .join(name)
 }
 
 /// `HarrisburgTestSuiteEnv::SetUp`: the parser outputs shared (read only) by every test.
@@ -43,7 +55,11 @@ fn parsed() -> &'static Parsed {
             "id_table_size": 1000
         }))
         .unwrap();
-        let input = vec![source("test/data/harrisburg.osm.pbf").to_string_lossy().into_owned()];
+        let input = vec![
+            source("test/data/harrisburg.osm.pbf")
+                .to_string_lossy()
+                .into_owned(),
+        ];
         let mut osmdata = PBFGraphParser::parse_ways(
             &pt,
             &input,
@@ -80,7 +96,9 @@ struct Work {
 
 impl Work {
     fn new() -> Self {
-        Self { dir: tempfile::tempdir().unwrap() }
+        Self {
+            dir: tempfile::tempdir().unwrap(),
+        }
     }
     fn tile_dir(&self) -> PathBuf {
         self.dir.path().join("graphbuilder_tiles")
@@ -144,7 +162,11 @@ fn tile_set(tile_dir: &Path, level: u32) -> Vec<GraphId> {
     let mut ids: Vec<GraphId> = files
         .iter()
         .map(|p| {
-            let rel = p.strip_prefix(tile_dir).unwrap().to_string_lossy().into_owned();
+            let rel = p
+                .strip_prefix(tile_dir)
+                .unwrap()
+                .to_string_lossy()
+                .into_owned();
             GraphId::from_tile_path(&rel).unwrap()
         })
         .collect();
@@ -181,7 +203,11 @@ fn graphbuilder_test_construct_edges_subset() {
     w.build(&config, &osm_data, &tiles);
     let set = tile_set(&w.tile_dir(), 2);
     assert_eq!(set.len(), 1);
-    assert!(read_tile(&w.tile_dir(), GraphId::from_value(5993698)).unwrap().is_some());
+    assert!(
+        read_tile(&w.tile_dir(), GraphId::from_value(5993698))
+            .unwrap()
+            .is_some()
+    );
 }
 
 fn de_builder(length: f64) -> mjolnir::Result<baldr::DirectedEdge> {
@@ -231,14 +257,24 @@ fn graphbuilder_new_timezones() {
     let idx = |n: &str| tzdb.to_index(n).unwrap() as u32;
     let mut node = NodeInfo::default();
 
-    let polys = get_time_zones(db.as_ref(), &Aabb::new(-106.450948, 31.669746, -106.386046, 31.724371), &idx).unwrap();
+    let polys = get_time_zones(
+        db.as_ref(),
+        &Aabb::new(-106.450948, 31.669746, -106.386046, 31.724371),
+        &idx,
+    )
+    .unwrap();
     let first = polys.iter().next().unwrap().0;
     assert_eq!(first, idx("America/Ciudad_Juarez"));
     node.set_timezone(first).unwrap();
     assert_eq!(node.timezone() & 511, idx("America/Ojinaga"));
     assert_eq!(node.timezone() >> 9, 1);
 
-    let polys = get_time_zones(db.as_ref(), &Aabb::new(62.41766759, 51.37601571, 64.83104595, 52.71089583), &idx).unwrap();
+    let polys = get_time_zones(
+        db.as_ref(),
+        &Aabb::new(62.41766759, 51.37601571, 64.83104595, 52.71089583),
+        &idx,
+    )
+    .unwrap();
     let first = polys.iter().next().unwrap().0;
     assert_eq!(first, idx("Asia/Qostanay"));
     node.set_timezone(first).unwrap();
@@ -272,11 +308,29 @@ fn graphbuilder_admin_bbox() {
     assert_eq!(admin_name(&graphtile, 3), "BE/");
     assert_eq!(info.language_polys.len(), 4);
     let at = |lng: f64, lat: f64| get_multi_poly_id_with_admins(&info.polys, lng, lat, &graphtile);
-    assert_eq!(admin_name(&graphtile, at(bbox.minx(), bbox.miny())), "BE/VLG");
-    assert_eq!(admin_name(&graphtile, at(bbox.maxx(), bbox.miny())), "BE/VLG");
-    assert_eq!(admin_name(&graphtile, at(bbox.minx(), bbox.maxy())), "BE/VLG");
-    assert_eq!(admin_name(&graphtile, at(bbox.maxx(), bbox.maxy())), "BE/VLG");
-    assert_eq!(admin_name(&graphtile, at((bbox.minx() + bbox.maxx()) / 2.0, bbox.miny())), "BE/WAL");
+    assert_eq!(
+        admin_name(&graphtile, at(bbox.minx(), bbox.miny())),
+        "BE/VLG"
+    );
+    assert_eq!(
+        admin_name(&graphtile, at(bbox.maxx(), bbox.miny())),
+        "BE/VLG"
+    );
+    assert_eq!(
+        admin_name(&graphtile, at(bbox.minx(), bbox.maxy())),
+        "BE/VLG"
+    );
+    assert_eq!(
+        admin_name(&graphtile, at(bbox.maxx(), bbox.maxy())),
+        "BE/VLG"
+    );
+    assert_eq!(
+        admin_name(
+            &graphtile,
+            at((bbox.minx() + bbox.maxx()) / 2.0, bbox.miny())
+        ),
+        "BE/WAL"
+    );
 }
 
 #[test]

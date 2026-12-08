@@ -16,10 +16,8 @@ use tile_store::config::{MjolnirStorageConfig, Resolved, resolve};
 use tile_store::http::{HttpSource, HttpSourceOptions};
 use tile_store::layered::{LayeredOptions, LayeredSource};
 use tile_store::object::{ObjectTarOptions, ObjectTarSource};
-use tile_store::{
-    DirSource, GraphId, SourceInfo, StoreError, TileBytes, TileKey, TileSource,
-};
 use tile_store::tar::TarSource;
+use tile_store::{DirSource, GraphId, SourceInfo, StoreError, TileBytes, TileKey, TileSource};
 
 fn http(url: String) -> Arc<dyn TileSource> {
     let rt = IoRuntime::shared();

@@ -269,7 +269,12 @@ impl ConditionalTime {
 /// fixed answers; [`TzConditionalEvaluator`] is the real one.
 pub trait ConditionalEvaluator: Send + Sync {
     /// `current_time` is seconds since the epoch, `tz_index` an index into the timezone database.
-    fn is_conditional_active(&self, condition: &ConditionalTime, current_time: u64, tz_index: u32) -> bool;
+    fn is_conditional_active(
+        &self,
+        condition: &ConditionalTime,
+        current_time: u64,
+        tz_index: u32,
+    ) -> bool;
 }
 
 /// [`ConditionalEvaluator`] over the bundled timezone database
@@ -278,8 +283,16 @@ pub trait ConditionalEvaluator: Send + Sync {
 pub struct TzConditionalEvaluator;
 
 impl ConditionalEvaluator for TzConditionalEvaluator {
-    fn is_conditional_active(&self, condition: &ConditionalTime, current_time: u64, tz_index: u32) -> bool {
-        condition.is_active(current_time, datetime::get_tz_db().from_index(tz_index as usize))
+    fn is_conditional_active(
+        &self,
+        condition: &ConditionalTime,
+        current_time: u64,
+        tz_index: u32,
+    ) -> bool {
+        condition.is_active(
+            current_time,
+            datetime::get_tz_db().from_index(tz_index as usize),
+        )
     }
 }
 

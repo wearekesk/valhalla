@@ -19,7 +19,7 @@
 )]
 
 use baldr::datetime::{self as dt, TzSysInfoCache};
-use baldr::time_info::{TimeInfo, K_INVALID_SECONDS_OF_WEEK};
+use baldr::time_info::{K_INVALID_SECONDS_OF_WEEK, TimeInfo};
 
 const K_SECONDS_PER_WEEK: u64 = 604_800;
 

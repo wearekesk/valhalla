@@ -38,7 +38,16 @@ fn turn_test_get_type() {
 
 #[test]
 fn turn_test_get_type_string() {
-    let names = ["straight", "slight right", "right", "sharp right", "reverse", "sharp left", "left", "slight left"];
+    let names = [
+        "straight",
+        "slight right",
+        "right",
+        "sharp right",
+        "reverse",
+        "sharp left",
+        "left",
+        "slight left",
+    ];
     for (i, name) in names.iter().enumerate() {
         assert_eq!(TurnType(u8::try_from(i).unwrap()).as_str(), *name);
     }

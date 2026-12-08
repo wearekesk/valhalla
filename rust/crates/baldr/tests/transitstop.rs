@@ -14,6 +14,12 @@ fn transit_stop_test_write_read() {
     assert!(!stop.generated());
     assert_eq!(stop.traversability(), Traversability::Forward);
 
-    assert!(matches!(TransitStop::new(K_MAX_NAME_OFFSET + 1, 777, false, trav), Err(Error::Runtime(_))));
-    assert!(matches!(TransitStop::new(123, K_MAX_NAME_OFFSET + 1, false, trav), Err(Error::Runtime(_))));
+    assert!(matches!(
+        TransitStop::new(K_MAX_NAME_OFFSET + 1, 777, false, trav),
+        Err(Error::Runtime(_))
+    ));
+    assert!(matches!(
+        TransitStop::new(123, K_MAX_NAME_OFFSET + 1, false, trav),
+        Err(Error::Runtime(_))
+    ));
 }

@@ -83,8 +83,11 @@ pub struct SpeedAssigner {
 
 fn load_tables(config_file: &str) -> Result<HashMap<String, [SpeedTable; 3]>, String> {
     let text = std::fs::read_to_string(config_file).map_err(|e| e.to_string())?;
-    let doc: serde_json::Value = serde_json::from_str(&text).map_err(|_| "malformed json".to_string())?;
-    let arr = doc.as_array().ok_or_else(|| "must be a json array".to_string())?;
+    let doc: serde_json::Value =
+        serde_json::from_str(&text).map_err(|_| "malformed json".to_string())?;
+    let arr = doc
+        .as_array()
+        .ok_or_else(|| "must be a json array".to_string())?;
     let mut tables = HashMap::new();
     for cs in arr {
         let mut code = String::new();
@@ -152,7 +155,8 @@ impl SpeedAssigner {
         let Some(found) = found else {
             return K_UNCONFIGURED_SPEED;
         };
-        let t = &found[usize::from(density > K_MIN_SUBURBAN_DENSITY) + usize::from(density > K_MAX_SUBURBAN_DENSITY)];
+        let t = &found[usize::from(density > K_MIN_SUBURBAN_DENSITY)
+            + usize::from(density > K_MAX_SUBURBAN_DENSITY)];
         let rc = usize::from(e.classification().0);
         match e.use_type() {
             Use::Driveway => return t.service[0],
@@ -165,10 +169,18 @@ impl SpeedAssigner {
             if rc >= t.link_exiting.len() {
                 return K_UNCONFIGURED_SPEED;
             }
-            return if e.sign() { t.link_exiting[rc] } else { t.link_turning[rc] };
+            return if e.sign() {
+                t.link_exiting[rc]
+            } else {
+                t.link_turning[rc]
+            };
         }
         if e.roundabout() {
-            return t.roundabout.get(rc).copied().unwrap_or(K_UNCONFIGURED_SPEED);
+            return t
+                .roundabout
+                .get(rc)
+                .copied()
+                .unwrap_or(K_UNCONFIGURED_SPEED);
         }
         t.way.get(rc).copied().unwrap_or(K_UNCONFIGURED_SPEED)
     }

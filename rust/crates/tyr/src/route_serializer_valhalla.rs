@@ -17,14 +17,14 @@ use proto::trip_leg::PathCost;
 use proto::turn_lane::State as TurnLaneState;
 use proto::{Api, Costing, Options, TripLeg, TripSignElement, costing, location};
 
-use worker::conversions::{
-    location_side_of_street_enum_name, location_type_enum_name, options_units_enum_name,
-};
 use crate::etp;
 use crate::pbx::{self, Msg};
 use crate::serializers::{
     K_COORDINATE_PRECISION, K_DEFAULT_PRECISION, get_elevation, openlr, serialize_warnings,
     street_hint,
+};
+use worker::conversions::{
+    location_side_of_street_enum_name, location_type_enum_name, options_units_enum_name,
 };
 
 /// `Options::language()`

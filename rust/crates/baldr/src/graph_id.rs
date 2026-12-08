@@ -26,7 +26,9 @@ impl Default for GraphId {
 }
 
 impl GraphId {
-    pub const INVALID: Self = Self { value: K_INVALID_GRAPH_ID };
+    pub const INVALID: Self = Self {
+        value: K_INVALID_GRAPH_ID,
+    };
 
     /// Builds an id from its parts. Errors with the C++ `logic_error` text when out of range.
     pub const fn try_new(tileid: u32, level: u32, id: u32) -> Result<Self, &'static str> {
@@ -39,7 +41,9 @@ impl GraphId {
         if id > K_MAX_GRAPH_ID {
             return Err("Id out of valid range");
         }
-        Ok(Self { value: level as u64 | ((tileid as u64) << 3) | ((id as u64) << 25) })
+        Ok(Self {
+            value: level as u64 | ((tileid as u64) << 3) | ((id as u64) << 25),
+        })
     }
 
     /// Builds an id from its parts.
@@ -109,7 +113,9 @@ impl GraphId {
     #[inline]
     #[must_use]
     pub const fn tile_base(self) -> Self {
-        Self { value: self.value & 0x1ff_ffff }
+        Self {
+            value: self.value & 0x1ff_ffff,
+        }
     }
 
     #[inline]
@@ -143,7 +149,10 @@ impl GraphId {
     /// `GraphId::cache_comparator`: level, then tile, then id.
     #[must_use]
     pub fn cache_cmp(a: &Self, b: &Self) -> std::cmp::Ordering {
-        a.level().cmp(&b.level()).then(a.tileid().cmp(&b.tileid())).then(a.id().cmp(&b.id()))
+        a.level()
+            .cmp(&b.level())
+            .then(a.tileid().cmp(&b.tileid()))
+            .then(a.id().cmp(&b.id()))
     }
 
     /// The value `std::hash<GraphId>` produces (murmur3 finalizer).
@@ -167,7 +176,9 @@ impl GraphId {
             values.push(stoul(p).ok_or_else(|| Error::logic("stoul"))?);
         }
         if values.len() != 3 {
-            return Err(Error::logic("Tile string format does not match level/tile/id"));
+            return Err(Error::logic(
+                "Tile string format does not match level/tile/id",
+            ));
         }
         Self::try_new(values[1], values[0], values[2]).map_err(Error::logic)
     }
@@ -217,7 +228,10 @@ impl GraphId {
         }
 
         let level = *digits.last().ok_or_else(invalid)?;
-        let tile_level = u8::try_from(level).ok().and_then(|l| TileHierarchy::get_tiling(l).ok()).ok_or_else(invalid)?;
+        let tile_level = u8::try_from(level)
+            .ok()
+            .and_then(|l| TileHierarchy::get_tiling(l).ok())
+            .ok_or_else(invalid)?;
         digits.pop();
         let max_id = midgard::Tiles::max_tile_id(&tile_level.tile_bounds(), tile_level.tile_size());
         let parts = suffix_digit_groups(max_id);
@@ -247,7 +261,9 @@ pub(crate) fn suffix_digit_groups(max_id: u32) -> usize {
 }
 
 fn atoi(bytes: &[u8]) -> u32 {
-    bytes.iter().fold(0u32, |acc, &b| acc.wrapping_mul(10).wrapping_add(u32::from(b - b'0')))
+    bytes.iter().fold(0u32, |acc, &b| {
+        acc.wrapping_mul(10).wrapping_add(u32::from(b - b'0'))
+    })
 }
 
 /// `std::stoul` on a whole component: leading whitespace, optional sign, then digits; trailing
@@ -255,11 +271,17 @@ fn atoi(bytes: &[u8]) -> u32 {
 fn stoul(s: &str) -> Option<u32> {
     let t = s.trim_start();
     let t = t.strip_prefix('+').unwrap_or(t);
-    let end = t.bytes().position(|b| !b.is_ascii_digit()).unwrap_or(t.len());
+    let end = t
+        .bytes()
+        .position(|b| !b.is_ascii_digit())
+        .unwrap_or(t.len());
     if end == 0 {
         return None;
     }
-    t[..end].parse::<u64>().ok().and_then(|v| u32::try_from(v).ok())
+    t[..end]
+        .parse::<u64>()
+        .ok()
+        .and_then(|v| u32::try_from(v).ok())
 }
 
 impl std::hash::Hash for GraphId {

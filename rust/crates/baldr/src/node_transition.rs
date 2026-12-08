@@ -22,7 +22,9 @@ bitfield! { NodeTransition {
 
 impl Default for NodeTransition {
     fn default() -> Self {
-        Self { w0: K_INVALID_GRAPH_ID }
+        Self {
+            w0: K_INVALID_GRAPH_ID,
+        }
     }
 }
 

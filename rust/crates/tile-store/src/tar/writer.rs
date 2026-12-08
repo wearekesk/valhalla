@@ -6,8 +6,8 @@ use std::io::{Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
 use crate::header;
-use crate::{GraphId, StoreError};
 use crate::tar::reader::{BLOCK, INDEX_ENTRY_SIZE, INDEX_FILE, TarArchive};
+use crate::{GraphId, StoreError};
 
 /// Python's `tarfile.RECORDSIZE`: archives are padded to a multiple of 20 blocks.
 const RECORD: u64 = 20 * BLOCK as u64;

@@ -17,7 +17,12 @@ fn header_only_tile(end_offset: u32) -> Vec<u8> {
 
 /// `GraphTile::CacheTileURL("http://.../{tilePath}", id, getter, tile_dir)` with a getter that
 /// answers every request with `body`: whether a tile came back.
-async fn cache_tile_url(body: Vec<u8>, gzipped: bool, id: GraphId, tile_dir: &std::path::Path) -> bool {
+async fn cache_tile_url(
+    body: Vec<u8>,
+    gzipped: bool,
+    id: GraphId,
+    tile_dir: &std::path::Path,
+) -> bool {
     let server = MockServer::start().await;
     Mock::given(method("GET"))
         .respond_with(ResponseTemplate::new(200).set_body_bytes(body))

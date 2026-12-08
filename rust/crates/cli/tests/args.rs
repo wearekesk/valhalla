@@ -8,7 +8,11 @@ fn version_exits_successfully() {
         version: true,
         ..CommonArgs::default()
     };
-    assert!(parse_common_args("t", "help", &common, None).unwrap().is_none());
+    assert!(
+        parse_common_args("t", "help", &common, None)
+            .unwrap()
+            .is_none()
+    );
 }
 
 #[test]
@@ -42,19 +46,35 @@ fn inline_config_wins_and_concurrency_precedence() {
         .unwrap();
     assert_eq!(c.get::<u32>("mjolnir.concurrency").unwrap(), 5);
     // the argument overrides it, and 0 becomes 1
-    let c = parse_common_args("t", "", &common, Some(&ConcurrencyArgs { concurrency: Some(7) }))
-        .unwrap()
-        .unwrap();
+    let c = parse_common_args(
+        "t",
+        "",
+        &common,
+        Some(&ConcurrencyArgs {
+            concurrency: Some(7),
+        }),
+    )
+    .unwrap()
+    .unwrap();
     assert_eq!(c.get::<u32>("mjolnir.concurrency").unwrap(), 7);
-    let c = parse_common_args("t", "", &common, Some(&ConcurrencyArgs { concurrency: Some(0) }))
-        .unwrap()
-        .unwrap();
+    let c = parse_common_args(
+        "t",
+        "",
+        &common,
+        Some(&ConcurrencyArgs {
+            concurrency: Some(0),
+        }),
+    )
+    .unwrap()
+    .unwrap();
     assert_eq!(c.get::<u32>("mjolnir.concurrency").unwrap(), 1);
     // the file is used without an inline config
     let from_file = CommonArgs {
         inline_config: None,
         ..common
     };
-    let c = parse_common_args("t", "", &from_file, None).unwrap().unwrap();
+    let c = parse_common_args("t", "", &from_file, None)
+        .unwrap()
+        .unwrap();
     assert_eq!(c.get::<String>("mjolnir.tile_dir").unwrap(), "file");
 }

@@ -31,27 +31,35 @@ struct Args {
 fn main() -> ExitCode {
     let args = Args::parse();
     let help = Args::command().render_help().to_string();
-    cli::run(PROGRAM, &help, &args.common, Some(&args.concurrency), |config| {
-        let [mode, file] = &args.mode[..] else {
-            return Ok(());
-        };
-        match mode.as_str() {
-            "validate" => {
-                let mut tests = validatetransit::parse_test_file(Path::new(file));
-                validatetransit::sort_tests(&mut tests);
-                if validatetransit::validate(&config, &BTreeSet::new(), &tests).map_err(|e| e.to_string())? {
+    cli::run(
+        PROGRAM,
+        &help,
+        &args.common,
+        Some(&args.concurrency),
+        |config| {
+            let [mode, file] = &args.mode[..] else {
+                return Ok(());
+            };
+            match mode.as_str() {
+                "validate" => {
+                    let mut tests = validatetransit::parse_test_file(Path::new(file));
+                    validatetransit::sort_tests(&mut tests);
+                    if validatetransit::validate(&config, &BTreeSet::new(), &tests)
+                        .map_err(|e| e.to_string())?
+                    {
+                        Ok(())
+                    } else {
+                        Err("transit validation failed".to_string())
+                    }
+                }
+                "build" => {
+                    for line in validatetransit::parse_log_file(Path::new(file)) {
+                        println!("{line}");
+                    }
                     Ok(())
-                } else {
-                    Err("transit validation failed".to_string())
                 }
+                _ => Ok(()),
             }
-            "build" => {
-                for line in validatetransit::parse_log_file(Path::new(file)) {
-                    println!("{line}");
-                }
-                Ok(())
-            }
-            _ => Ok(()),
-        }
-    })
+        },
+    )
 }

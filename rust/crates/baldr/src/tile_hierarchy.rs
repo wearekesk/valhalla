@@ -23,7 +23,12 @@ pub struct TileLevel {
 pub struct InvalidLevel;
 
 fn world_tiles(tile_size: f32) -> Tiles<PointLL> {
-    Tiles::new(&AABB2::new(-180.0, -90.0, 180.0, 90.0), tile_size, K_BINS_DIM as u16, true)
+    Tiles::new(
+        &AABB2::new(-180.0, -90.0, 180.0, 90.0),
+        tile_size,
+        K_BINS_DIM as u16,
+        true,
+    )
 }
 
 /// `baldr::TileHierarchy`
@@ -164,6 +169,10 @@ impl TileHierarchy {
         let half = f64::from(parent_tiling.tile_size() / 2.0);
         let corner = PointLL::new(base.lng() + half, base.lat() + half);
         let parent_tile_index = parent_tiling.tile_id(&corner);
-        Ok(GraphId::new(parent_tile_index as u32, u32::from(parent_level), 0))
+        Ok(GraphId::new(
+            parent_tile_index as u32,
+            u32::from(parent_level),
+            0,
+        ))
     }
 }

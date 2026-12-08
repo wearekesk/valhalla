@@ -18,23 +18,40 @@ fn reads_fixture_tiles() {
         assert_eq!(src.contains(TileKey::Graph(id)), Some(true));
     }
     // any id within the tile resolves to the tile
-    assert!(src.get(TileKey::Graph(GraphId::new(501_522, 2, 5))).unwrap().is_some());
+    assert!(
+        src.get(TileKey::Graph(GraphId::new(501_522, 2, 5)))
+            .unwrap()
+            .is_some()
+    );
 }
 
 #[test]
 fn missing_and_invalid() {
     let src = DirSource::new(fixture_dir());
-    assert!(src.get(TileKey::Graph(GraphId::new(1, 2, 0))).unwrap().is_none());
-    assert_eq!(src.contains(TileKey::Graph(GraphId::new(1, 2, 0))), Some(false));
+    assert!(
+        src.get(TileKey::Graph(GraphId::new(1, 2, 0)))
+            .unwrap()
+            .is_none()
+    );
+    assert_eq!(
+        src.contains(TileKey::Graph(GraphId::new(1, 2, 0))),
+        Some(false)
+    );
     assert!(src.get(TileKey::Graph(GraphId::INVALID)).unwrap().is_none());
-    assert!(matches!(src.get(TileKey::Traffic(GraphId::new(1, 2, 0))), Err(StoreError::Unsupported(_))));
+    assert!(matches!(
+        src.get(TileKey::Traffic(GraphId::new(1, 2, 0))),
+        Err(StoreError::Unsupported(_))
+    ));
 }
 
 #[test]
 fn lists_tiles() {
     let src = DirSource::new(fixture_dir());
     let ids = src.list(None).unwrap();
-    assert_eq!(ids, vec![GraphId::new(501_522, 2, 0), GraphId::new(501_523, 2, 0)]);
+    assert_eq!(
+        ids,
+        vec![GraphId::new(501_522, 2, 0), GraphId::new(501_523, 2, 0)]
+    );
     assert!(src.list(Some(0)).unwrap().is_empty());
     let info = src.describe();
     assert_eq!(info.kind, SourceKind::Dir);
@@ -59,6 +76,9 @@ fn gzip_fallback() {
     assert_eq!(src.list(Some(2)).unwrap(), vec![id]);
 
     std::fs::write(&path, b"not gzip").unwrap();
-    assert!(matches!(src.get(TileKey::Graph(id)), Err(StoreError::Integrity(_))));
+    assert!(matches!(
+        src.get(TileKey::Graph(id)),
+        Err(StoreError::Integrity(_))
+    ));
     std::fs::remove_dir_all(&dir).unwrap();
 }

@@ -1,6 +1,14 @@
 //! Port of `test/signinfo.cc`.
 
-#![allow(clippy::unreadable_literal, clippy::excessive_precision, clippy::cast_possible_truncation, clippy::manual_midpoint, clippy::field_reassign_with_default, unused_variables, unused_assignments)]
+#![allow(
+    clippy::unreadable_literal,
+    clippy::excessive_precision,
+    clippy::cast_possible_truncation,
+    clippy::manual_midpoint,
+    clippy::field_reassign_with_default,
+    unused_variables,
+    unused_assignments
+)]
 
 use std::collections::BTreeMap;
 
@@ -54,7 +62,11 @@ fn check(signs: &[SignInfo], expected: &[(SignType, &str)]) {
 #[test]
 fn signinfo_exit_to_test() {
     let dir = tempfile::tempdir().unwrap();
-    let file = dir.path().join("test_sign_linguistic_node.bin").to_string_lossy().into_owned();
+    let file = dir
+        .path()
+        .join("test_sign_linguistic_node.bin")
+        .to_string_lossy()
+        .into_owned();
     let mut ctx = Ctx {
         osmdata: OSMData::default(),
         pronunciation_map: BTreeMap::new(),
@@ -64,12 +76,22 @@ fn signinfo_exit_to_test() {
     let mut node = OSMNode::new(1234);
     let mut exit_node = OSMNode::new(1234);
     let way = OSMWay::default();
-    exit_node.set_ref_index(ctx.osmdata.node_names.index("5")).unwrap();
-    exit_node.set_name_index(ctx.osmdata.node_names.index("PATP West Exit")).unwrap();
+    exit_node
+        .set_ref_index(ctx.osmdata.node_names.index("5"))
+        .unwrap();
+    exit_node
+        .set_name_index(ctx.osmdata.node_names.index("PATP West Exit"))
+        .unwrap();
 
     let (g, s) = ctx.signs(&exit_node, &way, true, false);
     assert!(!g, "Exits should not be Guides");
-    check(&s, &[(SignType::ExitNumber, "5"), (SignType::ExitName, "PATP West Exit")]);
+    check(
+        &s,
+        &[
+            (SignType::ExitNumber, "5"),
+            (SignType::ExitName, "PATP West Exit"),
+        ],
+    );
 
     let toward4 = [
         (SignType::ExitToward, "US 11"),
@@ -77,27 +99,52 @@ fn signinfo_exit_to_test() {
         (SignType::ExitToward, "Carlisle"),
         (SignType::ExitToward, "Harrisburg"),
     ];
-    node.set_exit_to_index(ctx.osmdata.node_names.index("US 11;To I 81;Carlisle;Harrisburg")).unwrap();
+    node.set_exit_to_index(
+        ctx.osmdata
+            .node_names
+            .index("US 11;To I 81;Carlisle;Harrisburg"),
+    )
+    .unwrap();
     let (g, s) = ctx.signs(&node, &way, true, false);
     assert!(!g);
     check(&s, &toward4);
 
-    node.set_exit_to_index(ctx.osmdata.node_names.index("US 11;Toward I 81;Carlisle;Harrisburg")).unwrap();
+    node.set_exit_to_index(
+        ctx.osmdata
+            .node_names
+            .index("US 11;Toward I 81;Carlisle;Harrisburg"),
+    )
+    .unwrap();
     let (g, s) = ctx.signs(&node, &way, true, false);
     assert!(!g);
     check(&s, &toward4);
 
-    node.set_exit_to_index(ctx.osmdata.node_names.index("I 95 To I 695")).unwrap();
+    node.set_exit_to_index(ctx.osmdata.node_names.index("I 95 To I 695"))
+        .unwrap();
     let (g, s) = ctx.signs(&node, &way, true, false);
     assert!(!g);
-    check(&s, &[(SignType::ExitBranch, "I 95"), (SignType::ExitToward, "I 695")]);
+    check(
+        &s,
+        &[
+            (SignType::ExitBranch, "I 95"),
+            (SignType::ExitToward, "I 695"),
+        ],
+    );
 
-    node.set_exit_to_index(ctx.osmdata.node_names.index("I 495 Toward I 270")).unwrap();
+    node.set_exit_to_index(ctx.osmdata.node_names.index("I 495 Toward I 270"))
+        .unwrap();
     let (g, s) = ctx.signs(&node, &way, true, false);
     assert!(!g);
-    check(&s, &[(SignType::ExitBranch, "I 495"), (SignType::ExitToward, "I 270")]);
+    check(
+        &s,
+        &[
+            (SignType::ExitBranch, "I 495"),
+            (SignType::ExitToward, "I 270"),
+        ],
+    );
 
-    node.set_exit_to_index(ctx.osmdata.node_names.index("I 495 Toward I 270 To I 95")).unwrap();
+    node.set_exit_to_index(ctx.osmdata.node_names.index("I 495 Toward I 270 To I 95"))
+        .unwrap();
     let (g, s) = ctx.signs(&node, &way, true, false);
     assert!(!g);
     check(&s, &[(SignType::ExitToward, "I 495 Toward I 270 To I 95")]);

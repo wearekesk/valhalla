@@ -65,7 +65,10 @@ fn build_timezones_from_zip() {
     let tzs = db
         .timezones_in_bbox(&Aabb::new(3.0, 50.0, 9.0, 54.0))
         .unwrap();
-    let ids: Vec<_> = tzs.iter().map(|t| (t.rowid, t.tzid.clone().unwrap())).collect();
+    let ids: Vec<_> = tzs
+        .iter()
+        .map(|t| (t.rowid, t.tzid.clone().unwrap()))
+        .collect();
     assert_eq!(
         ids,
         vec![

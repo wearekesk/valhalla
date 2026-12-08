@@ -44,7 +44,11 @@ fn get_tile_url(is_tar: bool) -> String {
 }
 
 fn make_conf(tile_dir: &str, tile_url_gz: bool, is_tar: bool, upw: &str) -> config::Config {
-    let removes: &[&str] = if tile_dir.is_empty() { &["mjolnir.tile_dir"] } else { &[] };
+    let removes: &[&str] = if tile_dir.is_empty() {
+        &["mjolnir.tile_dir"]
+    } else {
+        &[]
+    };
     let mut conf = make_config_removing(
         tile_dir,
         &[("mjolnir.user_agent", "MapboxNavigationNative")],
@@ -66,7 +70,12 @@ enum RouteError {
     Runtime(String),
 }
 
-fn test_route(tile_dir: &str, tile_url_gz: bool, is_tar: bool, upw: &str) -> Result<(), RouteError> {
+fn test_route(
+    tile_dir: &str,
+    tile_url_gz: bool,
+    is_tar: bool,
+    upw: &str,
+) -> Result<(), RouteError> {
     let conf = make_conf(tile_dir, tile_url_gz, is_tar, upw);
     let mut actor = Actor::new(&conf, None).map_err(RouteError::Runtime)?;
     let route = actor.route(
@@ -92,7 +101,8 @@ fn test_route(tile_dir: &str, tile_url_gz: bool, is_tar: bool, upw: &str) -> Res
 /// The tests share the server and, like gtest, run one at a time.
 fn serial() -> std::sync::MutexGuard<'static, ()> {
     static LOCK: Mutex<()> = Mutex::new(());
-    LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    LOCK.lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 /// `HttpTilesWithCache`: a fresh `url_tile_cache` directory.

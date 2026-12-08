@@ -23,8 +23,16 @@ struct Args {
 fn main() -> ExitCode {
     let args = Args::parse();
     let help = Args::command().render_help().to_string();
-    cli::run(PROGRAM, &help, &args.common, Some(&args.concurrency), |config| {
-        let pt = config.get_child("mjolnir").map_err(|e| e.to_string())?;
-        mjolnir::landmarks::add_landmarks(&pt).map(|_| ()).map_err(|e| e.to_string())
-    })
+    cli::run(
+        PROGRAM,
+        &help,
+        &args.common,
+        Some(&args.concurrency),
+        |config| {
+            let pt = config.get_child("mjolnir").map_err(|e| e.to_string())?;
+            mjolnir::landmarks::add_landmarks(&pt)
+                .map(|_| ())
+                .map_err(|e| e.to_string())
+        },
+    )
 }

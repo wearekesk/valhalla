@@ -7,7 +7,9 @@ use baldr::{
     K_TAXI_ACCESS, K_TRUCK_ACCESS,
 };
 use graph_reader::GraphReader;
-use gurka::detail::{build_valhalla_request, map_to_coordinates, map_to_coordinates_default, to_lls};
+use gurka::detail::{
+    build_valhalla_request, map_to_coordinates, map_to_coordinates_default, to_lls,
+};
 use gurka::{Map, NodeLayout, Nodes, Relations, Ways, find_edge};
 use midgard::pointll::PointLL;
 use proto::options::Action;
@@ -40,7 +42,8 @@ fn utrecht() -> PointLL {
 /// `test/data/gurka_access_psv_way` and `test/data/example` are each built by two tests.
 fn shared_workdir() -> MutexGuard<'static, ()> {
     static LOCK: Mutex<()> = Mutex::new(());
-    LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    LOCK.lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 fn build(layout: &NodeLayout, ways: &Ways, nodes: &Nodes, workdir: &str) -> Map {
@@ -146,7 +149,12 @@ fn standalone_access_psv_way() {
     };
 
     let layout = map_to_coordinates(ascii_map, 10.0, utrecht());
-    let map = build_with_config(&layout, &ways, &Nodes::new(), "test/data/gurka_access_psv_way");
+    let map = build_with_config(
+        &layout,
+        &ways,
+        &Nodes::new(),
+        "test/data/gurka_access_psv_way",
+    );
     for c in COSTING {
         let result = route(&map, &["A", "H"], c);
         if c == "bus" || c == "taxi" {
@@ -258,51 +266,79 @@ fn accessibility_check(from: &str, to: &str, costing: &str, steps: &[&str], path
 
 #[test]
 fn accessibility_auto1() {
-    accessibility_check("C", "F", "auto", &["BC", "ADG", "DEF"], &[
-        "BC", "AB", "ADG", "DEF", "DEF",
-    ]);
+    accessibility_check(
+        "C",
+        "F",
+        "auto",
+        &["BC", "ADG", "DEF"],
+        &["BC", "AB", "ADG", "DEF", "DEF"],
+    );
 }
 
 #[test]
 fn accessibility_auto2() {
-    accessibility_check("C", "I", "auto", &["BC", "ADG", "GHI"], &[
-        "BC", "AB", "ADG", "ADG", "GHI", "GHI",
-    ]);
+    accessibility_check(
+        "C",
+        "I",
+        "auto",
+        &["BC", "ADG", "GHI"],
+        &["BC", "AB", "ADG", "ADG", "GHI", "GHI"],
+    );
 }
 
 #[test]
 fn accessibility_walk_uses_shortcut1() {
-    accessibility_check("C", "F", "pedestrian", &["BC", "BE", "DEF"], &[
-        "BC", "BE", "DEF",
-    ]);
+    accessibility_check(
+        "C",
+        "F",
+        "pedestrian",
+        &["BC", "BE", "DEF"],
+        &["BC", "BE", "DEF"],
+    );
 }
 
 #[test]
 fn accessibility_walk_uses_both_shortcuts() {
-    accessibility_check("C", "I", "pedestrian", &["BC", "BE", "EI"], &[
-        "BC", "BE", "EI",
-    ]);
+    accessibility_check(
+        "C",
+        "I",
+        "pedestrian",
+        &["BC", "BE", "EI"],
+        &["BC", "BE", "EI"],
+    );
 }
 
 #[test]
 fn accessibility_bike_uses_shortcut() {
-    accessibility_check("C", "F", "bicycle", &["BC", "BE", "DEF"], &[
-        "BC", "BE", "DEF",
-    ]);
+    accessibility_check(
+        "C",
+        "F",
+        "bicycle",
+        &["BC", "BE", "DEF"],
+        &["BC", "BE", "DEF"],
+    );
 }
 
 #[test]
 fn accessibility_bike_avoids_second_shortcut() {
-    accessibility_check("C", "I", "bicycle", &["BC", "BE", "GHI"], &[
-        "BC", "BE", "EH", "GHI",
-    ]);
+    accessibility_check(
+        "C",
+        "I",
+        "bicycle",
+        &["BC", "BE", "GHI"],
+        &["BC", "BE", "EH", "GHI"],
+    );
 }
 
 #[test]
 fn accessibility_walk_avoids_motorway() {
-    accessibility_check("A", "G", "pedestrian", &["AB", "BE", "GHI"], &[
-        "AB", "BE", "EH", "GHI",
-    ]);
+    accessibility_check(
+        "A",
+        "G",
+        "pedestrian",
+        &["AB", "BE", "GHI"],
+        &["AB", "BE", "EH", "GHI"],
+    );
 }
 
 #[test]
@@ -345,7 +381,9 @@ fn check_auto_path(map: &Map, expected_path: &[&str]) {
 /// The C++ `try { expect_path(result, {}) } catch (runtime_error) { EXPECT_STREQ(what, msg) }`.
 fn expect_no_path_or_error(result: Result<proto::Api, String>, message: &str) {
     match result {
-        Ok(result) => gurka::assert::raw::expect_path::<&str>(&result, &[], "Unexpected path found"),
+        Ok(result) => {
+            gurka::assert::raw::expect_path::<&str>(&result, &[], "Unexpected path found")
+        }
         Err(e) => assert_eq!(e, message),
     }
 }
@@ -636,9 +674,10 @@ fn standalone_node_access() {
     for c in COSTING {
         let result = route(&map, &["A", "I"], c);
         if c == "auto" || c == "taxi" {
-            validate_path(&result, &[
-                "AB", "BC", "CD", "DE", "EH", "HL", "KL", "JK", "IJ",
-            ]);
+            validate_path(
+                &result,
+                &["AB", "BC", "CD", "DE", "EH", "HL", "KL", "JK", "IJ"],
+            );
         } else if c == "bicycle" || c == "pedestrian" {
             validate_path(&result, &["AB", "BF", "FI"]);
         } else {
@@ -942,7 +981,12 @@ fn standalone_access_ferry() {
     };
 
     let layout = map_to_coordinates(ascii_map, 10.0, utrecht());
-    let map = build_with_config(&layout, &ways, &Nodes::new(), "test/data/gurka_access_ferry");
+    let map = build_with_config(
+        &layout,
+        &ways,
+        &Nodes::new(),
+        "test/data/gurka_access_ferry",
+    );
 
     for c in COSTING {
         let result = route(&map, &["A", "F"], c);

@@ -118,19 +118,58 @@ fn clear(dir: &str) -> bool {
 #[ignore = "test/elevation_builder.cc is disabled upstream (#3740)"]
 fn filesystem_full_to_relative_path_valid_input() {
     let tests = [
-        ("/valhalla-internal/build/test/data/utrecht_tiles/0/003/196.gp", "/valhalla-internal/build/test/data/utrecht_tiles", "/0/003/196.gp"),
-        ("/valhalla-internal/build/test/data/utrecht_tiles/1/051/305.gph", "/valhalla-internal/build/test/data/utrecht_tiles", "/1/051/305.gph"),
-        ("/utrecht_tiles/build/test/data/utrecht_tiles/1/051/305.gph", "utrecht_tiles", "/1/051/305.gph"),
-        ("/utrecht_tiles/utrecht_tiles/utrecht_tiles/utrecht_tiles/utrecht_tiles/1/051/305.gph", "utrecht_tiles", "/1/051/305.gph"),
-        ("/utrecht_tiles/build/test/data/utrecht_tiles/1/051/305.gph", "data", "/utrecht_tiles/1/051/305.gph"),
-        ("/data/build/test/data/utrecht_tiles/1/051/305.gph", "data", "/utrecht_tiles/1/051/305.gph"),
-        ("/valhalla-internal/build/test/data/utrecht_tiles/2/000/818/660.gph", "/valhalla-internal/build/test/data/utrecht_tiles", "/2/000/818/660.gph"),
-        ("/valhalla-internal/build/test/data/utrecht_tiles/0/003/196.gp", "", "/valhalla-internal/build/test/data/utrecht_tiles/0/003/196.gp"),
+        (
+            "/valhalla-internal/build/test/data/utrecht_tiles/0/003/196.gp",
+            "/valhalla-internal/build/test/data/utrecht_tiles",
+            "/0/003/196.gp",
+        ),
+        (
+            "/valhalla-internal/build/test/data/utrecht_tiles/1/051/305.gph",
+            "/valhalla-internal/build/test/data/utrecht_tiles",
+            "/1/051/305.gph",
+        ),
+        (
+            "/utrecht_tiles/build/test/data/utrecht_tiles/1/051/305.gph",
+            "utrecht_tiles",
+            "/1/051/305.gph",
+        ),
+        (
+            "/utrecht_tiles/utrecht_tiles/utrecht_tiles/utrecht_tiles/utrecht_tiles/1/051/305.gph",
+            "utrecht_tiles",
+            "/1/051/305.gph",
+        ),
+        (
+            "/utrecht_tiles/build/test/data/utrecht_tiles/1/051/305.gph",
+            "data",
+            "/utrecht_tiles/1/051/305.gph",
+        ),
+        (
+            "/data/build/test/data/utrecht_tiles/1/051/305.gph",
+            "data",
+            "/utrecht_tiles/1/051/305.gph",
+        ),
+        (
+            "/valhalla-internal/build/test/data/utrecht_tiles/2/000/818/660.gph",
+            "/valhalla-internal/build/test/data/utrecht_tiles",
+            "/2/000/818/660.gph",
+        ),
+        (
+            "/valhalla-internal/build/test/data/utrecht_tiles/0/003/196.gp",
+            "",
+            "/valhalla-internal/build/test/data/utrecht_tiles/0/003/196.gp",
+        ),
         ("", "/valhalla-internal/build/test/data/utrecht_tiles", ""),
-        ("/valhalla-internal/build/test/data/utrecht_tiles/2/000/818/660.gph", "/tmp", "/valhalla-internal/build/test/data/utrecht_tiles/2/000/818/660.gph"),
+        (
+            "/valhalla-internal/build/test/data/utrecht_tiles/2/000/818/660.gph",
+            "/tmp",
+            "/valhalla-internal/build/test/data/utrecht_tiles/2/000/818/660.gph",
+        ),
     ];
     for (path, pattern, res) in tests {
-        assert_eq!(full_to_relative_path(pattern, vec![path.to_string()])[0], res);
+        assert_eq!(
+            full_to_relative_path(pattern, vec![path.to_string()])[0],
+            res
+        );
     }
 }
 
@@ -138,13 +177,28 @@ fn filesystem_full_to_relative_path_valid_input() {
 #[ignore = "test/elevation_builder.cc is disabled upstream (#3740)"]
 fn filesystem_full_to_relative_path_invalid_input() {
     let tests = [
-        ("/valhalla-internal/build/test/data/utrecht_tiles/0/003/196.gph", "1", "96.gph"),
-        ("/valhalla-internal/build/test/data/utrecht_tiles/1/051/3o5.gph", "/valhalla-internal/build/test/data/utrecht_tiles", "/1/051/3o5.gph"),
+        (
+            "/valhalla-internal/build/test/data/utrecht_tiles/0/003/196.gph",
+            "1",
+            "96.gph",
+        ),
+        (
+            "/valhalla-internal/build/test/data/utrecht_tiles/1/051/3o5.gph",
+            "/valhalla-internal/build/test/data/utrecht_tiles",
+            "/1/051/3o5.gph",
+        ),
         ("$", "/valhalla-internal/build/test/data/utrecht_tiles", "$"),
-        ("/valhalla-internal/build/test/data/utrecht_tiles/0/003/196.gph", "/valhalla-internal/build/test/data/utrecht_tiles/0/003/196.gph", ""),
+        (
+            "/valhalla-internal/build/test/data/utrecht_tiles/0/003/196.gph",
+            "/valhalla-internal/build/test/data/utrecht_tiles/0/003/196.gph",
+            "",
+        ),
     ];
     for (path, pattern, res) in tests {
-        assert_eq!(full_to_relative_path(pattern, vec![path.to_string()])[0], res);
+        assert_eq!(
+            full_to_relative_path(pattern, vec![path.to_string()])[0],
+            res
+        );
     }
 }
 
@@ -153,12 +207,20 @@ fn filesystem_full_to_relative_path_invalid_input() {
 fn filesystem_clear_valid_input() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().join("save_file_input");
-    for t in ["utrecht_tiles/0/003/196.gph", "utrecht_tiles/1/051/305.gph", "utrecht_tiles/2/000/818/660.gph"] {
+    for t in [
+        "utrecht_tiles/0/003/196.gph",
+        "utrecht_tiles/1/051/305.gph",
+        "utrecht_tiles/2/000/818/660.gph",
+    ] {
         let p = root.join(t);
         std::fs::create_dir_all(p.parent().unwrap()).unwrap();
         std::fs::write(&p, b"").unwrap();
     }
-    assert!(clear(&root.join("utrecht_tiles/2/000/818/660.gph").to_string_lossy()));
+    assert!(clear(
+        &root
+            .join("utrecht_tiles/2/000/818/660.gph")
+            .to_string_lossy()
+    ));
     assert!(clear(&root.to_string_lossy()));
     assert!(!root.join("utrecht_tiles").exists());
 }
@@ -185,11 +247,12 @@ fn get_coord(tile_dir: &str, tile: &str) -> HashSet<(u64, u64)> {
         }
         let shape = t.edgeinfo(e).unwrap().shape().unwrap();
         if !e.tunnel() && e.use_type() != Use::Ferry {
-            let resampled: Vec<PointLL> = if f64::from(e.length()) < POSTING_INTERVAL * 3.0 || e.bridge() {
-                vec![shape[0], shape[shape.len() - 1]]
-            } else {
-                midgard::util::resample_spherical_polyline(&shape, POSTING_INTERVAL, false)
-            };
+            let resampled: Vec<PointLL> =
+                if f64::from(e.length()) < POSTING_INTERVAL * 3.0 || e.bridge() {
+                    vec![shape[0], shape[shape.len() - 1]]
+                } else {
+                    midgard::util::resample_spherical_polyline(&shape, POSTING_INTERVAL, false)
+                };
             for p in resampled {
                 result.insert((p.lng().to_bits(), p.lat().to_bits()));
             }
@@ -217,13 +280,28 @@ fn elevation_builder_get_tile_ids() {
         config::Config::from_value(v).unwrap()
     };
     let cfg = make(Some("test/data"));
-    assert_eq!(mjolnir::elevationbuilder::add_elevation_tile_ids(&cfg, &[]).unwrap(), vec![]);
+    assert_eq!(
+        mjolnir::elevationbuilder::add_elevation_tile_ids(&cfg, &[]).unwrap(),
+        vec![]
+    );
     let cfg = make(None);
-    assert_eq!(mjolnir::elevationbuilder::add_elevation_tile_ids(&cfg, &["/0/003/196.gph".into()]).unwrap(), vec![]);
+    assert_eq!(
+        mjolnir::elevationbuilder::add_elevation_tile_ids(&cfg, &["/0/003/196.gph".into()])
+            .unwrap(),
+        vec![]
+    );
     let cfg = make(Some("test/data/parser_tiles"));
-    assert_eq!(mjolnir::elevationbuilder::add_elevation_tile_ids(&cfg, &["/0/003/196.gph".into()]).unwrap(), vec![]);
+    assert_eq!(
+        mjolnir::elevationbuilder::add_elevation_tile_ids(&cfg, &["/0/003/196.gph".into()])
+            .unwrap(),
+        vec![]
+    );
     let cfg = make(Some(&format!("{TEST_TILE_DIR}/tile_dir")));
-    assert_ne!(mjolnir::elevationbuilder::add_elevation_tile_ids(&cfg, &["/0/003/196.gph".into()]).unwrap(), vec![]);
+    assert_ne!(
+        mjolnir::elevationbuilder::add_elevation_tile_ids(&cfg, &["/0/003/196.gph".into()])
+            .unwrap(),
+        vec![]
+    );
 }
 
 #[test]
@@ -240,7 +318,10 @@ fn elevation_builder_test_loaded_elevations() {
     let tile_dir: String = config.get("mjolnir.tile_dir").unwrap();
     let test_tile_names = test_tile_names(&tile_dir);
     let src_elevations = source_elevations(&tile_dir);
-    assert!(!src_elevations.is_empty(), "Fail to create any source elevations");
+    assert!(
+        !src_elevations.is_empty(),
+        "Fail to create any source elevations"
+    );
 
     for elev in &src_elevations {
         assert!(midgard::filesystem_utils::save(
@@ -264,7 +345,11 @@ fn elevation_builder_test_loaded_elevations() {
     clear(&dst_dir);
 
     for elev in &src_elevations {
-        assert!(dst_elevations.iter().any(|file| file.contains(elev.as_str())));
+        assert!(
+            dst_elevations
+                .iter()
+                .any(|file| file.contains(elev.as_str()))
+        );
     }
 
     clear(&src_path());
@@ -311,7 +396,10 @@ fn download(url: &str, path: &str) -> String {
 }
 
 fn generate_tiles(dst_dir: &str) {
-    let full_path = download("https://download.geofabrik.de/europe/cyprus-latest.osm.pbf", PBF_DIR);
+    let full_path = download(
+        "https://download.geofabrik.de/europe/cyprus-latest.osm.pbf",
+        PBF_DIR,
+    );
     assert!(Path::new(&full_path).is_file());
 
     let config = make_config(&[("mjolnir.tile_dir", dst_dir)]);
@@ -363,7 +451,10 @@ fn copy(src: &str, dst: &str) -> bool {
 
 /// `store_elevation`: the first two rows hold 1 and 2 (big endian), the rest no data.
 fn store_elevation(elev: &str) {
-    assert!(midgard::filesystem_utils::save(Path::new(elev), &String::new()));
+    assert!(midgard::filesystem_utils::save(
+        Path::new(elev),
+        &String::new()
+    ));
     let mut s = midgard::sequence::Sequence::<i16>::open(elev, true).unwrap();
     for i in 0..3601 * 2 {
         #[allow(clippy::cast_possible_truncation)]
@@ -392,7 +483,9 @@ fn apply_elevations(tile_dir: &str, elevation_path: &str, url: &str, remote_path
     ]);
     if !url.is_empty() {
         config.put("additional_data.elevation_url", url).unwrap();
-        config.put("additional_data.elevation_dir", remote_path).unwrap();
+        config
+            .put("additional_data.elevation_dir", remote_path)
+            .unwrap();
     }
     mjolnir::elevationbuilder::build_tiles(
         &config,
@@ -413,18 +506,26 @@ fn elevation_builder_compare_applied_elevations() {
     }
 
     let offline_dir = format!("{TEST_TILE_DIR}/offline_test_dir");
-    std::fs::create_dir_all(&offline_dir).unwrap_or_else(|_| panic!("Failed to create {offline_dir}"));
+    std::fs::create_dir_all(&offline_dir)
+        .unwrap_or_else(|_| panic!("Failed to create {offline_dir}"));
 
     let online_dir = format!("{TEST_TILE_DIR}/online_test_dir");
-    std::fs::create_dir_all(&online_dir).unwrap_or_else(|_| panic!("Failed to create {online_dir}"));
+    std::fs::create_dir_all(&online_dir)
+        .unwrap_or_else(|_| panic!("Failed to create {online_dir}"));
 
-    assert!(copy(&tile_dst, &offline_dir), "Failed to copy files to {offline_dir}");
+    assert!(
+        copy(&tile_dst, &offline_dir),
+        "Failed to copy files to {offline_dir}"
+    );
     for tile_path in get_files(&offline_dir) {
         assert!(Path::new(&tile_path).is_file());
     }
     assert!(are_dirs_equal(&tile_dst, &offline_dir));
 
-    assert!(copy(&tile_dst, &online_dir), "Failed to copy files to {online_dir}");
+    assert!(
+        copy(&tile_dst, &online_dir),
+        "Failed to copy files to {online_dir}"
+    );
     for tile_path in get_files(&online_dir) {
         assert!(Path::new(&tile_path).is_file());
     }
@@ -442,9 +543,15 @@ fn elevation_builder_compare_applied_elevations() {
     assert!(!are_dirs_equal(&tile_dst, &offline_dir));
 
     let elev_storage_dir = "test/data/elevation_dst/";
-    std::fs::create_dir_all(elev_storage_dir).unwrap_or_else(|_| panic!("Failed to create {src_path}"));
+    std::fs::create_dir_all(elev_storage_dir)
+        .unwrap_or_else(|_| panic!("Failed to create {src_path}"));
 
-    apply_elevations(&online_dir, elev_storage_dir, ELEVATION_URL, ELEVATION_LOCAL_SRC);
+    apply_elevations(
+        &online_dir,
+        elev_storage_dir,
+        ELEVATION_URL,
+        ELEVATION_LOCAL_SRC,
+    );
     assert!(!are_dirs_equal(&tile_dst, &online_dir));
 
     assert!(are_dirs_equal(&offline_dir, &online_dir));

@@ -7,8 +7,8 @@ use std::sync::Mutex;
 
 use tracing::{error, warn};
 
-use crate::header;
 use crate::StoreError;
+use crate::header;
 
 /// `<tile_dir>/id.txt`: line 1 is the tile URL, line 2 the tileset build id once known.
 #[derive(Debug, Clone)]

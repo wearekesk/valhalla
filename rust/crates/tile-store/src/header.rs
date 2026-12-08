@@ -12,7 +12,8 @@ pub use baldr::traffic_tile::TRAFFIC_TILE_VERSION;
 /// The header of `tile`, or `None` when it is shorter than a header.
 #[must_use]
 pub fn read(tile: &[u8]) -> Option<GraphTileHeader> {
-    tile.get(..GRAPH_TILE_HEADER_SIZE).map(bytemuck::pod_read_unaligned)
+    tile.get(..GRAPH_TILE_HEADER_SIZE)
+        .map(bytemuck::pod_read_unaligned)
 }
 
 /// `header->end_offset()`.
@@ -49,7 +50,8 @@ pub fn empty_traffic_tile(tile_id: GraphId, edge_count: u32) -> Vec<u8> {
         traffic_tile_version: TRAFFIC_TILE_VERSION,
         ..TrafficTileHeader::default()
     };
-    let mut v = Vec::with_capacity(TRAFFIC_TILE_HEADER_SIZE + edge_count as usize * TRAFFIC_SPEED_SIZE);
+    let mut v =
+        Vec::with_capacity(TRAFFIC_TILE_HEADER_SIZE + edge_count as usize * TRAFFIC_SPEED_SIZE);
     v.extend_from_slice(bytemuck::bytes_of(&h));
     v.resize(v.len() + edge_count as usize * TRAFFIC_SPEED_SIZE, 0);
     v
@@ -60,7 +62,8 @@ pub fn empty_traffic_tile(tile_id: GraphId, edge_count: u32) -> Vec<u8> {
 #[must_use]
 pub fn synth_tile(graphid: GraphId, edge_count: u32, build_id: u16, body_len: usize) -> Vec<u8> {
     let total = GRAPH_TILE_HEADER_SIZE + body_len;
-    let tile_hash = graphid.value.wrapping_mul(0x9e37_79b9) & ((1u64 << baldr::K_TILE_HASH_BITS) - 1);
+    let tile_hash =
+        graphid.value.wrapping_mul(0x9e37_79b9) & ((1u64 << baldr::K_TILE_HASH_BITS) - 1);
     let mut h = GraphTileHeader::default();
     h.set_graphid(graphid);
     h.set_directededgecount(edge_count);
@@ -85,7 +88,10 @@ mod tests {
         assert_eq!(build_id(&t), Some(0xbeef));
         assert_eq!(read(&t).unwrap().graphid(), id);
         assert_eq!(directededgecount(&t), Some(777));
-        assert_eq!(tile_checksum(&t), Some(0x1234_5678u64.wrapping_mul(0x9e37_79b9) & ((1 << 48) - 1)));
+        assert_eq!(
+            tile_checksum(&t),
+            Some(0x1234_5678u64.wrapping_mul(0x9e37_79b9) & ((1 << 48) - 1))
+        );
         assert_eq!(end_offset(&t[..100]), None);
         // unaligned input
         let mut shifted = vec![0u8];
@@ -97,8 +103,14 @@ mod tests {
     fn traffic_tile_layout() {
         let t = empty_traffic_tile(GraphId::new(5, 2, 0), 3);
         assert_eq!(t.len(), 32 + 3 * 8);
-        assert_eq!(u64::from_le_bytes(t[..8].try_into().unwrap()), GraphId::new(5, 2, 0).value);
+        assert_eq!(
+            u64::from_le_bytes(t[..8].try_into().unwrap()),
+            GraphId::new(5, 2, 0).value
+        );
         assert_eq!(u32::from_le_bytes(t[16..20].try_into().unwrap()), 3);
-        assert_eq!(u32::from_le_bytes(t[20..24].try_into().unwrap()), TRAFFIC_TILE_VERSION);
+        assert_eq!(
+            u32::from_le_bytes(t[20..24].try_into().unwrap()),
+            TRAFFIC_TILE_VERSION
+        );
     }
 }

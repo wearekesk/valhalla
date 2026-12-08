@@ -8,12 +8,12 @@ use proto::options::{Action, Format, HasId, HasShapeFormat, HasVerbose, Units};
 use proto::{Api, Location, Matrix, Options, ShapeFormat};
 use thor::matrixalgorithm::{K_INVALID_HEADING, K_MAX_COST};
 
-use worker::conversions::{matrix_algo_to_string, options_units_enum_name};
 use crate::pbx::{self, Msg};
 use crate::serializers::{
     K_COORDINATE_PRECISION, K_DEFAULT_PRECISION, geojson_shape, osrm, serialize_pbf,
     serialize_warnings,
 };
+use worker::conversions::{matrix_algo_to_string, options_units_enum_name};
 
 /// `options.shape_format()`: unset reads as the enum default.
 pub(crate) fn shape_format(options: &Options) -> ShapeFormat {

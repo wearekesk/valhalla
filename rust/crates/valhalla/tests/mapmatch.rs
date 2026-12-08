@@ -243,7 +243,10 @@ fn mapmatch_test_matcher() {
             continue;
         };
         let route = json(route_json);
-        let encoded_shape = route["trip"]["legs"][0]["shape"].as_str().unwrap().to_owned();
+        let encoded_shape = route["trip"]["legs"][0]["shape"]
+            .as_str()
+            .unwrap()
+            .to_owned();
         let shape: Vec<PointLL> = midgard::encoded::decode_default(&encoded_shape).unwrap();
         // skip any routes that have loops in them as edge walk fails in that case...
         let mut names = HashSet::new();
@@ -1124,7 +1127,8 @@ fn mapmatch_test_leg_duration_trimming() {
         }
 
         // for map matching we do it all in one shot by mashing all the locations together
-        let mut match_test_case = String::from(r#"{"costing":"auto", "shape_match":"map_snap","shape":"#);
+        let mut match_test_case =
+            String::from(r#"{"costing":"auto", "shape_match":"map_snap","shape":"#);
         for locations in test_case {
             if match_test_case.ends_with(']') {
                 match_test_case.pop();

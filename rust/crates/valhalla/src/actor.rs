@@ -241,9 +241,11 @@ impl Actor {
             Ok(Action::TraceAttributes) => {
                 self.loki.trace(api)?;
                 let mut results = self.thor.trace_attributes(api)?;
-                Ok(self
-                    .backend
-                    .serialize_trace_attributes(api, &self.thor.controller, &mut results))
+                Ok(self.backend.serialize_trace_attributes(
+                    api,
+                    &self.thor.controller,
+                    &mut results,
+                ))
             }
             Ok(Action::Height) => {
                 let (heights, ranges) = self.loki.height(api)?;

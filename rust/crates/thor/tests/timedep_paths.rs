@@ -11,8 +11,7 @@ use unidir_support::{best_path, fixture_request};
 
 /// `try_path`: route on utrecht with the time-dependent algorithm of the request type.
 fn try_path(depart_at: bool, locations: &[(f64, f64)], date_time: (i32, &str), expected: usize) {
-    let (reader, mut api, costing) =
-        fixture_request("utrecht_tiles", locations, Some(date_time));
+    let (reader, mut api, costing) = fixture_request("utrecht_tiles", locations, Some(date_time));
     thor::worker::ThorWorker::adjust_locations(&mut api);
     let mut locs = api.options.unwrap().locations;
     let mut dest = locs.pop().unwrap();

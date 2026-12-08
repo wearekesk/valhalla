@@ -23,9 +23,16 @@ struct Args {
 fn main() -> ExitCode {
     let args = Args::parse();
     let help = Args::command().render_help().to_string();
-    cli::run(PROGRAM, &help, &args.common, Some(&args.concurrency), |config| {
-        let tiles = mjolnir::convert_transit::convert_transit(&config).map_err(|e| e.to_string())?;
-        tracing::info!("Converted {} transit tiles", tiles.len());
-        Ok(())
-    })
+    cli::run(
+        PROGRAM,
+        &help,
+        &args.common,
+        Some(&args.concurrency),
+        |config| {
+            let tiles =
+                mjolnir::convert_transit::convert_transit(&config).map_err(|e| e.to_string())?;
+            tracing::info!("Converted {} transit tiles", tiles.len());
+            Ok(())
+        },
+    )
 }

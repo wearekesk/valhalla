@@ -4,8 +4,8 @@ use baldr::GraphId;
 use gurka::assert::raw;
 use gurka::detail::map_to_coordinates;
 use gurka::{
-    Map, Nodes, Relation, RelationMember, buildtiles_with, do_action_waypoints,
-    find_edge_by_nodes, node_member, way_member,
+    Map, Nodes, Relation, RelationMember, buildtiles_with, do_action_waypoints, find_edge_by_nodes,
+    node_member, way_member,
 };
 use midgard::pointll::PointLL;
 use proto::options::Action;
@@ -198,7 +198,9 @@ fn standalone_not_thru_pruning() {
     let result = route(&map, &["1", "7"], &[]);
     raw::expect_path(
         &result,
-        &["WE", "WVU", "WVU", "UT", "TS", "RS", "HKNR", "HKNR", "HKNR", "FH", "FG"],
+        &[
+            "WE", "WVU", "WVU", "UT", "TS", "RS", "HKNR", "HKNR", "HKNR", "FH", "FG",
+        ],
         "",
     );
 }

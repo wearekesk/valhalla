@@ -78,8 +78,20 @@ const DIR: &str = "test/pinpoints/instructions/";
 #[test]
 fn instructions_validate_osrm_turn_destinations() {
     let pinpoint = |name: &str| format!("{DIR}{name}");
-    test_osrm_destinations(&pinpoint("turn_right_guide_sign.pbf"), 0, 0, 1, "A 95: München");
-    test_osrm_destinations(&pinpoint("turn_left_guide_sign.pbf"), 0, 0, 1, "Germering, Planegg");
+    test_osrm_destinations(
+        &pinpoint("turn_right_guide_sign.pbf"),
+        0,
+        0,
+        1,
+        "A 95: München",
+    );
+    test_osrm_destinations(
+        &pinpoint("turn_left_guide_sign.pbf"),
+        0,
+        0,
+        1,
+        "Germering, Planegg",
+    );
     test_osrm_destinations(
         &pinpoint("bear_right_guide_sign.pbf"),
         0,
@@ -87,7 +99,13 @@ fn instructions_validate_osrm_turn_destinations() {
         1,
         "Hersheypark, Arena, Stadium, Giant Center",
     );
-    test_osrm_destinations(&pinpoint("bear_left_guide_sign.pbf"), 0, 0, 1, "US 50 West: Fairfax");
+    test_osrm_destinations(
+        &pinpoint("bear_left_guide_sign.pbf"),
+        0,
+        0,
+        1,
+        "US 50 West: Fairfax",
+    );
     test_osrm_destinations(
         &pinpoint("roundabout_and_bear_right_guide_sign.pbf"),
         0,
@@ -103,7 +121,10 @@ fn instructions_validate_osrm_roundabout_destinations() {
     for (name, expected) in [
         ("roundabout_guide_sign_1.pbf", "Kürten, Dhünn"),
         ("roundabout_guide_sign_2.pbf", "Hückeswagen"),
-        ("roundabout_guide_sign_3.pbf", "A 1: Remscheid, Wermelskirchen"),
+        (
+            "roundabout_guide_sign_3.pbf",
+            "A 1: Remscheid, Wermelskirchen",
+        ),
         ("roundabout_and_bear_right_guide_sign.pbf", "Bexley"),
     ] {
         let file = format!("{DIR}{name}");

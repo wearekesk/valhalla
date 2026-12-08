@@ -3,12 +3,12 @@
 
 use std::cmp::Ordering;
 
+use baldr::GraphId;
 use baldr::bitfield;
 use baldr::graphconstants::{
     K_AUTO_ACCESS, K_BUS_ACCESS, K_HOV_ACCESS, K_MOPED_ACCESS, K_MOTORCYCLE_ACCESS, K_TAXI_ACCESS,
     K_TRUCK_ACCESS, K_VEHICULAR_ACCESS, RoadClass, Use,
 };
-use baldr::GraphId;
 use midgard::Sequence;
 
 use crate::osmnode::OSMNode;
@@ -65,7 +65,11 @@ bitfield! { Edge {
 impl Edge {
     /// `Edge{wayindex, llindex}` with every attribute zero.
     pub fn new(wayindex: u32, llindex: u32) -> Self {
-        Self { wayindex_: wayindex, llindex_: llindex, ..Self::default() }
+        Self {
+            wayindex_: wayindex,
+            llindex_: llindex,
+            ..Self::default()
+        }
     }
 
     pub fn is_valid(&self) -> bool {
@@ -114,7 +118,11 @@ impl Edge {
             (way.truck_forward(), way.truck_backward(), K_TRUCK_ACCESS),
             (way.bus_forward(), way.bus_backward(), K_BUS_ACCESS),
             (way.moped_forward(), way.moped_backward(), K_MOPED_ACCESS),
-            (way.motorcycle_forward(), way.motorcycle_backward(), K_MOTORCYCLE_ACCESS),
+            (
+                way.motorcycle_forward(),
+                way.motorcycle_backward(),
+                K_MOTORCYCLE_ACCESS,
+            ),
             (way.hov_forward(), way.hov_backward(), K_HOV_ACCESS),
             (way.taxi_forward(), way.taxi_backward(), K_TAXI_ACCESS),
         ];
@@ -132,7 +140,10 @@ impl Edge {
 
 /// `Edge::operator<`, the ordering of a node's edges in `node_bundle::node_edges`.
 pub fn edge_less(a: &Edge, b: &Edge) -> bool {
-    if a.targetnode_ == b.targetnode_ && a.sourcenode_ == b.sourcenode_ && a.sourcenode_ == a.targetnode_ {
+    if a.targetnode_ == b.targetnode_
+        && a.sourcenode_ == b.sourcenode_
+        && a.sourcenode_ == a.targetnode_
+    {
         return false;
     }
     let d = a.driveforward();
@@ -167,8 +178,21 @@ pub struct Node {
 const _: () = assert!(std::mem::size_of::<Node>() == 56);
 
 impl Node {
-    pub fn new(node: OSMNode, start_of: u32, end_of: u32, graph_id: GraphId, sort_key: u32) -> Self {
-        Self { node, start_of, end_of, graph_id, sort_key, _pad: 0 }
+    pub fn new(
+        node: OSMNode,
+        start_of: u32,
+        end_of: u32,
+        graph_id: GraphId,
+        sort_key: u32,
+    ) -> Self {
+        Self {
+            node,
+            start_of,
+            end_of,
+            graph_id,
+            sort_key,
+            _pad: 0,
+        }
     }
     pub fn is_start(&self) -> bool {
         self.start_of != u32::MAX
@@ -213,7 +237,9 @@ impl NodeBundle {
 
     /// `std::map::emplace` with the `Edge::operator<` ordering.
     pub fn insert_edge(&mut self, edge: Edge, idx: usize) {
-        let pos = self.node_edges.partition_point(|(e, _)| edge_less(e, &edge));
+        let pos = self
+            .node_edges
+            .partition_point(|(e, _)| edge_less(e, &edge));
         if let Some((e, _)) = self.node_edges.get(pos)
             && !edge_less(&edge, e)
         {
@@ -231,7 +257,9 @@ impl NodeBundle {
     }
 
     fn count(&mut self, edge: &Edge) {
-        if (edge.fwd_access & K_VEHICULAR_ACCESS) != 0 || (edge.rev_access & K_VEHICULAR_ACCESS) != 0 {
+        if (edge.fwd_access & K_VEHICULAR_ACCESS) != 0
+            || (edge.rev_access & K_VEHICULAR_ACCESS) != 0
+        {
             let v = self.node.non_ferry_edge() || !edge.drivable_ferry();
             self.node.set_non_ferry_edge(v);
         }
@@ -247,7 +275,11 @@ impl NodeBundle {
 }
 
 /// `collect_node_edges`: merges the duplicates of the node at `node_pos` and gathers its edges.
-pub fn collect_node_edges(node_pos: usize, nodes: &Sequence<Node>, edges: &Sequence<Edge>) -> NodeBundle {
+pub fn collect_node_edges(
+    node_pos: usize,
+    nodes: &Sequence<Node>,
+    edges: &Sequence<Edge>,
+) -> NodeBundle {
     let first = nodes.get(node_pos);
     let mut bundle = NodeBundle::new(&first);
     let osmid = bundle.node.osmid_;

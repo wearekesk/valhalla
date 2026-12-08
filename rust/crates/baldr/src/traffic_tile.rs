@@ -55,7 +55,18 @@ pub const INVALID_SPEED: TrafficSpeed = TrafficSpeed {
 impl TrafficSpeed {
     #[allow(clippy::too_many_arguments, clippy::similar_names)]
     #[must_use]
-    pub fn new(overall: u32, s1: u32, s2: u32, s3: u32, b1: u32, b2: u32, c1: u32, c2: u32, c3: u32, incidents: bool) -> Self {
+    pub fn new(
+        overall: u32,
+        s1: u32,
+        s2: u32,
+        s3: u32,
+        b1: u32,
+        b2: u32,
+        c1: u32,
+        c2: u32,
+        c3: u32,
+        incidents: bool,
+    ) -> Self {
         let mut t = Self { w0: 0 };
         t.set_overall_encoded_speed(overall);
         t.set_encoded_speed1(s1);
@@ -103,8 +114,10 @@ impl TrafficSpeed {
         let max = u32::from(MAX_CONGESTION_VAL);
         match subsegment {
             0 => Ok(self.encoded_speed1() == 0 || self.congestion1() == max),
-            1 => Ok(self.breakpoint1() < 255 && (self.encoded_speed2() == 0 || self.congestion2() == max)),
-            2 => Ok(self.breakpoint2() < 255 && (self.encoded_speed3() == 0 || self.congestion3() == max)),
+            1 => Ok(self.breakpoint1() < 255
+                && (self.encoded_speed2() == 0 || self.congestion2() == max)),
+            2 => Ok(self.breakpoint2() < 255
+                && (self.encoded_speed3() == 0 || self.congestion3() == max)),
             _ => Err(Error::logic("Bad subsegment")),
         }
     }
@@ -156,7 +169,9 @@ pub struct TrafficTile {
 
 impl std::fmt::Debug for TrafficTile {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("TrafficTile").field("present", &self.is_present()).finish()
+        f.debug_struct("TrafficTile")
+            .field("present", &self.is_present())
+            .finish()
     }
 }
 
@@ -169,7 +184,9 @@ impl TrafficTile {
         if memory.len() < std::mem::size_of::<TrafficTileHeader>() {
             return Err(Error::runtime("Traffic tile is smaller than its header"));
         }
-        Ok(Self { memory: Some(memory) })
+        Ok(Self {
+            memory: Some(memory),
+        })
     }
 
     /// A tile with no traffic memory: every lookup yields `INVALID_SPEED`.
@@ -188,7 +205,10 @@ impl TrafficTile {
     fn load_word(mem: &Bytes, word: usize) -> u64 {
         // SAFETY: `new` checked 8-byte alignment; callers bound `word` by the buffer length; the
         // buffer is kept alive by `mem`. Only atomic loads touch the memory.
-        unsafe { AtomicU64::from_ptr(mem.as_ptr().cast::<u64>().add(word).cast_mut()).load(Ordering::Relaxed) }
+        unsafe {
+            AtomicU64::from_ptr(mem.as_ptr().cast::<u64>().add(word).cast_mut())
+                .load(Ordering::Relaxed)
+        }
     }
 
     /// A snapshot of the header (each word read atomically).
@@ -202,7 +222,9 @@ impl TrafficTile {
     /// `trafficspeed`: `INVALID_SPEED` without a tile or on a version mismatch, an error when the
     /// offset is beyond the tile's edge count.
     pub fn trafficspeed(&self, directed_edge_offset: u32) -> Result<TrafficSpeed> {
-        let Some(mem) = self.memory.as_ref() else { return Ok(INVALID_SPEED) };
+        let Some(mem) = self.memory.as_ref() else {
+            return Ok(INVALID_SPEED);
+        };
         let header = self.header().unwrap_or_default();
         if header.traffic_tile_version != TRAFFIC_TILE_VERSION {
             return Ok(INVALID_SPEED);

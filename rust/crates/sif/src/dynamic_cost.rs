@@ -687,7 +687,8 @@ impl DynamicCostBase {
             let mut matched = true;
             let mut next_pred = *pred;
             // the vias plus the from/to edge
-            let mut ids = [GraphId::INVALID; baldr::complex_restriction::K_MAX_VIAS_PER_RESTRICTION + 1];
+            let mut ids =
+                [GraphId::INVALID; baldr::complex_restriction::K_MAX_VIAS_PER_RESTRICTION + 1];
             let mut n = 0;
             for via in cr.vias() {
                 if via.value != next_pred.edgeid().value {

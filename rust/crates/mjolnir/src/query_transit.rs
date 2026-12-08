@@ -55,7 +55,10 @@ fn tile_file(id: GraphId, transit_dir: &Path) -> Result<PathBuf> {
 /// The `.pbf` chunks matching `file` in its directory, as the C++ directory walk (sorted).
 fn matching_files(file: &Path) -> Result<Vec<PathBuf>> {
     let s = file.to_string_lossy().to_string();
-    let directory = s.rfind(['/', '\\']).map_or(s.as_str(), |p| &s[..p]).to_string();
+    let directory = s
+        .rfind(['/', '\\'])
+        .map_or(s.as_str(), |p| &s[..p])
+        .to_string();
     let mut files = Vec::new();
     walk_files(Path::new(&directory), &mut files)?;
     files.sort();
@@ -63,7 +66,9 @@ fn matching_files(file: &Path) -> Result<Vec<PathBuf>> {
         .into_iter()
         .filter(|p| {
             let fname = p.to_string_lossy().to_string();
-            let ext = p.extension().map_or_else(String::new, |e| format!(".{}", e.to_string_lossy()));
+            let ext = p
+                .extension()
+                .map_or_else(String::new, |e| format!(".{}", e.to_string_lossy()));
             let file_name = &fname[..fname.len() - ext.len()];
             (ext == ".pbf" && fname == s) || (file_name.ends_with(".pbf") && file_name == s)
         })
@@ -71,7 +76,15 @@ fn matching_files(file: &Path) -> Result<Vec<PathBuf>> {
 }
 
 fn dow_names(days: &[bool]) -> String {
-    const NAMES: [&str; 7] = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+    const NAMES: [&str; 7] = [
+        "Sunday",
+        "Monday",
+        "Tuesday",
+        "Wednesday",
+        "Thursday",
+        "Friday",
+        "Saturday",
+    ];
     let mut dow = String::new();
     for (i, &d) in days.iter().enumerate() {
         if d && i < NAMES.len() {
@@ -195,7 +208,17 @@ fn log_schedule(
             let file_name = tile_file(tile, transit_dir)?;
             let next = read_pbf(&file_name)?;
             let t = origin_time.clone();
-            log_schedule(log, transit_dir, originid, destid, tripid, &t, &next, &file_name, local_level)?;
+            log_schedule(
+                log,
+                transit_dir,
+                originid,
+                destid,
+                tripid,
+                &t,
+                &next,
+                &file_name,
+                local_level,
+            )?;
         }
     }
     Ok(())
@@ -232,7 +255,11 @@ pub fn query_transit(transit_dir: Option<&str>, o: &QueryTransitOptions) -> Resu
         log_departures(&mut log, &transit, originid, &file_name)?;
         log.info("Routes:".into());
         for (i, r) in transit.routes.iter().enumerate() {
-            log.info(format!("Route idx = {i}: {},{}", r.name(), r.route_long_name()));
+            log.info(format!(
+                "Route idx = {i}: {},{}",
+                r.name(),
+                r.route_long_name()
+            ));
         }
     } else {
         let mut destid = GraphId::default();

@@ -7,10 +7,8 @@ use tracing::{info, warn};
 
 use crate::header;
 use crate::integrity;
-use crate::{
-    GraphId, SourceInfo, SourceKind, StoreError, TileBytes, TileKey, TileSource,
-};
 use crate::tar::reader::{LoadedTiles, TarArchive};
+use crate::{GraphId, SourceInfo, SourceKind, StoreError, TileBytes, TileKey, TileSource};
 
 struct Extract {
     archive: TarArchive,

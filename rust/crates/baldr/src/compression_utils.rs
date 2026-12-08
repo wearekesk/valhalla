@@ -6,7 +6,7 @@
 //! C++ callback throwing. Inflate accepts gzip and zlib framing (`MAX_WBITS + 32`). Compressed
 //! bytes are valid gzip/zlib streams but not byte-identical to zlib's output.
 
-use miniz_oxide::inflate::stream::{inflate as mz_inflate, InflateState};
+use miniz_oxide::inflate::stream::{InflateState, inflate as mz_inflate};
 use miniz_oxide::{DataFormat, MZError, MZFlush, MZStatus};
 
 /// Error raised by a source/sink callback.

@@ -59,7 +59,10 @@ pub enum TileKey {
 #[non_exhaustive]
 pub enum StoreError {
     #[error("{path}: {source}")]
-    Io { path: String, source: std::io::Error },
+    Io {
+        path: String,
+        source: std::io::Error,
+    },
     #[error("Couldn't read from {url} with HTTP status {code}")]
     Http { code: u16, url: String },
     /// The bytes are not a valid tile (bad gzip, wrong length, `end_offset` mismatch...).
@@ -78,10 +81,14 @@ pub enum StoreError {
 impl Clone for StoreError {
     fn clone(&self) -> Self {
         match self {
-            Self::Io { path, source } => {
-                Self::Io { path: path.clone(), source: std::io::Error::new(source.kind(), source.to_string()) }
-            }
-            Self::Http { code, url } => Self::Http { code: *code, url: url.clone() },
+            Self::Io { path, source } => Self::Io {
+                path: path.clone(),
+                source: std::io::Error::new(source.kind(), source.to_string()),
+            },
+            Self::Http { code, url } => Self::Http {
+                code: *code,
+                url: url.clone(),
+            },
             Self::Integrity(s) => Self::Integrity(s.clone()),
             Self::TilesetChanged => Self::TilesetChanged,
             Self::Config(s) => Self::Config(s.clone()),
@@ -98,7 +105,10 @@ impl StoreError {
     }
 
     pub(crate) fn io(path: impl Into<String>, source: std::io::Error) -> Self {
-        Self::Io { path: path.into(), source }
+        Self::Io {
+            path: path.into(),
+            source,
+        }
     }
 }
 
@@ -173,7 +183,8 @@ pub(crate) fn valid_graph_id(id: GraphId) -> bool {
 
 /// `GraphTile::FileSuffix(id.Tile_Base(), suffix)` as a [`StoreError`] result.
 pub(crate) fn file_suffix(id: GraphId, suffix: &str) -> Result<String, StoreError> {
-    GraphTile::file_suffix(id.tile_base(), suffix, None).map_err(|e| StoreError::Config(e.to_string()))
+    GraphTile::file_suffix(id.tile_base(), suffix, None)
+        .map_err(|e| StoreError::Config(e.to_string()))
 }
 
 /// Tiles stored as individual files under `mjolnir.tile_dir`: `2/000/756/425.gph`, with a
@@ -223,7 +234,9 @@ impl TileSource for DirSource {
                 if !valid_graph_id(id) {
                     return Ok(None);
                 }
-                if let Some(raw) = Self::read(&self.root.join(file_suffix(id, SUFFIX_NON_COMPRESSED)?))? {
+                if let Some(raw) =
+                    Self::read(&self.root.join(file_suffix(id, SUFFIX_NON_COMPRESSED)?))?
+                {
                     return Ok(Some(baldr::graph_tile::aligned_copy(&raw)));
                 }
                 match Self::read(&self.root.join(file_suffix(id, SUFFIX_COMPRESSED)?))? {
@@ -236,9 +249,9 @@ impl TileSource for DirSource {
                 let path = self.root.join(name.trim_start_matches('/'));
                 Ok(Self::read(&path)?.map(TileBytes::from))
             }
-            TileKey::Traffic(_) => {
-                Err(StoreError::Unsupported(format!("{key:?} is not served from a tile directory")))
-            }
+            TileKey::Traffic(_) => Err(StoreError::Unsupported(format!(
+                "{key:?} is not served from a tile directory"
+            ))),
         }
     }
 
@@ -277,6 +290,11 @@ impl TileSource for DirSource {
     }
 
     fn describe(&self) -> SourceInfo {
-        SourceInfo { kind: SourceKind::Dir, location: self.root.display().to_string(), tile_count: None, tileset_id: None }
+        SourceInfo {
+            kind: SourceKind::Dir,
+            location: self.root.display().to_string(),
+            tile_count: None,
+            tileset_id: None,
+        }
     }
 }

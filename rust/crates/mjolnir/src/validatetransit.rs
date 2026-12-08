@@ -8,7 +8,9 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
-use baldr::datetime::{day_of_week_mask, days_from_pivot_date, get_formatted_date, seconds_from_midnight};
+use baldr::datetime::{
+    day_of_week_mask, days_from_pivot_date, get_formatted_date, seconds_from_midnight,
+};
 use baldr::graphconstants::{NodeType, Use};
 use baldr::transit::{K_FIXED_SCHEDULE, K_FREQUENCY_SCHEDULE};
 use baldr::{GraphId, GraphTile, TileHierarchy, TransitDeparture};
@@ -71,11 +73,15 @@ pub fn parse_test_file(filename: &Path) -> Vec<OneStopTest> {
 pub fn parse_log_file(filename: &Path) -> Vec<String> {
     let mut out = Vec::new();
     let Ok(content) = std::fs::read(filename) else {
-        out.push(format!("One stop test file: {} not found", filename.display()));
+        out.push(format!(
+            "One stop test file: {} not found",
+            filename.display()
+        ));
         return out;
     };
     let content = String::from_utf8_lossy(&content);
-    let (mut type_, mut origin, mut dest, mut route_s) = (String::new(), String::new(), String::new(), String::new());
+    let (mut type_, mut origin, mut dest, mut route_s) =
+        (String::new(), String::new(), String::new(), String::new());
     let mut route = false;
     for line in content.split_terminator('\n') {
         for (field_num, tok) in tokens(line, ' ').enumerate() {
@@ -88,7 +94,11 @@ pub fn parse_log_file(filename: &Path) -> Vec<String> {
                         // find_last_of("::") finds the last ':'
                         if let Some(found) = o_s.rfind(':') {
                             // substr(0, found - 1): npos (the whole string) when found is 0
-                            transit = if found == 0 { o_s.clone() } else { o_s[..found - 1].to_string() };
+                            transit = if found == 0 {
+                                o_s.clone()
+                            } else {
+                                o_s[..found - 1].to_string()
+                            };
                             value = o_s[found + 1..].to_string();
                         }
                         if transit == "transit_route_stopid" {
@@ -170,7 +180,10 @@ pub fn get_next_departure(
         let valid = schedules
             .get(d.schedule_index() as usize)
             .is_some_and(|s| s.is_valid(day, dow, date_before_tile));
-        if (wheelchair && !d.wheelchair_accessible()) || (bicycle && !d.bicycle_accessible()) || !valid {
+        if (wheelchair && !d.wheelchair_accessible())
+            || (bicycle && !d.bicycle_accessible())
+            || !valid
+        {
             continue;
         }
         if d.departure_type() == K_FIXED_SCHEDULE {
@@ -216,7 +229,8 @@ impl TileCache {
         if let Some(t) = self.tiles.get(&base) {
             return Ok(t.clone());
         }
-        let t = read_tile(&self.dir, base)?.ok_or_else(|| MjolnirError::Runtime(format!("Missing tile {base}")))?;
+        let t = read_tile(&self.dir, base)?
+            .ok_or_else(|| MjolnirError::Runtime(format!("Missing tile {base}")))?;
         self.tiles.insert(base, t.clone());
         Ok(t)
     }
@@ -231,7 +245,9 @@ fn station_name_of(tile: &GraphTile, node_idx: usize) -> Result<String> {
             let stop = tile
                 .transit_stops()
                 .get(end.stop_index() as usize)
-                .ok_or_else(|| MjolnirError::Runtime("GraphTile Transit Stop index out of bounds".into()))?;
+                .ok_or_else(|| {
+                    MjolnirError::Runtime("GraphTile Transit Stop index out of bounds".into())
+                })?;
             return Ok(tile.get_name(stop.one_stop_offset())?);
         }
     }
@@ -261,11 +277,18 @@ fn walk_transit_lines(
 
     while j < n_info.edge_count() && time_added <= 14400 {
         let de = *tile.directededge((n_info.edge_index() + j) as usize)?;
-        let edgeid = GraphId::new(current_node.tileid(), current_node.level(), n_info.edge_index() + j);
+        let edgeid = GraphId::new(
+            current_node.tileid(),
+            current_node.level(),
+            n_info.edge_index() + j,
+        );
         if de.is_transit_line() {
-            let departure = get_next_departure(&tile, de.lineid(), localtime, day, dow, false, false, false);
+            let departure =
+                get_next_departure(&tile, de.lineid(), localtime, day, dow, false, false, false);
             let visited = departure.is_some_and(|d| {
-                visited_map.get(&edgeid).is_some_and(|v| v.contains(&d.departure_time()))
+                visited_map
+                    .get(&edgeid)
+                    .is_some_and(|v| v.contains(&d.departure_time()))
             });
             if let Some(departure) = departure
                 && !visited
@@ -274,9 +297,16 @@ fn walk_transit_lines(
                 let route = tile
                     .transit_routes()
                     .get(departure.routeindex() as usize)
-                    .ok_or_else(|| MjolnirError::Runtime("GraphTile GetTransitRoute index out of bounds".into()))?;
+                    .ok_or_else(|| {
+                        MjolnirError::Runtime(
+                            "GraphTile GetTransitRoute index out of bounds".into(),
+                        )
+                    })?;
                 if tile.get_name(route.one_stop_offset())? == route_name {
-                    visited_map.entry(edgeid).or_default().push(departure.departure_time());
+                    visited_map
+                        .entry(edgeid)
+                        .or_default()
+                        .push(departure.departure_time());
                     current_node = de.endnode();
                     if tripid == 0 {
                         tripid = departure.tripid();
@@ -310,7 +340,11 @@ fn walk_transit_lines(
 
 /// `ValidateTransit::Validate`: true when every test passed. `tiles` are level 2 ids of the
 /// transit tiles; when empty they are discovered in `mjolnir.transit_dir`.
-pub fn validate(pt: &Config, tiles: &BTreeSet<GraphId>, onestoptests: &[OneStopTest]) -> Result<bool> {
+pub fn validate(
+    pt: &Config,
+    tiles: &BTreeSet<GraphId>,
+    onestoptests: &[OneStopTest],
+) -> Result<bool> {
     tracing::info!("Validating transit network.");
     let mut tile_dir = PathBuf::from(pt.get_or("mjolnir.tile_dir", String::new()));
     let all_tiles: BTreeSet<GraphId> = if tiles.is_empty() {
@@ -320,7 +354,8 @@ pub fn validate(pt: &Config, tiles: &BTreeSet<GraphId>, onestoptests: &[OneStopT
             return Ok(false);
         };
         let mut found = BTreeSet::new();
-        let transit_dir = Path::new(&transit_config).join(TileHierarchy::get_transit_level().level.to_string());
+        let transit_dir =
+            Path::new(&transit_config).join(TileHierarchy::get_transit_level().level.to_string());
         if transit_dir.is_dir() {
             let mut files = Vec::new();
             walk_files(&transit_dir, &mut files)?;
@@ -346,7 +381,10 @@ pub fn validate(pt: &Config, tiles: &BTreeSet<GraphId>, onestoptests: &[OneStopT
     }
     tracing::info!("Validating {} transit tiles...", all_tiles.len());
 
-    let mut cache = TileCache { dir: tile_dir, tiles: HashMap::new() };
+    let mut cache = TileCache {
+        dir: tile_dir,
+        tiles: HashMap::new(),
+    };
     let mut passed_tests: HashMap<String, Vec<String>> = HashMap::new();
     let mut failed_tests: Vec<(String, String)> = Vec::new();
     for tile_id in &all_tiles {
@@ -363,14 +401,33 @@ pub fn validate(pt: &Config, tiles: &BTreeSet<GraphId>, onestoptests: &[OneStopT
             let hi = onestoptests.partition_point(|t| t.origin <= station_name);
             for t in &onestoptests[lo..hi] {
                 let key = format!("{} @ {} {}", t.destination, t.date_time, t.route_id);
-                if passed_tests.get(&t.origin).is_some_and(|v| v.contains(&key)) {
+                if passed_tests
+                    .get(&t.origin)
+                    .is_some_and(|v| v.contains(&key))
+                {
                     continue;
                 }
-                let current = GraphId::new(transit_tile.id().tileid(), transit_tile.id().level(), i as u32);
+                let current = GraphId::new(
+                    transit_tile.id().tileid(),
+                    transit_tile.id().level(),
+                    i as u32,
+                );
                 let mut visited_map = HashMap::new();
-                if !walk_transit_lines(current, &mut cache, &mut visited_map, &t.date_time, &t.destination, &t.route_id)?
-                    && !walk_transit_lines(current, &mut cache, &mut visited_map, &t.date_time, &t.destination, &t.route_id)?
-                {
+                if !walk_transit_lines(
+                    current,
+                    &mut cache,
+                    &mut visited_map,
+                    &t.date_time,
+                    &t.destination,
+                    &t.route_id,
+                )? && !walk_transit_lines(
+                    current,
+                    &mut cache,
+                    &mut visited_map,
+                    &t.date_time,
+                    &t.destination,
+                    &t.route_id,
+                )? {
                     failed_tests.push((t.origin.clone(), key));
                     continue;
                 }

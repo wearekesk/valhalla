@@ -10,13 +10,14 @@ use tracing::{info, warn};
 use crate::failures::FailedDownloads;
 use crate::http::client::{HttpClient, HttpConfig, HttpRequest, parse_content_range};
 use crate::integrity;
-use crate::{
-    AsyncTileSource, BoxFuture, GraphId, SourceInfo, SourceKind, StoreError, TileBytes, TileKey, file_suffix,
-};
-use baldr::graph_tile::{SUFFIX_COMPRESSED, SUFFIX_NON_COMPRESSED};
 use crate::remote_tar::{self, RangeBody, RangeFetcher, RemoteIndex};
 use crate::tilepath::{TILE_PATH_PATTERN, hgt_file_name, make_single_point_url};
 use crate::tileset::{IdTxt, TilesetGuard};
+use crate::{
+    AsyncTileSource, BoxFuture, GraphId, SourceInfo, SourceKind, StoreError, TileBytes, TileKey,
+    file_suffix,
+};
+use baldr::graph_tile::{SUFFIX_COMPRESSED, SUFFIX_NON_COMPRESSED};
 
 /// Range access to a tar served over HTTP.
 pub struct HttpRangeFetcher {

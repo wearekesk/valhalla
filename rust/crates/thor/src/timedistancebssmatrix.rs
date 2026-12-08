@@ -258,7 +258,10 @@ impl TimeDistanceBSSMatrix {
                     continue;
                 };
                 let shadowed_opp_edge_id = t.opposing_edge_id(directededge).map_err(std_error)?;
-                opp_edge = Some(t.directededge(shadowed_opp_edge_id.id() as usize).map_err(std_error)?);
+                opp_edge = Some(
+                    t.directededge(shadowed_opp_edge_id.id() as usize)
+                        .map_err(std_error)?,
+                );
             }
 
             let mut restriction_idx = K_INVALID_RESTRICTION;

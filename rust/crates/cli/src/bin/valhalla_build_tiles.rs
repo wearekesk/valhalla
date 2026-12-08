@@ -69,7 +69,10 @@ fn main() -> ExitCode {
         eprintln!("Starting build stage is after ending build stage in pipeline, see above");
         return ExitCode::FAILURE;
     }
-    if args.input_files.is_empty() && start <= BuildStage::ParseNodes && end >= BuildStage::ParseWays {
+    if args.input_files.is_empty()
+        && start <= BuildStage::ParseNodes
+        && end >= BuildStage::ParseWays
+    {
         eprintln!("Input file is required\n\n{help}\n\n");
         return ExitCode::FAILURE;
     }

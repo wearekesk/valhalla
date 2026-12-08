@@ -44,11 +44,7 @@ fn try_fields(
         u32::from(res.end_hrs()),
         u32::from(res.end_mins()),
     ];
-    assert_eq!(
-        u32::from(res.type_()),
-        dt_type,
-        "Time domain: {condition}"
-    );
+    assert_eq!(u32::from(res.type_()), dt_type, "Time domain: {condition}");
     assert_eq!(u32::from(res.dow()), dow, "Time domain: {condition}");
     assert_eq!(got_begin, begin, "Time domain: {condition}");
     assert_eq!(got_end, end, "Time domain: {condition}");

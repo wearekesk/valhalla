@@ -8,8 +8,8 @@ use std::sync::Arc;
 use object_store::path::Path as ObjPath;
 use object_store::{ObjectStore, ObjectStoreExt, PutPayload, WriteMultipart};
 
-use crate::{StoreError, TileSource};
 use crate::tar::TarSource;
+use crate::{StoreError, TileSource};
 
 /// Multipart chunk size (S3 requires >= 5 MiB for all parts but the last).
 pub const CHUNK_SIZE: usize = 16 << 20;

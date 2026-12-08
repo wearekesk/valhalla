@@ -53,7 +53,10 @@ fn config() -> Config {
         .unwrap();
     pt.put(
         "mjolnir.admin",
-        &format!("{}test/data/language_admin.sqlite", test_utils::source_dir()),
+        &format!(
+            "{}test/data/language_admin.sqlite",
+            test_utils::source_dir()
+        ),
     )
     .unwrap();
     pt
@@ -102,7 +105,9 @@ fn build(ways: &Ways, nodes: &Nodes, topleft: (f64, f64)) -> Built {
 }
 
 fn end_tile(reader: &GraphReader, edge: &TileEdge) -> GraphTilePtr {
-    reader.get_graph_tile(edge.endnode()).expect("end node tile")
+    reader
+        .get_graph_tile(edge.endnode())
+        .expect("end node tile")
 }
 
 /// The language, pronunciation and alphabet of the linguistic record at `index`.
@@ -245,7 +250,9 @@ fn check_signs(
 ) {
     let tile = end_tile(reader, tile_of);
     let mut linguistics = LinguisticMap::new();
-    let signs = tile.get_signs(idx, &mut linguistics, signs_on_node).unwrap();
+    let signs = tile
+        .get_signs(idx, &mut linguistics, signs_on_node)
+        .unwrap();
     assert_eq!(signs.len(), signs_size);
     assert_eq!(linguistics.len(), linguistics_size);
     for sign_index in 0..signs.len() {
@@ -255,7 +262,10 @@ fn check_signs(
             "no linguistic record at {sign_index}"
         );
         if let Some(e) = expected.iter().find(|e| e.index == sign_index) {
-            assert_eq!(signs[sign_index as usize].text(), e.text.expect("sign text"));
+            assert_eq!(
+                signs[sign_index as usize].text(),
+                e.text.expect("sign text")
+            );
             expect_linguistic(
                 &linguistics,
                 sign_index,
@@ -295,7 +305,9 @@ fn lr_ways(key: &str, tag: &str) -> Ways {
 
 #[test]
 fn phonemes_with_langs_test_names() {
-    let _lock = WORKDIR_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let _lock = WORKDIR_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     for (tag, alphabet) in PARAMS {
         create_workdir();
         let b = build(&lr_ways("name", tag), &Nodes::new(), BRUSSELS);
@@ -351,7 +363,9 @@ fn check_lr_three_names(b: &Built, alphabet: PronunciationAlphabet, skip: fn(u8,
 
 #[test]
 fn phonemes_with_langs_test_alts() {
-    let _lock = WORKDIR_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let _lock = WORKDIR_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     for (tag, alphabet) in PARAMS {
         create_workdir();
         let b = build(&lr_ways("alt_name", tag), &Nodes::new(), BRUSSELS);
@@ -361,7 +375,9 @@ fn phonemes_with_langs_test_alts() {
 
 #[test]
 fn phonemes_with_langs_test_official() {
-    let _lock = WORKDIR_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let _lock = WORKDIR_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     for (tag, alphabet) in PARAMS {
         create_workdir();
         let b = build(&lr_ways("official_name", tag), &Nodes::new(), BRUSSELS);
@@ -371,7 +387,9 @@ fn phonemes_with_langs_test_official() {
 
 #[test]
 fn phonemes_with_langs_test_tunnel() {
-    let _lock = WORKDIR_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let _lock = WORKDIR_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     for (tag, alphabet) in PARAMS {
         create_workdir();
         let b = build(&lr_ways("tunnel:name", tag), &Nodes::new(), BRUSSELS);
@@ -381,7 +399,9 @@ fn phonemes_with_langs_test_tunnel() {
 
 #[test]
 fn phonemes_with_langs_test_names_fb() {
-    let _lock = WORKDIR_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let _lock = WORKDIR_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     for (tag, alphabet) in PARAMS {
         create_workdir();
         let ways = gurka::ways! {
@@ -423,7 +443,9 @@ fn phonemes_with_langs_test_names_fb() {
 
 #[test]
 fn phonemes_with_langs_test_ref_lr() {
-    let _lock = WORKDIR_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let _lock = WORKDIR_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     for (tag, alphabet) in PARAMS {
         create_workdir();
         let ways = gurka::ways! {
@@ -497,7 +519,9 @@ fn single_dutch_sign(key: &str, highway: &str, text: &'static str, pronunciation
 
 #[test]
 fn phonemes_with_langs_test_destinations() {
-    let _lock = WORKDIR_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let _lock = WORKDIR_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     single_dutch_sign(
         "destination",
         "trunk",
@@ -508,7 +532,9 @@ fn phonemes_with_langs_test_destinations() {
 
 #[test]
 fn phonemes_with_langs_test_destination_street() {
-    let _lock = WORKDIR_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let _lock = WORKDIR_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     single_dutch_sign(
         "destination:street",
         "trunk",
@@ -519,7 +545,9 @@ fn phonemes_with_langs_test_destination_street() {
 
 #[test]
 fn phonemes_with_langs_test_destination_street_to() {
-    let _lock = WORKDIR_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let _lock = WORKDIR_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     single_dutch_sign(
         "destination:street:to",
         "trunk",
@@ -589,13 +617,17 @@ fn destinations_fb(with_optional_tag: bool) {
 
 #[test]
 fn phonemes_with_langs_test_destinations_fb() {
-    let _lock = WORKDIR_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let _lock = WORKDIR_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     destinations_fb(true);
 }
 
 #[test]
 fn phonemes_with_langs_test_destinations_multi_langs() {
-    let _lock = WORKDIR_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let _lock = WORKDIR_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     for (tag, alphabet) in PARAMS {
         create_workdir();
         let ways = gurka::ways! {
@@ -649,13 +681,17 @@ fn phonemes_with_langs_test_destinations_multi_langs() {
 
 #[test]
 fn phonemes_with_langs_test_destinations_fb_no_optional_tag() {
-    let _lock = WORKDIR_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let _lock = WORKDIR_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     destinations_fb(false);
 }
 
 #[test]
 fn phonemes_with_langs_test_destination_ref() {
-    let _lock = WORKDIR_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let _lock = WORKDIR_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     single_dutch_sign(
         "destination:ref",
         "trunk",
@@ -666,7 +702,9 @@ fn phonemes_with_langs_test_destination_ref() {
 
 #[test]
 fn phonemes_with_langs_test_destination_ref_to() {
-    let _lock = WORKDIR_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let _lock = WORKDIR_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     single_dutch_sign(
         "destination:ref:to",
         "trunk",
@@ -677,7 +715,9 @@ fn phonemes_with_langs_test_destination_ref_to() {
 
 #[test]
 fn phonemes_with_langs_test_destination_junction_ref() {
-    let _lock = WORKDIR_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let _lock = WORKDIR_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     single_dutch_sign(
         "junction:ref",
         "trunk_link",
@@ -688,7 +728,9 @@ fn phonemes_with_langs_test_destination_junction_ref() {
 
 #[test]
 fn phonemes_with_langs_test_node_ref() {
-    let _lock = WORKDIR_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let _lock = WORKDIR_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     for (tag, alphabet) in PARAMS {
         create_workdir();
         let ways = gurka::ways! { "BC" => {"highway" => "trunk_link", "osm_id" => "101"} };
@@ -722,7 +764,9 @@ fn phonemes_with_langs_test_node_ref() {
 
 #[test]
 fn phonemes_with_langs_test_node_name() {
-    let _lock = WORKDIR_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let _lock = WORKDIR_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     for (tag, alphabet) in PARAMS {
         create_workdir();
         let ways = gurka::ways! { "BC" => {"highway" => "trunk", "osm_id" => "101"} };
@@ -761,7 +805,9 @@ fn phonemes_with_langs_test_node_name() {
 
 #[test]
 fn phonemes_with_langs_test_names_part2() {
-    let _lock = WORKDIR_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let _lock = WORKDIR_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     for (tag, alphabet) in PARAMS {
         create_workdir();
         let ways = gurka::ways! {
@@ -789,7 +835,9 @@ fn phonemes_with_langs_test_names_part2() {
 
 #[test]
 fn phonemes_with_langs_test_old_data_destination() {
-    let _lock = WORKDIR_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let _lock = WORKDIR_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     for (tag, _) in PARAMS {
         create_workdir();
         let ways = gurka::ways! {
@@ -811,8 +859,20 @@ fn phonemes_with_langs_test_old_data_destination() {
             2,
             2,
             &[
-                exp_text(0, "destination in ja", "ja", "", PronunciationAlphabet::None),
-                exp_text(1, "destination in en", "en", "", PronunciationAlphabet::None),
+                exp_text(
+                    0,
+                    "destination in ja",
+                    "ja",
+                    "",
+                    PronunciationAlphabet::None,
+                ),
+                exp_text(
+                    1,
+                    "destination in en",
+                    "en",
+                    "",
+                    PronunciationAlphabet::None,
+                ),
             ],
         );
     }
@@ -820,7 +880,9 @@ fn phonemes_with_langs_test_old_data_destination() {
 
 #[test]
 fn phonemes_with_langs_test_forward_destination() {
-    let _lock = WORKDIR_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let _lock = WORKDIR_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     for _ in PARAMS {
         create_workdir();
         let ways = gurka::ways! {
@@ -846,21 +908,15 @@ fn phonemes_with_langs_test_forward_destination() {
             ],
         );
         // signs are only in the forward direction
-        check_signs(
-            &b.reader,
-            &b.cb_edge,
-            b.cb_edge_id.id(),
-            false,
-            0,
-            0,
-            &[],
-        );
+        check_signs(&b.reader, &b.cb_edge, b.cb_edge_id.id(), false, 0, 0, &[]);
     }
 }
 
 #[test]
 fn phonemes_with_langs_test_junction() {
-    let _lock = WORKDIR_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let _lock = WORKDIR_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     for (tag, alphabet) in PARAMS {
         create_workdir();
         let ways = gurka::ways! {
@@ -889,21 +945,15 @@ fn phonemes_with_langs_test_junction() {
             ],
         );
         // signs are only in the forward direction due to trunk_link and oneway
-        check_signs(
-            &b.reader,
-            &b.cb_edge,
-            b.cb_edge_id.id(),
-            false,
-            0,
-            0,
-            &[],
-        );
+        check_signs(&b.reader, &b.cb_edge, b.cb_edge_id.id(), false, 0, 0, &[]);
     }
 }
 
 #[test]
 fn phonemes_with_langs_test_multi_phonemes() {
-    let _lock = WORKDIR_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let _lock = WORKDIR_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     for (tag, alphabet) in PARAMS {
         create_workdir();
         let ways = gurka::ways! {
@@ -955,7 +1005,9 @@ fn phonemes_with_langs_test_multi_phonemes() {
 
 #[test]
 fn phonemes_with_langs_test_multi_phonemes2() {
-    let _lock = WORKDIR_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let _lock = WORKDIR_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     for (tag, alphabet) in PARAMS {
         create_workdir();
         let ways = gurka::ways! {

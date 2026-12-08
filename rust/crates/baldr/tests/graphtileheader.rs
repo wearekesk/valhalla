@@ -2,8 +2,8 @@
 
 use baldr::graph_tile_header::{K_BIN_COUNT, K_MAX_QUALITY_MEASURE, VALHALLA_VERSION};
 use baldr::{
-    GraphId, GraphTileHeader, K_MAX_DENSITY, K_MAX_TRANSFERS, K_MAX_TRANSIT_DEPARTURES, K_MAX_TRANSIT_ROUTES,
-    K_MAX_TRANSIT_SCHEDULES, K_MAX_TRANSIT_STOPS,
+    GraphId, GraphTileHeader, K_MAX_DENSITY, K_MAX_TRANSFERS, K_MAX_TRANSIT_DEPARTURES,
+    K_MAX_TRANSIT_ROUTES, K_MAX_TRANSIT_SCHEDULES, K_MAX_TRANSIT_STOPS,
 };
 use midgard::PointLL;
 
@@ -67,18 +67,33 @@ fn graphtile_header_test_write_read() {
 
     hdr.set_departurecount(555).unwrap();
     assert_eq!(hdr.departurecount(), 555);
-    assert!(hdr.set_departurecount(K_MAX_TRANSIT_DEPARTURES + 1).is_err());
+    assert!(
+        hdr.set_departurecount(K_MAX_TRANSIT_DEPARTURES + 1)
+            .is_err()
+    );
     hdr.set_stopcount(555).unwrap();
     assert_eq!(hdr.stopcount(), 555);
     assert!(hdr.set_stopcount(K_MAX_TRANSIT_STOPS + 1).is_err());
     hdr.set_routecount(555).unwrap();
-    assert_eq!(hdr.routecount(), 555, "Header transit route count test failed");
+    assert_eq!(
+        hdr.routecount(),
+        555,
+        "Header transit route count test failed"
+    );
     assert!(hdr.set_routecount(K_MAX_TRANSIT_ROUTES + 1).is_err());
     hdr.set_schedulecount(555).unwrap();
-    assert_eq!(hdr.schedulecount(), 555, "Header transit schedule count test failed");
+    assert_eq!(
+        hdr.schedulecount(),
+        555,
+        "Header transit schedule count test failed"
+    );
     assert!(hdr.set_schedulecount(K_MAX_TRANSIT_SCHEDULES + 1).is_err());
     hdr.set_transfercount(555).unwrap();
-    assert_eq!(hdr.transfercount(), 555, "Header transit transfer count test failed");
+    assert_eq!(
+        hdr.transfercount(),
+        555,
+        "Header transit transfer count test failed"
+    );
     assert!(hdr.set_transfercount(K_MAX_TRANSFERS + 1).is_err());
 
     hdr.set_complex_restriction_forward_offset(55511);
@@ -93,7 +108,11 @@ fn graphtile_header_test_write_read() {
     let mut offsets = [0u32; K_BIN_COUNT];
     offsets[10] = 66666;
     hdr.set_edge_bin_offsets(&offsets);
-    assert_eq!(hdr.bin_offset(10).unwrap().1, 66666, "Header edge bin offset test failed");
+    assert_eq!(
+        hdr.bin_offset(10).unwrap().1,
+        66666,
+        "Header edge bin offset test failed"
+    );
     assert!(hdr.bin_offset(K_BIN_COUNT + 1).is_err());
 
     let checksum: u64 = 24_189_014;
@@ -113,8 +132,17 @@ fn graphtile_header_build_id_and_layout() {
     hdr.set_transitioncount(0x3F_FFFF);
     hdr.set_turnlane_count(7);
     let raw: [u8; 272] = bytemuck::cast(hdr);
-    assert_eq!(u32::from_le_bytes(raw[224..228].try_into().unwrap()), 0xAABB_CCDD);
-    assert_eq!(u32::from_le_bytes(raw[48..52].try_into().unwrap()), 0x3F_FFFF);
+    assert_eq!(
+        u32::from_le_bytes(raw[224..228].try_into().unwrap()),
+        0xAABB_CCDD
+    );
+    assert_eq!(
+        u32::from_le_bytes(raw[48..52].try_into().unwrap()),
+        0x3F_FFFF
+    );
     assert_eq!(u32::from_le_bytes(raw[52..56].try_into().unwrap()), 7);
-    assert_eq!(u64::from_le_bytes(raw[88..96].try_into().unwrap()), (0xbeef_u64 << 48) | 0x1234);
+    assert_eq!(
+        u64::from_le_bytes(raw[88..96].try_into().unwrap()),
+        (0xbeef_u64 << 48) | 0x1234
+    );
 }

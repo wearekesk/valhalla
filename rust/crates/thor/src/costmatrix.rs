@@ -738,7 +738,8 @@ impl CostMatrix {
                 return Ok(false);
             }
             if let Some(t) = &t2 {
-                t.directededge(opp_edge_id.id() as usize).map_err(std_error)?;
+                t.directededge(opp_edge_id.id() as usize)
+                    .map_err(std_error)?;
                 opp_edge = TileEdge::new(Arc::clone(t), opp_edge_id.id() as usize);
             }
         }

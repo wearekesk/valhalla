@@ -22,7 +22,10 @@ fn lock() -> MutexGuard<'static, ()> {
 }
 
 fn language_admin() -> String {
-    format!("{}test/data/language_admin.sqlite", test_utils::source_dir())
+    format!(
+        "{}test/data/language_admin.sqlite",
+        test_utils::source_dir()
+    )
 }
 
 fn motorway_ways() -> gurka::Ways {
@@ -307,15 +310,7 @@ fn standalone_admin_along_edge() {
     }
     let pbf_fname = format!("{workdir}/map.pbf");
     let input_files = vec![pbf_fname.clone()];
-    build_pbf(
-        &layout,
-        &ways,
-        &Nodes::new(),
-        &relations,
-        &pbf_fname,
-        false,
-    )
-    .unwrap();
+    build_pbf(&layout, &ways, &Nodes::new(), &relations, &pbf_fname, false).unwrap();
 
     // build the admin
     let tile_dir = format!("{workdir}/tiles");

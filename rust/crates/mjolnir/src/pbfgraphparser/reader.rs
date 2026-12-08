@@ -179,9 +179,8 @@ where
     M: Fn(Owned) -> Option<T> + Sync,
     F: FnMut(T) -> Result<()>,
 {
-    let mut reader = BlobReader::from_path(file).map_err(|e| {
-        MjolnirError::Runtime(format!("Failed to open PBF file {file}: {e}"))
-    })?;
+    let mut reader = BlobReader::from_path(file)
+        .map_err(|e| MjolnirError::Runtime(format!("Failed to open PBF file {file}: {e}")))?;
     loop {
         let mut blobs = Vec::with_capacity(BATCH_BLOBS);
         for _ in 0..BATCH_BLOBS {

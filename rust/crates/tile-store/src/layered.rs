@@ -9,11 +9,10 @@ use tracing::warn;
 
 use crate::cache::SingleFlight;
 use crate::integrity;
-use crate::{
-    GraphId, SourceInfo, SourceKind, StoreError, TileBytes, TileKey,
-    TileSource, file_suffix,
-};
 use crate::remote_tar::save_atomic;
+use crate::{
+    GraphId, SourceInfo, SourceKind, StoreError, TileBytes, TileKey, TileSource, file_suffix,
+};
 use baldr::graph_tile::SUFFIX_NON_COMPRESSED;
 
 #[derive(Debug, Clone)]

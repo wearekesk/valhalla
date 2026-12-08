@@ -8,8 +8,8 @@ use std::fmt::Write as _;
 use std::io::Write;
 use std::path::Path;
 
-use baldr::graphconstants::{K_AUTO_ACCESS, Use};
 use baldr::GraphId;
+use baldr::graphconstants::{K_AUTO_ACCESS, Use};
 use graph_reader::GraphReader;
 
 use crate::error::{MjolnirError, Result};
@@ -30,13 +30,18 @@ fn write_way_edges(ways_edges: &BTreeMap<u64, Vec<EdgeAndDirection>>, fname: &Pa
         }
         out.push('\n');
     }
-    let mut f = std::fs::File::create(fname).map_err(|e| MjolnirError::io(fname.display().to_string(), e))?;
-    f.write_all(out.as_bytes()).map_err(|e| MjolnirError::io(fname.display().to_string(), e))
+    let mut f = std::fs::File::create(fname)
+        .map_err(|e| MjolnirError::io(fname.display().to_string(), e))?;
+    f.write_all(out.as_bytes())
+        .map_err(|e| MjolnirError::io(fname.display().to_string(), e))
 }
 
 /// `collect_way_edges`: way id → auto-accessible, non-shortcut, non-transit edges. Writes the
 /// `way,fwd,edge,...` text file when `filename` is given.
-pub fn collect_way_edges(reader: &GraphReader, filename: Option<&Path>) -> Result<BTreeMap<u64, Vec<EdgeAndDirection>>> {
+pub fn collect_way_edges(
+    reader: &GraphReader,
+    filename: Option<&Path>,
+) -> Result<BTreeMap<u64, Vec<EdgeAndDirection>>> {
     let mut ways_edges: BTreeMap<u64, Vec<EdgeAndDirection>> = BTreeMap::new();
     for tile_id in reader.get_tile_set() {
         if !reader.does_tile_exist(tile_id) {
@@ -45,7 +50,9 @@ pub fn collect_way_edges(reader: &GraphReader, filename: Option<&Path>) -> Resul
         if reader.over_committed() {
             reader.trim();
         }
-        let Some(tile) = reader.get_graph_tile(tile_id) else { continue };
+        let Some(tile) = reader.get_graph_tile(tile_id) else {
+            continue;
+        };
         let mut edge_id = tile_id;
         for edge in tile.directed_edges() {
             let id = edge_id;
@@ -63,10 +70,10 @@ pub fn collect_way_edges(reader: &GraphReader, filename: Option<&Path>) -> Resul
                 continue;
             }
             let wayid = tile.edgeinfo(edge)?.wayid();
-            ways_edges
-                .entry(wayid)
-                .or_default()
-                .push(EdgeAndDirection { forward: edge.forward(), edgeid: id });
+            ways_edges.entry(wayid).or_default().push(EdgeAndDirection {
+                forward: edge.forward(),
+                edgeid: id,
+            });
         }
     }
     if let Some(f) = filename {
@@ -77,8 +84,8 @@ pub fn collect_way_edges(reader: &GraphReader, filename: Option<&Path>) -> Resul
 
 /// `valhalla_ways_to_edges`: writes `<tile_dir>/way_edges.txt` and returns the number of ways.
 pub fn ways_to_edges(config: &config::Config) -> Result<usize> {
-    let reader =
-        GraphReader::new(&config.get_child("mjolnir")?).map_err(|e| MjolnirError::Runtime(e.to_string()))?;
+    let reader = GraphReader::new(&config.get_child("mjolnir")?)
+        .map_err(|e| MjolnirError::Runtime(e.to_string()))?;
     let path = Path::new(&config.get::<String>("mjolnir.tile_dir")?).join("way_edges.txt");
     let ways = collect_way_edges(&reader, Some(&path))?;
     tracing::info!("Finished with {} ways.", ways.len());

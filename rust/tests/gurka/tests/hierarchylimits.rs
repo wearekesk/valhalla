@@ -78,7 +78,11 @@ fn stand_alone_warnings() {
     assert_eq!(warnings(&result).len(), 1);
 
     // double leg route, disallowed customization
-    let req = request(&map_no_mod, &["A", "B", "C"], r#""max_up_transitions": 1000"#);
+    let req = request(
+        &map_no_mod,
+        &["A", "B", "C"],
+        r#""max_up_transitions": 1000"#,
+    );
     let result = do_action(Action::Route, &map_no_mod, &req, None, None);
     assert_eq!(warnings(&result), vec![209]);
 

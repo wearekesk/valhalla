@@ -10,7 +10,11 @@ compile_error!("the Valhalla tile format is little-endian; big-endian targets ar
 #[inline]
 #[must_use]
 pub const fn mask(width: u32) -> u64 {
-    if width >= 64 { u64::MAX } else { (1u64 << width) - 1 }
+    if width >= 64 {
+        u64::MAX
+    } else {
+        (1u64 << width) - 1
+    }
 }
 
 #[inline]
@@ -66,7 +70,13 @@ pub fn field_layout(fields: &[FieldInfo]) -> Vec<(&'static str, usize, usize, u3
             word = f.word_offset;
             shift = 0;
         }
-        out.push((f.name, f.word_offset, (f.word_bits / 8) as usize, shift, f.width));
+        out.push((
+            f.name,
+            f.word_offset,
+            (f.word_bits / 8) as usize,
+            shift,
+            f.width,
+        ));
         shift += f.width;
     }
     out

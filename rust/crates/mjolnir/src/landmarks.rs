@@ -15,7 +15,10 @@ use std::sync::Arc;
 
 use baldr::landmark::{Landmark, LandmarkType, string_to_landmark_type};
 use baldr::{GraphId, TileHierarchy};
-use flatgeobuf::{ColumnType, FallibleStreamingIterator, FgbCrs, FgbReader, FgbWriter, FgbWriterOptions, GeometryType};
+use flatgeobuf::{
+    ColumnType, FallibleStreamingIterator, FgbCrs, FgbReader, FgbWriter, FgbWriterOptions,
+    GeometryType,
+};
 use geozero::{ColumnValue, PropertyProcessor, ToGeo};
 use graph_reader::GraphReader;
 use loki::pbf::{LocationExt, SearchFilterExt};
@@ -54,7 +57,12 @@ struct RowProps {
 }
 
 impl PropertyProcessor for RowProps {
-    fn property(&mut self, _idx: usize, name: &str, v: &ColumnValue) -> geozero::error::Result<bool> {
+    fn property(
+        &mut self,
+        _idx: usize,
+        name: &str,
+        v: &ColumnValue,
+    ) -> geozero::error::Result<bool> {
         let int = |v: &ColumnValue| match v {
             ColumnValue::Int(x) => i64::from(*x),
             ColumnValue::Long(x) => *x,
@@ -86,8 +94,12 @@ impl LandmarkDatabase {
             && !parent.as_os_str().is_empty()
             && !parent.exists()
         {
-            std::fs::create_dir_all(parent)
-                .map_err(|_| MjolnirError::Runtime(format!("Can't create parent directory {}", parent.display())))?;
+            std::fs::create_dir_all(parent).map_err(|_| {
+                MjolnirError::Runtime(format!(
+                    "Can't create parent directory {}",
+                    parent.display()
+                ))
+            })?;
         }
         if !path.exists() {
             if read_only {
@@ -96,10 +108,19 @@ impl LandmarkDatabase {
                 ));
             }
         } else if !read_only {
-            std::fs::remove_file(&path).map_err(|e| MjolnirError::io(path.display().to_string(), e))?;
-            tracing::info!("deleting existing landmark database {}, creating a new one", path.display());
+            std::fs::remove_file(&path)
+                .map_err(|e| MjolnirError::io(path.display().to_string(), e))?;
+            tracing::info!(
+                "deleting existing landmark database {}, creating a new one",
+                path.display()
+            );
         }
-        let mut db = Self { path, read_only, rows: Vec::new(), dirty: !read_only };
+        let mut db = Self {
+            path,
+            read_only,
+            rows: Vec::new(),
+            dirty: !read_only,
+        };
         if read_only {
             db.load()?;
         }
@@ -108,7 +129,8 @@ impl LandmarkDatabase {
 
     fn load(&mut self) -> Result<()> {
         let path = self.path.clone();
-        let file = File::open(&path).map_err(|e| MjolnirError::io(path.display().to_string(), e))?;
+        let file =
+            File::open(&path).map_err(|e| MjolnirError::io(path.display().to_string(), e))?;
         let reader = FgbReader::open(BufReader::new(file)).map_err(|e| fgb_err(&path, e))?;
         if reader.header().features_count() == 0 {
             return Ok(());
@@ -116,23 +138,33 @@ impl LandmarkDatabase {
         let mut iter = reader.select_all().map_err(|e| fgb_err(&path, e))?;
         while let Some(feature) = iter.next().map_err(|e| fgb_err(&path, e))? {
             let mut p = RowProps::default();
-            geozero::FeatureProperties::process_properties(feature, &mut p).map_err(|e| fgb_err(&path, e))?;
+            geozero::FeatureProperties::process_properties(feature, &mut p)
+                .map_err(|e| fgb_err(&path, e))?;
             let (lng, lat) = match feature.to_geo().map_err(|e| fgb_err(&path, e))? {
                 geo_types::Geometry::Point(pt) => (pt.x(), pt.y()),
                 _ => return Err(fgb_err(&path, "expected a point geometry")),
             };
             let type_ = LandmarkType::from_u8(p.type_ as u8)
                 .ok_or_else(|| fgb_err(&path, format!("invalid landmark type {}", p.type_)))?;
-            self.rows.push(Landmark::new(p.id, &p.name, type_, lng, lat));
+            self.rows
+                .push(Landmark::new(p.id, &p.name, type_, lng, lat));
         }
         self.rows.sort_by_key(|l| l.id);
         Ok(())
     }
 
     /// `insert_landmark`.
-    pub fn insert_landmark(&mut self, name: &str, type_: LandmarkType, lng: f64, lat: f64) -> Result<()> {
+    pub fn insert_landmark(
+        &mut self,
+        name: &str,
+        type_: LandmarkType,
+        lng: f64,
+        lat: f64,
+    ) -> Result<()> {
         if self.read_only {
-            return Err(MjolnirError::Runtime("Sqlite database connection is read-only".into()));
+            return Err(MjolnirError::Runtime(
+                "Sqlite database connection is read-only".into(),
+            ));
         }
         let id = self.rows.len() as i64 + 1;
         self.rows.push(Landmark::new(id, name, type_, lng, lat));
@@ -141,7 +173,13 @@ impl LandmarkDatabase {
     }
 
     /// `get_landmarks_by_bbox`: landmarks covered by the closed box, in id order.
-    pub fn get_landmarks_by_bbox(&self, minlng: f64, minlat: f64, maxlng: f64, maxlat: f64) -> Vec<Landmark> {
+    pub fn get_landmarks_by_bbox(
+        &self,
+        minlng: f64,
+        minlat: f64,
+        maxlng: f64,
+        maxlat: f64,
+    ) -> Vec<Landmark> {
         self.rows
             .iter()
             .filter(|l| l.lng >= minlng && l.lng <= maxlng && l.lat >= minlat && l.lat <= maxlat)
@@ -151,8 +189,13 @@ impl LandmarkDatabase {
 
     /// `get_landmarks_by_ids` (ids are truncated to `int` like the C++ query string).
     pub fn get_landmarks_by_ids(&self, pkeys: &[i64]) -> Vec<Landmark> {
-        let wanted: std::collections::BTreeSet<i64> = pkeys.iter().map(|&k| i64::from(k as i32)).collect();
-        self.rows.iter().filter(|l| wanted.contains(&l.id)).cloned().collect()
+        let wanted: std::collections::BTreeSet<i64> =
+            pkeys.iter().map(|&k| i64::from(k as i32)).collect();
+        self.rows
+            .iter()
+            .filter(|l| wanted.contains(&l.id))
+            .cloned()
+            .collect()
     }
 
     /// Writes the database file (done automatically on drop for a writable database).
@@ -164,7 +207,10 @@ impl LandmarkDatabase {
         let opts = FgbWriterOptions {
             write_index: true,
             detect_type: false,
-            crs: FgbCrs { code: 4326, ..Default::default() },
+            crs: FgbCrs {
+                code: 4326,
+                ..Default::default()
+            },
             ..Default::default()
         };
         let mut fgb = FgbWriter::create_with_options(LANDMARKS_LAYER, GeometryType::Point, opts)
@@ -174,26 +220,31 @@ impl LandmarkDatabase {
         fgb.add_column("type", ColumnType::Int, |_, _| {});
         for l in &self.rows {
             let mut err = None;
-            fgb.add_feature_geom(geo_types::Geometry::Point(geo_types::Point::new(l.lng, l.lat)), |w| {
-                for r in [
-                    w.property(0, "id", &ColumnValue::Long(l.id)),
-                    w.property(1, "name", &ColumnValue::String(&l.name)),
-                    w.property(2, "type", &ColumnValue::Int(i32::from(l.type_ as u8))),
-                ] {
-                    if let Err(e) = r {
-                        err = Some(e);
+            fgb.add_feature_geom(
+                geo_types::Geometry::Point(geo_types::Point::new(l.lng, l.lat)),
+                |w| {
+                    for r in [
+                        w.property(0, "id", &ColumnValue::Long(l.id)),
+                        w.property(1, "name", &ColumnValue::String(&l.name)),
+                        w.property(2, "type", &ColumnValue::Int(i32::from(l.type_ as u8))),
+                    ] {
+                        if let Err(e) = r {
+                            err = Some(e);
+                        }
                     }
-                }
-            })
+                },
+            )
             .map_err(|e| fgb_err(&path, e))?;
             if let Some(e) = err {
                 return Err(fgb_err(&path, e));
             }
         }
-        let file = File::create(&path).map_err(|e| MjolnirError::io(path.display().to_string(), e))?;
+        let file =
+            File::create(&path).map_err(|e| MjolnirError::io(path.display().to_string(), e))?;
         let mut out = BufWriter::new(file);
         fgb.write(&mut out).map_err(|e| fgb_err(&path, e))?;
-        std::io::Write::flush(&mut out).map_err(|e| MjolnirError::io(path.display().to_string(), e))?;
+        std::io::Write::flush(&mut out)
+            .map_err(|e| MjolnirError::io(path.display().to_string(), e))?;
         self.dirty = false;
         Ok(())
     }
@@ -234,8 +285,12 @@ pub fn build_landmark_from_pbf(pt: &config::Config, input_files: &[String]) -> R
         };
         reader
             .for_each(|el| match el {
-                osmpbf::Element::Node(n) => visit(&mut n.tags(), n.decimicro_lon(), n.decimicro_lat()),
-                osmpbf::Element::DenseNode(n) => visit(&mut n.tags(), n.decimicro_lon(), n.decimicro_lat()),
+                osmpbf::Element::Node(n) => {
+                    visit(&mut n.tags(), n.decimicro_lon(), n.decimicro_lat())
+                }
+                osmpbf::Element::DenseNode(n) => {
+                    visit(&mut n.tags(), n.decimicro_lon(), n.decimicro_lat())
+                }
                 _ => {}
             })
             .map_err(|e| MjolnirError::Runtime(format!("{file}: {e}")))?;
@@ -250,7 +305,9 @@ pub fn build_landmark_from_pbf(pt: &config::Config, input_files: &[String]) -> R
 
 /// Adapter giving loki's search access to a [`GraphReader`].
 fn apply_location_defaults(location: &mut proto::Location) {
-    let filter = location.search_filter.get_or_insert_with(proto::SearchFilter::default);
+    let filter = location
+        .search_filter
+        .get_or_insert_with(proto::SearchFilter::default);
     if !filter.has_min_road_class_case() {
         filter.set_min_road_class(proto::RoadClass::KServiceOther as i32);
     }
@@ -310,7 +367,9 @@ fn find_landmark_edges(
         loc.set_search_cutoff(K_LANDMARK_SEARCH_CUTOFF as u32);
         apply_location_defaults(&mut loc);
         let mut locs = vec![loc];
-        search.search(&mut locs, Some(cost)).map_err(MjolnirError::Runtime)?;
+        search
+            .search(&mut locs, Some(cost))
+            .map_err(MjolnirError::Runtime)?;
         search.clear();
         if let Some(c) = &locs[0].correlation {
             for e in &c.edges {
@@ -328,7 +387,12 @@ fn find_landmark_edges(
 /// (tile, edge index), so the result does not depend on the thread count.
 pub fn add_landmarks(pt: &config::Config) -> Result<(usize, usize, usize)> {
     tracing::info!("Starting adding landmarks to tiles...");
-    let num_threads = pt.get_or::<usize>("concurrency", std::thread::available_parallelism().map_or(1, usize::from)).max(1);
+    let num_threads = pt
+        .get_or::<usize>(
+            "concurrency",
+            std::thread::available_parallelism().map_or(1, usize::from),
+        )
+        .max(1);
     let db_name: String = pt.get_or("landmarks", String::new());
     let reader = Arc::new(GraphReader::new(pt).map_err(|e| MjolnirError::Runtime(e.to_string()))?);
     let tile_dir = PathBuf::from(reader.tile_dir());
@@ -337,7 +401,14 @@ pub fn add_landmarks(pt: &config::Config) -> Result<(usize, usize, usize)> {
     tileset.sort();
     let counts: BTreeMap<GraphId, u32> = tileset
         .iter()
-        .map(|&t| (t, reader.get_graph_tile(t).map_or(0, |tile| tile.header().nodecount())))
+        .map(|&t| {
+            (
+                t,
+                reader
+                    .get_graph_tile(t)
+                    .map_or(0, |tile| tile.header().nodecount()),
+            )
+        })
         .collect();
     crate::cxx::sort_by_less(&mut tileset, |a, b| counts[a] > counts[b]);
 
@@ -348,7 +419,10 @@ pub fn add_landmarks(pt: &config::Config) -> Result<(usize, usize, usize)> {
         .build()
         .map_err(|e| MjolnirError::Runtime(e.to_string()))?;
     let evaluator: Arc<dyn baldr::ConditionalEvaluator> = Arc::new(baldr::TzConditionalEvaluator);
-    let cost: sif::CostPtr = Arc::new(sif::nocost::NoCost::new(&proto::Costing::default(), evaluator));
+    let cost: sif::CostPtr = Arc::new(sif::nocost::NoCost::new(
+        &proto::Costing::default(),
+        evaluator,
+    ));
     let per_tile: Vec<Result<Vec<(GraphId, u64)>>> = pool.install(|| {
         tileset
             .par_iter()
@@ -364,7 +438,11 @@ pub fn add_landmarks(pt: &config::Config) -> Result<(usize, usize, usize)> {
     }
 
     tracing::info!("Sorting landmark edge pairs by tile...");
-    pairs.sort_by(|a, b| a.0.tile_base().cmp(&b.0.tile_base()).then(a.0.id().cmp(&b.0.id())));
+    pairs.sort_by(|a, b| {
+        a.0.tile_base()
+            .cmp(&b.0.tile_base())
+            .then(a.0.id().cmp(&b.0.id()))
+    });
 
     tracing::info!("Updating tiles...");
     let mut by_tile: BTreeMap<GraphId, Vec<(GraphId, u64)>> = BTreeMap::new();

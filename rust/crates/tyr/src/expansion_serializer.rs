@@ -7,9 +7,9 @@ use json::WriterWrapper;
 use proto::Api;
 use proto::options::{ExpansionProperties, Format};
 
-use worker::conversions::{expansion_edge_status_enum_name, travel_mode_enum_name};
 use crate::pbx::Msg;
 use crate::serializers::{K_COORDINATE_PRECISION, serialize_pbf};
+use worker::conversions::{expansion_edge_status_enum_name, travel_mode_enum_name};
 
 /// `serializeExpansion`: `GeoJSON` `LineStrings` with the requested properties, or pbf.
 #[must_use]

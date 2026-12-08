@@ -49,7 +49,10 @@ fn encode_edge_elevation(sample: &Sample, shape: &[PointLL], length: u32, wayid:
 
 /// Bridges, tunnels and ferries get no elevation of their own.
 fn is_interpolated(edge: &DirectedEdge) -> bool {
-    edge.bridge() || edge.tunnel() || edge.use_type() == Use::Ferry || edge.use_type() == Use::RailFerry
+    edge.bridge()
+        || edge.tunnel()
+        || edge.use_type() == Use::Ferry
+        || edge.use_type() == Use::RailFerry
 }
 
 /// The smallest id among the node and its siblings on other hierarchy levels.
@@ -85,10 +88,18 @@ fn get_tile(reader: &GraphReader, id: GraphId) -> Result<graph_reader::GraphTile
 
 impl InterpolationGraph {
     fn build(reader: &GraphReader, start: GraphId, sample: &Sample) -> Result<Self> {
-        let mut g = Self { nodes: Vec::new(), too_large: false };
+        let mut g = Self {
+            nodes: Vec::new(),
+            too_large: false,
+        };
         let mut index_by_id: HashMap<GraphId, u32> = HashMap::new();
         index_by_id.insert(start, 0);
-        g.nodes.push(GNode { id: start, outer: false, height: 0.0, edges: Vec::new() });
+        g.nodes.push(GNode {
+            id: start,
+            outer: false,
+            height: 0.0,
+            edges: Vec::new(),
+        });
         let mut node_index = 0usize;
         while node_index < g.nodes.len() {
             if node_index == K_MAX_INTERPOLATION_NODES {
@@ -130,14 +141,26 @@ impl InterpolationGraph {
             }
             for (end_node_id, length) in next_edges {
                 let end_tile = get_tile(reader, end_node_id)?;
-                let id = canonical_id(&end_tile, end_tile.node(end_node_id.id() as usize)?, end_node_id)?;
+                let id = canonical_id(
+                    &end_tile,
+                    end_tile.node(end_node_id.id() as usize)?,
+                    end_node_id,
+                )?;
                 let next = g.nodes.len() as u32;
                 let end_index = *index_by_id.entry(id).or_insert(next);
                 if end_index == next {
-                    g.nodes.push(GNode { id, outer: false, height: 0.0, edges: Vec::new() });
+                    g.nodes.push(GNode {
+                        id,
+                        outer: false,
+                        height: 0.0,
+                        edges: Vec::new(),
+                    });
                 }
                 g.nodes[node_index].edges.push(GEdge { end_index, length });
-                g.nodes[end_index as usize].edges.push(GEdge { end_index: node_index as u32, length });
+                g.nodes[end_index as usize].edges.push(GEdge {
+                    end_index: node_index as u32,
+                    length,
+                });
             }
             node_index += 1;
         }
@@ -189,7 +212,11 @@ impl InterpolationGraph {
 type CacheEntry = (u32, u32, f32, f32, f32, f32);
 
 #[allow(clippy::too_many_lines)]
-fn add_elevations_to_single_tile(reader: &GraphReader, sample: &Sample, tile_id: GraphId) -> Result<()> {
+fn add_elevations_to_single_tile(
+    reader: &GraphReader,
+    sample: &Sample,
+    tile_id: GraphId,
+) -> Result<()> {
     let mut tb = GraphTileBuilder::new(reader.tile_dir(), tile_id, true, true)?;
     let base = tb
         .tile()
@@ -220,7 +247,11 @@ fn add_elevations_to_single_tile(reader: &GraphReader, sample: &Sample, tile_id:
     let mut inner_heights: HashMap<GraphId, Option<f64>> = HashMap::new();
     for i in inner_nodes {
         let ni = *tb.node_builder(i)?;
-        let cid = canonical_id(&base, &ni, GraphId::new(tile_id.tileid(), tile_id.level(), i as u32))?;
+        let cid = canonical_id(
+            &base,
+            &ni,
+            GraphId::new(tile_id.tileid(), tile_id.level(), i as u32),
+        )?;
         if !inner_heights.contains_key(&cid) {
             let graph = InterpolationGraph::build(reader, cid, sample)?;
             if graph.too_large {
@@ -256,7 +287,8 @@ fn add_elevations_to_single_tile(reader: &GraphReader, sample: &Sample, tile_id:
             let info = base.edgeinfo(&de)?;
             let shape = info.shape()?;
             let length = de.length();
-            let mut resampled = midgard::util::resample_spherical_polyline(&shape, POSTING_INTERVAL, false);
+            let mut resampled =
+                midgard::util::resample_spherical_polyline(&shape, POSTING_INTERVAL, false);
             resampled.push(shape[shape.len() - 1]);
             let mut heights = vec![0.0f64; resampled.len()];
             if is_interpolated(&de) {
@@ -348,8 +380,14 @@ pub fn build_tiles(config: &config::Config, mut tile_ids: Vec<GraphId>) -> Resul
     if tile_ids.is_empty() {
         tile_ids = reader.get_tile_set();
     }
-    tracing::info!("Adding elevation to {} tiles with {nthreads} threads...", tile_ids.len());
-    let pool = rayon::ThreadPoolBuilder::new().num_threads(nthreads).build().map_err(err)?;
+    tracing::info!(
+        "Adding elevation to {} tiles with {nthreads} threads...",
+        tile_ids.len()
+    );
+    let pool = rayon::ThreadPoolBuilder::new()
+        .num_threads(nthreads)
+        .build()
+        .map_err(err)?;
     pool.install(|| {
         tile_ids
             .par_iter()

@@ -1,13 +1,19 @@
 //! Enhancer and speed assigner tests: helper behavior, a small synthetic tileset and
 //! thread-count determinism.
-#![allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap, clippy::cast_lossless)]
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_lossless
+)]
 
 use std::path::Path;
 
 use baldr::graphconstants::{
     IntersectionType, K_ALL_ACCESS, K_AUTO_ACCESS, NodeType, RoadClass, SpeedType, Surface, Use,
 };
-use baldr::turn_lanes::{K_TURN_LANE_LEFT, K_TURN_LANE_NONE, K_TURN_LANE_RIGHT, K_TURN_LANE_THROUGH};
+use baldr::turn_lanes::{
+    K_TURN_LANE_LEFT, K_TURN_LANE_NONE, K_TURN_LANE_RIGHT, K_TURN_LANE_THROUGH,
+};
 use baldr::{DirectedEdge, GraphId, NodeInfo, TileHierarchy};
 use midgard::PointLL;
 use mjolnir::graphenhancer::{DensityCellId, consistent_names, enhance, process_lanes};
@@ -20,21 +26,40 @@ use mjolnir::speed_assigner::SpeedAssigner;
 #[test]
 fn process_lanes_fills_through_lanes() {
     // [left, none, none, right] -> [left, through, through, right]
-    let mut tls = vec![K_TURN_LANE_LEFT, K_TURN_LANE_NONE, K_TURN_LANE_NONE, K_TURN_LANE_RIGHT];
+    let mut tls = vec![
+        K_TURN_LANE_LEFT,
+        K_TURN_LANE_NONE,
+        K_TURN_LANE_NONE,
+        K_TURN_LANE_RIGHT,
+    ];
     assert!(process_lanes(true, true, &mut tls));
-    assert_eq!(tls, vec![K_TURN_LANE_LEFT, K_TURN_LANE_THROUGH, K_TURN_LANE_THROUGH, K_TURN_LANE_RIGHT]);
+    assert_eq!(
+        tls,
+        vec![
+            K_TURN_LANE_LEFT,
+            K_TURN_LANE_THROUGH,
+            K_TURN_LANE_THROUGH,
+            K_TURN_LANE_RIGHT
+        ]
+    );
 
     // [left, none, none] -> [left, through, through] only when not ending on a turn
     let mut tls = vec![K_TURN_LANE_LEFT, K_TURN_LANE_NONE, K_TURN_LANE_NONE];
     assert!(!process_lanes(true, true, &mut tls));
     let mut tls = vec![K_TURN_LANE_LEFT, K_TURN_LANE_NONE, K_TURN_LANE_NONE];
     assert!(process_lanes(true, false, &mut tls));
-    assert_eq!(tls, vec![K_TURN_LANE_LEFT, K_TURN_LANE_THROUGH, K_TURN_LANE_THROUGH]);
+    assert_eq!(
+        tls,
+        vec![K_TURN_LANE_LEFT, K_TURN_LANE_THROUGH, K_TURN_LANE_THROUGH]
+    );
 
     // [none, none, right] -> [through, through, right] from the right
     let mut tls = vec![K_TURN_LANE_NONE, K_TURN_LANE_NONE, K_TURN_LANE_RIGHT];
     assert!(process_lanes(false, false, &mut tls));
-    assert_eq!(tls, vec![K_TURN_LANE_THROUGH, K_TURN_LANE_THROUGH, K_TURN_LANE_RIGHT]);
+    assert_eq!(
+        tls,
+        vec![K_TURN_LANE_THROUGH, K_TURN_LANE_THROUGH, K_TURN_LANE_RIGHT]
+    );
 }
 
 #[test]
@@ -45,13 +70,19 @@ fn density_cell_neighbors_are_symmetric_and_include_self() {
     // the same cell computed again
     assert_eq!(c, DensityCellId::from_ll(PointLL::new(5.11, 52.09)));
     let other = DensityCellId::from_ll(PointLL::new(5.12, 52.09));
-    assert_eq!(n.contains(&other), other.neighbors(0.03, 0.018).contains(&c));
+    assert_eq!(
+        n.contains(&other),
+        other.neighbors(0.03, 0.018).contains(&c)
+    );
 }
 
 #[test]
 fn consistent_names_rules() {
     let a = vec![("Main Street".to_string(), false)];
-    let b = vec![("Main Street".to_string(), false), ("US 1".to_string(), true)];
+    let b = vec![
+        ("Main Street".to_string(), false),
+        ("US 1".to_string(), true),
+    ];
     let c = vec![("Elm Street".to_string(), false)];
     assert!(consistent_names("US", &[], &[]));
     assert!(consistent_names("US", &a, &b));
@@ -195,7 +226,16 @@ fn build_tile(dir: &Path) -> GraphId {
     let mut b = GraphTileBuilder::new(dir, id, false, true).unwrap();
     let mut edge_index = 0u32;
     for (n, p) in pts.iter().enumerate() {
-        let mut node = NodeInfo::new(base, *p, K_ALL_ACCESS as u32, NodeType::StreetIntersection, false, false, false, false);
+        let mut node = NodeInfo::new(
+            base,
+            *p,
+            K_ALL_ACCESS as u32,
+            NodeType::StreetIntersection,
+            false,
+            false,
+            false,
+            false,
+        );
         node.set_edge_index(edge_index).unwrap();
         let mut count = 0;
         for (k, &(a, z)) in links.iter().enumerate() {
@@ -206,13 +246,21 @@ fn build_tile(dir: &Path) -> GraphId {
             } else {
                 continue;
             };
-            let shape = if forward { vec![pts[a], pts[z]] } else { vec![pts[z], pts[a]] };
+            let shape = if forward {
+                vec![pts[a], pts[z]]
+            } else {
+                vec![pts[z], pts[a]]
+            };
             let length = pts[a].distance(&pts[z]);
             let mut e = DirectedEdge::default();
             e.set_endnode(GraphId::new(id.tileid(), id.level(), other as u32));
             e.set_length(length).unwrap();
             e.set_forward(forward);
-            e.set_classification(if k == 3 { RoadClass::Residential } else { RoadClass::Tertiary });
+            e.set_classification(if k == 3 {
+                RoadClass::Residential
+            } else {
+                RoadClass::Tertiary
+            });
             e.set_use(Use::Road);
             e.set_speed(40);
             e.set_speed_type(SpeedType::Classified);
@@ -281,13 +329,17 @@ fn enhance_synthetic_tile() {
         for j in 0..node.edge_count() {
             let e = tile.directededge((node.edge_index() + j) as usize).unwrap();
             let end = &nodes[e.endnode().id() as usize];
-            let opp = tile.directededge((end.edge_index() + e.opp_local_idx()) as usize).unwrap();
+            let opp = tile
+                .directededge((end.edge_index() + e.opp_local_idx()) as usize)
+                .unwrap();
             assert_eq!(opp.endnode().id() as usize, n);
             assert!(e.named());
         }
     }
     // the spur and the edges into dead ends are not-thru
-    let spur = tile.directededge(nodes[3].edge_index() as usize + 1).unwrap();
+    let spur = tile
+        .directededge(nodes[3].edge_index() as usize + 1)
+        .unwrap();
     assert_eq!(spur.endnode().id(), 4);
     assert!(spur.not_thru());
 }

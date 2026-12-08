@@ -17,9 +17,9 @@
 )]
 
 use baldr::predicted_speeds::{
-    compress_speed_buckets, decode64, decode_compressed_speeds, decompress_speed_bucket,
-    encode_compressed_speeds, PredictedSpeeds, K_BUCKETS_PER_WEEK, K_COEFFICIENT_COUNT,
-    K_DECODED_SPEED_SIZE,
+    K_BUCKETS_PER_WEEK, K_COEFFICIENT_COUNT, K_DECODED_SPEED_SIZE, PredictedSpeeds,
+    compress_speed_buckets, decode_compressed_speeds, decode64, decompress_speed_bucket,
+    encode_compressed_speeds,
 };
 
 mod fixtures {

@@ -4,8 +4,8 @@ use crate::bitfield;
 use crate::error::{Error, Result};
 use crate::graph_id::GraphId;
 use crate::graphconstants::{
-    K_MAX_DENSITY, K_MAX_GRAPH_ID, K_MAX_TRANSFERS, K_MAX_TRANSIT_DEPARTURES,
-    K_MAX_TRANSIT_ROUTES, K_MAX_TRANSIT_SCHEDULES, K_MAX_TRANSIT_STOPS, K_TILE_HASH_BITS,
+    K_MAX_DENSITY, K_MAX_GRAPH_ID, K_MAX_TRANSFERS, K_MAX_TRANSIT_DEPARTURES, K_MAX_TRANSIT_ROUTES,
+    K_MAX_TRANSIT_SCHEDULES, K_MAX_TRANSIT_STOPS, K_TILE_HASH_BITS,
 };
 use midgard::PointLL;
 
@@ -173,7 +173,11 @@ impl GraphTileHeader {
     /// The version string, up to the first NUL.
     #[must_use]
     pub fn version(&self) -> &str {
-        let end = self.version.iter().position(|&c| c == 0).unwrap_or(K_MAX_VERSION_SIZE);
+        let end = self
+            .version
+            .iter()
+            .position(|&c| c == 0)
+            .unwrap_or(K_MAX_VERSION_SIZE);
         std::str::from_utf8(&self.version[..end]).unwrap_or("")
     }
 
@@ -242,7 +246,9 @@ impl GraphTileHeader {
 
     pub fn set_departurecount(&mut self, departures: u32) -> Result<()> {
         if departures > K_MAX_TRANSIT_DEPARTURES {
-            return Err(Error::runtime("Exceeding maximum number of transit departures per tile"));
+            return Err(Error::runtime(
+                "Exceeding maximum number of transit departures per tile",
+            ));
         }
         self.set_departurecount_bits(departures);
         Ok(())
@@ -250,7 +256,9 @@ impl GraphTileHeader {
 
     pub fn set_stopcount(&mut self, stops: u32) -> Result<()> {
         if stops > K_MAX_TRANSIT_STOPS {
-            return Err(Error::runtime("Exceeding maximum number of transit stops per tile"));
+            return Err(Error::runtime(
+                "Exceeding maximum number of transit stops per tile",
+            ));
         }
         self.set_stopcount_bits(stops);
         Ok(())
@@ -258,7 +266,9 @@ impl GraphTileHeader {
 
     pub fn set_routecount(&mut self, routes: u32) -> Result<()> {
         if routes > K_MAX_TRANSIT_ROUTES {
-            return Err(Error::runtime("Exceeding maximum number of transit routes per tile"));
+            return Err(Error::runtime(
+                "Exceeding maximum number of transit routes per tile",
+            ));
         }
         self.set_routecount_bits(routes);
         Ok(())
@@ -302,7 +312,11 @@ impl GraphTileHeader {
     /// `[begin, end)` edge-bin indices for bin `index`.
     pub fn bin_offset(&self, index: usize) -> Result<(u32, u32)> {
         if index < K_BIN_COUNT {
-            let begin = if index == 0 { 0 } else { self.bin_offsets[index - 1] };
+            let begin = if index == 0 {
+                0
+            } else {
+                self.bin_offsets[index - 1]
+            };
             Ok((begin, self.bin_offsets[index]))
         } else {
             Err(Error::runtime("Bin out of bounds"))
@@ -331,7 +345,11 @@ impl GraphTileHeader {
     /// Offset of the bounding circles, or 0 when the tile has none.
     #[must_use]
     pub fn bounding_circle_offset(&self) -> u32 {
-        if self.boundingcircles_offset == self.tile_size { 0 } else { self.boundingcircles_offset }
+        if self.boundingcircles_offset == self.tile_size {
+            0
+        } else {
+            self.boundingcircles_offset
+        }
     }
 
     pub fn set_bounding_circle_offset(&mut self, offset: u32) {

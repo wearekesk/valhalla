@@ -85,8 +85,13 @@ pub fn build_directed_edge(way: &OSMWay, a: &DirectedEdgeArgs) -> Result<Directe
     e.set_sidewalk_left(way.sidewalk_left());
     e.set_sidewalk_right(way.sidewalk_right());
 
-    let tagged_speed = way.tagged_speed() || way.forward_tagged_speed() || way.backward_tagged_speed();
-    e.set_speed_type(if tagged_speed { SpeedType::Tagged } else { SpeedType::Classified });
+    let tagged_speed =
+        way.tagged_speed() || way.forward_tagged_speed() || way.backward_tagged_speed();
+    e.set_speed_type(if tagged_speed {
+        SpeedType::Tagged
+    } else {
+        SpeedType::Classified
+    });
     e.set_lit(way.lit());
 
     e.set_forward(forward);
@@ -106,11 +111,23 @@ pub fn build_directed_edge(way: &OSMWay, a: &DirectedEdgeArgs) -> Result<Directe
     mode(way.bus_forward(), way.bus_backward(), K_BUS_ACCESS);
     mode(way.bike_forward(), way.bike_backward(), K_BICYCLE_ACCESS);
     mode(way.moped_forward(), way.moped_backward(), K_MOPED_ACCESS);
-    mode(way.motorcycle_forward(), way.motorcycle_backward(), K_MOTORCYCLE_ACCESS);
-    mode(way.emergency_forward(), way.emergency_backward(), K_EMERGENCY_ACCESS);
+    mode(
+        way.motorcycle_forward(),
+        way.motorcycle_backward(),
+        K_MOTORCYCLE_ACCESS,
+    );
+    mode(
+        way.emergency_forward(),
+        way.emergency_backward(),
+        K_EMERGENCY_ACCESS,
+    );
     mode(way.hov_forward(), way.hov_backward(), K_HOV_ACCESS);
     mode(way.taxi_forward(), way.taxi_backward(), K_TAXI_ACCESS);
-    mode(way.pedestrian_forward(), way.pedestrian_backward(), K_PEDESTRIAN_ACCESS);
+    mode(
+        way.pedestrian_forward(),
+        way.pedestrian_backward(),
+        K_PEDESTRIAN_ACCESS,
+    );
     if way.use_() != Use::Steps
         && way.use_() != Use::Ladder
         && way.use_() != Use::Construction

@@ -3,7 +3,9 @@
 
 use std::path::Path;
 
-use baldr::predicted_speeds::{K_BUCKETS_PER_WEEK, PredictedSpeeds, compress_speed_buckets, encode_compressed_speeds};
+use baldr::predicted_speeds::{
+    K_BUCKETS_PER_WEEK, PredictedSpeeds, compress_speed_buckets, encode_compressed_speeds,
+};
 use baldr::{DirectedEdge, GraphId};
 use midgard::PointLL;
 use mjolnir::add_predicted_speeds::process_traffic_tiles;
@@ -22,7 +24,10 @@ fn make_tile(dir: &Path) {
             0.0,
             0,
             50,
-            &[PointLL::new(f * 0.001, 0.0), PointLL::new(f * 0.001 + 0.001, 0.0)],
+            &[
+                PointLL::new(f * 0.001, 0.0),
+                PointLL::new(f * 0.001 + 0.001, 0.0),
+            ],
             &[format!("e{i}").into_bytes()],
             &[],
             &[],
@@ -34,7 +39,12 @@ fn make_tile(dir: &Path) {
 }
 
 fn write_csv(dir: &Path) {
-    let speeds = |s: f32| encode_compressed_speeds(&compress_speed_buckets(&vec![s; K_BUCKETS_PER_WEEK as usize]));
+    let speeds = |s: f32| {
+        encode_compressed_speeds(&compress_speed_buckets(&vec![
+            s;
+            K_BUCKETS_PER_WEEK as usize
+        ]))
+    };
     let traffic = dir.join("2/000/000");
     std::fs::create_dir_all(&traffic).unwrap();
     let rows = [
@@ -64,14 +74,23 @@ fn run(threads: u32) -> Vec<u8> {
     assert_eq!(stats.updated_count, 3);
     assert_eq!(stats.compressed_count, 2);
 
-    let t = read_tile(tiles.path(), GraphId::new(0, 2, 0)).unwrap().unwrap();
+    let t = read_tile(tiles.path(), GraphId::new(0, 2, 0))
+        .unwrap()
+        .unwrap();
     let e = t.directed_edges();
-    assert_eq!((e[0].free_flow_speed(), e[0].constrained_flow_speed()), (40, 30));
+    assert_eq!(
+        (e[0].free_flow_speed(), e[0].constrained_flow_speed()),
+        (40, 30)
+    );
     assert!(e[0].has_predicted_speed() && e[1].has_predicted_speed());
     assert_eq!(e[2].free_flow_speed(), 60);
     assert!(!e[2].has_predicted_speed());
     assert_eq!(e[3].free_flow_speed(), 0);
-    assert_eq!(t.header().predictedspeeds_count(), 1, "identical profiles are shared");
+    assert_eq!(
+        t.header().predictedspeeds_count(),
+        1,
+        "identical profiles are shared"
+    );
     let ps = PredictedSpeeds::new(t.predicted_speed_offsets(), t.predicted_speed_profiles());
     assert!((ps.speed(1, 0) - 40.0).abs() < 0.5);
     std::fs::read(tiles.path().join("2/000/000/000.gph")).unwrap()

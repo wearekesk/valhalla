@@ -66,7 +66,11 @@ const ASCII_MAP: &str = r"
     ";
 
 /// `gurka::detail::map_to_coordinates`.
-fn map_to_coordinates(map: &str, gridsize_metres: f64, topleft: PointLL) -> BTreeMap<char, PointLL> {
+fn map_to_coordinates(
+    map: &str,
+    gridsize_metres: f64,
+    topleft: PointLL,
+) -> BTreeMap<char, PointLL> {
     let y2lat_m =
         |y: f64| (2.0 * (y / K_RAD_EARTH_METERS_D).exp().atan() - K_PI_D / 2.0) * K_DEG_PER_RAD_D;
     let x2lon_m = |x: f64| (x / K_RAD_EARTH_METERS_D) * K_DEG_PER_RAD_D;
@@ -99,7 +103,10 @@ fn create_layout() -> BTreeMap<char, PointLL> {
 }
 
 fn today_days() -> i64 {
-    let secs = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs() as i64;
+    let secs = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_secs() as i64;
     secs.div_euclid(86_400)
 }
 
@@ -147,14 +154,22 @@ fn write_gtfs(gtfs_dir: &Path, dates: &Dates) {
     std::fs::create_dir_all(&f2).unwrap();
 
     let agency_header = "agency_id,agency_name,agency_url,agency_timezone".to_string();
-    write(&f1, "agency.txt", &[
-        agency_header.clone(),
-        format!("{A1_ID},Toronto Commission,http://www.ttc.ca,America/Toronto"),
-    ]);
-    write(&f2, "agency.txt", &[
-        agency_header,
-        format!("{A2_ID},Toronto Commission Next Gen,http://www.ttc-next.ca,America/Toronto"),
-    ]);
+    write(
+        &f1,
+        "agency.txt",
+        &[
+            agency_header.clone(),
+            format!("{A1_ID},Toronto Commission,http://www.ttc.ca,America/Toronto"),
+        ],
+    );
+    write(
+        &f2,
+        "agency.txt",
+        &[
+            agency_header,
+            format!("{A2_ID},Toronto Commission Next Gen,http://www.ttc-next.ca,America/Toronto"),
+        ],
+    );
 
     let stop = |id: &str, name: &str, p: PointLL, parent: &str, loc: u8, tz: &str| {
         format!(
@@ -175,47 +190,85 @@ fn write_gtfs(gtfs_dir: &Path, dates: &Dates) {
         0,
         "America/Toronto",
     );
-    write(&f1, "stops.txt", &[
-        stop_header.clone(),
-        stop(&format!("{ST1_ID}_egress"), "FIRST EGRESS", ll('1'), ST1_ID, 2, ""),
-        stop(ST1_ID, "FIRST STATION", ll('1'), "", 1, ""),
-        stop(&format!("{ST1_ID}_platform"), "FIRST STOP", ll('1'), ST1_ID, 0, ""),
-        st2.clone(),
-        p2.clone(),
-        stop(ST3_ID, "THIRD STOP", ll('3'), "", 0, "America/Toronto"),
-    ]);
-    write(&f2, "stops.txt", &[
-        stop_header,
-        st2,
-        p2,
-        stop(ST4_ID, "FOURTH STOP", ll('4'), "", 0, "America/Toronto"),
-    ]);
+    write(
+        &f1,
+        "stops.txt",
+        &[
+            stop_header.clone(),
+            stop(
+                &format!("{ST1_ID}_egress"),
+                "FIRST EGRESS",
+                ll('1'),
+                ST1_ID,
+                2,
+                "",
+            ),
+            stop(ST1_ID, "FIRST STATION", ll('1'), "", 1, ""),
+            stop(
+                &format!("{ST1_ID}_platform"),
+                "FIRST STOP",
+                ll('1'),
+                ST1_ID,
+                0,
+                "",
+            ),
+            st2.clone(),
+            p2.clone(),
+            stop(ST3_ID, "THIRD STOP", ll('3'), "", 0, "America/Toronto"),
+        ],
+    );
+    write(
+        &f2,
+        "stops.txt",
+        &[
+            stop_header,
+            st2,
+            p2,
+            stop(ST4_ID, "FOURTH STOP", ll('4'), "", 0, "America/Toronto"),
+        ],
+    );
 
     let route_header =
         "route_id,agency_id,route_short_name,route_long_name,route_desc,route_type,route_color,route_text_color"
             .to_string();
-    write(&f1, "routes.txt", &[
-        route_header.clone(),
-        format!("{R1_ID},{A1_ID},ba,bababa,this is the first route for TTC,1,ff0000,00ff00"),
-    ]);
-    write(&f2, "routes.txt", &[
-        route_header,
-        format!("{R2_ID},{A2_ID},ba2,bababa2,this is the first route for TTC2,1,0000ff,001100"),
-    ]);
+    write(
+        &f1,
+        "routes.txt",
+        &[
+            route_header.clone(),
+            format!("{R1_ID},{A1_ID},ba,bababa,this is the first route for TTC,1,ff0000,00ff00"),
+        ],
+    );
+    write(
+        &f2,
+        "routes.txt",
+        &[
+            route_header,
+            format!("{R2_ID},{A2_ID},ba2,bababa2,this is the first route for TTC2,1,0000ff,001100"),
+        ],
+    );
 
     let trip_header =
         "route_id,service_id,trip_id,trip_headsign,block_id,shape_id,wheelchair_accessible,bikes_allowed"
             .to_string();
-    write(&f1, "trips.txt", &[
-        trip_header.clone(),
-        format!("{R1_ID},{SV1_ID},{T1_ID},hello,{B1_ID},{SH1_ID},1,2"),
-        format!("{R1_ID},{SV2_ID},{T2_ID},bonjour,{B2_ID},,1,2"),
-    ]);
-    write(&f2, "trips.txt", &[
-        trip_header,
-        format!("{R2_ID},{SV3_ID},{T3_ID},grüß gott!,,,1,2"),
-        format!("{R2_ID},{SV3_ID},{T4_ID},grüß gott!,,,1,2"),
-    ]);
+    write(
+        &f1,
+        "trips.txt",
+        &[
+            trip_header.clone(),
+            format!("{R1_ID},{SV1_ID},{T1_ID},hello,{B1_ID},{SH1_ID},1,2"),
+            format!("{R1_ID},{SV2_ID},{T2_ID},bonjour,{B2_ID},,1,2"),
+        ],
+    );
+    write(
+        &f2,
+        "trips.txt",
+        &[
+            trip_header,
+            format!("{R2_ID},{SV3_ID},{T3_ID},grüß gott!,,,1,2"),
+            format!("{R2_ID},{SV3_ID},{T4_ID},grüß gott!,,,1,2"),
+        ],
+    );
 
     let st_header =
         "trip_id,arrival_time,departure_time,stop_id,stop_sequence,stop_headsign,shape_dist_traveled,timepoint"
@@ -225,54 +278,79 @@ fn write_gtfs(gtfs_dir: &Path, dates: &Dates) {
     };
     let p1_id = format!("{ST1_ID}_platform");
     let p2_id = format!("{ST2_ID}_platform");
-    write(&f1, "stop_times.txt", &[
-        st_header.clone(),
-        st(T1_ID, "06:00:00", &p1_id, 0, "t1p1", "0"),
-        st(T1_ID, "06:03:00", &p2_id, 1, "t1p2", "3"),
-        st(T1_ID, "06:06:00", ST3_ID, 2, "t1p3", "6"),
-        st(T2_ID, "10:00:00", &p1_id, 0, "t2p1", ""),
-        st(T2_ID, "10:03:00", &p2_id, 1, "t2p2", ""),
-        st(T2_ID, "10:06:00", ST3_ID, 2, "t2p3", ""),
-    ]);
-    write(&f2, "stop_times.txt", &[
-        st_header,
-        st(T3_ID, "10:03:00", &p2_id, 0, "t3p1", ""),
-        st(T3_ID, "10:06:00", ST4_ID, 1, "t3p2", ""),
-        st(T4_ID, "23:58:00", &p2_id, 0, "t3p3", ""),
-        st(T4_ID, "24:02:00", ST4_ID, 1, "t3p4", ""),
-    ]);
+    write(
+        &f1,
+        "stop_times.txt",
+        &[
+            st_header.clone(),
+            st(T1_ID, "06:00:00", &p1_id, 0, "t1p1", "0"),
+            st(T1_ID, "06:03:00", &p2_id, 1, "t1p2", "3"),
+            st(T1_ID, "06:06:00", ST3_ID, 2, "t1p3", "6"),
+            st(T2_ID, "10:00:00", &p1_id, 0, "t2p1", ""),
+            st(T2_ID, "10:03:00", &p2_id, 1, "t2p2", ""),
+            st(T2_ID, "10:06:00", ST3_ID, 2, "t2p3", ""),
+        ],
+    );
+    write(
+        &f2,
+        "stop_times.txt",
+        &[
+            st_header,
+            st(T3_ID, "10:03:00", &p2_id, 0, "t3p1", ""),
+            st(T3_ID, "10:06:00", ST4_ID, 1, "t3p2", ""),
+            st(T4_ID, "23:58:00", &p2_id, 0, "t3p3", ""),
+            st(T4_ID, "24:02:00", ST4_ID, 1, "t3p4", ""),
+        ],
+    );
 
     let cal_header =
         "service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date"
             .to_string();
     let (s, e) = (&dates.sv_start, &dates.sv_end);
-    write(&f1, "calendar.txt", &[
-        cal_header.clone(),
-        format!("{SV1_ID},1,1,1,1,1,1,1,{s},{e}"),
-        format!("{SV2_ID},1,1,1,1,1,0,0,{s},{e}"),
-    ]);
-    write(&f2, "calendar.txt", &[
-        cal_header,
-        format!("{SV3_ID},1,1,1,1,1,1,0,{s},{e}"),
-    ]);
+    write(
+        &f1,
+        "calendar.txt",
+        &[
+            cal_header.clone(),
+            format!("{SV1_ID},1,1,1,1,1,1,1,{s},{e}"),
+            format!("{SV2_ID},1,1,1,1,1,0,0,{s},{e}"),
+        ],
+    );
+    write(
+        &f2,
+        "calendar.txt",
+        &[cal_header, format!("{SV3_ID},1,1,1,1,1,1,0,{s},{e}")],
+    );
 
-    write(&f1, "calendar_dates.txt", &[
-        "service_id,date,exception_type".to_string(),
-        format!("{SV1_ID},{},1", dates.added_date),
-        format!("{SV1_ID},{},2", dates.removed_date),
-    ]);
+    write(
+        &f1,
+        "calendar_dates.txt",
+        &[
+            "service_id,date,exception_type".to_string(),
+            format!("{SV1_ID},{},1", dates.added_date),
+            format!("{SV1_ID},{},2", dates.removed_date),
+        ],
+    );
 
     let mut shapes = vec!["shape_id,shape_pt_lat,shape_pt_lon,shape_pt_sequence".to_string()];
     for (i, c) in ['1', 'a', 'b', '2', 'c', '3'].into_iter().enumerate() {
-        shapes.push(format!("{SH1_ID},{:.9},{:.9},{i}", ll(c).lat(), ll(c).lng()));
+        shapes.push(format!(
+            "{SH1_ID},{:.9},{:.9},{i}",
+            ll(c).lat(),
+            ll(c).lng()
+        ));
     }
     write(&f1, "shapes.txt", &shapes);
 
-    write(&f1, "frequencies.txt", &[
-        "trip_id,start_time,end_time,headway_secs,exact_times".to_string(),
-        format!("{T1_ID},06:00:00,22:00:00,{T1_HEADSECS},0"),
-        format!("{T2_ID},10:00:00,22:00:00,{T2_HEADSECS},0"),
-    ]);
+    write(
+        &f1,
+        "frequencies.txt",
+        &[
+            "trip_id,start_time,end_time,headway_secs,exact_times".to_string(),
+            format!("{T1_ID},06:00:00,22:00:00,{T1_HEADSECS},0"),
+            format!("{T2_ID},10:00:00,22:00:00,{T2_HEADSECS},0"),
+        ],
+    );
 }
 
 fn make_config(root: &Path, concurrency: u32) -> Config {
@@ -313,7 +391,11 @@ fn gtfs_example_write_gtfs() {
     assert_eq!(exceptions[1].exception_type, gtfs::Exception::Deleted);
     let frequencies = f1.get_all_frequencies();
     assert_eq!(frequencies.len(), 2);
-    assert!(frequencies.iter().all(|f| f.exact_times == Some(gtfs::ExactTimes::FrequencyBased)));
+    assert!(
+        frequencies
+            .iter()
+            .all(|f| f.exact_times == Some(gtfs::ExactTimes::FrequencyBased))
+    );
 
     // feed2
     assert_eq!(f2.get_routes().len(), 1);
@@ -373,10 +455,16 @@ fn gtfs_example_make_proto() {
     let mut shapes = 0usize;
 
     let mut files = Vec::new();
-    transit_files(Path::new(&config.get::<String>("mjolnir.transit_dir").unwrap()), &mut files);
+    transit_files(
+        Path::new(&config.get::<String>("mjolnir.transit_dir").unwrap()),
+        &mut files,
+    );
     for fname in files {
         let transit = read_pbf(&fname).unwrap();
-        if fname.to_string_lossy().ends_with(|c: char| c.is_ascii_digit()) {
+        if fname
+            .to_string_lossy()
+            .ends_with(|c: char| c.is_ascii_digit())
+        {
             // the chunks after the first one only have stop pairs
             assert_ne!(transit.stop_pairs.len(), 0);
         }
@@ -447,7 +535,10 @@ fn gtfs_example_make_proto() {
     assert!(last_dest_dist_traveled.contains(&0.0));
 
     assert_eq!(service_start_dates.len(), 1);
-    assert_eq!(*service_start_dates.iter().next().unwrap(), service_start_date);
+    assert_eq!(
+        *service_start_dates.iter().next().unwrap(),
+        service_start_date
+    );
     assert_eq!(service_end_dates.len(), 1);
     assert_eq!(*service_end_dates.iter().next().unwrap(), service_end_date);
     assert_eq!(service_added_dates.len(), 1);
@@ -489,7 +580,12 @@ fn ingest_is_deterministic_across_thread_counts() {
             fa.strip_prefix(one.path()).unwrap(),
             fb.strip_prefix(many.path()).unwrap()
         );
-        assert_eq!(std::fs::read(fa).unwrap(), std::fs::read(fb).unwrap(), "{}", fa.display());
+        assert_eq!(
+            std::fs::read(fa).unwrap(),
+            std::fs::read(fb).unwrap(),
+            "{}",
+            fa.display()
+        );
     }
 }
 
@@ -510,7 +606,9 @@ fn transit_tiles(config: &Config) -> Vec<baldr::GraphTile> {
         .filter(|p| p.extension().is_some_and(|e| e == "gph"))
         .map(|p| {
             let id = baldr::GraphId::from_tile_path(&p.to_string_lossy()).unwrap();
-            mjolnir::graphtilebuilder::read_tile(&dir, id).unwrap().unwrap()
+            mjolnir::graphtilebuilder::read_tile(&dir, id)
+                .unwrap()
+                .unwrap()
         })
         .collect()
 }
@@ -540,10 +638,17 @@ fn gtfs_example_make_tile_transit_level() {
     for tile in transit_tiles(&config) {
         let date_created = tile.header().date_created();
         let date_before_tile = dt_date_days < date_created;
-        let dt_day = if date_before_tile { 0 } else { dt_date_days - date_created };
+        let dt_day = if date_before_tile {
+            0
+        } else {
+            dt_date_days - date_created
+        };
         for edge in tile.directed_edges() {
             *uses.entry(edge.use_type().0).or_default() += 1;
-            assert_eq!(tile.edgeinfo(edge).unwrap().mean_elevation(), K_NO_ELEVATION_DATA);
+            assert_eq!(
+                tile.edgeinfo(edge).unwrap().mean_elevation(),
+                K_NO_ELEVATION_DATA
+            );
             if edge.use_type() == Use::Rail || edge.use_type() == Use::Bus {
                 let dep = mjolnir::validatetransit::get_next_departure(
                     &tile,
@@ -564,11 +669,18 @@ fn gtfs_example_make_tile_transit_level() {
         for node in tile.nodes() {
             assert!(matches!(
                 node.node_type(),
-                NodeType::MultiUseTransitPlatform | NodeType::TransitStation | NodeType::TransitEgress
+                NodeType::MultiUseTransitPlatform
+                    | NodeType::TransitStation
+                    | NodeType::TransitEgress
             ));
             let ll = node.latlng(tile.header().base_ll());
             let eps = f64::from(midgard::point2::LL_EPSILON);
-            assert!(station_coords.iter().any(|c| midgard::equal(ll.lng(), c.lng(), eps) && midgard::equal(ll.lat(), c.lat(), eps)));
+            assert!(
+                station_coords
+                    .iter()
+                    .any(|c| midgard::equal(ll.lng(), c.lng(), eps)
+                        && midgard::equal(ll.lat(), c.lat(), eps))
+            );
             // stops without a GTFS timezone fall back to the tz db (not available here)
             assert!(node.timezone() == 145 || node.timezone() == 0); // America/Toronto
             tz_found |= node.timezone() == 145;
@@ -596,7 +708,10 @@ fn gtfs_example_make_tile_transit_level() {
     }
     assert!(tz_found);
     assert_eq!(transit_nodes, 15);
-    assert_eq!(uses.get(&Use::PlatformConnection.0).copied().unwrap_or(0), 10);
+    assert_eq!(
+        uses.get(&Use::PlatformConnection.0).copied().unwrap_or(0),
+        10
+    );
     assert_eq!(uses.get(&Use::EgressConnection.0).copied().unwrap_or(0), 10);
     assert_eq!(uses.get(&Use::Rail.0).copied().unwrap_or(0), 3);
 }
@@ -617,7 +732,11 @@ fn gtfs_example_frequency_departure_before_end_time() {
     for tile in transit_tiles(&config) {
         let date_created = tile.header().date_created();
         let date_before_tile = dt_date_days < date_created;
-        let dt_day = if date_before_tile { 0 } else { dt_date_days - date_created };
+        let dt_day = if date_before_tile {
+            0
+        } else {
+            dt_date_days - date_created
+        };
         for edge in tile.directed_edges() {
             if !edge.is_transit_line() {
                 continue;
@@ -664,11 +783,20 @@ fn convert_is_deterministic_across_thread_counts() {
     let (mut a, mut b) = (Vec::new(), Vec::new());
     transit_files(&one.path().join("transit_tiles"), &mut a);
     transit_files(&many.path().join("transit_tiles"), &mut b);
-    let gph = |v: &Vec<PathBuf>| v.iter().filter(|p| p.extension().is_some_and(|e| e == "gph")).count();
+    let gph = |v: &Vec<PathBuf>| {
+        v.iter()
+            .filter(|p| p.extension().is_some_and(|e| e == "gph"))
+            .count()
+    };
     assert_ne!(gph(&a), 0);
     assert_eq!(a.len(), b.len());
     for (fa, fb) in a.iter().zip(&b) {
-        assert_eq!(std::fs::read(fa).unwrap(), std::fs::read(fb).unwrap(), "{}", fa.display());
+        assert_eq!(
+            std::fs::read(fa).unwrap(),
+            std::fs::read(fb).unwrap(),
+            "{}",
+            fa.display()
+        );
     }
 }
 
@@ -688,14 +816,27 @@ fn write_local_tiles(tile_dir: &Path, transit: &[baldr::GraphTile]) {
             .copied()
             .filter(|c| level.tiles.tile_id(c) as u32 == tileid)
             .collect();
-        coords.sort_by(|a, b| a.lng().total_cmp(&b.lng()).then(a.lat().total_cmp(&b.lat())));
+        coords.sort_by(|a, b| {
+            a.lng()
+                .total_cmp(&b.lng())
+                .then(a.lat().total_cmp(&b.lat()))
+        });
         let base = level.tiles.base(tileid as i32);
         let id = GraphId::new(tileid, u32::from(level.level), 0);
         let mut tb = GraphTileBuilder::new(tile_dir, id, false, true).unwrap();
         tb.header_builder_mut().set_base_ll(base);
         let ped = u32::from(K_PEDESTRIAN_ACCESS);
         for (i, c) in coords.iter().enumerate() {
-            let mut node = NodeInfo::new(base, *c, ped, NodeType::StreetIntersection, false, false, false, false);
+            let mut node = NodeInfo::new(
+                base,
+                *c,
+                ped,
+                NodeType::StreetIntersection,
+                false,
+                false,
+                false,
+                false,
+            );
             let edge_index = tb.directededges().len() as u32;
             node.set_edge_index(edge_index).unwrap();
             let mut neighbors = Vec::new();
@@ -706,10 +847,27 @@ fn write_local_tiles(tile_dir: &Path, transit: &[baldr::GraphTile]) {
                 neighbors.push(i + 1);
             }
             for (local, &j) in neighbors.iter().enumerate() {
-                let (a, b) = (GraphId::new(tileid, 2, i as u32), GraphId::new(tileid, 2, j as u32));
+                let (a, b) = (
+                    GraphId::new(tileid, 2, i as u32),
+                    GraphId::new(tileid, 2, j as u32),
+                );
                 let (lo, hi) = if i < j { (i, j) } else { (j, i) };
                 let shape = [coords[lo], coords[hi]];
-                let (offset, _) = tb.add_edge_info(0, a, b, 1000 + lo as u64, K_NO_ELEVATION_DATA, 0, 0, &shape, &[b"footway".to_vec()], &[], &[], 0, false);
+                let (offset, _) = tb.add_edge_info(
+                    0,
+                    a,
+                    b,
+                    1000 + lo as u64,
+                    K_NO_ELEVATION_DATA,
+                    0,
+                    0,
+                    &shape,
+                    &[b"footway".to_vec()],
+                    &[],
+                    &[],
+                    0,
+                    false,
+                );
                 let mut de = DirectedEdge::default();
                 de.set_endnode(b);
                 de.set_length(coords[i].distance(&coords[j])).unwrap();
@@ -749,9 +907,14 @@ fn transit_builder_connects_egresses() {
     let mut files = Vec::new();
     transit_files(&tile_dir, &mut files);
     let mut conn = [0usize; 2];
-    for p in files.iter().filter(|p| p.extension().is_some_and(|e| e == "gph")) {
+    for p in files
+        .iter()
+        .filter(|p| p.extension().is_some_and(|e| e == "gph"))
+    {
         let id = baldr::GraphId::from_tile_path(&p.to_string_lossy()).unwrap();
-        let tile = mjolnir::graphtilebuilder::read_tile(&tile_dir, id).unwrap().unwrap();
+        let tile = mjolnir::graphtilebuilder::read_tile(&tile_dir, id)
+            .unwrap()
+            .unwrap();
         for (n, node) in tile.nodes().iter().enumerate() {
             let edges = tile.node_edges(n).unwrap();
             for (k, e) in edges.iter().enumerate() {
@@ -798,7 +961,10 @@ fn validate_transit_walks_lines() {
     let walked = validate(&config, &empty, &tests).unwrap();
 
     // a route that does not serve the origin can never pass
-    let bad = vec![OneStopTest { route_id: "nope".into(), ..tests[0].clone() }];
+    let bad = vec![OneStopTest {
+        route_id: "nope".into(),
+        ..tests[0].clone()
+    }];
     assert!(!validate(&config, &empty, &bad).unwrap());
     // without tests nothing is validated
     assert!(!validate(&config, &empty, &[]).unwrap());
@@ -821,7 +987,10 @@ fn validate_transit_parse_log_file() {
     .unwrap();
     assert_eq!(
         mjolnir::validatetransit::parse_log_file(&log),
-        vec!["s-dr5ru65ku6-33rdstreet<781740,s-dr5rdxjncx-journalsquare<781724,r-dr5re-path".to_string()]
+        vec![
+            "s-dr5ru65ku6-33rdstreet<781740,s-dr5rdxjncx-journalsquare<781724,r-dr5re-path"
+                .to_string()
+        ]
     );
 }
 
@@ -852,9 +1021,15 @@ fn query_transit_logs_departures_and_routes() {
     let lines = query_transit(Some(&transit_dir), &opts).unwrap();
     assert!(lines.iter().any(|l| l == "Departures:"));
     assert!(lines.iter().any(|l| l == "Routes:"));
-    assert!(lines.iter().any(|l| l.starts_with(" Route: 0 Trip: ")), "{lines:?}");
+    assert!(
+        lines.iter().any(|l| l.starts_with(" Route: 0 Trip: ")),
+        "{lines:?}"
+    );
     assert!(lines.iter().any(|l| l.starts_with("Route idx = 0: ")));
 
     let missing = query_transit(Some("/nonexistent/transit"), &opts).unwrap();
-    assert_eq!(missing.last().map(String::as_str), Some("Transit directory not found."));
+    assert_eq!(
+        missing.last().map(String::as_str),
+        Some("Transit directory not found.")
+    );
 }

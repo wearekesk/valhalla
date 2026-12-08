@@ -1,8 +1,6 @@
 //! Port of `test/compression.cc`.
 
-use baldr::compression_utils::{
-    deflate, inflate, CallbackError, SrcChunk, Z_BEST_COMPRESSION,
-};
+use baldr::compression_utils::{CallbackError, SrcChunk, Z_BEST_COMPRESSION, deflate, inflate};
 
 fn deflate_message(message: &str) -> (bool, Vec<u8>) {
     let mut src = Some(message.as_bytes().to_vec());

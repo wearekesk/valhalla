@@ -142,7 +142,12 @@ macro_rules! midgard_coord {
         }
     )*};
 }
-midgard_coord!(midgard::GeoPoint<f64>, midgard::GeoPoint<f32>, midgard::PointXY<f64>, midgard::PointXY<f32>);
+midgard_coord!(
+    midgard::GeoPoint<f64>,
+    midgard::GeoPoint<f32>,
+    midgard::PointXY<f64>,
+    midgard::PointXY<f32>
+);
 
 impl<T: Coord + ?Sized> Coord for &T {
     fn sample_params(&self) -> (i32, f64, f64) {

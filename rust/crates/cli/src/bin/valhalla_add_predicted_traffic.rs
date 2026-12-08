@@ -22,7 +22,11 @@ struct Args {
     #[arg(short = 's', long = "summary")]
     summary: bool,
     /// Traffic tile dir
-    #[arg(short = 't', long = "traffic-tile-dir", value_name = "Traffic tile dir")]
+    #[arg(
+        short = 't',
+        long = "traffic-tile-dir",
+        value_name = "Traffic tile dir"
+    )]
     traffic_tile_dir_opt: Option<String>,
     /// Traffic tile dir
     #[arg(value_name = "Traffic tile dir")]
@@ -32,19 +36,29 @@ struct Args {
 fn main() -> ExitCode {
     let args = Args::parse();
     let help = Args::command().render_help().to_string();
-    let Some(traffic_tile_dir) = args.traffic_tile_dir.clone().or_else(|| args.traffic_tile_dir_opt.clone()) else {
+    let Some(traffic_tile_dir) = args
+        .traffic_tile_dir
+        .clone()
+        .or_else(|| args.traffic_tile_dir_opt.clone())
+    else {
         println!("You must provide a tile directory to read the csv tiles from.");
         return ExitCode::SUCCESS;
     };
-    cli::run(PROGRAM, &help, &args.common, Some(&args.concurrency), |config| {
-        let tile_dir: String = config.get("mjolnir.tile_dir").map_err(|e| e.to_string())?;
-        mjolnir::add_predicted_speeds::process_traffic_tiles(
-            std::path::Path::new(&tile_dir),
-            std::path::Path::new(&traffic_tile_dir),
-            args.summary,
-            &config,
-        )
-        .map(|_| ())
-        .map_err(|e| e.to_string())
-    })
+    cli::run(
+        PROGRAM,
+        &help,
+        &args.common,
+        Some(&args.concurrency),
+        |config| {
+            let tile_dir: String = config.get("mjolnir.tile_dir").map_err(|e| e.to_string())?;
+            mjolnir::add_predicted_speeds::process_traffic_tiles(
+                std::path::Path::new(&tile_dir),
+                std::path::Path::new(&traffic_tile_dir),
+                args.summary,
+                &config,
+            )
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+        },
+    )
 }

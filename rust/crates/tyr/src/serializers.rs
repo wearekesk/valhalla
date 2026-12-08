@@ -11,8 +11,8 @@ use proto::options::{Action, Format};
 use proto::trip_leg::{Edge, Traversability, Use};
 use proto::{Api, Options, PbfFieldSelector, RoadClass, TripLeg, TripRoute};
 
-use worker::conversions::{incident_impact_to_string, incident_type_to_string};
 use crate::pbx::Msg;
+use worker::conversions::{incident_impact_to_string, incident_type_to_string};
 
 pub const K_DEFAULT_PRECISION: i32 = 3;
 pub const K_COORDINATE_PRECISION: i32 = 6;

@@ -39,7 +39,13 @@ pub const ACCESS_TYPE_STRINGS: [&str; 10] = [
 
 impl AccessRestriction {
     #[must_use]
-    pub fn new(edgeindex: u32, access_type: AccessType, modes: u32, value: u64, except_destination: bool) -> Self {
+    pub fn new(
+        edgeindex: u32,
+        access_type: AccessType,
+        modes: u32,
+        value: u64,
+        except_destination: bool,
+    ) -> Self {
         let mut r = Self { w0: 0, value };
         r.set_edgeindex(edgeindex);
         r.set_access_type(access_type);

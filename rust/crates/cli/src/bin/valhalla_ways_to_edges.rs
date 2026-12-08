@@ -22,6 +22,8 @@ fn main() -> ExitCode {
     let args = Args::parse();
     let help = Args::command().render_help().to_string();
     cli::run(PROGRAM, &help, &args.common, None, |config| {
-        mjolnir::way_edges_processor::ways_to_edges(&config).map(|_| ()).map_err(|e| e.to_string())
+        mjolnir::way_edges_processor::ways_to_edges(&config)
+            .map(|_| ())
+            .map_err(|e| e.to_string())
     })
 }

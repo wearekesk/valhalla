@@ -54,7 +54,10 @@ impl LaneConnectivityLanes {
     }
 
     fn set_lane(&mut self, n: u8, lane: u8) -> Result<()> {
-        if n == 0 || usize::from(n) > K_MAX_LANES_PER_CONNECTION || usize::from(lane) > K_MAX_LANES_PER_CONNECTION {
+        if n == 0
+            || usize::from(n) > K_MAX_LANES_PER_CONNECTION
+            || usize::from(lane) > K_MAX_LANES_PER_CONNECTION
+        {
             return Err(Error::runtime("lane or index out of bounds"));
         }
         self.value |= u64::from(lane) << ((usize::from(n) - 1) * K_MAX_LANES_PER_CONNECTION_BITS);
@@ -62,7 +65,8 @@ impl LaneConnectivityLanes {
     }
 
     fn get_lane(&self, n: usize) -> u8 {
-        ((self.value >> ((n - 1) * K_MAX_LANES_PER_CONNECTION_BITS)) & K_MAX_LANES_PER_CONNECTION as u64) as u8
+        ((self.value >> ((n - 1) * K_MAX_LANES_PER_CONNECTION_BITS))
+            & K_MAX_LANES_PER_CONNECTION as u64) as u8
     }
 }
 

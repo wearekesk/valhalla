@@ -77,7 +77,10 @@ pub struct ObjectStoreConfig {
 }
 
 #[cfg(feature = "object-store")]
-#[cfg_attr(not(any(feature = "s3", feature = "gcs", feature = "azure")), allow(dead_code))]
+#[cfg_attr(
+    not(any(feature = "s3", feature = "gcs", feature = "azure")),
+    allow(dead_code)
+)]
 fn os_err(e: &object_store::Error) -> StoreError {
     StoreError::Config(e.to_string())
 }

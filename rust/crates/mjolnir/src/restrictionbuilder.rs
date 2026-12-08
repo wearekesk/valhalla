@@ -43,7 +43,11 @@ fn get_tile(reader: &GraphReader, id: GraphId) -> Result<GraphTilePtr> {
 
 /// Re-uses `tile` when `id` is in it, otherwise loads its tile.
 fn tile_for(reader: &GraphReader, tile: &GraphTilePtr, id: GraphId) -> Result<GraphTilePtr> {
-    if tile.id() == id.tile_base() { Ok(tile.clone()) } else { get_tile(reader, id) }
+    if tile.id() == id.tile_base() {
+        Ok(tile.clone())
+    } else {
+        get_tile(reader, id)
+    }
 }
 
 fn node_of(tile: &GraphTile, id: GraphId) -> Result<NodeInfo> {
@@ -83,12 +87,20 @@ fn get_opposing_edge(
         opp_id.increment();
     }
     let ll = nodeinfo.latlng(end_tile.header().base_ll());
-    tracing::error!("Opposing directed edge not found at LL= {:.6},{:.6}", ll.lat(), ll.lng());
+    tracing::error!(
+        "Opposing directed edge not found at LL= {:.6},{:.6}",
+        ll.lat(),
+        ll.lng()
+    );
     Ok(GraphId::default())
 }
 
 fn is_edge_allowed(de: &DirectedEdge, access: u32, forward: bool) -> bool {
-    let a = if forward { de.forwardaccess() } else { de.reverseaccess() };
+    let a = if forward {
+        de.forwardaccess()
+    } else {
+        de.reverseaccess()
+    };
     (a & access) != 0 && !(de.is_transit_line() || de.is_shortcut() || is_connection(de.use_type()))
 }
 
@@ -113,14 +125,21 @@ impl Search<'_> {
     ) -> Result<bool> {
         let way_id = self.way_ids[idx];
         for j in 0..node_info.edge_count() {
-            let edge_id = GraphId::new(tile.id().tileid(), tile.id().level(), node_info.edge_index() + j);
+            let edge_id = GraphId::new(
+                tile.id().tileid(),
+                tile.id().level(),
+                node_info.edge_index() + j,
+            );
             let de = edge_of(tile, edge_id)?;
             if de.endnode() != prev_node
                 && is_edge_allowed(&de, self.access, self.forward)
                 && tile.edgeinfo(&de)?.wayid() == way_id
             {
                 {
-                    self.edge_ids.push(EdgeId { way_id, graph_id: edge_id });
+                    self.edge_ids.push(EdgeId {
+                        way_id,
+                        graph_id: edge_id,
+                    });
                     if self.expand(idx + 1, tile, current_node, de.endnode())? {
                         return Ok(true);
                     }
@@ -137,7 +156,13 @@ impl Search<'_> {
         Ok(false)
     }
 
-    fn expand(&mut self, idx: usize, prev_tile: &GraphTilePtr, prev_node: GraphId, current_node: GraphId) -> Result<bool> {
+    fn expand(
+        &mut self,
+        idx: usize,
+        prev_tile: &GraphTilePtr,
+        prev_node: GraphId,
+        current_node: GraphId,
+    ) -> Result<bool> {
         if idx == self.way_ids.len() {
             self.last_node = current_node;
             return Ok(true);
@@ -226,7 +251,8 @@ fn create_complex_restriction(
 }
 
 fn is_only(t: RestrictionType) -> bool {
-    (t >= RestrictionType::OnlyRightTurn && t <= RestrictionType::OnlyStraightOn) || t == RestrictionType::OnlyProbable
+    (t >= RestrictionType::OnlyRightTurn && t <= RestrictionType::OnlyStraightOn)
+        || t == RestrictionType::OnlyProbable
 }
 
 #[derive(Default)]
@@ -238,7 +264,10 @@ struct TileResult {
 }
 
 /// The restrictions of `seq` whose `from()` is `way_id`, in file order.
-fn restrictions_from(seq: &mut Sequence<OSMRestriction>, way_id: u64) -> Result<Vec<OSMRestriction>> {
+fn restrictions_from(
+    seq: &mut Sequence<OSMRestriction>,
+    way_id: u64,
+) -> Result<Vec<OSMRestriction>> {
     let mut target = OSMRestriction::new();
     target.set_from(way_id);
     let mut it = seq.find(&target, |a, b| a.from() < b.from())?;
@@ -254,7 +283,11 @@ fn restrictions_from(seq: &mut Sequence<OSMRestriction>, way_id: u64) -> Result<
     Ok(out)
 }
 
-fn add_unique(map: &mut HashMap<GraphId, Vec<ComplexRestrictionBuilder>>, key: GraphId, cr: &ComplexRestrictionBuilder) -> bool {
+fn add_unique(
+    map: &mut HashMap<GraphId, Vec<ComplexRestrictionBuilder>>,
+    key: GraphId,
+    cr: &ComplexRestrictionBuilder,
+) -> bool {
     let list = map.entry(key).or_default();
     if list.iter().any(|r| r == cr) {
         return false;
@@ -274,7 +307,8 @@ fn build_tile(
     let Some(tile) = reader.get_graph_tile(tile_id) else {
         return Ok(None);
     };
-    let mut from_seq: Sequence<OSMRestriction> = Sequence::open(&from_file.to_string_lossy(), false)?;
+    let mut from_seq: Sequence<OSMRestriction> =
+        Sequence::open(&from_file.to_string_lossy(), false)?;
     let mut to_seq: Sequence<OSMRestriction> = Sequence::open(&to_file.to_string_lossy(), false)?;
     let mut tb = GraphTileBuilder::new(tile_dir, tile_id, true, true)?;
     let mut stats = TileResult::default();
@@ -302,15 +336,30 @@ fn build_tile(
                     if (vias.len() == 1 && vias[0] != restriction.to()) || vias.len() > 1 {
                         res_way_ids.push(restriction.to());
                     }
-                    let tmp = get_graph_ids(&mut current_node, reader, &res_way_ids, restriction.modes(), true)?;
+                    let tmp = get_graph_ids(
+                        &mut current_node,
+                        reader,
+                        &res_way_ids,
+                        restriction.modes(),
+                        true,
+                    )?;
                     if tmp.is_empty() {
                         continue;
                     }
                     res_way_ids.reverse();
-                    let mut tmp_ids =
-                        get_graph_ids(&mut current_node, reader, &res_way_ids, restriction.modes(), false)?;
+                    let mut tmp_ids = get_graph_ids(
+                        &mut current_node,
+                        reader,
+                        &res_way_ids,
+                        restriction.modes(),
+                        false,
+                    )?;
 
-                    let mut add_reverse = |ids: &[GraphId], tb: &mut GraphTileBuilder, stats: &mut TileResult, part_of: &mut HashSet<GraphId>| -> Result<()> {
+                    let mut add_reverse = |ids: &[GraphId],
+                                           tb: &mut GraphTileBuilder,
+                                           stats: &mut TileResult,
+                                           part_of: &mut HashSet<GraphId>|
+                     -> Result<()> {
                         let mut vias: Vec<GraphId> = ids[1..ids.len() - 1].to_vec();
                         if vias.len() > K_MAX_VIAS_PER_RESTRICTION {
                             BuildStats::get().increment(Counter::ExceededMaxVias);
@@ -321,7 +370,8 @@ fn build_tile(
                         let to = ids[0];
                         if is_only(restriction.type_()) {
                             if to.tile_base() == tile_id {
-                                tb.directededge_builder(to.id() as usize)?.set_complex_restriction(true);
+                                tb.directededge_builder(to.id() as usize)?
+                                    .set_complex_restriction(true);
                             } else {
                                 part_of.insert(to);
                             }
@@ -344,10 +394,17 @@ fn build_tile(
                                 let end_tile = tile_for(reader, &last_tile, end_node)?;
                                 let end_info = node_of(&end_tile, end_node)?;
                                 for k in 0..end_info.edge_count() {
-                                    let next_id = GraphId::new(end_tile.id().tileid(), end_tile.id().level(), end_info.edge_index() + k);
+                                    let next_id = GraphId::new(
+                                        end_tile.id().tileid(),
+                                        end_tile.id().level(),
+                                        end_info.edge_index() + k,
+                                    );
                                     let d = edge_of(&end_tile, next_id)?;
-                                    let opp_id = get_opposing_edge(reader, &end_tile, end_node, &d)?;
-                                    if opp_id != last_edge_id && is_edge_allowed(&d, restriction.modes(), true) {
+                                    let opp_id =
+                                        get_opposing_edge(reader, &end_tile, end_node, &d)?;
+                                    if opp_id != last_edge_id
+                                        && is_edge_allowed(&d, restriction.modes(), true)
+                                    {
                                         tmp_ids[0] = opp_id;
                                         add_reverse(&tmp_ids, &mut tb, &mut stats, &mut part_of)?;
                                     }
@@ -357,13 +414,25 @@ fn build_tile(
                                     let to_node = trans.endnode();
                                     let to_tile = get_tile(reader, to_node)?;
                                     let to_info = node_of(&to_tile, to_node)?;
-                                    let mut next_id = GraphId::new(to_tile.id().tileid(), to_tile.id().level(), to_info.edge_index());
+                                    let mut next_id = GraphId::new(
+                                        to_tile.id().tileid(),
+                                        to_tile.id().level(),
+                                        to_info.edge_index(),
+                                    );
                                     for _ in 0..to_info.edge_count() {
                                         let d = edge_of(&to_tile, next_id)?;
-                                        let opp_id = get_opposing_edge(reader, &to_tile, to_node, &d)?;
-                                        if opp_id != last_edge_id && is_edge_allowed(&d, restriction.modes(), true) {
+                                        let opp_id =
+                                            get_opposing_edge(reader, &to_tile, to_node, &d)?;
+                                        if opp_id != last_edge_id
+                                            && is_edge_allowed(&d, restriction.modes(), true)
+                                        {
                                             tmp_ids[0] = opp_id;
-                                            add_reverse(&tmp_ids, &mut tb, &mut stats, &mut part_of)?;
+                                            add_reverse(
+                                                &tmp_ids,
+                                                &mut tb,
+                                                &mut stats,
+                                                &mut part_of,
+                                            )?;
                                         }
                                         next_id.increment();
                                     }
@@ -387,17 +456,32 @@ fn build_tile(
                             res_way_ids.extend(vias.iter().rev());
                         }
                         res_way_ids.push(restriction.from());
-                        let tmp = get_graph_ids(&mut current_node, reader, &res_way_ids, restriction.modes(), false)?;
+                        let tmp = get_graph_ids(
+                            &mut current_node,
+                            reader,
+                            &res_way_ids,
+                            restriction.modes(),
+                            false,
+                        )?;
                         if tmp.is_empty() {
                             continue;
                         }
                         res_way_ids.reverse();
-                        let mut tmp_ids =
-                            get_graph_ids(&mut current_node, reader, &res_way_ids, restriction.modes(), true)?;
-                        if !(tmp_ids.len() > 1 && tmp_ids[tmp_ids.len() - 1].tile_base() == tile_id) {
+                        let mut tmp_ids = get_graph_ids(
+                            &mut current_node,
+                            reader,
+                            &res_way_ids,
+                            restriction.modes(),
+                            true,
+                        )?;
+                        if !(tmp_ids.len() > 1 && tmp_ids[tmp_ids.len() - 1].tile_base() == tile_id)
+                        {
                             continue;
                         }
-                        let mut add_forward = |ids: &[GraphId], tb: &mut GraphTileBuilder, stats: &mut TileResult| -> Result<()> {
+                        let mut add_forward = |ids: &[GraphId],
+                                               tb: &mut GraphTileBuilder,
+                                               stats: &mut TileResult|
+                         -> Result<()> {
                             let mut vias: Vec<GraphId> = ids[1..ids.len() - 1].to_vec();
                             if vias.len() > K_MAX_VIAS_PER_RESTRICTION {
                                 BuildStats::get().increment(Counter::ExceededMaxVias);
@@ -410,7 +494,9 @@ fn build_tile(
                             if add_unique(&mut forward_tmp, from, &cr) {
                                 if cr.to_graphid().tile_base() == tile_id {
                                     let e = tb.directededge_builder(to.id() as usize)?;
-                                    e.set_end_restriction(e.end_restriction() | restriction.modes());
+                                    e.set_end_restriction(
+                                        e.end_restriction() | restriction.modes(),
+                                    );
                                     tb.add_forward_complex_restriction(cr);
                                     stats.forward_restrictions_count += 1;
                                 } else {
@@ -428,10 +514,16 @@ fn build_tile(
                                 let end_node = pre_edge.endnode();
                                 let next_tile = tile_for(reader, &pre_tile, end_node)?;
                                 let ni = node_of(&next_tile, end_node)?;
-                                let mut edge_id = GraphId::new(next_tile.id().tileid(), next_tile.id().level(), ni.edge_index());
+                                let mut edge_id = GraphId::new(
+                                    next_tile.id().tileid(),
+                                    next_tile.id().level(),
+                                    ni.edge_index(),
+                                );
                                 for _ in 0..ni.edge_count() {
                                     let d = edge_of(&next_tile, edge_id)?;
-                                    if edge_id != last_edge_id && is_edge_allowed(&d, restriction.modes(), true) {
+                                    if edge_id != last_edge_id
+                                        && is_edge_allowed(&d, restriction.modes(), true)
+                                    {
                                         let n = tmp_ids.len();
                                         tmp_ids[n - 1] = edge_id;
                                         add_forward(&tmp_ids, &mut tb, &mut stats)?;
@@ -443,10 +535,16 @@ fn build_tile(
                                     let to_node = trans.endnode();
                                     let to_tile = get_tile(reader, to_node)?;
                                     let to_info = node_of(&to_tile, to_node)?;
-                                    let mut edge_id = GraphId::new(to_tile.id().tileid(), to_tile.id().level(), to_info.edge_index());
+                                    let mut edge_id = GraphId::new(
+                                        to_tile.id().tileid(),
+                                        to_tile.id().level(),
+                                        to_info.edge_index(),
+                                    );
                                     for _ in 0..to_info.edge_count() {
                                         let d = edge_of(&to_tile, edge_id)?;
-                                        if edge_id != last_edge_id && is_edge_allowed(&d, restriction.modes(), true) {
+                                        if edge_id != last_edge_id
+                                            && is_edge_allowed(&d, restriction.modes(), true)
+                                        {
                                             let n = tmp_ids.len();
                                             tmp_ids[n - 1] = edge_id;
                                             add_forward(&tmp_ids, &mut tb, &mut stats)?;
@@ -475,10 +573,14 @@ fn build_tile(
 fn handle_only_restriction_properties(results: &[TileResult], reader: &GraphReader) -> Result<()> {
     let mut restrictions: std::collections::BTreeMap<GraphId, Vec<&ComplexRestrictionBuilder>> =
         std::collections::BTreeMap::default();
-    let mut part_of: std::collections::BTreeMap<GraphId, Vec<GraphId>> = std::collections::BTreeMap::default();
+    let mut part_of: std::collections::BTreeMap<GraphId, Vec<GraphId>> =
+        std::collections::BTreeMap::default();
     for res in results {
         for r in &res.restrictions {
-            restrictions.entry(r.to_graphid().tile_base()).or_default().push(r);
+            restrictions
+                .entry(r.to_graphid().tile_base())
+                .or_default()
+                .push(r);
         }
         for e in &res.part_of_restriction {
             part_of.entry(e.tile_base()).or_default().push(*e);
@@ -503,7 +605,8 @@ fn handle_only_restriction_properties(results: &[TileResult], reader: &GraphRead
         }
         let mut tb = GraphTileBuilder::new(&tile_dir, tile_id, true, true)?;
         for e in list {
-            tb.directededge_builder(e.id() as usize)?.set_complex_restriction(true);
+            tb.directededge_builder(e.id() as usize)?
+                .set_complex_restriction(true);
         }
         tb.store_tile_data()?;
     }

@@ -26,7 +26,9 @@ use crate::tileutil::{
     admininfo, concurrency_from_config, edge_info_names, get_name_bytes, get_signs, list_tiles,
     shape_way_key, tile_dir_from_config,
 };
-use crate::util::{EnhancerStats, compute_curvature, get_opposing_edge_index, process_edge_transitions};
+use crate::util::{
+    EnhancerStats, compute_curvature, get_opposing_edge_index, process_edge_transitions,
+};
 
 const K_REMOVED_EDGE: u8 = 255;
 
@@ -108,7 +110,11 @@ fn can_aggregate(de: &DirectedEdge) -> bool {
 }
 
 fn get_hierarchy_rc(de: &DirectedEdge) -> RoadClass {
-    if de.is_shortcut() { RoadClass(de.shortcut() as u8) } else { de.classification() }
+    if de.is_shortcut() {
+        RoadClass(de.shortcut() as u8)
+    } else {
+        de.classification()
+    }
 }
 
 /// Shared state of an aggregation walk (`ExpandFromNode` / `ExpandFromNodeInner`).
@@ -133,14 +139,23 @@ impl Walk<'_> {
         self.expand_from_node_inner(prev_node, current_node, &node_info)
     }
 
-    fn expand_from_node_inner(&mut self, prev_node: GraphId, current_node: GraphId, node_info: &NodeInfo) -> Result<bool> {
+    fn expand_from_node_inner(
+        &mut self,
+        prev_node: GraphId,
+        current_node: GraphId,
+        node_info: &NodeInfo,
+    ) -> Result<bool> {
         let tile = self.tile;
         let node_marked = self.marked[current_node.id() as usize];
         for j in 0..node_info.edge_count() {
             let de = tile.directededge((node_info.edge_index() + j) as usize)?;
             let edge_info = tile.edgeinfo(de)?;
             let en_marked = de.endnode().tile_base() == tile.id()
-                && self.marked.get(de.endnode().id() as usize).copied().unwrap_or(false);
+                && self
+                    .marked
+                    .get(de.endnode().id() as usize)
+                    .copied()
+                    .unwrap_or(false);
             // C++: en_marked || (node_marked && !en_marked)
             if de.endnode() != prev_node
                 && de.forward() == self.forward
@@ -220,7 +235,12 @@ fn aggregate(
 
 /// Copies the signs, turn lanes, access restrictions and lane connectivity of `edge_idx` in
 /// `tile` onto the next directed edge of `tb`.
-fn copy_edge_attributes(tb: &mut GraphTileBuilder, tile: &GraphTile, edge_idx: u32, de: &DirectedEdge) -> Result<()> {
+fn copy_edge_attributes(
+    tb: &mut GraphTileBuilder,
+    tile: &GraphTile,
+    edge_idx: u32,
+    de: &DirectedEdge,
+) -> Result<()> {
     let next = tb.directededges_ref().len() as u32;
     if de.sign() {
         let signs = get_signs(tile, edge_idx, false)?;
@@ -254,11 +274,21 @@ fn copy_edge_attributes(tb: &mut GraphTileBuilder, tile: &GraphTile, edge_idx: u
 /// Adds the admin of `node` in `tile` to `tb`, returning its new index.
 fn add_node_admin(tb: &mut GraphTileBuilder, tile: &GraphTile, node: &NodeInfo) -> Result<u16> {
     let admin = admininfo(tile, node.admin_index() as usize)?;
-    Ok(tb.add_admin(admin.country_text(), admin.state_text(), admin.country_iso(), admin.state_iso()) as u16)
+    Ok(tb.add_admin(
+        admin.country_text(),
+        admin.state_text(),
+        admin.country_iso(),
+        admin.state_iso(),
+    ) as u16)
 }
 
 /// Copies the named intersection signs of base node `node_idx` onto new node `new_idx`.
-fn copy_node_signs(tb: &mut GraphTileBuilder, tile: &GraphTile, node_idx: u32, new_idx: u32) -> Result<()> {
+fn copy_node_signs(
+    tb: &mut GraphTileBuilder,
+    tile: &GraphTile,
+    node_idx: u32,
+    new_idx: u32,
+) -> Result<()> {
     let signs = get_signs(tile, node_idx, true)?;
     if signs.is_empty() {
         tracing::error!("Base node should have signs, but none found");
@@ -345,7 +375,11 @@ fn filter_tile(
                 headings.push(heading as u32);
                 let auto = u32::from(K_AUTO_ACCESS);
                 let t = if de.forwardaccess() & auto != 0 {
-                    if de.reverseaccess() & auto != 0 { Traversability::Both } else { Traversability::Forward }
+                    if de.reverseaccess() & auto != 0 {
+                        Traversability::Both
+                    } else {
+                        Traversability::Forward
+                    }
                 } else if de.reverseaccess() & auto != 0 {
                     Traversability::Backward
                 } else {
@@ -387,7 +421,8 @@ fn filter_tile(
         }
 
         if edge_count > 0 {
-            let new_node = GraphId::new(nodeid.tileid(), nodeid.level(), tb.nodes_ref().len() as u32);
+            let new_node =
+                GraphId::new(nodeid.tileid(), nodeid.level(), tb.nodes_ref().len() as u32);
             let admin_index = add_node_admin(&mut tb, &tile, &nodeinfo)?;
             let mut node = nodeinfo;
             node.set_edge_count(edge_count);
@@ -406,7 +441,10 @@ fn filter_tile(
             tb.nodes().push(node);
             if nodeinfo.named_intersection() {
                 let idx = tb.nodes_ref().len() as u32 - 1;
-                tb.nodes().last_mut().expect("node").set_named_intersection(true);
+                tb.nodes()
+                    .last_mut()
+                    .expect("node")
+                    .set_named_intersection(true);
                 copy_node_signs(&mut tb, &tile, nodeid.id(), idx)?;
             }
             new_nodes[i as usize].id = new_node;
@@ -573,7 +611,10 @@ fn validate_data(
     Ok(())
 }
 
-fn validate_aggregation_tile(tile_dir: &Path, tile_id: GraphId) -> Result<(Vec<NewNode>, FilterStats)> {
+fn validate_aggregation_tile(
+    tile_dir: &Path,
+    tile_id: GraphId,
+) -> Result<(Vec<NewNode>, FilterStats)> {
     let mut stats = FilterStats::default();
     let tile = read_tile(tile_dir, tile_id)?
         .ok_or_else(|| MjolnirError::Runtime(format!("GraphFilter: missing tile {tile_id}")))?;
@@ -657,8 +698,18 @@ fn aggregate_tile(tile_dir: &Path, tile_id: GraphId, old_to_new: &OldToNew) -> R
             let mut shape = ei.shape()?;
             let mut aggregated = false;
             let mut en = de.endnode();
-            if en.tile_value() == tile_id.value as u32 && marked.get(en.id() as usize).copied().unwrap_or(false) {
-                get_aggregated_data(&marked, &mut shape, &mut en, nodeid, &tile, &de, &mut stats.aggregated)?;
+            if en.tile_value() == tile_id.value as u32
+                && marked.get(en.id() as usize).copied().unwrap_or(false)
+            {
+                get_aggregated_data(
+                    &marked,
+                    &mut shape,
+                    &mut en,
+                    nodeid,
+                    &tile,
+                    &de,
+                    &mut stats.aggregated,
+                )?;
                 aggregated = true;
             }
             newedge.set_endnode(get_new_node(old_to_new, en, ei.wayid()));
@@ -691,7 +742,8 @@ fn aggregate_tile(tile_dir: &Path, tile_id: GraphId, old_to_new: &OldToNew) -> R
         }
 
         if edge_count > 0 {
-            let new_node = GraphId::new(nodeid.tileid(), nodeid.level(), tb.nodes_ref().len() as u32);
+            let new_node =
+                GraphId::new(nodeid.tileid(), nodeid.level(), tb.nodes_ref().len() as u32);
             let admin_index = add_node_admin(&mut tb, &tile, &nodeinfo)?;
             let mut node = nodeinfo;
             node.set_mode_change(false);
@@ -702,11 +754,16 @@ fn aggregate_tile(tile_dir: &Path, tile_id: GraphId, old_to_new: &OldToNew) -> R
             tb.nodes().push(node);
             if nodeinfo.named_intersection() {
                 let idx = tb.nodes_ref().len() as u32 - 1;
-                tb.nodes().last_mut().expect("node").set_named_intersection(true);
+                tb.nodes()
+                    .last_mut()
+                    .expect("node")
+                    .set_named_intersection(true);
                 copy_node_signs(&mut tb, &tile, nodeid.id(), idx)?;
             }
             if new_node != new_nodes[i as usize].id {
-                tracing::error!("AggregateTiles - node Id does not match the one assigned in validation");
+                tracing::error!(
+                    "AggregateTiles - node Id does not match the one assigned in validation"
+                );
             }
         }
     }
@@ -751,7 +808,9 @@ fn update_opposing_tile(tile_dir: &Path, tile_id: GraphId) -> Result<()> {
                     neighbors.insert(end_base, t.clone());
                     t
                 };
-                let t = t.ok_or_else(|| MjolnirError::Runtime(format!("GraphFilter: missing tile {end_base}")))?;
+                let t = t.ok_or_else(|| {
+                    MjolnirError::Runtime(format!("GraphFilter: missing tile {end_base}"))
+                })?;
                 get_opposing_edge_index(&t, nodeid, &tile, &edge)?
             };
             new_edge.set_opp_local_idx(opp);
@@ -808,32 +867,56 @@ pub fn filter(pt: &config::Config) -> Result<()> {
     let mut stats = FilterStats::default();
     let mut old_to_new: OldToNew = HashMap::new();
     for (id, (nodes, s)) in par_tiles(concurrency, &tiles, |t| {
-        filter_tile(&tile_dir, t, include_driving, include_bicycle, include_pedestrian)
+        filter_tile(
+            &tile_dir,
+            t,
+            include_driving,
+            include_bicycle,
+            include_pedestrian,
+        )
     })? {
         old_to_new.insert(id.tileid(), nodes);
         stats += s;
     }
-    tracing::info!("Filtered {} nodes out of {}", stats.filtered_nodes, stats.original_nodes);
-    tracing::info!("Filtered {} directededges out of {}", stats.filtered_edges, stats.original_edges);
+    tracing::info!(
+        "Filtered {} nodes out of {}",
+        stats.filtered_nodes,
+        stats.original_nodes
+    );
+    tracing::info!(
+        "Filtered {} directededges out of {}",
+        stats.filtered_edges,
+        stats.original_edges
+    );
     tracing::info!("Nodes to aggregate: {}", stats.can_aggregate);
 
     // UpdateEndNodes
     tracing::info!("Update end nodes of directed edges");
     let tiles = list_tiles(&tile_dir, local_level());
-    par_tiles(concurrency, &tiles, |t| update_end_nodes_tile(&tile_dir, t, &old_to_new))?;
+    par_tiles(concurrency, &tiles, |t| {
+        update_end_nodes_tile(&tile_dir, t, &old_to_new)
+    })?;
     old_to_new.clear();
 
     // AggregateTiles
     tracing::info!("Validating edges for aggregation");
-    for (id, (nodes, s)) in par_tiles(concurrency, &tiles, |t| validate_aggregation_tile(&tile_dir, t))? {
+    for (id, (nodes, s)) in par_tiles(concurrency, &tiles, |t| {
+        validate_aggregation_tile(&tile_dir, t)
+    })? {
         old_to_new.insert(id.tileid(), nodes);
         stats += s;
     }
     tracing::info!("Aggregating edges");
-    for (_, s) in par_tiles(concurrency, &tiles, |t| aggregate_tile(&tile_dir, t, &old_to_new))? {
+    for (_, s) in par_tiles(concurrency, &tiles, |t| {
+        aggregate_tile(&tile_dir, t, &old_to_new)
+    })? {
         stats += s;
     }
-    tracing::info!("Aggregated {} directededges out of {}", stats.aggregated, stats.original_edges);
+    tracing::info!(
+        "Aggregated {} directededges out of {}",
+        stats.aggregated,
+        stats.original_edges
+    );
 
     // UpdateOpposingIndexAndTransitions
     tracing::info!("Update Opposing Edge Index of directed edges");

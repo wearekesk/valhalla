@@ -27,7 +27,9 @@ use proto::mjolnir::Transit;
 use proto::mjolnir::transit::Node as TransitNode;
 use rayon::prelude::*;
 
-use crate::admin::{Aabb, AdminSource, PolyMap, get_multi_poly_id, get_time_zones, open_admin_source};
+use crate::admin::{
+    Aabb, AdminSource, PolyMap, get_multi_poly_id, get_time_zones, open_admin_source,
+};
 use crate::error::{MjolnirError, Result};
 use crate::graphtilebuilder::GraphTileBuilder;
 use crate::ingest_transit::{get_tile_path, read_pbf};
@@ -36,8 +38,7 @@ use crate::servicedays::{
 };
 
 const SECONDS_PER_DAY: u32 = 86400;
-const STOP_ACCESS: u32 =
-    (K_PEDESTRIAN_ACCESS | K_WHEELCHAIR_ACCESS | K_BICYCLE_ACCESS) as u32;
+const STOP_ACCESS: u32 = (K_PEDESTRIAN_ACCESS | K_WHEELCHAIR_ACCESS | K_BICYCLE_ACCESS) as u32;
 
 /// `builder_stats`
 #[derive(Debug, Clone, Copy, Default)]
@@ -119,12 +120,23 @@ impl Departures {
         self.len = 0;
     }
     fn equal_range(&self, key: GraphId) -> impl Iterator<Item = &Departure> {
-        self.by_stop.get(&key).into_iter().flat_map(|v| v.iter().rev())
+        self.by_stop
+            .get(&key)
+            .into_iter()
+            .flat_map(|v| v.iter().rev())
     }
 }
 
 fn dow_mask_of(service_days_of_week: &[bool]) -> u32 {
-    let bits = [K_MONDAY, K_TUESDAY, K_WEDNESDAY, K_THURSDAY, K_FRIDAY, K_SATURDAY, K_SUNDAY];
+    let bits = [
+        K_MONDAY,
+        K_TUESDAY,
+        K_WEDNESDAY,
+        K_THURSDAY,
+        K_FRIDAY,
+        K_SATURDAY,
+        K_SUNDAY,
+    ];
     let mut mask = u32::from(K_DOW_NONE);
     for (x, &dow) in service_days_of_week.iter().enumerate() {
         if dow && x < bits.len() {
@@ -148,7 +160,9 @@ fn tile_chunks(pbf_fp: &Path) -> Result<Vec<PathBuf>> {
         .into_iter()
         .filter(|p| {
             let fname = p.to_string_lossy().replace('\\', "/");
-            let ext = p.extension().map_or_else(String::new, |e| format!(".{}", e.to_string_lossy()));
+            let ext = p
+                .extension()
+                .map_or_else(String::new, |e| format!(".{}", e.to_string_lossy()));
             let file_name = &fname[..fname.len() - ext.len()];
             (ext == ".pbf" && fname == want)
                 || (file_name.len() >= 4 && file_name.ends_with(".pbf") && file_name == want)
@@ -263,7 +277,9 @@ fn process_stop_pairs(
                 continue;
             }
 
-            if sp.shape_id.is_some() && sp.destination_dist_traveled.is_some() && sp.origin_dist_traveled.is_some()
+            if sp.shape_id.is_some()
+                && sp.destination_dist_traveled.is_some()
+                && sp.origin_dist_traveled.is_some()
             {
                 dep.shapeid = sp.shape_id();
                 dep.orig_dist_traveled = sp.origin_dist_traveled();
@@ -364,7 +380,11 @@ fn add_routes(pbf: &Transit, tb: &mut GraphTileBuilder) -> Result<Vec<u32>> {
 
 /// `GetTransitUse`
 fn get_transit_use(rt: u32) -> Use {
-    if rt == u32::from(TransitType::Bus.0) { Use::Bus } else { Use::Rail }
+    if rt == u32::from(TransitType::Bus.0) {
+        Use::Bus
+    } else {
+        Use::Rail
+    }
 }
 
 fn lower_bound(v: &[f32], x: f32) -> usize {
@@ -377,7 +397,10 @@ fn upper_bound(v: &[f32], x: f32) -> usize {
 
 fn interpolate(p0: PointLL, p1: PointLL, t: f32) -> PointLL {
     let t = f64::from(t);
-    PointLL::new(p0.lng() + (p1.lng() - p0.lng()) * t, p0.lat() + (p1.lat() - p0.lat()) * t)
+    PointLL::new(
+        p0.lng() + (p1.lng() - p0.lng()) * t,
+        p0.lat() + (p1.lat() - p0.lat()) * t,
+    )
 }
 
 /// `GetShape`: the part of a trip shape between two stops, or the straight line between them.
@@ -456,7 +479,9 @@ fn stop_timezone(node: &TransitNode, ll: PointLL, tz_polys: &PolyMap, what: &str
     let tz = node.timezone();
     let mut timezone = 0u32;
     if !tz.is_empty() {
-        timezone = get_tz_db().to_index(tz).map_err(|e| MjolnirError::Runtime(e.to_string()))? as u32;
+        timezone = get_tz_db()
+            .to_index(tz)
+            .map_err(|e| MjolnirError::Runtime(e.to_string()))? as u32;
     }
     if timezone == 0 {
         timezone = if tz_polys.len() == 1 {
@@ -512,7 +537,21 @@ fn add_connection_edge(
     de.set_forwardaccess(STOP_ACCESS);
     de.set_reverseaccess(STOP_ACCESS);
     de.set_named(false);
-    let (offset, _) = tb.add_edge_info(0, a, b, 0, K_NO_ELEVATION_DATA, 0, 0, &[from_ll, to_ll], &[], &[], &[], 0, false);
+    let (offset, _) = tb.add_edge_info(
+        0,
+        a,
+        b,
+        0,
+        K_NO_ELEVATION_DATA,
+        0,
+        0,
+        &[from_ll, to_ll],
+        &[],
+        &[],
+        &[],
+        0,
+        false,
+    );
     de.set_edgeinfo_offset(offset)?;
     de.set_forward(forward);
     tb.directededges().push(de);
@@ -592,8 +631,10 @@ fn add_to_graph(
                 let edge_index = tb.directededges().len() as u32;
                 egress_node.set_edge_index(edge_index)?;
                 if egress.osm_connecting_lat.is_some() && egress.osm_connecting_lon.is_some() {
-                    egress_node
-                        .set_connecting_point(PointLL::new(egress.osm_connecting_lon(), egress.osm_connecting_lat()))?;
+                    egress_node.set_connecting_point(PointLL::new(
+                        egress.osm_connecting_lon(),
+                        egress.osm_connecting_lat(),
+                    ))?;
                 } else if egress.osm_connecting_way_id.is_some() {
                     egress_node.set_connecting_wayid(egress.osm_connecting_way_id())?;
                 }
@@ -712,7 +753,11 @@ fn add_to_graph(
             } else {
                 let file_path = get_tile_path(
                     transit_dir,
-                    GraphId::new(end_platform_graphid.tileid(), end_platform_graphid.level(), 0),
+                    GraphId::new(
+                        end_platform_graphid.tileid(),
+                        end_platform_graphid.level(),
+                        0,
+                    ),
                 )?;
                 let endtransit = read_pbf(&file_path)?;
                 node_ll(node_at(&endtransit, end_platform_graphid.id())?)
@@ -790,17 +835,28 @@ fn add_to_graph(
 /// The tile creation date: today in America/New_York, in days from the pivot date.
 fn tile_creation_date() -> Result<u32> {
     let db = get_tz_db();
-    let idx = db.to_index("America/New_York").map_err(|e| MjolnirError::Runtime(e.to_string()))?;
+    let idx = db
+        .to_index("America/New_York")
+        .map_err(|e| MjolnirError::Runtime(e.to_string()))?;
     let tz = db.from_index(idx);
-    Ok(datetime::days_from_pivot_date(datetime::get_formatted_date(&datetime::iso_date_time(tz))))
+    Ok(datetime::days_from_pivot_date(
+        datetime::get_formatted_date(&datetime::iso_date_time(tz)),
+    ))
 }
 
 /// `build_tiles` for one transit tile.
-fn build_tile(mjolnir: &Config, tz_db: Option<&(dyn AdminSource + Send + Sync)>, tile_id: GraphId) -> Result<BuilderStats> {
+fn build_tile(
+    mjolnir: &Config,
+    tz_db: Option<&(dyn AdminSource + Send + Sync)>,
+    tile_id: GraphId,
+) -> Result<BuilderStats> {
     let mut stats = BuilderStats::default();
     let tile_id = tile_id.tile_base();
     let transit_dir = PathBuf::from(mjolnir.get::<String>("transit_dir")?);
-    let pbf_fp = get_tile_path(&transit_dir, GraphId::new(tile_id.tileid(), tile_id.level(), 0))?;
+    let pbf_fp = get_tile_path(
+        &transit_dir,
+        GraphId::new(tile_id.tileid(), tile_id.level(), 0),
+    )?;
     if !pbf_fp.exists() {
         tracing::error!("File not found.  {}", pbf_fp.display());
         return Ok(stats);
@@ -809,23 +865,33 @@ fn build_tile(mjolnir: &Config, tz_db: Option<&(dyn AdminSource + Send + Sync)>,
     let mut tb = GraphTileBuilder::new(&transit_dir, tile_id, false, true)?;
     let tile_date = tile_creation_date()?;
     tb.add_tile_creation_date(tile_date);
-    let base_ll = TileHierarchy::get_transit_level().tiles.base(tile_id.tileid() as i32);
+    let base_ll = TileHierarchy::get_transit_level()
+        .tiles
+        .base(tile_id.tileid() as i32);
     tb.header_builder_mut().set_base_ll(base_ll);
 
     let mut stop_no_access: HashMap<GraphId, u16> = HashMap::new();
     for n in &tile_pbf.nodes {
         if !n.wheelchair_boarding() {
-            *stop_no_access.entry(GraphId::from_value(n.graphid())).or_insert(0) |= K_WHEELCHAIR_ACCESS;
+            *stop_no_access
+                .entry(GraphId::from_value(n.graphid()))
+                .or_insert(0) |= K_WHEELCHAIR_ACCESS;
         }
         let onestop = tb.add_name(n.onestop_id().as_bytes());
         let name = tb.add_name(n.name().as_bytes());
-        tb.add_transit_stop(TransitStop::new(onestop, name, n.generated(), n.traversability())?);
+        tb.add_transit_stop(TransitStop::new(
+            onestop,
+            name,
+            n.generated(),
+            n.traversability(),
+        )?);
     }
 
     let mut shapes: HashMap<u32, Shape> = HashMap::new();
     let mut distances: Vec<f32> = Vec::new();
     for s in &tile_pbf.shapes {
-        let trip_shape: Vec<PointLL> = midgard::encoded::decode7(s.encoded_shape(), midgard::encoded::DECODE_PRECISION)?;
+        let trip_shape: Vec<PointLL> =
+            midgard::encoded::decode7(s.encoded_shape(), midgard::encoded::DECODE_PRECISION)?;
         let mut distance = 0.0f32;
         distances.push(distance);
         let begins = (distances.len() - 1) as u32;
@@ -835,38 +901,53 @@ fn build_tile(mjolnir: &Config, tz_db: Option<&(dyn AdminSource + Send + Sync)>,
         }
         shapes.insert(
             s.shape_id(),
-            Shape { begins, ends: distances.len() as u32, shape: trip_shape },
+            Shape {
+                begins,
+                ends: distances.len() as u32,
+                shape: trip_shape,
+            },
         );
     }
 
     let mut stop_edge_map: BTreeMap<GraphId, StopEdges> = BTreeMap::new();
     let mut unique_lineid = 1u32;
-    let departures = process_stop_pairs(&mut tb, tile_date, &tile_pbf, &mut stop_no_access, &pbf_fp, &mut stats)?;
+    let departures = process_stop_pairs(
+        &mut tb,
+        tile_date,
+        &tile_pbf,
+        &mut stop_no_access,
+        &pbf_fp,
+        &mut stats,
+    )?;
 
     for platform in &tile_pbf.nodes {
         if NodeType(platform.r#type() as u8) != NodeType::MultiUseTransitPlatform {
             continue;
         }
         let platform_pbf_graphid = GraphId::from_value(platform.graphid());
-        let mut stopedges = StopEdges { origin_pbf_graphid: platform_pbf_graphid, lines: Vec::new() };
+        let mut stopedges = StopEdges {
+            origin_pbf_graphid: platform_pbf_graphid,
+            lines: Vec::new(),
+        };
         let mut unique_transit_edges: BTreeMap<(u32, GraphId), u32> = BTreeMap::new();
         for dep in departures.equal_range(platform_pbf_graphid) {
-            let lineid = if let Some(&l) = unique_transit_edges.get(&(dep.route, dep.dest_pbf_graphid)) {
-                l
-            } else {
-                let l = unique_lineid;
-                unique_transit_edges.insert((dep.route, dep.dest_pbf_graphid), l);
-                unique_lineid += 1;
-                stopedges.lines.push(TransitLine {
-                    lineid: l,
-                    routeid: dep.route,
-                    dest_pbf_graphid: dep.dest_pbf_graphid,
-                    shapeid: dep.shapeid,
-                    orig_dist_traveled: dep.orig_dist_traveled,
-                    dest_dist_traveled: dep.dest_dist_traveled,
-                });
-                l
-            };
+            let lineid =
+                if let Some(&l) = unique_transit_edges.get(&(dep.route, dep.dest_pbf_graphid)) {
+                    l
+                } else {
+                    let l = unique_lineid;
+                    unique_transit_edges.insert((dep.route, dep.dest_pbf_graphid), l);
+                    unique_lineid += 1;
+                    stopedges.lines.push(TransitLine {
+                        lineid: l,
+                        routeid: dep.route,
+                        dest_pbf_graphid: dep.dest_pbf_graphid,
+                        shapeid: dep.shapeid,
+                        orig_dist_traveled: dep.orig_dist_traveled,
+                        dest_dist_traveled: dep.dest_dist_traveled,
+                    });
+                    l
+                };
             let td = if dep.frequency == 0 {
                 TransitDeparture::new_fixed(
                     lineid,
@@ -901,7 +982,9 @@ fn build_tile(mjolnir: &Config, tz_db: Option<&(dyn AdminSource + Send + Sync)>,
                 Err(e) => tracing::error!("{e}"),
             }
         }
-        stop_edge_map.entry(platform_pbf_graphid).or_insert(stopedges);
+        stop_edge_map
+            .entry(platform_pbf_graphid)
+            .or_insert(stopedges);
     }
 
     let route_types = add_routes(&tile_pbf, &mut tb)?;
@@ -910,7 +993,9 @@ fn build_tile(mjolnir: &Config, tz_db: Option<&(dyn AdminSource + Send + Sync)>,
             let tiles = &TileHierarchy::levels().last().expect("tile levels").tiles;
             let b = tiles.tile_bounds_id(tile_id.tileid() as i32);
             let aabb = Aabb::new(b.minx(), b.miny(), b.maxx(), b.maxy());
-            get_time_zones(db, &aabb, &|s| get_tz_db().to_index(s).map_or(0, |i| i as u32))?
+            get_time_zones(db, &aabb, &|s| {
+                get_tz_db().to_index(s).map_or(0, |i| i as u32)
+            })?
         }
         None => PolyMap::new(),
     };
@@ -971,9 +1056,15 @@ pub fn convert_transit(pt: &Config) -> Result<BTreeSet<GraphId>> {
 
     let mjolnir = pt.get_child("mjolnir")?;
     let database: String = mjolnir.get_or("timezone", String::new());
-    let tz_db = if database.is_empty() { None } else { open_admin_source(Path::new(&database)) };
+    let tz_db = if database.is_empty() {
+        None
+    } else {
+        open_admin_source(Path::new(&database))
+    };
     if tz_db.is_none() {
-        tracing::warn!("Time zone db {database} not found. Not saving time zone information from db.");
+        tracing::warn!(
+            "Time zone db {database} not found. Not saving time zone information from db."
+        );
     }
 
     let tiles: Vec<GraphId> = all_tiles.iter().copied().collect();
@@ -987,10 +1078,16 @@ pub fn convert_transit(pt: &Config) -> Result<BTreeSet<GraphId>> {
     }
 
     if stats.invalid_service_dates != 0 {
-        tracing::error!("There were {} stop pairs with invalid service dates", stats.invalid_service_dates);
+        tracing::error!(
+            "There were {} stop pairs with invalid service dates",
+            stats.invalid_service_dates
+        );
     }
     if stats.no_dir_edge_count != 0 {
-        tracing::error!("There were {} nodes with no directed edges", stats.no_dir_edge_count);
+        tracing::error!(
+            "There were {} nodes with no directed edges",
+            stats.no_dir_edge_count
+        );
     }
     if stats.dep_count != 0 {
         let percent = stats.midnight_dep_count as f32 / stats.dep_count as f32 * 100.0;
@@ -1010,10 +1107,21 @@ mod tests {
 
     #[test]
     fn get_shape_interpolates_between_stops() {
-        let pts = [PointLL::new(0.0, 0.0), PointLL::new(1.0, 0.0), PointLL::new(2.0, 0.0)];
+        let pts = [
+            PointLL::new(0.0, 0.0),
+            PointLL::new(1.0, 0.0),
+            PointLL::new(2.0, 0.0),
+        ];
         let d = [0.0f32, 10.0, 20.0];
         let s = get_shape(pts[0], pts[2], 1, 5.0, 15.0, &pts, &d);
-        assert_eq!(s, vec![PointLL::new(0.5, 0.0), PointLL::new(1.0, 0.0), PointLL::new(1.5, 0.0)]);
+        assert_eq!(
+            s,
+            vec![
+                PointLL::new(0.5, 0.0),
+                PointLL::new(1.0, 0.0),
+                PointLL::new(1.5, 0.0)
+            ]
+        );
         let s = get_shape(pts[0], pts[2], 0, 5.0, 15.0, &pts, &d);
         assert_eq!(s, vec![pts[0], pts[2]]);
     }
@@ -1022,8 +1130,20 @@ mod tests {
     fn equal_range_is_newest_first() {
         let mut d = Departures::default();
         let k = GraphId::new(1, 3, 0);
-        d.emplace(k, Departure { trip: 1, ..Departure::default() });
-        d.emplace(k, Departure { trip: 2, ..Departure::default() });
+        d.emplace(
+            k,
+            Departure {
+                trip: 1,
+                ..Departure::default()
+            },
+        );
+        d.emplace(
+            k,
+            Departure {
+                trip: 2,
+                ..Departure::default()
+            },
+        );
         let trips: Vec<u32> = d.equal_range(k).map(|x| x.trip).collect();
         assert_eq!(trips, vec![2, 1]);
     }

@@ -44,11 +44,24 @@ fn build_local_tile(dir: &Path, nodes: &[PointLL], edges: &[Edge]) -> GraphId {
         outbound[e.to].push((i, false));
     }
     let local_idx = |node: usize, edge: usize, fwd: bool| -> u32 {
-        outbound[node].iter().position(|&(i, f)| i == edge && f == fwd).unwrap() as u32
+        outbound[node]
+            .iter()
+            .position(|&(i, f)| i == edge && f == fwd)
+            .unwrap() as u32
     };
     for (n, ll) in nodes.iter().enumerate() {
-        let mut node = NodeInfo::new(base_ll, *ll, u32::from(K_ALL_ACCESS), baldr::graphconstants::NodeType::default(), false, false, false, false);
-        node.set_edge_index(tb.directededges_ref().len() as u32).unwrap();
+        let mut node = NodeInfo::new(
+            base_ll,
+            *ll,
+            u32::from(K_ALL_ACCESS),
+            baldr::graphconstants::NodeType::default(),
+            false,
+            false,
+            false,
+            false,
+        );
+        node.set_edge_index(tb.directededges_ref().len() as u32)
+            .unwrap();
         node.set_edge_count(outbound[n].len() as u32);
         node.set_local_edge_count(outbound[n].len() as u32);
         node.set_drive_on_right(true);
@@ -85,7 +98,11 @@ fn build_local_tile(dir: &Path, nodes: &[PointLL], edges: &[Edge]) -> GraphId {
             de.set_edgeinfo_offset(offset).unwrap();
             de.set_forward(added);
             node.set_heading(k as u32, nodes[a].heading(&nodes[b]).round() as u32);
-            let t = if e.access & u32::from(K_AUTO_ACCESS) != 0 { Traversability::Both } else { Traversability::None };
+            let t = if e.access & u32::from(K_AUTO_ACCESS) != 0 {
+                Traversability::Both
+            } else {
+                Traversability::None
+            };
             node.set_local_driveability(k as u32, t);
             tb.directededges().push(de);
         }
@@ -104,7 +121,9 @@ fn config(dir: &Path, extra: &serde_json::Value) -> config::Config {
 }
 
 fn chain(n: usize) -> Vec<PointLL> {
-    (0..n).map(|i| PointLL::new(5.101 + 0.002 * i as f64, 52.101)).collect()
+    (0..n)
+        .map(|i| PointLL::new(5.101 + 0.002 * i as f64, 52.101))
+        .collect()
 }
 
 fn find_node(tile: &GraphTile, ll: PointLL) -> usize {
@@ -134,13 +153,20 @@ fn hierarchy_promotes_motorways_and_removes_empty_local_tiles() {
     let dir = tempfile::tempdir().unwrap();
     let local = motorway_chain(dir.path(), 5);
     let pt = config(dir.path(), &serde_json::json!({}));
-    mjolnir::hierarchybuilder::build(&pt, &dir.path().join("n2o.bin"), &dir.path().join("o2n.bin")).unwrap();
+    mjolnir::hierarchybuilder::build(
+        &pt,
+        &dir.path().join("n2o.bin"),
+        &dir.path().join("o2n.bin"),
+    )
+    .unwrap();
 
     // every edge is a motorway, so the local tile has no nodes left and is removed
     assert!(read_tile(dir.path(), local).unwrap().is_none());
     let nodes = chain(5);
     let highway_id = TileHierarchy::get_graph_id(&nodes[0], 0);
-    let hw = read_tile(dir.path(), highway_id).unwrap().expect("highway tile");
+    let hw = read_tile(dir.path(), highway_id)
+        .unwrap()
+        .expect("highway tile");
     assert_eq!(hw.header().nodecount(), 5);
     assert_eq!(hw.header().directededgecount(), 8);
     for (i, ll) in nodes.iter().enumerate() {
@@ -161,17 +187,30 @@ fn shortcuts_contract_a_motorway_chain() {
     let dir = tempfile::tempdir().unwrap();
     motorway_chain(dir.path(), 5);
     let pt = config(dir.path(), &serde_json::json!({}));
-    mjolnir::hierarchybuilder::build(&pt, &dir.path().join("n2o.bin"), &dir.path().join("o2n.bin")).unwrap();
+    mjolnir::hierarchybuilder::build(
+        &pt,
+        &dir.path().join("n2o.bin"),
+        &dir.path().join("o2n.bin"),
+    )
+    .unwrap();
     mjolnir::shortcutbuilder::build(&pt).unwrap();
 
     let nodes = chain(5);
     let highway_id = TileHierarchy::get_graph_id(&nodes[0], 0);
-    let hw = read_tile(dir.path(), highway_id).unwrap().expect("highway tile");
+    let hw = read_tile(dir.path(), highway_id)
+        .unwrap()
+        .expect("highway tile");
     // 8 base edges plus one shortcut in each direction
     assert_eq!(hw.header().directededgecount(), 10);
-    let shortcuts: Vec<&DirectedEdge> = hw.directed_edges().iter().filter(|e| e.is_shortcut()).collect();
+    let shortcuts: Vec<&DirectedEdge> = hw
+        .directed_edges()
+        .iter()
+        .filter(|e| e.is_shortcut())
+        .collect();
     assert_eq!(shortcuts.len(), 2);
-    let total: u32 = (0..4).map(|i| nodes[i].distance(&nodes[i + 1]).round() as u32).sum();
+    let total: u32 = (0..4)
+        .map(|i| nodes[i].distance(&nodes[i + 1]).round() as u32)
+        .sum();
     let start = hw.node(find_node(&hw, nodes[0])).unwrap();
     let first = hw.directededge(start.edge_index() as usize).unwrap();
     assert!(first.is_shortcut());
@@ -196,8 +235,22 @@ fn filter_drops_pedestrian_edges_and_aggregates() {
     ];
     let auto_only = u32::from(K_AUTO_ACCESS);
     let edges = vec![
-        Edge { from: 0, to: 1, way: 7, rc: RoadClass::Residential, use_: Use::Road, access: auto_only },
-        Edge { from: 1, to: 2, way: 7, rc: RoadClass::Residential, use_: Use::Road, access: auto_only },
+        Edge {
+            from: 0,
+            to: 1,
+            way: 7,
+            rc: RoadClass::Residential,
+            use_: Use::Road,
+            access: auto_only,
+        },
+        Edge {
+            from: 1,
+            to: 2,
+            way: 7,
+            rc: RoadClass::Residential,
+            use_: Use::Road,
+            access: auto_only,
+        },
         Edge {
             from: 1,
             to: 3,
@@ -211,9 +264,13 @@ fn filter_drops_pedestrian_edges_and_aggregates() {
     let run = |concurrency: u32| {
         let d = tempfile::tempdir().unwrap();
         copy_dir(dir.path(), d.path());
-        let pt = config(d.path(), &serde_json::json!({"include_pedestrian": false, "concurrency": concurrency}));
+        let pt = config(
+            d.path(),
+            &serde_json::json!({"include_pedestrian": false, "concurrency": concurrency}),
+        );
         mjolnir::graphfilter::filter(&pt).unwrap();
-        let bytes = std::fs::read(mjolnir::graphtilebuilder::tile_path(d.path(), tile_id).unwrap()).unwrap();
+        let bytes = std::fs::read(mjolnir::graphtilebuilder::tile_path(d.path(), tile_id).unwrap())
+            .unwrap();
         (d, bytes)
     };
     let (d, one) = run(1);
@@ -226,7 +283,11 @@ fn filter_drops_pedestrian_edges_and_aggregates() {
     assert_eq!(t.header().directededgecount(), 2);
     let total = nodes[0].distance(&nodes[2]);
     for (i, e) in t.directed_edges().iter().enumerate() {
-        assert!((f64::from(e.length()) - total).abs() <= 1.0, "edge {i} length {}", e.length());
+        assert!(
+            (f64::from(e.length()) - total).abs() <= 1.0,
+            "edge {i} length {}",
+            e.length()
+        );
         assert_eq!(e.endnode().id() as usize, 1 - i);
         assert_eq!(e.opp_local_idx(), 0);
         assert_eq!(t.edgeinfo(e).unwrap().shape().unwrap().len(), 3);
@@ -249,17 +310,42 @@ fn copy_dir(from: &Path, to: &Path) {
 #[test]
 fn hierarchy_adds_transitions_between_levels() {
     let dir = tempfile::tempdir().unwrap();
-    let nodes = vec![PointLL::new(5.101, 52.101), PointLL::new(5.103, 52.101), PointLL::new(5.103, 52.103)];
+    let nodes = vec![
+        PointLL::new(5.101, 52.101),
+        PointLL::new(5.103, 52.101),
+        PointLL::new(5.103, 52.103),
+    ];
     let all = u32::from(K_ALL_ACCESS);
     let edges = vec![
-        Edge { from: 0, to: 1, way: 1, rc: RoadClass::Motorway, use_: Use::Road, access: all },
-        Edge { from: 1, to: 2, way: 2, rc: RoadClass::Residential, use_: Use::Road, access: all },
+        Edge {
+            from: 0,
+            to: 1,
+            way: 1,
+            rc: RoadClass::Motorway,
+            use_: Use::Road,
+            access: all,
+        },
+        Edge {
+            from: 1,
+            to: 2,
+            way: 2,
+            rc: RoadClass::Residential,
+            use_: Use::Road,
+            access: all,
+        },
     ];
     let local = build_local_tile(dir.path(), &nodes, &edges);
     let pt = config(dir.path(), &serde_json::json!({}));
-    mjolnir::hierarchybuilder::build(&pt, &dir.path().join("n2o.bin"), &dir.path().join("o2n.bin")).unwrap();
+    mjolnir::hierarchybuilder::build(
+        &pt,
+        &dir.path().join("n2o.bin"),
+        &dir.path().join("o2n.bin"),
+    )
+    .unwrap();
     let lt = read_tile(dir.path(), local).unwrap().expect("local tile");
-    let hw = read_tile(dir.path(), TileHierarchy::get_graph_id(&nodes[0], 0)).unwrap().expect("highway tile");
+    let hw = read_tile(dir.path(), TileHierarchy::get_graph_id(&nodes[0], 0))
+        .unwrap()
+        .expect("highway tile");
     assert_eq!(lt.header().nodecount(), 2);
     assert_eq!(hw.header().nodecount(), 2);
     let lb = *lt.node(find_node(&lt, nodes[1])).unwrap();
@@ -272,6 +358,9 @@ fn hierarchy_adds_transitions_between_levels() {
     let down = hw.transitions()[hb.transition_index() as usize];
     assert!(!down.up());
     assert_eq!(down.endnode().level(), 2);
-    let ll = lt.node(down.endnode().id() as usize).unwrap().latlng(lt.header().base_ll());
+    let ll = lt
+        .node(down.endnode().id() as usize)
+        .unwrap()
+        .latlng(lt.header().base_ll());
     assert!(ll.distance(&nodes[1]) < 0.5);
 }

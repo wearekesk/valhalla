@@ -38,7 +38,10 @@ fn util_mjolnir_build_tile_set() {
 fn tileset_bytes(dir: &std::path::Path) -> BTreeMap<PathBuf, Vec<u8>> {
     let mut out = BTreeMap::new();
     mjolnir::util::for_each_tile(dir, &mut |p| {
-        out.insert(p.strip_prefix(dir).unwrap().to_path_buf(), std::fs::read(p).unwrap());
+        out.insert(
+            p.strip_prefix(dir).unwrap().to_path_buf(),
+            std::fs::read(p).unwrap(),
+        );
         Ok(())
     })
     .unwrap();
@@ -66,7 +69,12 @@ fn build_tile_set_independent_of_thread_count() {
             .build()
             .unwrap()
             .install(|| {
-                mjolnir::build_tile_set::build_tile_set(&config, &input, BuildStage::Initialize, BuildStage::Cleanup)
+                mjolnir::build_tile_set::build_tile_set(
+                    &config,
+                    &input,
+                    BuildStage::Initialize,
+                    BuildStage::Cleanup,
+                )
             })
             .unwrap();
         let tiles = tileset_bytes(&dir.path().join("tiles"));
@@ -75,9 +83,16 @@ fn build_tile_set_independent_of_thread_count() {
     };
     let one = build(1);
     let many = build(8);
-    assert_eq!(one.keys().collect::<Vec<_>>(), many.keys().collect::<Vec<_>>());
+    assert_eq!(
+        one.keys().collect::<Vec<_>>(),
+        many.keys().collect::<Vec<_>>()
+    );
     for (path, bytes) in &one {
-        assert!(bytes == &many[path], "{} differs between 1 and 8 threads", path.display());
+        assert!(
+            bytes == &many[path],
+            "{} differs between 1 and 8 threads",
+            path.display()
+        );
     }
 }
 

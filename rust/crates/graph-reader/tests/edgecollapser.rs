@@ -20,7 +20,14 @@ struct GraphTileBuilder {
 }
 
 impl GraphTileBuilder {
-    fn append_node(&mut self, base_ll: PointLL, lon: f32, lat: f32, edge_count: u32, first_edge: u32) {
+    fn append_node(
+        &mut self,
+        base_ll: PointLL,
+        lon: f32,
+        lat: f32,
+        edge_count: u32,
+        first_edge: u32,
+    ) {
         let mut node = NodeInfo::new(
             base_ll,
             PointLL::new(f64::from(lon), f64::from(lat)),
@@ -75,8 +82,9 @@ fn test_graph_reader(tiles: &HashMap<GraphId, Vec<u8>>) -> (tempfile::TempDir, G
         std::fs::create_dir_all(p.parent().unwrap()).unwrap();
         std::fs::write(p, mem).unwrap();
     }
-    let conf = config::Config::from_value(serde_json::json!({ "tile_dir": dir.path().to_str().unwrap() }))
-        .unwrap();
+    let conf =
+        config::Config::from_value(serde_json::json!({ "tile_dir": dir.path().to_str().unwrap() }))
+            .unwrap();
     let reader = GraphReader::new(&conf).unwrap();
     (dir, reader)
 }
@@ -134,7 +142,11 @@ fn edge_collapser_test_collapse_edge_simple() {
     assert_eq!(builder.tiles.len(), 1);
 
     let (_dir, reader) = test_graph_reader(&builder.tiles);
-    assert_eq!(merged_paths(base_id, &reader, 4), 2, "Should have collapsed to 2 paths.");
+    assert_eq!(
+        merged_paths(base_id, &reader, 4),
+        2,
+        "Should have collapsed to 2 paths."
+    );
 }
 
 #[test]
@@ -204,5 +216,9 @@ fn edge_collapser_test_collapse_edge_chain() {
     assert_eq!(builder.tiles.len(), 1);
 
     let (_dir, reader) = test_graph_reader(&builder.tiles);
-    assert_eq!(merged_paths(base_id, &reader, 6), 2, "Should have collapsed to 2 paths.");
+    assert_eq!(
+        merged_paths(base_id, &reader, 6),
+        2,
+        "Should have collapsed to 2 paths."
+    );
 }

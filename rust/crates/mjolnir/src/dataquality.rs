@@ -77,10 +77,19 @@ impl DataQuality {
     }
 
     /// `AddIssue` (way ids are truncated to the `uint32_t` keys of the C++ containers).
-    pub fn add_issue(&mut self, issuetype: DataIssueType, _graphid: GraphId, wayid1: u64, wayid2: u64) {
+    pub fn add_issue(
+        &mut self,
+        issuetype: DataIssueType,
+        _graphid: GraphId,
+        wayid1: u64,
+        wayid2: u64,
+    ) {
         match issuetype {
             DataIssueType::DuplicateWays => {
-                *self.duplicateways.entry((wayid1 as u32, wayid2 as u32)).or_insert(0) += 1;
+                *self
+                    .duplicateways
+                    .entry((wayid1 as u32, wayid2 as u32))
+                    .or_insert(0) += 1;
             }
             DataIssueType::UnconnectedLinkEdge => {
                 self.unconnectedlinks.insert(wayid1 as u32);
@@ -128,13 +137,24 @@ impl DataQuality {
         let mut duplicates = 0u32;
         let mut dups: Vec<DuplicateWay> = Vec::new();
         for (&(a, b), &n) in &self.duplicateways {
-            dups.push(DuplicateWay { wayid1: u64::from(a), wayid2: u64::from(b), edgecount: n });
+            dups.push(DuplicateWay {
+                wayid1: u64::from(a),
+                wayid2: u64::from(b),
+                edgecount: n,
+            });
             duplicates += n;
         }
-        tracing::warn!("Duplicate ways {} duplicate edges = {duplicates}", self.duplicateways.len());
+        tracing::warn!(
+            "Duplicate ways {} duplicate edges = {duplicates}",
+            self.duplicateways.len()
+        );
         crate::cxx::sort_by_less(&mut dups, |a, b| a.edgecount > b.edgecount);
         let path = self.output_dir.join("duplicateways.txt");
-        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+        if let Ok(mut f) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path)
+        {
             let _ = writeln!(f, "WayID1   WayID2    DuplicateEdges");
             for d in &dups {
                 let _ = writeln!(f, "{},{},{}", d.wayid1, d.wayid2, d.edgecount);

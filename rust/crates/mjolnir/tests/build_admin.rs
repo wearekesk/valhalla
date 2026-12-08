@@ -152,12 +152,25 @@ fn build_pbf(path: &std::path::Path) -> HashMap<char, (f64, f64)> {
     };
     let rel_defs: Vec<(Vec<(&str, &str)>, Vec<(String, String)>)> = vec![
         (
-            vec![("AB", "outer"), ("EB", "outer"), ("EF", "outer"), ("AF", "outer")],
+            vec![
+                ("AB", "outer"),
+                ("EB", "outer"),
+                ("EF", "outer"),
+                ("AF", "outer"),
+            ],
             boundary("4", "Colorado"),
         ),
-        (vec![("BCDE", "outer"), ("EB", "outer")], boundary("4", "Utah")),
         (
-            vec![("AB", "outer"), ("BCDE", "outer"), ("EF", "outer"), ("AF", "outer")],
+            vec![("BCDE", "outer"), ("EB", "outer")],
+            boundary("4", "Utah"),
+        ),
+        (
+            vec![
+                ("AB", "outer"),
+                ("BCDE", "outer"),
+                ("EF", "outer"),
+                ("AF", "outer"),
+            ],
             boundary("2", "USA"),
         ),
         (vec![("CILDC", "outer")], boundary("4", "Hyogo")),
@@ -169,9 +182,17 @@ fn build_pbf(path: &std::path::Path) -> HashMap<char, (f64, f64)> {
             boundary("2", "Germany"),
         ),
         (vec![("STVUS", "outer")], boundary("2", "Austria")),
-        (vec![("de", "outer"), ("ef", "outer")], boundary("2", "Mexico")),
         (
-            vec![("gh", "outer"), ("hi", "outer"), ("ij", "outer"), ("jg", "outer")],
+            vec![("de", "outer"), ("ef", "outer")],
+            boundary("2", "Mexico"),
+        ),
+        (
+            vec![
+                ("gh", "outer"),
+                ("hi", "outer"),
+                ("ij", "outer"),
+                ("jg", "outer"),
+            ],
             boundary("2", "Madagasgar"),
         ),
         (
@@ -238,11 +259,8 @@ fn admin_test_build_admin_from_pbf() {
         "timezone": dir.path().join("not_needed.sqlite").display().to_string(),
     }))
     .unwrap();
-    let ret = mjolnir::adminbuilder::build_admin_from_pbf(
-        &pt,
-        &[pbf.display().to_string()],
-    )
-    .unwrap();
+    let ret =
+        mjolnir::adminbuilder::build_admin_from_pbf(&pt, &[pbf.display().to_string()]).unwrap();
     assert!(ret);
 
     // read the countries/states back from the admin table
@@ -263,11 +281,17 @@ fn admin_test_build_admin_from_pbf() {
             countries.insert(name);
         }
     }
-    let exp_countries: BTreeSet<String> =
-        ["Austria", "Germany", "Japan", "USA", "Netherlands", "Belgium"]
-            .into_iter()
-            .map(String::from)
-            .collect();
+    let exp_countries: BTreeSet<String> = [
+        "Austria",
+        "Germany",
+        "Japan",
+        "USA",
+        "Netherlands",
+        "Belgium",
+    ]
+    .into_iter()
+    .map(String::from)
+    .collect();
     assert_eq!(countries, exp_countries);
     let exp_states: BTreeSet<String> = ["Colorado", "Hyogo", "Kyoto", "Utah"]
         .into_iter()
@@ -308,7 +332,10 @@ fn admin_test_build_admin_from_pbf() {
     );
     // X is on the Hyogo/Kyoto border: Hyogo has the lower rowid
     let (x_state, x_country, x_dor) = admin_of(&admins, at('X'));
-    assert_eq!((x_state.as_str(), x_country.as_str(), x_dor), ("Hyogo", "Japan", Some(0)));
+    assert_eq!(
+        (x_state.as_str(), x_country.as_str(), x_dor),
+        ("Hyogo", "Japan", Some(0))
+    );
     for c in ['a', 'c'] {
         assert_eq!(
             admin_of(&admins, at(c)),
@@ -326,7 +353,10 @@ fn admin_test_build_admin_from_pbf() {
         ("None".into(), "Belgium".into(), Some(1))
     );
     // 1 is orphaned in an enclave of the netherlands with no admin coverage
-    assert_eq!(admin_of(&admins, at('1')), ("None".into(), "None".into(), None));
+    assert_eq!(
+        admin_of(&admins, at('1')),
+        ("None".into(), "None".into(), None)
+    );
 
     // admin_access rows exist for the countries in kCountryAccess that are present
     let access = source.country_access_records().unwrap();

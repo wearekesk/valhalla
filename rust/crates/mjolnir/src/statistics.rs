@@ -110,7 +110,11 @@ pub fn hash_bytes(data: &[u8], seed: u64) -> u64 {
 
 /// `std::hash<double>` (libstdc++): 0 for ±0.0, otherwise `_Hash_bytes` of the bits.
 pub fn std_hash_f64(v: f64) -> u64 {
-    if v == 0.0 { 0 } else { hash_bytes(&v.to_le_bytes(), 0xc70f_6907) }
+    if v == 0.0 {
+        0
+    } else {
+        hash_bytes(&v.to_le_bytes(), 0xc70f_6907)
+    }
 }
 
 /// `std::hash<PointLL>`: `hash_combine` of both coordinates.
@@ -198,7 +202,11 @@ struct Hgv {
 
 fn auto(edge: &DirectedEdge, forward: bool) -> u32 {
     let a = u32::from(K_AUTO_ACCESS);
-    if forward { edge.forwardaccess() & a } else { edge.reverseaccess() & a }
+    if forward {
+        edge.forwardaccess() & a
+    } else {
+        edge.reverseaccess() & a
+    }
 }
 
 impl Statistics {
@@ -229,13 +237,19 @@ impl Statistics {
             }
         }
         if (outbound == 0 && inbound >= 2) || (outbound >= 2 && inbound == 0) {
-            self.roulette_data.add_node(node.latlng(tile.header().base_ll()));
+            self.roulette_data
+                .add_node(node.latlng(tile.header().base_ll()));
             return Ok(true);
         }
         Ok(false)
     }
 
-    fn check_exit_info(&mut self, tile: &GraphTile, node: &NodeInfo, edge: &DirectedEdge) -> Result<()> {
+    fn check_exit_info(
+        &mut self,
+        tile: &GraphTile,
+        node: &NodeInfo,
+        edge: &DirectedEdge,
+    ) -> Result<()> {
         if node.node_type() != NodeType::MotorWayJunction {
             return Ok(());
         }
@@ -383,7 +397,8 @@ impl Statistics {
             }
         }
         let bb = tiles.tile_bounds_id(tileid as i32);
-        let lat_km = midgard::constants::K_METERS_PER_DEGREE_LAT * f64::from(midgard::constants::K_KM_PER_METER);
+        let lat_km = midgard::constants::K_METERS_PER_DEGREE_LAT
+            * f64::from(midgard::constants::K_KM_PER_METER);
         let area = ((bb.maxy() - bb.miny()) * lat_km)
             * ((bb.maxx() - bb.minx())
                 * DistanceApproximator::<f64>::meters_per_lng_degree(bb.center().lat())
@@ -417,17 +432,31 @@ impl Statistics {
         let mut truckrclasstiledata = Vec::new();
         for id in &self.tile_ids {
             let s = self.tiles.get(id).unwrap_or(&empty);
-            let total: f32 = RCLASSES.iter().fold(0.0, |acc, &rc| acc + get(&s.lengths, rc));
+            let total: f32 = RCLASSES
+                .iter()
+                .fold(0.0, |acc, &rc| acc + get(&s.lengths, rc));
             let mut row = json!({
                 "tileid": id,
                 "tilearea": self.tile_areas.get(id).copied().unwrap_or(0.0),
                 "totalroadlen": total,
             });
-            let cols = ["motorway", "pmary", "secondary", "tertiary", "trunk", "residential", "serviceother", "unclassified"];
+            let cols = [
+                "motorway",
+                "pmary",
+                "secondary",
+                "tertiary",
+                "trunk",
+                "residential",
+                "serviceother",
+                "unclassified",
+            ];
             for (c, &rc) in cols.iter().zip(RCLASSES.iter()) {
                 row[c] = json!(get(&s.lengths, rc));
             }
-            row["geom"] = self.tile_geometries.get(id).map_or(serde_json::Value::Null, |b| json!(wkt(b)));
+            row["geom"] = self
+                .tile_geometries
+                .get(id)
+                .map_or(serde_json::Value::Null, |b| json!(wkt(b)));
             tiledata.push(row);
             for &rc in &RCLASSES {
                 rclasstiledata.push(json!({
@@ -449,7 +478,16 @@ impl Statistics {
         for iso in &self.iso_codes {
             let s = self.countries.get(iso).unwrap_or(&empty);
             let mut row = json!({ "isocode": iso });
-            let cols = ["motorway", "pmary", "secondary", "tertiary", "trunk", "residential", "serviceother", "unclassified"];
+            let cols = [
+                "motorway",
+                "pmary",
+                "secondary",
+                "tertiary",
+                "trunk",
+                "residential",
+                "serviceother",
+                "unclassified",
+            ];
             for (c, &rc) in cols.iter().zip(RCLASSES.iter()) {
                 row[c] = json!(get(&s.lengths, rc));
             }
@@ -468,13 +506,17 @@ impl Statistics {
                 }));
             }
         }
-        let pct_tile = |signs: &BTreeMap<u64, usize>, count: &BTreeMap<u64, usize>| -> Vec<serde_json::Value> {
+        let pct_tile = |signs: &BTreeMap<u64, usize>,
+                        count: &BTreeMap<u64, usize>|
+         -> Vec<serde_json::Value> {
             signs
                 .iter()
                 .map(|(k, &v)| json!({ "tileid": k, "exitsign": v as f32 / count[k] as f32 }))
                 .collect()
         };
-        let pct_ctry = |signs: &BTreeMap<String, usize>, count: &BTreeMap<String, usize>| -> Vec<serde_json::Value> {
+        let pct_ctry = |signs: &BTreeMap<String, usize>,
+                        count: &BTreeMap<String, usize>|
+         -> Vec<serde_json::Value> {
             signs
                 .iter()
                 .map(|(k, &v)| json!({ "isocode": k, "exitsign": v as f32 / count[k] as f32 }))
@@ -498,8 +540,8 @@ impl Statistics {
 /// `BuildStatistics`: gathers statistics over every tile (all levels plus transit) and writes
 /// `statistics.json` and `maproulette_tasks.geojson` into `out_dir`.
 pub fn build_statistics(config: &config::Config, out_dir: &Path) -> Result<Statistics> {
-    let reader =
-        GraphReader::new(&config.get_child("mjolnir")?).map_err(|e| MjolnirError::Runtime(e.to_string()))?;
+    let reader = GraphReader::new(&config.get_child("mjolnir")?)
+        .map_err(|e| MjolnirError::Runtime(e.to_string()))?;
     let mut queue = Vec::new();
     let levels = TileHierarchy::levels();
     let max = levels.last().expect("levels").level;
@@ -518,10 +560,15 @@ pub fn build_statistics(config: &config::Config, out_dir: &Path) -> Result<Stati
             push_level(u32::from(tier.level) + 1);
         }
     }
-    tracing::info!("Gathering information about the tiles in {}", config.get_or::<String>("mjolnir.tile_dir", String::new()));
+    tracing::info!(
+        "Gathering information about the tiles in {}",
+        config.get_or::<String>("mjolnir.tile_dir", String::new())
+    );
     let mut stats = Statistics::default();
     for tid in queue {
-        let Some(tile) = reader.get_graph_tile(tid) else { continue };
+        let Some(tile) = reader.get_graph_tile(tid) else {
+            continue;
+        };
         stats.add_tile(&tile)?;
         if reader.over_committed() {
             reader.trim();
@@ -529,7 +576,8 @@ pub fn build_statistics(config: &config::Config, out_dir: &Path) -> Result<Stati
     }
     tracing::info!("Finished");
     let sp = out_dir.join("statistics.json");
-    let text = serde_json::to_string_pretty(&stats.to_json()).map_err(|e| MjolnirError::Runtime(e.to_string()))?;
+    let text = serde_json::to_string_pretty(&stats.to_json())
+        .map_err(|e| MjolnirError::Runtime(e.to_string()))?;
     std::fs::write(&sp, text).map_err(|e| MjolnirError::io(sp.display().to_string(), e))?;
     tracing::info!("Statistics database saved to {}", sp.display());
     let rp = out_dir.join("maproulette_tasks.geojson");

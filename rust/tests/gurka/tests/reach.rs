@@ -17,11 +17,20 @@ fn reach_transition_misscount() {
       g--h--i
     ";
     let mut ways = gurka::Ways::new();
-    ways.insert("abcdefaghie".into(), gurka::tags! {"highway" => "residential"});
+    ways.insert(
+        "abcdefaghie".into(),
+        gurka::tags! {"highway" => "residential"},
+    );
     ways.insert("cfh".into(), gurka::tags! {"highway" => "tertiary"});
 
     let layout = map_to_coordinates_default(ascii_map, 100.0);
-    let map = buildtiles(&layout, &ways, &Nodes::new(), &Relations::new(), "test/data/wrong_reach");
+    let map = buildtiles(
+        &layout,
+        &ways,
+        &Nodes::new(),
+        &Relations::new(),
+        "test/data/wrong_reach",
+    );
 
     let costing = sif::costing::CostFactory::default()
         .create_type(proto::costing::Type::Auto)

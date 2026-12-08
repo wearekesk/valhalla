@@ -61,7 +61,10 @@ fn hilbert_fills_a_uint32() {
     assert_eq!(hilbert_index(0, 0), 0);
     assert_eq!(hilbert_index(K_HILBERT_STEPS - 1, 0), u32::MAX);
     assert_eq!(hilbert_index(0, K_HILBERT_STEPS - 1), 1_431_655_765);
-    assert_eq!(hilbert_index(K_HILBERT_STEPS - 1, K_HILBERT_STEPS - 1), 2_863_311_530);
+    assert_eq!(
+        hilbert_index(K_HILBERT_STEPS - 1, K_HILBERT_STEPS - 1),
+        2_863_311_530
+    );
 }
 
 #[test]

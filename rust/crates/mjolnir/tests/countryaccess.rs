@@ -62,30 +62,90 @@ fn country_access_basic() {
     let f = |n: &str| dir.path().join(n);
     let s = |p: &std::path::Path| p.to_str().unwrap().to_string();
     let pbf = vec![s(&src.join("test/data/amsterdam.osm.pbf"))];
-    let mut osmdata = mjolnir::pbfgraphparser::PBFGraphParser::parse_ways(&mj, &pbf, &s(&f("ways.bin")), &s(&f("way_nodes.bin")), &s(&f("access.bin"))).unwrap();
-    mjolnir::pbfgraphparser::PBFGraphParser::parse_relations(&mj, &pbf, &s(&f("cr_from.bin")), &s(&f("cr_to.bin")), &mut osmdata).unwrap();
-    mjolnir::pbfgraphparser::PBFGraphParser::parse_nodes(&mj, &pbf, &s(&f("way_nodes.bin")), &s(&f("bss.bin")), &s(&f("ling.bin")), &mut osmdata).unwrap();
-    let tiles = mjolnir::graphbuilder::build_edges(&conf, &f("ways.bin"), &f("way_nodes.bin"), &f("nodes.bin"), &f("edges.bin")).unwrap();
+    let mut osmdata = mjolnir::pbfgraphparser::PBFGraphParser::parse_ways(
+        &mj,
+        &pbf,
+        &s(&f("ways.bin")),
+        &s(&f("way_nodes.bin")),
+        &s(&f("access.bin")),
+    )
+    .unwrap();
+    mjolnir::pbfgraphparser::PBFGraphParser::parse_relations(
+        &mj,
+        &pbf,
+        &s(&f("cr_from.bin")),
+        &s(&f("cr_to.bin")),
+        &mut osmdata,
+    )
+    .unwrap();
+    mjolnir::pbfgraphparser::PBFGraphParser::parse_nodes(
+        &mj,
+        &pbf,
+        &s(&f("way_nodes.bin")),
+        &s(&f("bss.bin")),
+        &s(&f("ling.bin")),
+        &mut osmdata,
+    )
+    .unwrap();
+    let tiles = mjolnir::graphbuilder::build_edges(
+        &conf,
+        &f("ways.bin"),
+        &f("way_nodes.bin"),
+        &f("nodes.bin"),
+        &f("edges.bin"),
+    )
+    .unwrap();
     mjolnir::graphbuilder::build(
-        &conf, &osmdata, &f("ways.bin"), &f("way_nodes.bin"), &f("nodes.bin"), &f("edges.bin"),
-        &f("shapes.bin"), &f("node_ids.bin"), &f("cr_from.bin"), &f("cr_to.bin"), &f("ling.bin"), &tiles,
+        &conf,
+        &osmdata,
+        &f("ways.bin"),
+        &f("way_nodes.bin"),
+        &f("nodes.bin"),
+        &f("edges.bin"),
+        &f("shapes.bin"),
+        &f("node_ids.bin"),
+        &f("cr_from.bin"),
+        &f("cr_to.bin"),
+        &f("ling.bin"),
+        &tiles,
     )
     .unwrap();
 
     let mut seen = 0;
     for (wayid, fwd, forward, reverse) in edge_access(&tile_dir) {
-        let (along, against) = if fwd { (forward, reverse) } else { (reverse, forward) };
+        let (along, against) = if fwd {
+            (forward, reverse)
+        } else {
+            (reverse, forward)
+        };
         match wayid {
             7047088 => {
-                assert_eq!(forward, BIKE | MOPED, "Defaults: Access is not correct for way 7047088.");
-                assert_eq!(reverse, BIKE | MOPED, "Defaults: Access is not correct for way 7047088.");
+                assert_eq!(
+                    forward,
+                    BIKE | MOPED,
+                    "Defaults: Access is not correct for way 7047088."
+                );
+                assert_eq!(
+                    reverse,
+                    BIKE | MOPED,
+                    "Defaults: Access is not correct for way 7047088."
+                );
             }
             35600238 => {
-                assert_eq!(along, BIKE, "Defaults: access is not correct for way 35600238.");
-                assert_eq!(against, 0, "Defaults: access is not correct for way 35600238.");
+                assert_eq!(
+                    along, BIKE,
+                    "Defaults: access is not correct for way 35600238."
+                );
+                assert_eq!(
+                    against, 0,
+                    "Defaults: access is not correct for way 35600238."
+                );
             }
             139156014 => {
-                assert_eq!(along, AUTO | HOV | TAXI | PED | WHEEL | BIKE | TRUCK | BUS | MOPED | MOTORCYCLE);
+                assert_eq!(
+                    along,
+                    AUTO | HOV | TAXI | PED | WHEEL | BIKE | TRUCK | BUS | MOPED | MOTORCYCLE
+                );
                 assert_eq!(against, PED | WHEEL);
             }
             512688404 => {
@@ -101,11 +161,23 @@ fn country_access_basic() {
     mjolnir::graphenhancer::enhance(&conf, &osmdata, &f("access.bin")).unwrap();
     let mut seen = 0;
     for (wayid, fwd, forward, reverse) in edge_access(&tile_dir) {
-        let (along, against) = if fwd { (forward, reverse) } else { (reverse, forward) };
+        let (along, against) = if fwd {
+            (forward, reverse)
+        } else {
+            (reverse, forward)
+        };
         match wayid {
             7047088 => {
-                assert_eq!(forward, PED | WHEEL | BIKE | MOPED, "Enhanced: Access is not correct for way 7047088.");
-                assert_eq!(reverse, PED | WHEEL | BIKE | MOPED, "Enhanced: Access is not correct for way 7047088.");
+                assert_eq!(
+                    forward,
+                    PED | WHEEL | BIKE | MOPED,
+                    "Enhanced: Access is not correct for way 7047088."
+                );
+                assert_eq!(
+                    reverse,
+                    PED | WHEEL | BIKE | MOPED,
+                    "Enhanced: Access is not correct for way 7047088."
+                );
             }
             31976259 => {
                 assert_eq!(along, PED | WHEEL | BIKE | MOPED);

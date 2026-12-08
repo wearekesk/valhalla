@@ -3,9 +3,9 @@
 
 mod common;
 
+use baldr::GraphId;
 use baldr::graph_tile::GraphTile;
 use baldr::graph_tile_header::GraphTileHeader;
-use baldr::GraphId;
 use thor::edgestatus::{EdgeSet, EdgeStatus};
 
 fn try_get(es: &EdgeStatus, edgeid: GraphId, expected: EdgeSet) {
@@ -97,9 +97,27 @@ fn edge_status_test_status() {
     memory[..272].copy_from_slice(bytemuck::bytes_of(&header));
     let tile = GraphTile::new(GraphId::new(555, 1, 0), bytes::Bytes::from(memory)).unwrap();
 
-    es.set(GraphId::new(555, 1, 100_100), EdgeSet::Permanent, 1, &tile, 0);
-    es.set(GraphId::new(555, 2, 100_100), EdgeSet::Permanent, 2, &tile, 0);
-    es.set(GraphId::new(555, 3, 100_100), EdgeSet::Permanent, 3, &tile, 0);
+    es.set(
+        GraphId::new(555, 1, 100_100),
+        EdgeSet::Permanent,
+        1,
+        &tile,
+        0,
+    );
+    es.set(
+        GraphId::new(555, 2, 100_100),
+        EdgeSet::Permanent,
+        2,
+        &tile,
+        0,
+    );
+    es.set(
+        GraphId::new(555, 3, 100_100),
+        EdgeSet::Permanent,
+        3,
+        &tile,
+        0,
+    );
     es.set(GraphId::new(555, 1, 55555), EdgeSet::Temporary, 4, &tile, 0);
     es.set(GraphId::new(555, 2, 55555), EdgeSet::Temporary, 5, &tile, 0);
     es.set(GraphId::new(555, 3, 55555), EdgeSet::Temporary, 6, &tile, 0);

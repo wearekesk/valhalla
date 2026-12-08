@@ -203,9 +203,9 @@ fn resolve_invalid(shell: &Ring, holes: &[Ring]) -> Vec<Polygon<f64>> {
         .simplify_shape(FillRule::Positive)
         .into_iter()
         .filter_map(|shape| {
-            let mut rings = shape.into_iter().map(|c| {
-                LineString(close(c.into_iter().map(|[x, y]| Coord { x, y }).collect()))
-            });
+            let mut rings = shape
+                .into_iter()
+                .map(|c| LineString(close(c.into_iter().map(|[x, y]| Coord { x, y }).collect())));
             let outer = rings.next()?;
             Some(Polygon::new(outer, rings.collect()))
         })
@@ -470,7 +470,13 @@ pub fn build_admins(data: &OSMAdminData) -> (Vec<AdminFeature>, Vec<CountryAcces
             } else {
                 let mut inner_rings = Vec::new();
                 let mut inner_holes = Vec::new();
-                to_rings(&info, &lines, &mut lookup, &mut inner_rings, &mut inner_holes);
+                to_rings(
+                    &info,
+                    &lines,
+                    &mut lookup,
+                    &mut inner_rings,
+                    &mut inner_holes,
+                );
                 inners.extend(inner_rings);
                 inners.extend(inner_holes);
             }
@@ -642,21 +648,21 @@ mod tests {
         // CCW square starting at the top right becomes CW starting at the minimum coordinate
         let mut r = vec![c(1., 1.), c(0., 1.), c(0., 0.), c(1., 0.), c(1., 1.)];
         normalize_ring(&mut r, true);
-        assert_eq!(r, vec![c(0., 0.), c(0., 1.), c(1., 1.), c(1., 0.), c(0., 0.)]);
+        assert_eq!(
+            r,
+            vec![c(0., 0.), c(0., 1.), c(1., 1.), c(1., 0.), c(0., 0.)]
+        );
         normalize_ring(&mut r, false);
-        assert_eq!(r, vec![c(0., 0.), c(1., 0.), c(1., 1.), c(0., 1.), c(0., 0.)]);
+        assert_eq!(
+            r,
+            vec![c(0., 0.), c(1., 0.), c(1., 1.), c(0., 1.), c(0., 0.)]
+        );
     }
 
     #[test]
     fn bowtie_keeps_the_lobe_of_the_ring_orientation() {
         // the highest point's lobe (top) is CCW, the bottom lobe is CW: GEOS keeps the top one
-        let bowtie = vec![
-            c(0., 0.),
-            c(2., 2.),
-            c(0., 2.),
-            c(2., 0.),
-            c(0., 0.),
-        ];
+        let bowtie = vec![c(0., 0.), c(2., 2.), c(0., 2.), c(2., 0.), c(0., 0.)];
         let out = buffer(&bowtie, &[]);
         assert_eq!(out.len(), 1);
         let ext = &out[0].exterior().0;
@@ -665,7 +671,14 @@ mod tests {
 
     #[test]
     fn valid_polygon_keeps_coordinates() {
-        let r = vec![c(0., 0.), c(0., 0.), c(3., 0.), c(3., 3.), c(0., 3.), c(0., 0.)];
+        let r = vec![
+            c(0., 0.),
+            c(0., 0.),
+            c(3., 0.),
+            c(3., 3.),
+            c(0., 3.),
+            c(0., 0.),
+        ];
         let out = buffer(&r, &[]);
         assert_eq!(out.len(), 1);
         assert_eq!(

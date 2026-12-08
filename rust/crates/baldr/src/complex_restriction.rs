@@ -57,7 +57,11 @@ bitfield! { ComplexRestriction {
 impl Default for ComplexRestriction {
     /// Invalid from/to ids, everything else zero, like the C++ constructor.
     fn default() -> Self {
-        let mut r = Self { w0: 0, w1: 0, w2: 0 };
+        let mut r = Self {
+            w0: 0,
+            w1: 0,
+            w2: 0,
+        };
         r.set_from_graphid_bits(K_INVALID_GRAPH_ID);
         r.set_to_graphid_bits(K_INVALID_GRAPH_ID);
         r
@@ -118,7 +122,9 @@ impl<'a> ComplexRestrictionRef<'a> {
 
     #[must_use]
     pub fn via(&self, i: usize) -> GraphId {
-        GraphId::from_value(u64::from_le_bytes(self.vias[i * 8..i * 8 + 8].try_into().unwrap_or([0; 8])))
+        GraphId::from_value(u64::from_le_bytes(
+            self.vias[i * 8..i * 8 + 8].try_into().unwrap_or([0; 8]),
+        ))
     }
 
     pub fn vias(&self) -> impl Iterator<Item = GraphId> + '_ {
@@ -155,12 +161,20 @@ pub struct ComplexRestrictionView<'a> {
 impl<'a> ComplexRestrictionView<'a> {
     #[must_use]
     pub fn new(data: &'a [u8], id: GraphId, modes: u64, forward: bool) -> Self {
-        Self { data, id, modes, forward }
+        Self {
+            data,
+            id,
+            modes,
+            forward,
+        }
     }
 
     #[must_use]
     pub fn iter(&self) -> ComplexRestrictionIter<'a> {
-        ComplexRestrictionIter { view: *self, offset: 0 }
+        ComplexRestrictionIter {
+            view: *self,
+            offset: 0,
+        }
     }
 
     #[must_use]
@@ -188,7 +202,11 @@ impl<'a> Iterator for ComplexRestrictionIter<'a> {
         while self.offset < self.view.data.len() {
             let cr = ComplexRestrictionRef::parse(&self.view.data[self.offset..])?;
             self.offset += cr.size_of();
-            let id = if self.view.forward { cr.to_graphid() } else { cr.from_graphid() };
+            let id = if self.view.forward {
+                cr.to_graphid()
+            } else {
+                cr.from_graphid()
+            };
             if id == self.view.id && (u64::from(cr.modes()) & self.view.modes) != 0 {
                 return Some(cr);
             }

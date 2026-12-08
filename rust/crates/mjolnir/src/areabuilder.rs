@@ -91,12 +91,17 @@ pub mod geom {
                 }
             }
         }
-        if inside { Location::Interior } else { Location::Exterior }
+        if inside {
+            Location::Interior
+        } else {
+            Location::Exterior
+        }
     }
 
     impl Polygon {
         pub fn area(&self) -> f64 {
-            signed_area(&self.shell).abs() - self.holes.iter().map(|h| signed_area(h).abs()).sum::<f64>()
+            signed_area(&self.shell).abs()
+                - self.holes.iter().map(|h| signed_area(h).abs()).sum::<f64>()
         }
 
         fn rings(&self) -> impl Iterator<Item = &Vec<Pt>> {
@@ -130,7 +135,13 @@ pub mod geom {
             let mut ts = vec![0.0, 1.0];
             let d = (b.0 - a.0, b.1 - a.1);
             let len2 = d.0 * d.0 + d.1 * d.1;
-            let param = |p: Pt| if len2 == 0.0 { 0.0 } else { ((p.0 - a.0) * d.0 + (p.1 - a.1) * d.1) / len2 };
+            let param = |p: Pt| {
+                if len2 == 0.0 {
+                    0.0
+                } else {
+                    ((p.0 - a.0) * d.0 + (p.1 - a.1) * d.1) / len2
+                }
+            };
             for ring in self.rings() {
                 for w in ring.windows(2) {
                     let (c, e) = (w[0], w[1]);
@@ -222,7 +233,10 @@ pub mod geom {
                 let seg_len = len / count as f64;
                 for j in 1..count {
                     let frac = (j as f64 * seg_len) / len;
-                    push((a.0 + frac * (b.0 - a.0), a.1 + frac * (b.1 - a.1)), &mut out);
+                    push(
+                        (a.0 + frac * (b.0 - a.0), a.1 + frac * (b.1 - a.1)),
+                        &mut out,
+                    );
                 }
             }
         }
@@ -246,7 +260,11 @@ pub mod geom {
         let mut out = Vec::new();
         for e in dt.undirected_voronoi_edges() {
             let [v0, v1] = e.vertices();
-            if let (spade::handles::VoronoiVertex::Inner(f0), spade::handles::VoronoiVertex::Inner(f1)) = (v0, v1) {
+            if let (
+                spade::handles::VoronoiVertex::Inner(f0),
+                spade::handles::VoronoiVertex::Inner(f1),
+            ) = (v0, v1)
+            {
                 let (c0, c1) = (f0.circumcenter(), f1.circumcenter());
                 if (c0.x, c0.y) != (c1.x, c1.y) {
                     out.push(((c0.x, c0.y), (c1.x, c1.y)));
@@ -283,7 +301,9 @@ pub mod geom {
                 let mut degree: HashMap<(u64, u64), usize> = HashMap::new();
                 for e in edges.iter().filter(|e| e.alive) {
                     *degree.entry(key(e.pts[0])).or_default() += 1;
-                    *degree.entry(key(*e.pts.last().unwrap_or(&e.pts[0]))).or_default() += 1;
+                    *degree
+                        .entry(key(*e.pts.last().unwrap_or(&e.pts[0])))
+                        .or_default() += 1;
                 }
                 let mut changed = false;
                 for e in edges.iter_mut().filter(|e| e.alive) {
@@ -366,7 +386,11 @@ pub mod geom {
                     let back = (cur.0, !cur.1);
                     let pos = outs.iter().position(|o| (o.1, o.2) == back).unwrap_or(0);
                     // next clockwise from the reverse edge keeps the face on the left
-                    let next = if pos == 0 { outs[outs.len() - 1] } else { outs[pos - 1] };
+                    let next = if pos == 0 {
+                        outs[outs.len() - 1]
+                    } else {
+                        outs[pos - 1]
+                    };
                     cur = (next.1, next.2);
                     if cur == (i, fwd) || used.contains_key(&cur) {
                         break;
@@ -386,7 +410,10 @@ pub mod geom {
                 continue;
             }
             if signed_area(&r) > 0.0 {
-                shells.push(Polygon { shell: r, holes: Vec::new() });
+                shells.push(Polygon {
+                    shell: r,
+                    holes: Vec::new(),
+                });
             } else {
                 holes.push(r);
             }
@@ -395,7 +422,10 @@ pub mod geom {
         for h in holes {
             let mut best: Option<(usize, f64)> = None;
             for (si, s) in shells.iter().enumerate() {
-                let Some(&test) = h.iter().find(|p| ring_location(&s.shell, **p) != Location::Boundary) else {
+                let Some(&test) = h
+                    .iter()
+                    .find(|p| ring_location(&s.shell, **p) != Location::Boundary)
+                else {
                     continue;
                 };
                 if ring_location(&s.shell, test) == Location::Interior {
@@ -418,7 +448,9 @@ pub mod geom {
                 let p = s.shell[0];
                 shells
                     .iter()
-                    .filter(|o| !std::ptr::eq(*o, s) && ring_location(&o.shell, p) == Location::Interior)
+                    .filter(|o| {
+                        !std::ptr::eq(*o, s) && ring_location(&o.shell, p) == Location::Interior
+                    })
                     .count()
             })
             .collect();
@@ -490,7 +522,9 @@ fn generate_medial_axis(polygon: &Polygon) -> Vec<Vec<Point2d>> {
             if important(nv) {
                 break;
             }
-            let Some(&ns) = incident[nv].iter().find(|&&s| s != cs) else { break };
+            let Some(&ns) = incident[nv].iter().find(|&&s| s != cs) else {
+                break;
+            };
             if removed[ns] {
                 break;
             }
@@ -511,7 +545,10 @@ fn generate_medial_axis(polygon: &Polygon) -> Vec<Vec<Point2d>> {
             if important(nv) {
                 break;
             }
-            let Some(&ns) = incident[nv].iter().find(|&&s| s != cs && !removed[s] && !used[s]) else {
+            let Some(&ns) = incident[nv]
+                .iter()
+                .find(|&&s| s != cs && !removed[s] && !used[s])
+            else {
                 break;
             };
             cv = nv;
@@ -565,7 +602,11 @@ fn materialise_traversals(
             n.set_synthetic(!entrance_ids.contains(&node_id));
             n.set_access(u32::from(K_PEDESTRIAN_ACCESS | K_WHEELCHAIR_ACCESS));
             n.set_intersection(i == 0 || i == line.len() - 1 || use_count[&node_id] > 1);
-            way_nodes.push_back(OSMWayNode { node: n, way_index, way_shape_node_index: i as u32 })?;
+            way_nodes.push_back(OSMWayNode {
+                node: n,
+                way_index,
+                way_shape_node_index: i as u32,
+            })?;
         }
         let mut w = OSMWay::new(*next_way_id);
         *next_way_id += 1;
@@ -599,10 +640,14 @@ pub fn build_areas(
 ) -> Result<()> {
     let mut way_to_relation: HashMap<u64, Vec<u64>> = HashMap::new();
     for (relation, member) in osmdata.area_relations.iter() {
-        way_to_relation.entry(member.way_id).or_default().push(relation);
+        way_to_relation
+            .entry(member.way_id)
+            .or_default()
+            .push(relation);
     }
     let mut ways: Sequence<OSMWay> = Sequence::open(&ways_file.to_string_lossy(), false)?;
-    let mut way_nodes: Sequence<OSMWayNode> = Sequence::open(&way_nodes_file.to_string_lossy(), false)?;
+    let mut way_nodes: Sequence<OSMWayNode> =
+        Sequence::open(&way_nodes_file.to_string_lossy(), false)?;
     let mut skipped_entrances = 0usize;
 
     let mut area_ways: BTreeMap<u64, Vec<Vec<PointLL>>> = BTreeMap::new();
@@ -625,13 +670,19 @@ pub fn build_areas(
                 if way.name_index() != 0 {
                     area_name_indices.insert(area_key, way.name_index());
                 }
-                area_way_indices.entry(area_key).or_default().push(wn.way_index as usize);
+                area_way_indices
+                    .entry(area_key)
+                    .or_default()
+                    .push(wn.way_index as usize);
                 let mut shape = Vec::new();
                 for idx in first..=last {
                     let node = way_nodes.get(idx).node;
                     shape.push(node.latlng());
                     if node.intersection() {
-                        area_shared_nodes.entry(area_key).or_default().push((node.osmid_, node.latlng()));
+                        area_shared_nodes
+                            .entry(area_key)
+                            .or_default()
+                            .push((node.osmid_, node.latlng()));
                         area_perimeter_nodes.insert(node.osmid_);
                     }
                 }
@@ -664,7 +715,10 @@ pub fn build_areas(
                     pedestrian_node_ways
                         .entry(node.osmid_)
                         .or_default()
-                        .push(WayVisit { way_id: way.way_id(), position: (idx - first) as u32 });
+                        .push(WayVisit {
+                            way_id: way.way_id(),
+                            position: (idx - first) as u32,
+                        });
                 }
             }
             if shares {
@@ -680,7 +734,9 @@ pub fn build_areas(
         if shapes.is_empty() || shapes[0].is_empty() {
             continue;
         }
-        let Some(shared) = area_shared_nodes.get(&area_id) else { continue };
+        let Some(shared) = area_shared_nodes.get(&area_id) else {
+            continue;
+        };
         let mut entrances: Vec<(u64, PointLL)> = Vec::new();
         let mut seen_entrances = HashSet::new();
         for &(id, ll) in shared {
@@ -711,8 +767,10 @@ pub fn build_areas(
         }
         let center = shapes[0][0];
         let projection = AzimuthalEquidistant::new(&center);
-        let entrances_m: Vec<(u64, Point2d)> =
-            entrances.iter().map(|(id, ll)| (*id, projection.project(ll))).collect();
+        let entrances_m: Vec<(u64, Point2d)> = entrances
+            .iter()
+            .map(|(id, ll)| (*id, projection.project(ll)))
+            .collect();
         let lines: Vec<Vec<Pt>> = shapes
             .iter()
             .filter(|s| s.len() >= 2)
@@ -743,7 +801,9 @@ pub fn build_areas(
             }
             let mut has_interior_paths = false;
             'cand: for c in &crossing_candidates {
-                let Some(&(f, l)) = pedestrian_way_spans.get(c) else { continue };
+                let Some(&(f, l)) = pedestrian_way_spans.get(c) else {
+                    continue;
+                };
                 for idx in f..=l {
                     let p = projection.project(&way_nodes.get(idx).node.latlng());
                     if poly.contains_point(p2(p)) {
@@ -778,7 +838,8 @@ pub fn build_areas(
                 }
                 if (num_groups as usize) < n {
                     let g = num_groups as usize;
-                    let (mut cx, mut cy, mut count) = (vec![0.0f64; g], vec![0.0f64; g], vec![0i32; g]);
+                    let (mut cx, mut cy, mut count) =
+                        (vec![0.0f64; g], vec![0.0f64; g], vec![0i32; g]);
                     for i in 0..n {
                         let k = group_of[i] as usize;
                         cx[k] += poly_entrances[i].1.x();
@@ -789,7 +850,8 @@ pub fn build_areas(
                     let mut best = vec![f64::MAX; g];
                     for i in 0..n {
                         let k = group_of[i] as usize;
-                        let centroid = Point2d::new(cx[k] / f64::from(count[k]), cy[k] / f64::from(count[k]));
+                        let centroid =
+                            Point2d::new(cx[k] / f64::from(count[k]), cy[k] / f64::from(count[k]));
                         let d = poly_entrances[i].1.distance_squared(&centroid);
                         if d < best[k] {
                             best[k] = d;
@@ -809,7 +871,8 @@ pub fn build_areas(
                         candidates.push((p.distance_squared(&entrance), c, i));
                     }
                 }
-                candidates.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)).then(a.2.cmp(&b.2)));
+                candidates
+                    .sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)).then(a.2.cmp(&b.2)));
                 let mut connected = false;
                 for &(_, c, i) in &candidates {
                     let target = medial_axis[c][i];
@@ -830,9 +893,19 @@ pub fn build_areas(
             }
             for (c, chain) in medial_axis.iter_mut().enumerate() {
                 let keep = protected_points.get(&c).cloned().unwrap_or_default();
-                Polyline2::<Point2d>::generalize_points(chain, K_SIMPLIFY_TOLERANCE_METERS, &keep, false);
+                Polyline2::<Point2d>::generalize_points(
+                    chain,
+                    K_SIMPLIFY_TOLERANCE_METERS,
+                    &keep,
+                    false,
+                );
             }
-            let rkey = |p: &Point2d| ((p.x() * 1000.0).round() as i64, (p.y() * 1000.0).round() as i64);
+            let rkey = |p: &Point2d| {
+                (
+                    (p.x() * 1000.0).round() as i64,
+                    (p.y() * 1000.0).round() as i64,
+                )
+            };
             let mut point_ids: BTreeMap<(i64, i64), u64> = BTreeMap::new();
             for (id, p) in &poly_entrances {
                 point_ids.entry(rkey(p)).or_insert(*id);
@@ -862,7 +935,10 @@ pub fn build_areas(
                 &mut ways,
                 &mut way_nodes,
             )?;
-            BuildStats::get().increment_by(Counter::CountPedestrianAreaEdges, traversal_lines.len() as u32);
+            BuildStats::get().increment_by(
+                Counter::CountPedestrianAreaEdges,
+                traversal_lines.len() as u32,
+            );
             generated_any = true;
         }
         if generated_any {

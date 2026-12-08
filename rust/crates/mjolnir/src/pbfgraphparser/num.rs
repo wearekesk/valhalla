@@ -61,7 +61,11 @@ pub(crate) fn to_float(value: &str) -> Result<f32, String> {
         i = 1;
     }
     let rest = &v[i..];
-    let lower: String = rest.chars().take(8).collect::<String>().to_ascii_lowercase();
+    let lower: String = rest
+        .chars()
+        .take(8)
+        .collect::<String>()
+        .to_ascii_lowercase();
     let special = if lower.starts_with("inf") {
         Some(f32::INFINITY)
     } else if lower.starts_with("nan") {
@@ -132,7 +136,10 @@ pub(crate) fn strtoul(s: &str) -> u64 {
     let mut overflow = false;
     let start = i;
     while i < b.len() && b[i].is_ascii_digit() {
-        match v.checked_mul(10).and_then(|x| x.checked_add(u64::from(b[i] - b'0'))) {
+        match v
+            .checked_mul(10)
+            .and_then(|x| x.checked_add(u64::from(b[i] - b'0')))
+        {
             Some(x) => v = x,
             None => overflow = true,
         }
@@ -158,7 +165,12 @@ pub(crate) struct U32Stream<'a> {
 
 impl<'a> U32Stream<'a> {
     pub(crate) fn new(s: &'a str) -> Self {
-        Self { b: s.as_bytes(), pos: 0, fail: false, eof: false }
+        Self {
+            b: s.as_bytes(),
+            pos: 0,
+            fail: false,
+            eof: false,
+        }
     }
 
     /// `ss >> value`. On a failed extraction the value becomes 0 (or the max on overflow); when the
@@ -206,7 +218,11 @@ impl<'a> U32Stream<'a> {
             *value = u32::MAX;
             return;
         }
-        *value = if neg { (v as u32).wrapping_neg() } else { v as u32 };
+        *value = if neg {
+            (v as u32).wrapping_neg()
+        } else {
+            v as u32
+        };
     }
 
     /// `ss.ignore()`: skips one character, or sets EOF at the end.

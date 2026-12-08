@@ -42,22 +42,31 @@ fn main() -> ExitCode {
         eprintln!("All tile files are invalid\n\n{help}\n\n");
         return ExitCode::FAILURE;
     }
-    cli::run(PROGRAM, &help, &args.common, Some(&args.concurrency), |config| {
-        let mut tiles = args.tiles.clone();
-        tiles.sort();
-        tiles.dedup();
-        let ids = mjolnir::elevationbuilder::add_elevation_tile_ids(&config, &tiles).map_err(|e| e.to_string())?;
-        if ids.is_empty() {
-            return Err("Failed to load tiles".to_string());
-        }
-        let mut root = config.as_value().clone();
-        if let Some(o) = root.as_object_mut() {
-            o.remove("statsd");
-        }
-        let config = config::Config::from_value(root).map_err(|e| e.to_string())?;
-        mjolnir::elevationbuilder::build_tiles(&config, ids).map_err(|e| e.to_string())?;
-        mjolnir::util::BuildStats::get().log_stage(mjolnir::util::BuildStage::Elevation, &config);
-        let tile_dir: String = config.get("mjolnir.tile_dir").map_err(|e| e.to_string())?;
-        mjolnir::util::set_tileset_build_id(std::path::Path::new(&tile_dir)).map_err(|e| e.to_string())
-    })
+    cli::run(
+        PROGRAM,
+        &help,
+        &args.common,
+        Some(&args.concurrency),
+        |config| {
+            let mut tiles = args.tiles.clone();
+            tiles.sort();
+            tiles.dedup();
+            let ids = mjolnir::elevationbuilder::add_elevation_tile_ids(&config, &tiles)
+                .map_err(|e| e.to_string())?;
+            if ids.is_empty() {
+                return Err("Failed to load tiles".to_string());
+            }
+            let mut root = config.as_value().clone();
+            if let Some(o) = root.as_object_mut() {
+                o.remove("statsd");
+            }
+            let config = config::Config::from_value(root).map_err(|e| e.to_string())?;
+            mjolnir::elevationbuilder::build_tiles(&config, ids).map_err(|e| e.to_string())?;
+            mjolnir::util::BuildStats::get()
+                .log_stage(mjolnir::util::BuildStage::Elevation, &config);
+            let tile_dir: String = config.get("mjolnir.tile_dir").map_err(|e| e.to_string())?;
+            mjolnir::util::set_tileset_build_id(std::path::Path::new(&tile_dir))
+                .map_err(|e| e.to_string())
+        },
+    )
 }

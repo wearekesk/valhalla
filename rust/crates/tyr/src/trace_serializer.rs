@@ -27,16 +27,16 @@ use proto::trip_route::matched_point::{
 };
 use proto::{Api, LatLng, Options, TripLeg, lat_lng};
 
-use odin::enhanced_trip_path::{
-    bicycle_type_to_string, pedestrian_type_to_string, sidewalk_to_string, travel_mode_to_string,
-    traversability_to_string, vehicle_type_to_string,
-};
-use worker::conversions::options_units_enum_name;
 use crate::pbx::Msg;
 use crate::route_serializer_valhalla::options_id;
 use crate::serializers::{
     K_COORDINATE_PRECISION, K_DEFAULT_PRECISION, get_elevation, serialize_pbf, serialize_warnings,
 };
+use odin::enhanced_trip_path::{
+    bicycle_type_to_string, pedestrian_type_to_string, sidewalk_to_string, travel_mode_to_string,
+    traversability_to_string, vehicle_type_to_string,
+};
+use worker::conversions::options_units_enum_name;
 
 /// `(confidence score, raw score, match results)` of one map matching result.
 pub type MapMatchResult = (f32, f32, Vec<MatchResult>);

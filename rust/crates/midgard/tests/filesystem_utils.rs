@@ -35,8 +35,9 @@ fn filesystem_concurrent_folder_create_delete() {
                 let nested_subdir = nested_subdir.clone();
                 std::thread::spawn(move || {
                     start_race.wait();
-                    std::fs::create_dir_all(&nested_subdir)
-                        .unwrap_or_else(|e| panic!("Had trouble creating path {nested_subdir:?}: {e}"));
+                    std::fs::create_dir_all(&nested_subdir).unwrap_or_else(|e| {
+                        panic!("Had trouble creating path {nested_subdir:?}: {e}")
+                    });
                     assert!(nested_subdir.exists());
                 })
             })
@@ -86,9 +87,19 @@ fn filesystem_has_data_member_type() {
 fn filesystem_save_file_valid_input() {
     let base = std::env::temp_dir().join(format!("save_file_input_{}", std::process::id()));
     let tests = [
-        base.join("utrecht_tiles").join("0").join("003").join("196.gp"),
-        base.join("utrecht_tiles").join("1").join("051").join("305.gph"),
-        base.join("utrecht_tiles").join("2").join("000").join("818").join("660.gph"),
+        base.join("utrecht_tiles")
+            .join("0")
+            .join("003")
+            .join("196.gp"),
+        base.join("utrecht_tiles")
+            .join("1")
+            .join("051")
+            .join("305.gph"),
+        base.join("utrecht_tiles")
+            .join("2")
+            .join("000")
+            .join("818")
+            .join("660.gph"),
     ];
 
     for test in &tests {

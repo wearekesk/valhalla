@@ -158,7 +158,9 @@ impl DirectedEdge {
 
     #[must_use]
     pub fn has_flow_speed(&self) -> bool {
-        self.free_flow_speed() > 0 || self.constrained_flow_speed() > 0 || self.has_predicted_speed()
+        self.free_flow_speed() > 0
+            || self.constrained_flow_speed() > 0
+            || self.has_predicted_speed()
     }
 
     pub fn set_free_flow_speed(&mut self, speed: u32) {
@@ -182,7 +184,9 @@ impl DirectedEdge {
     pub fn set_edgeinfo_offset(&mut self, offset: u32) -> Result<()> {
         if offset > K_MAX_EDGE_INFO_OFFSET {
             tracing::error!("Exceeded maximum edgeinfo offset: {offset}");
-            return Err(Error::runtime("DirectedEdge: exceeded maximum edgeinfo offset"));
+            return Err(Error::runtime(
+                "DirectedEdge: exceeded maximum edgeinfo offset",
+            ));
         }
         self.set_edgeinfo_offset_bits(u64::from(offset));
         Ok(())
@@ -196,7 +200,9 @@ impl DirectedEdge {
     pub fn set_length(&mut self, length: f64) -> Result<()> {
         if length > f64::from(K_MAX_EDGE_LENGTH) {
             tracing::error!("Exceeding max. edge length: {length}");
-            return Err(Error::runtime("DirectedEdgeBuilder: exceeded maximum edge length"));
+            return Err(Error::runtime(
+                "DirectedEdgeBuilder: exceeded maximum edge length",
+            ));
         }
         self.set_length_bits((length.round() as u32).max(K_MIN_EDGE_LENGTH));
         Ok(())
@@ -214,7 +220,11 @@ impl DirectedEdge {
     #[must_use]
     pub fn max_up_slope(&self) -> i32 {
         let v = self.max_up_slope_bits() as i32;
-        if v & 0x10 == 0 { v } else { 16 + ((v & 0xf) * 4) }
+        if v & 0x10 == 0 {
+            v
+        } else {
+            16 + ((v & 0xf) * 4)
+        }
     }
 
     pub fn set_max_up_slope(&mut self, slope: f32) {
@@ -233,7 +243,11 @@ impl DirectedEdge {
     #[must_use]
     pub fn max_down_slope(&self) -> i32 {
         let v = self.max_down_slope_bits() as i32;
-        if v & 0x10 == 0 { -v } else { -(16 + ((v & 0xf) * 4)) }
+        if v & 0x10 == 0 {
+            -v
+        } else {
+            -(16 + ((v & 0xf) * 4))
+        }
     }
 
     pub fn set_max_down_slope(&mut self, slope: f32) {
@@ -533,7 +547,10 @@ impl DirectedEdge {
         writer.kv("default", &u64::from(self.speed()));
         writer.kv("type", SpeedType::as_str(self.speed_type()));
         writer.kv("free_flow", &u64::from(self.free_flow_speed()));
-        writer.kv("constrained_flow", &u64::from(self.constrained_flow_speed()));
+        writer.kv(
+            "constrained_flow",
+            &u64::from(self.constrained_flow_speed()),
+        );
         writer.kv("predicted", &self.has_predicted_speed());
         writer.end_object();
 

@@ -97,8 +97,8 @@ pub fn run(source_dir: &Path, args: &[String]) -> Result<(), String> {
         let source = std::fs::read_to_string(cpp).map_err(|e| format!("{}: {e}", cpp.display()))?;
         let tests = cpp_tests(&source);
         let rust_file = rust_dir.join(format!("{stem}.rs"));
-        let fns = std::fs::read_to_string(&rust_file)
-            .map_or_else(|_| BTreeSet::new(), |s| rust_fns(&s));
+        let fns =
+            std::fs::read_to_string(&rust_file).map_or_else(|_| BTreeSet::new(), |s| rust_fns(&s));
         let missing: Vec<String> = tests
             .iter()
             .map(|(suite, name)| format!("{}_{}", snake(suite), snake(name)))

@@ -12,7 +12,9 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 
 use baldr::graphconstants::{K_AUTO_ACCESS, K_MAX_ASSUMED_SPEED, K_MIN_SPEED_KPH};
-use baldr::predicted_speeds::{K_BUCKETS_PER_WEEK, K_COEFFICIENT_COUNT, decode_compressed_speeds, decompress_speed_bucket};
+use baldr::predicted_speeds::{
+    K_BUCKETS_PER_WEEK, K_COEFFICIENT_COUNT, decode_compressed_speeds, decompress_speed_bucket,
+};
 use baldr::{DirectedEdge, GraphId};
 use rayon::prelude::*;
 
@@ -56,7 +58,10 @@ fn is_possible_outlier(speed: f32) -> bool {
 }
 
 /// `ParseTrafficFile`: edge index → speeds for the rows of `filenames`.
-pub fn parse_traffic_file(filenames: &[PathBuf], stat: &mut TrafficStats) -> HashMap<u32, TrafficSpeeds> {
+pub fn parse_traffic_file(
+    filenames: &[PathBuf],
+    stat: &mut TrafficStats,
+) -> HashMap<u32, TrafficSpeeds> {
     let mut ts: HashMap<u32, TrafficSpeeds> = HashMap::new();
     for full in filenames {
         let name = full.display().to_string();
@@ -94,7 +99,9 @@ pub fn parse_traffic_file(filenames: &[PathBuf], stat: &mut TrafficStats) -> Has
                             }
                         }
                         Err(_) => {
-                            tracing::warn!("Invalid GraphId in file: {name} line number {line_num}");
+                            tracing::warn!(
+                                "Invalid GraphId in file: {name} line number {line_num}"
+                            );
                             has_error = true;
                         }
                     },
@@ -106,7 +113,9 @@ pub fn parse_traffic_file(filenames: &[PathBuf], stat: &mut TrafficStats) -> Has
                             stat.free_flow_count += 1;
                         }
                         Err(_) => {
-                            tracing::warn!("Invalid free flow speed in file: {name} line number {line_num}");
+                            tracing::warn!(
+                                "Invalid free flow speed in file: {name} line number {line_num}"
+                            );
                             has_error = true;
                         }
                     },
@@ -132,8 +141,10 @@ pub fn parse_traffic_file(filenames: &[PathBuf], stat: &mut TrafficStats) -> Has
                             for i in 0..K_BUCKETS_PER_WEEK {
                                 let speed = decompress_speed_bucket(&c, i);
                                 if is_possible_outlier(speed) {
-                                    stat.lower_bound_count += u32::from(speed < K_MIN_SPEED_KPH as f32);
-                                    stat.upper_bound_count += u32::from(speed > f32::from(K_MAX_ASSUMED_SPEED));
+                                    stat.lower_bound_count +=
+                                        u32::from(speed < K_MIN_SPEED_KPH as f32);
+                                    stat.upper_bound_count +=
+                                        u32::from(speed > f32::from(K_MAX_ASSUMED_SPEED));
                                 }
                             }
                             stat.compressed_count += 1;
@@ -169,7 +180,9 @@ pub fn update_tile(
         return Ok(());
     }
     let mut tb = GraphTileBuilder::new(tile_dir, tile_id, false, true)?;
-    let count = tb.header().map_or(0, baldr::GraphTileHeader::directededgecount);
+    let count = tb
+        .header()
+        .map_or(0, baldr::GraphTileHeader::directededgecount);
     let pred_count = (0..count)
         .filter(|j| speeds.get(j).is_some_and(|s| s.coefficients.is_some()))
         .count();
@@ -199,7 +212,9 @@ pub fn update_tile(
 /// files are sorted (C++ shuffles the tiles; the order has no effect on the output).
 pub fn prepare_traffic_tiles(traffic_tile_dir: &Path) -> Vec<(GraphId, Vec<PathBuf>)> {
     fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
-        let Ok(rd) = std::fs::read_dir(dir) else { return };
+        let Ok(rd) = std::fs::read_dir(dir) else {
+            return;
+        };
         for e in rd.flatten() {
             let p = e.path();
             match e.file_type() {
@@ -234,7 +249,8 @@ pub fn generate_summary(config: &config::Config) -> Result<()> {
         o.remove("tile_extract");
     }
     let mjolnir = config::Config::from_value(v)?;
-    let reader = graph_reader::GraphReader::new(&mjolnir).map_err(|e| MjolnirError::Runtime(e.to_string()))?;
+    let reader = graph_reader::GraphReader::new(&mjolnir)
+        .map_err(|e| MjolnirError::Runtime(e.to_string()))?;
     let mut shortcuts_with_speed = 0u32;
     let mut non_dr_with_speed = 0u32;
     let mut dr_links = [0u32; 8];
@@ -246,7 +262,9 @@ pub fn generate_summary(config: &config::Config) -> Result<()> {
             if reader.over_committed() {
                 reader.trim();
             }
-            let Some(tile) = reader.get_graph_tile(tile_id) else { continue };
+            let Some(tile) = reader.get_graph_tile(tile_id) else {
+                continue;
+            };
             for de in tile.directed_edges() {
                 let rc = de.classification().0 as usize;
                 if de.is_shortcut() && de.free_flow_speed() > 0 {
@@ -272,7 +290,10 @@ pub fn generate_summary(config: &config::Config) -> Result<()> {
                 if de.free_flow_speed() > 0 || de.constrained_flow_speed() > 0 {
                     ff[rc] += 1;
                 }
-                if de.has_predicted_speed() && de.free_flow_speed() == 0 && de.constrained_flow_speed() == 0 {
+                if de.has_predicted_speed()
+                    && de.free_flow_speed() == 0
+                    && de.constrained_flow_speed() == 0
+                {
                     tracing::warn!("Edge has predicted speed but no ff or constrained speed");
                 }
             }
@@ -297,7 +318,10 @@ pub fn generate_summary(config: &config::Config) -> Result<()> {
         totalff += ff[i];
     }
     tracing::info!("total drivable = {totaldrivable} total drivable ramps/links = {totallink}");
-    tracing::info!("total drivable non ramps/links = {}", totaldrivable - totallink);
+    tracing::info!(
+        "total drivable non ramps/links = {}",
+        totaldrivable - totallink
+    );
     tracing::info!("total pred {totalpt}");
     tracing::info!("total ff {totalff}");
     Ok(())
@@ -336,13 +360,28 @@ pub fn process_traffic_tiles(
         final_stats += r?;
     }
     crate::util::set_tileset_build_id(tile_dir)?;
-    tracing::info!("Parsed {} constrained traffic speeds.", final_stats.constrained_count);
-    tracing::info!("Parsed {} free flow traffic speeds.", final_stats.free_flow_count);
-    tracing::info!("Parsed {} compressed records.", final_stats.compressed_count);
+    tracing::info!(
+        "Parsed {} constrained traffic speeds.",
+        final_stats.constrained_count
+    );
+    tracing::info!(
+        "Parsed {} free flow traffic speeds.",
+        final_stats.free_flow_count
+    );
+    tracing::info!(
+        "Parsed {} compressed records.",
+        final_stats.compressed_count
+    );
     tracing::info!("Updated {} directed edges.", final_stats.updated_count);
     tracing::info!("Duplicate count {}.", final_stats.dup_count);
-    tracing::info!("Speeds below lower bound count {}.", final_stats.lower_bound_count);
-    tracing::info!("Speeds above upper bound count {}.", final_stats.upper_bound_count);
+    tracing::info!(
+        "Speeds below lower bound count {}.",
+        final_stats.lower_bound_count
+    );
+    tracing::info!(
+        "Speeds above upper bound count {}.",
+        final_stats.upper_bound_count
+    );
     tracing::info!("Finished");
     if summary {
         generate_summary(config)?;

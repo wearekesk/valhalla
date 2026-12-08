@@ -81,11 +81,16 @@ pub fn build_connectivity(config: &config::Config, out_dir: &Path) -> Result<()>
         if !map.has_data(level) {
             continue;
         }
-        let geojson = map.to_geojson(level).map_err(|e| MjolnirError::Runtime(e.to_string()))?;
+        let geojson = map
+            .to_geojson(level)
+            .map_err(|e| MjolnirError::Runtime(e.to_string()))?;
         let gpath = out_dir.join(format!("connectivity{level}.geojson"));
-        std::fs::write(&gpath, geojson).map_err(|e| MjolnirError::io(gpath.display().to_string(), e))?;
+        std::fs::write(&gpath, geojson)
+            .map_err(|e| MjolnirError::io(gpath.display().to_string(), e))?;
 
-        let image = map.to_image(level).map_err(|e| MjolnirError::Runtime(e.to_string()))?;
+        let image = map
+            .to_image(level)
+            .map_err(|e| MjolnirError::Runtime(e.to_string()))?;
         let tiles = if level == transit_level {
             &levels.last().expect("levels").tiles
         } else {
@@ -107,7 +112,8 @@ pub fn build_connectivity(config: &config::Config, out_dir: &Path) -> Result<()>
         let mut out = format!("P6\n{width} {height}\n255\n").into_bytes();
         out.extend_from_slice(&ppm);
         let ppath = out_dir.join(format!("connectivity{level}.ppm"));
-        std::fs::write(&ppath, out).map_err(|e| MjolnirError::io(ppath.display().to_string(), e))?;
+        std::fs::write(&ppath, out)
+            .map_err(|e| MjolnirError::io(ppath.display().to_string(), e))?;
     }
     Ok(())
 }
@@ -121,6 +127,15 @@ mod tests {
         // first values of glibc rand() without srand
         let mut g = GlibcRand::default();
         let v: Vec<i32> = (0..5).map(|_| g.rand()).collect();
-        assert_eq!(v, vec![1_804_289_383, 846_930_886, 1_681_692_777, 1_714_636_915, 1_957_747_793]);
+        assert_eq!(
+            v,
+            vec![
+                1_804_289_383,
+                846_930_886,
+                1_681_692_777,
+                1_714_636_915,
+                1_957_747_793
+            ]
+        );
     }
 }

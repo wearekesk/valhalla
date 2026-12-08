@@ -35,13 +35,18 @@ pub fn get_signs(tile: &GraphTile, idx: u32, signs_on_node: bool) -> Result<Vec<
     for s in signs[start..].iter().take_while(|s| s.index() == idx) {
         let off = s.text_offset() as usize;
         if off >= textlist.len() {
-            return Err(MjolnirError::Runtime("GetSigns: offset exceeds size of text list".into()));
+            return Err(MjolnirError::Runtime(
+                "GetSigns: offset exceeds size of text list".into(),
+            ));
         }
         let text = &textlist[off..];
         let is_linguistic = s.sign_type() == SignType::Linguistic;
-        let is_node_sign_type = s.sign_type() == SignType::JunctionName || s.sign_type() == SignType::TollName;
-        let wanted = ((is_node_sign_type || (is_linguistic && s.is_route_num_type())) && signs_on_node)
-            || (((!is_node_sign_type && !is_linguistic) || (is_linguistic && !s.is_route_num_type()))
+        let is_node_sign_type =
+            s.sign_type() == SignType::JunctionName || s.sign_type() == SignType::TollName;
+        let wanted = ((is_node_sign_type || (is_linguistic && s.is_route_num_type()))
+            && signs_on_node)
+            || (((!is_node_sign_type && !is_linguistic)
+                || (is_linguistic && !s.is_route_num_type()))
                 && !signs_on_node);
         if !wanted {
             continue;
@@ -81,7 +86,9 @@ pub fn admininfo(tile: &GraphTile, idx: usize) -> Result<AdminInfo> {
         .get(idx)
         .ok_or_else(|| MjolnirError::Runtime("GraphTile AdminInfo index out of bounds".into()))?;
     let textlist = tile.textlist();
-    let text = |o: u32| String::from_utf8_lossy(c_str(textlist.get(o as usize..).unwrap_or(&[]))).into_owned();
+    let text = |o: u32| {
+        String::from_utf8_lossy(c_str(textlist.get(o as usize..).unwrap_or(&[]))).into_owned()
+    };
     Ok(AdminInfo::new(
         &text(admin.country_offset()),
         &text(admin.state_offset()),
@@ -96,7 +103,9 @@ pub fn get_name_bytes(tile: &GraphTile, offset: u32) -> Result<Vec<u8>> {
     if (offset as usize) < textlist.len() {
         Ok(c_str(&textlist[offset as usize..]).to_vec())
     } else {
-        Err(MjolnirError::Runtime("GetName: offset exceeds size of text list".into()))
+        Err(MjolnirError::Runtime(
+            "GetName: offset exceeds size of text list".into(),
+        ))
     }
 }
 
@@ -120,7 +129,9 @@ pub fn edge_info_names(tile: &GraphTile, edge: &DirectedEdge) -> Result<EdgeInfo
         }
         let off = ni.name_offset() as usize;
         if off >= textlist.len() {
-            return Err(MjolnirError::Runtime("GetNames: offset exceeds size of text list".into()));
+            return Err(MjolnirError::Runtime(
+                "GetNames: offset exceeds size of text list".into(),
+            ));
         }
         names.push(c_str(&textlist[off..]).to_vec());
     }
@@ -201,7 +212,11 @@ impl TileCache {
         if let Some(t) = self.tiles.get(&base) {
             return Ok(t.clone());
         }
-        let t = if id.is_valid() { read_tile(&self.tile_dir, base)? } else { None };
+        let t = if id.is_valid() {
+            read_tile(&self.tile_dir, base)?
+        } else {
+            None
+        };
         self.tiles.insert(base, t.clone());
         Ok(t)
     }
@@ -221,8 +236,7 @@ pub fn std_hash_bytes(bytes: &[u8]) -> u64 {
     let aligned = len & !7;
     let mut hash = SEED ^ (len as u64).wrapping_mul(MUL);
     for chunk in bytes[..aligned].as_chunks::<8>().0 {
-        let data = shift_mix(u64::from_le_bytes(*chunk).wrapping_mul(MUL))
-            .wrapping_mul(MUL);
+        let data = shift_mix(u64::from_le_bytes(*chunk).wrapping_mul(MUL)).wrapping_mul(MUL);
         hash ^= data;
         hash = hash.wrapping_mul(MUL);
     }

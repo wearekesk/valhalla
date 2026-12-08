@@ -8,12 +8,11 @@ use tracing::{info, warn};
 
 use crate::failures::FailedDownloads;
 use crate::integrity;
-use crate::{
-    AsyncTileSource, BoxFuture, GraphId, SourceInfo, SourceKind, StoreError, TileBytes,
-    TileKey,
-};
 use crate::remote_tar::{self, RangeBody, RangeFetcher, RemoteIndex};
 use crate::tileset::TilesetGuard;
+use crate::{
+    AsyncTileSource, BoxFuture, GraphId, SourceInfo, SourceKind, StoreError, TileBytes, TileKey,
+};
 
 /// Range access to one tar object.
 pub struct ObjectRangeFetcher {
@@ -177,9 +176,7 @@ impl ObjectTarSource {
 
     async fn get_graph(&self, id: GraphId) -> Result<Option<TileBytes>, StoreError> {
         let base = id.tile_base();
-        if !crate::valid_graph_id(id)
-            || !self.index.entries.contains_key(&base)
-        {
+        if !crate::valid_graph_id(id) || !self.index.entries.contains_key(&base) {
             return Ok(None);
         }
         if let Some(code) = self.failed.get(base) {

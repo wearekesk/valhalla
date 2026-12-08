@@ -23,23 +23,27 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use baldr::graphconstants::{
-    AccessType, IntersectionType, K_AUTO_ACCESS, K_BICYCLE_ACCESS, K_BUS_ACCESS, K_EMERGENCY_ACCESS,
-    K_HOV_ACCESS, K_MAX_DENSITY, K_MAX_INTERNAL_LENGTH, K_MOPED_ACCESS, K_MOTORCYCLE_ACCESS,
-    K_NUMBER_OF_EDGE_TRANSITIONS, K_PEDESTRIAN_ACCESS, K_TAXI_ACCESS, K_TRUCK_ACCESS,
-    K_WHEELCHAIR_ACCESS, NodeType, RoadClass, Traversability, Use, get_offset_for_heading,
+    AccessType, IntersectionType, K_AUTO_ACCESS, K_BICYCLE_ACCESS, K_BUS_ACCESS,
+    K_EMERGENCY_ACCESS, K_HOV_ACCESS, K_MAX_DENSITY, K_MAX_INTERNAL_LENGTH, K_MOPED_ACCESS,
+    K_MOTORCYCLE_ACCESS, K_NUMBER_OF_EDGE_TRANSITIONS, K_PEDESTRIAN_ACCESS, K_TAXI_ACCESS,
+    K_TRUCK_ACCESS, K_WHEELCHAIR_ACCESS, NodeType, RoadClass, Traversability, Use,
+    get_offset_for_heading,
 };
 use baldr::node_info::K_MAX_LOCAL_EDGE_INDEX;
 use baldr::street_name::StreetNamesFactory;
 use baldr::turn_lanes::{
-    K_TURN_LANE_EMPTY, K_TURN_LANE_LEFT, K_TURN_LANE_NONE, K_TURN_LANE_RIGHT, K_TURN_LANE_SHARP_LEFT,
-    K_TURN_LANE_SHARP_RIGHT, K_TURN_LANE_SLIGHT_LEFT, K_TURN_LANE_SLIGHT_RIGHT, K_TURN_LANE_THROUGH,
+    K_TURN_LANE_EMPTY, K_TURN_LANE_LEFT, K_TURN_LANE_NONE, K_TURN_LANE_RIGHT,
+    K_TURN_LANE_SHARP_LEFT, K_TURN_LANE_SHARP_RIGHT, K_TURN_LANE_SLIGHT_LEFT,
+    K_TURN_LANE_SLIGHT_RIGHT, K_TURN_LANE_THROUGH,
 };
 use baldr::{
-    AccessRestriction, DirectedEdge, GraphId, GraphTile, NodeInfo, TileHierarchy, TileLevel, TurnLanes,
-    TurnType,
+    AccessRestriction, DirectedEdge, GraphId, GraphTile, NodeInfo, TileHierarchy, TileLevel,
+    TurnLanes, TurnType,
 };
 use graph_reader::{GraphReader, GraphTilePtr};
-use midgard::constants::{K_METERS_PER_DEGREE_LAT, K_METERS_PER_KM, K_RAD_PER_DEG, K_TONS_SHORT_TO_METRIC};
+use midgard::constants::{
+    K_METERS_PER_DEGREE_LAT, K_METERS_PER_KM, K_RAD_PER_DEG, K_TONS_SHORT_TO_METRIC,
+};
 use midgard::util::get_turn_degree;
 use midgard::{AABB2, PointLL};
 use rayon::prelude::*;
@@ -166,7 +170,8 @@ impl TurnSet {
 
 fn edge_shape(tile: &GraphTile, edge: &DirectedEdge) -> Result<Vec<PointLL>> {
     let ei = tile.edgeinfo(edge)?;
-    ei.shape().map_err(|e| MjolnirError::Runtime(e.message().to_string()))
+    ei.shape()
+        .map_err(|e| MjolnirError::Runtime(e.message().to_string()))
 }
 
 /// Heading at the start of the edge in its direction of travel, rounded like `std::round`.
@@ -204,7 +209,10 @@ fn get_turn_types(de: &DirectedEdge, tiles: &Tiles<'_>) -> Result<TurnSet> {
     let mut out = TurnSet::default();
     for i in 0..node.edge_count() {
         let d = tile.directededge((node.edge_index() + i) as usize)?;
-        if i == de.opp_local_idx() || d.forwardaccess() & AUTO == 0 || (de.restrictions() & (1 << d.localedgeidx())) != 0 {
+        if i == de.opp_local_idx()
+            || d.forwardaccess() & AUTO == 0
+            || (de.restrictions() & (1 << d.localedgeidx())) != 0
+        {
             continue;
         }
         let to_heading = edge_heading(&tile, d, false)?;
@@ -307,10 +315,12 @@ fn update_turn_lanes(
     tiles: &Tiles<'_>,
     turn_lanes: &mut Vec<TurnLanes>,
 ) -> Result<()> {
-    let has_turn_right =
-        |t: TurnSet| t.has(TurnType::SlightRight) || t.has(TurnType::Right) || t.has(TurnType::SharpRight);
-    let has_turn_left =
-        |t: TurnSet| t.has(TurnType::SlightLeft) || t.has(TurnType::Left) || t.has(TurnType::SharpLeft);
+    let has_turn_right = |t: TurnSet| {
+        t.has(TurnType::SlightRight) || t.has(TurnType::Right) || t.has(TurnType::SharpRight)
+    };
+    let has_turn_left = |t: TurnSet| {
+        t.has(TurnType::SlightLeft) || t.has(TurnType::Left) || t.has(TurnType::SharpLeft)
+    };
     if !de.turnlanes() {
         return Ok(());
     }
@@ -362,7 +372,9 @@ fn update_turn_lanes(
         if tls[0] & K_TURN_LANE_THROUGH != 0 && is_none(back) {
             let mut previous = 0u16;
             for v in &mut tls {
-                if *v & K_TURN_LANE_THROUGH != 0 && (previous == 0 || previous & K_TURN_LANE_THROUGH != 0) {
+                if *v & K_TURN_LANE_THROUGH != 0
+                    && (previous == 0 || previous & K_TURN_LANE_THROUGH != 0)
+                {
                     previous = *v;
                 } else if previous != 0 && is_none(*v) {
                     *v = K_TURN_LANE_THROUGH;
@@ -386,7 +398,9 @@ fn update_turn_lanes(
         if back & K_TURN_LANE_THROUGH != 0 && is_none(tls[0]) {
             // the C++ tests the (fixed) back lane here, not the current one
             for k in (0..tls.len()).rev() {
-                if back & K_TURN_LANE_THROUGH != 0 && (previous == 0 || previous & K_TURN_LANE_THROUGH != 0) {
+                if back & K_TURN_LANE_THROUGH != 0
+                    && (previous == 0 || previous & K_TURN_LANE_THROUGH != 0)
+                {
                     previous = tls[k];
                 } else if previous != 0 && is_none(tls[k]) {
                     tls[k] = K_TURN_LANE_THROUGH;
@@ -412,8 +426,14 @@ fn update_turn_lanes(
 }
 
 /// `IsNotThruEdge`: the edge enters a region whose only exit is the edge itself.
-fn is_not_thru_edge(reader: &GraphReader, tiles: &Tiles<'_>, startnode: GraphId, de: &DirectedEdge) -> Result<bool> {
-    let mut visited: std::collections::HashSet<GraphId> = std::collections::HashSet::with_capacity(256);
+fn is_not_thru_edge(
+    reader: &GraphReader,
+    tiles: &Tiles<'_>,
+    startnode: GraphId,
+    de: &DirectedEdge,
+) -> Result<bool> {
+    let mut visited: std::collections::HashSet<GraphId> =
+        std::collections::HashSet::with_capacity(256);
     let mut expandset: Vec<GraphId> = Vec::with_capacity(256 * 10);
     let mut pos = 0usize;
     expandset.push(de.endnode());
@@ -425,13 +445,16 @@ fn is_not_thru_edge(reader: &GraphReader, tiles: &Tiles<'_>, startnode: GraphId,
         let expandnode = expandset[pos];
         pos += 1;
         visited.insert(expandnode);
-        if tile.as_ref().is_none_or(|t| t.id() != expandnode.tile_base()) {
+        if tile
+            .as_ref()
+            .is_none_or(|t| t.id() != expandnode.tile_base())
+        {
             tile = Some(if tiles.tile.id() == expandnode.tile_base() {
                 tiles.tile.clone()
             } else {
-                reader
-                    .get_graph_tile(expandnode)
-                    .ok_or_else(|| MjolnirError::Runtime(format!("Failed to get tile {}", expandnode.tile_base())))?
+                reader.get_graph_tile(expandnode).ok_or_else(|| {
+                    MjolnirError::Runtime(format!("Failed to get tile {}", expandnode.tile_base()))
+                })?
             });
         }
         let t = tile.as_ref().expect("tile set above");
@@ -532,7 +555,10 @@ fn is_intersection_internal(
     de: &DirectedEdge,
     idx: u32,
 ) -> Result<bool> {
-    if de.length() as f32 > K_MAX_INTERNAL_LENGTH || de.roundabout() || de.use_type() > Use::Cycleway {
+    if de.length() as f32 > K_MAX_INTERNAL_LENGTH
+        || de.roundabout()
+        || de.use_type() > Use::Cycleway
+    {
         return Ok(false);
     }
     let has_turn_right = |t: TurnSet| t.has(TurnType::Right) || t.has(TurnType::SharpRight);
@@ -615,7 +641,12 @@ fn node_roadlengths(tile: &GraphTile, node: &NodeInfo) -> Result<f32> {
     for i in 0..node.edge_count() {
         let d = tile.directededge((node.edge_index() + i) as usize)?;
         let u = d.use_type();
-        if d.is_road() || u == Use::Ramp || u == Use::TurnChannel || u == Use::Alley || u == Use::EmergencyAccess {
+        if d.is_road()
+            || u == Use::Ramp
+            || u == Use::TurnChannel
+            || u == Use::Alley
+            || u == Use::EmergencyAccess
+        {
             roadlengths += d.length() as f32;
         }
     }
@@ -644,14 +675,18 @@ fn build_density_index(
     let mut grid: HashMap<DensityCellId, f32> = HashMap::new();
     let base_ll = tile.header().base_ll();
     for node in tile.nodes() {
-        *grid.entry(DensityCellId::from_ll(node.latlng(base_ll))).or_insert(0.0) += node_roadlengths(tile, node)?;
+        *grid
+            .entry(DensityCellId::from_ll(node.latlng(base_ll)))
+            .or_insert(0.0) += node_roadlengths(tile, node)?;
     }
     for t in tile_level.tiles.tile_list(&bbox) {
         let tile_id = GraphId::new(t as u32, u32::from(tile_level.level), 0);
         if tile_id == tile.id() {
             continue;
         }
-        let Some(newtile) = reader.get_graph_tile(tile_id) else { continue };
+        let Some(newtile) = reader.get_graph_tile(tile_id) else {
+            continue;
+        };
         if newtile.header().nodecount() == 0 {
             continue;
         }
@@ -659,12 +694,14 @@ fn build_density_index(
         for node in newtile.nodes() {
             let ll = node.latlng(base_ll);
             if bbox.contains(&ll) {
-                *grid.entry(DensityCellId::from_ll(ll)).or_insert(0.0) += node_roadlengths(&newtile, node)?;
+                *grid.entry(DensityCellId::from_ll(ll)).or_insert(0.0) +=
+                    node_roadlengths(&newtile, node)?;
             }
         }
     }
 
-    let cell_size_km = (f64::from(size) * K_METERS_PER_DEGREE_LAT / f64::from(K_METERS_PER_KM)) as f32;
+    let cell_size_km =
+        (f64::from(size) * K_METERS_PER_DEGREE_LAT / f64::from(K_METERS_PER_KM)) as f32;
     let cell_area = cell_size_km * cell_size_km * lat_cos;
     let mut index = HashMap::with_capacity(grid.len());
     for &cell in grid.keys() {
@@ -686,7 +723,11 @@ fn build_density_index(
 }
 
 /// `ConsistentNames`: both edges unnamed or they share a base name.
-pub fn consistent_names(country_code: &str, names1: &[(String, bool)], names2: &[(String, bool)]) -> bool {
+pub fn consistent_names(
+    country_code: &str,
+    names1: &[(String, bool)],
+    names2: &[(String, bool)],
+) -> bool {
     let s1 = StreetNamesFactory::create(country_code, names1.iter().cloned());
     let s2 = StreetNamesFactory::create(country_code, names2.iter().cloned());
     if s1.is_empty() && s2.is_empty() {
@@ -725,11 +766,28 @@ fn motorroad_access(de: &mut DirectedEdge, access: &OSMAccess) {
     let r_oneway_vehicle = vehicle.iter().any(|&b| !has(forward, b) && has(reverse, b));
     let f_oneway_bicycle = has(forward, K_BICYCLE_ACCESS) && !has(reverse, K_BICYCLE_ACCESS);
     let r_oneway_bicycle = !has(forward, K_BICYCLE_ACCESS) && has(reverse, K_BICYCLE_ACCESS);
-    let f_oneway_pedestrian = has(forward, K_PEDESTRIAN_ACCESS) && !has(reverse, K_PEDESTRIAN_ACCESS);
-    let r_oneway_pedestrian = !has(forward, K_PEDESTRIAN_ACCESS) && has(reverse, K_PEDESTRIAN_ACCESS);
-    let strip = !u32::from(K_PEDESTRIAN_ACCESS | K_WHEELCHAIR_ACCESS | K_MOPED_ACCESS | K_BICYCLE_ACCESS);
-    let nf = get_access(forward, forward & strip, r_oneway_vehicle, r_oneway_bicycle, r_oneway_pedestrian, access);
-    let nr = get_access(reverse, reverse & strip, f_oneway_vehicle, f_oneway_bicycle, f_oneway_pedestrian, access);
+    let f_oneway_pedestrian =
+        has(forward, K_PEDESTRIAN_ACCESS) && !has(reverse, K_PEDESTRIAN_ACCESS);
+    let r_oneway_pedestrian =
+        !has(forward, K_PEDESTRIAN_ACCESS) && has(reverse, K_PEDESTRIAN_ACCESS);
+    let strip =
+        !u32::from(K_PEDESTRIAN_ACCESS | K_WHEELCHAIR_ACCESS | K_MOPED_ACCESS | K_BICYCLE_ACCESS);
+    let nf = get_access(
+        forward,
+        forward & strip,
+        r_oneway_vehicle,
+        r_oneway_bicycle,
+        r_oneway_pedestrian,
+        access,
+    );
+    let nr = get_access(
+        reverse,
+        reverse & strip,
+        f_oneway_vehicle,
+        f_oneway_bicycle,
+        f_oneway_pedestrian,
+        access,
+    );
     de.set_forwardaccess(nf);
     de.set_reverseaccess(nr);
 }
@@ -757,7 +815,10 @@ fn enhance_tile(
     if tile.header().nodecount() == 0 {
         return Ok(None);
     }
-    let tiles = Tiles { tile: &tile, reader };
+    let tiles = Tiles {
+        tile: &tile,
+        reader,
+    };
     let tile_level = TileHierarchy::levels().last().expect("tile levels");
     let level = u32::from(tile_level.level);
 
@@ -776,7 +837,9 @@ fn enhance_tile(
         let count = node.edge_count();
         let ntrans = count.min(K_NUMBER_OF_EDGE_TRANSITIONS);
         if ntrans == 0 {
-            return Err(MjolnirError::Runtime("edge transitions set is empty".into()));
+            return Err(MjolnirError::Runtime(
+                "edge transitions set is empty".into(),
+            ));
         }
         node.set_local_edge_count(ntrans);
         if ntrans > K_MAX_LOCAL_EDGE_INDEX + 1 {
@@ -885,7 +948,10 @@ fn enhance_tile(
                     } else {
                         set_country_access(&mut de, access, &target);
                     }
-                } else if country.is_none() && de.classification() <= RoadClass::Primary && de.leaves_tile() {
+                } else if country.is_none()
+                    && de.classification() <= RoadClass::Primary
+                    && de.leaves_tile()
+                {
                     if let Some(a) = find_access(access_tags, e_offset.wayid())?
                         && a.motorroad_tag()
                     {
@@ -907,8 +973,13 @@ fn enhance_tile(
             let names = e_offset.get_names_with_tagged(false)?;
             de.set_named(!names.is_empty());
 
-            ctx.speed_assigner
-                .update_speed(&mut de, density, ctx.infer_turn_channels, &end_node_code, &end_node_state_code);
+            ctx.speed_assigner.update_speed(
+                &mut de,
+                density,
+                ctx.infer_turn_channels,
+                &end_node_code,
+                &end_node_state_code,
+            );
 
             for k in 0..ntrans {
                 let from = tile.directededge(ei + k as usize)?;
@@ -927,7 +998,8 @@ fn enhance_tile(
                 de = tb.directededges()[idx];
             }
 
-            if ctx.infer_internal_intersections && is_intersection_internal(&tiles, &node, &de, j)? {
+            if ctx.infer_internal_intersections && is_intersection_internal(&tiles, &node, &de, j)?
+            {
                 de.set_internal(true);
             }
             if de.internal() {
@@ -937,10 +1009,19 @@ fn enhance_tile(
             set_stop_yield_sign_info(&tiles, &node, &mut de)?;
 
             if de.turnlanes() {
-                update_turn_lanes(ctx.osmdata, idx as u32, &mut de, &mut tb, &tiles, &mut turn_lanes)?;
+                update_turn_lanes(
+                    ctx.osmdata,
+                    idx as u32,
+                    &mut de,
+                    &mut tb,
+                    &tiles,
+                    &mut turn_lanes,
+                )?;
             }
 
-            if de.classification() > RoadClass::Tertiary && is_not_thru_edge(reader, &tiles, startnode, &de)? {
+            if de.classification() > RoadClass::Tertiary
+                && is_not_thru_edge(reader, &tiles, startnode, &de)?
+            {
                 de.set_not_thru(true);
                 stats.not_thru += 1;
             }
@@ -949,8 +1030,12 @@ fn enhance_tile(
                 let mut restrictions = tile.get_access_restrictions_all(idx as u32).0.to_vec();
                 if country_code == "US" || country_code == "MM" || country_code == "LR" {
                     for r in &mut restrictions {
-                        if r.access_type() == AccessType::MaxWeight || r.access_type() == AccessType::MaxAxleLoad {
-                            r.set_value(((r.value() as f32) * K_TONS_SHORT_TO_METRIC).round() as u64);
+                        if r.access_type() == AccessType::MaxWeight
+                            || r.access_type() == AccessType::MaxAxleLoad
+                        {
+                            r.set_value(
+                                ((r.value() as f32) * K_TONS_SHORT_TO_METRIC).round() as u64
+                            );
                         }
                     }
                 }
@@ -960,7 +1045,11 @@ fn enhance_tile(
         }
 
         let t = node.node_type();
-        if t != NodeType::Gate && t != NodeType::TollBooth && t != NodeType::TollGantry && t != NodeType::SumpBuster {
+        if t != NodeType::Gate
+            && t != NodeType::TollBooth
+            && t != NodeType::TollGantry
+            && t != NodeType::SumpBuster
+        {
             if drivable_count == 1 {
                 node.set_intersection(IntersectionType::DeadEnd);
             } else if node.edge_count() == 2 {
@@ -1001,11 +1090,17 @@ fn enhance_tile(
 
 fn thread_count(pt: &config::Config) -> usize {
     let hw = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
-    pt.get_optional::<u32>("mjolnir.concurrency").map_or(hw, |c| c as usize).max(1)
+    pt.get_optional::<u32>("mjolnir.concurrency")
+        .map_or(hw, |c| c as usize)
+        .max(1)
 }
 
 /// `GraphEnhancer::Enhance`: enhances every tile of the local level.
-pub fn enhance(pt: &config::Config, osmdata: &OSMData, access_file: &Path) -> Result<EnhancerStats> {
+pub fn enhance(
+    pt: &config::Config,
+    osmdata: &OSMData,
+    access_file: &Path,
+) -> Result<EnhancerStats> {
     tracing::info!("Enhancing local graph...");
     let mjolnir = pt.get_child("mjolnir")?;
     let reader = GraphReader::new(&mjolnir).map_err(|e| MjolnirError::Runtime(e.to_string()))?;
@@ -1016,7 +1111,9 @@ pub fn enhance(pt: &config::Config, osmdata: &OSMData, access_file: &Path) -> Re
     let database = mjolnir.get_optional::<String>("admin");
     let use_admin_db = mjolnir.get_or("data_processing.use_admin_db", true);
     let admin_db = if use_admin_db {
-        database.as_deref().and_then(|d| crate::admin::open_admin_source(Path::new(d)))
+        database
+            .as_deref()
+            .and_then(|d| crate::admin::open_admin_source(Path::new(d)))
     } else {
         None
     };
@@ -1040,7 +1137,8 @@ pub fn enhance(pt: &config::Config, osmdata: &OSMData, access_file: &Path) -> Re
         reader: &reader,
         country_access,
         speed_assigner: SpeedAssigner::new(speeds_config.as_deref()),
-        infer_internal_intersections: mjolnir.get_or("data_processing.infer_internal_intersections", true),
+        infer_internal_intersections: mjolnir
+            .get_or("data_processing.infer_internal_intersections", true),
         infer_turn_channels: mjolnir.get_or("data_processing.infer_turn_channels", true),
         apply_country_overrides: mjolnir.get_or("data_processing.apply_country_overrides", true),
         use_urban_tag: mjolnir.get_or("data_processing.use_urban_tag", false),
@@ -1057,7 +1155,9 @@ pub fn enhance(pt: &config::Config, osmdata: &OSMData, access_file: &Path) -> Re
             .map_init(
                 || Sequence::<OSMAccess>::open(&access_file, false),
                 |seq, &tile_id| {
-                    let seq = seq.as_mut().map_err(|e| MjolnirError::Runtime(e.message().to_string()))?;
+                    let seq = seq
+                        .as_mut()
+                        .map_err(|e| MjolnirError::Runtime(e.message().to_string()))?;
                     let mut stats = EnhancerStats::default();
                     let out = enhance_tile(&ctx, seq, tile_id, &mut stats)?;
                     Ok((stats, out))

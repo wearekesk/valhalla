@@ -585,7 +585,8 @@ impl BinHandler {
         if dist > f64::from(location.search_cutoff()) {
             return;
         }
-        let (Some(edge), Some(edge_info)) = (candidate.edge.clone(), candidate.edge_info.as_ref()) else {
+        let (Some(edge), Some(edge_info)) = (candidate.edge.clone(), candidate.edge_info.as_ref())
+        else {
             return;
         };
         let Some(tile) = candidate.tile.clone() else {
@@ -1361,7 +1362,8 @@ impl BinHandler {
             let pp_pt = point_ll(&loc_ll(location));
             let snap = f64::from(location.node_snap_tolerance());
             for candidate in pp.reachable.clone() {
-                let (Some(edge), Some(info)) = (candidate.edge.clone(), candidate.edge_info.as_ref())
+                let (Some(edge), Some(info)) =
+                    (candidate.edge.clone(), candidate.edge_info.as_ref())
                 else {
                     continue;
                 };

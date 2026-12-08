@@ -69,7 +69,10 @@ fn predictive_traffic_test_get_speed() {
     let de = tile.directededge(id.id() as usize).unwrap();
 
     assert!(de.has_predicted_speed(), "No predicted speed on edge {id}");
-    assert!(de.constrained_flow_speed() != 0, "No constrained speed on edge {id}");
+    assert!(
+        de.constrained_flow_speed() != 0,
+        "No constrained speed on edge {id}"
+    );
     assert!(de.free_flow_speed() != 0, "No freeflow speed on edge {id}");
 
     let speed = |de: &baldr::DirectedEdge, mask: u8, seconds: u64| {
@@ -99,7 +102,11 @@ fn predictive_traffic_test_get_speed() {
     }
 
     // Test cases where predicted flow speed is returned
-    let actual = speed(de, K_PREDICTED_FLOW_MASK, u64::from(K_CONSTRAINED_FLOW_SECOND_OF_DAY));
+    let actual = speed(
+        de,
+        K_PREDICTED_FLOW_MASK,
+        u64::from(K_CONSTRAINED_FLOW_SECOND_OF_DAY),
+    );
     assert_eq!(actual, 23, "predicted speed incorrect");
 
     // Test cases where we has for a time of day that is huge
@@ -113,19 +120,40 @@ fn predictive_traffic_test_get_speed() {
     // Test flow_sources
     let second = u64::from(K_CONSTRAINED_FLOW_SECOND_OF_DAY);
     let mut flow_sources = 0u8;
-    let _ = tile.get_speed(de, K_PREDICTED_FLOW_MASK, second, false, Some(&mut flow_sources), 0);
+    let _ = tile.get_speed(
+        de,
+        K_PREDICTED_FLOW_MASK,
+        second,
+        false,
+        Some(&mut flow_sources),
+        0,
+    );
     assert!(
         flow_sources & K_PREDICTED_FLOW_MASK != 0,
         "Expected flow_sources to include predicted"
     );
 
-    let _ = tile.get_speed(de, K_CONSTRAINED_FLOW_MASK, second, false, Some(&mut flow_sources), 0);
+    let _ = tile.get_speed(
+        de,
+        K_CONSTRAINED_FLOW_MASK,
+        second,
+        false,
+        Some(&mut flow_sources),
+        0,
+    );
     assert!(
         flow_sources & K_PREDICTED_FLOW_MASK == 0,
         "Expected flow_sources not to include predicted"
     );
 
-    let _ = tile.get_speed(de, K_NO_FLOW_MASK, second, false, Some(&mut flow_sources), 0);
+    let _ = tile.get_speed(
+        de,
+        K_NO_FLOW_MASK,
+        second,
+        false,
+        Some(&mut flow_sources),
+        0,
+    );
     assert!(
         flow_sources & K_PREDICTED_FLOW_MASK == 0,
         "Expected flow_sources not to include predicted"
@@ -136,18 +164,35 @@ fn predictive_traffic_test_get_speed() {
     // Truck speed is not set for the edge initaially. In such case normal speed is used.
     assert_eq!(new_de.truck_speed(), 0);
     assert_eq!(
-        tile.get_speed(&new_de, K_NO_FLOW_MASK, K_INVALID_SECONDS_OF_WEEK, true, None, 0),
+        tile.get_speed(
+            &new_de,
+            K_NO_FLOW_MASK,
+            K_INVALID_SECONDS_OF_WEEK,
+            true,
+            None,
+            0
+        ),
         speed(&new_de, K_NO_FLOW_MASK, K_INVALID_SECONDS_OF_WEEK)
     );
 
     // set truck speed to some value other than normal speed
     let truck_speed = 10;
-    assert_ne!(speed(&new_de, K_NO_FLOW_MASK, K_INVALID_SECONDS_OF_WEEK), truck_speed);
+    assert_ne!(
+        speed(&new_de, K_NO_FLOW_MASK, K_INVALID_SECONDS_OF_WEEK),
+        truck_speed
+    );
     new_de.set_truck_speed(truck_speed);
 
     // Now GetSpeed should return exactly the truck speed
     assert_eq!(
-        tile.get_speed(&new_de, K_NO_FLOW_MASK, K_INVALID_SECONDS_OF_WEEK, true, None, 0),
+        tile.get_speed(
+            &new_de,
+            K_NO_FLOW_MASK,
+            K_INVALID_SECONDS_OF_WEEK,
+            true,
+            None,
+            0
+        ),
         truck_speed
     );
 }

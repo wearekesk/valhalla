@@ -10,8 +10,8 @@ use std::time::{Duration, Instant};
 
 use common::{BUILD_ID, fixture, make_tile};
 use tile_store::http::{HttpConfig, HttpSource, HttpSourceOptions};
-use tile_store::{AsyncTileSource, GraphId, StoreError, TileKey};
 use tile_store::tar::reader::BLOCK;
+use tile_store::{AsyncTileSource, GraphId, StoreError, TileKey};
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, Request, Respond, ResponseTemplate};
 

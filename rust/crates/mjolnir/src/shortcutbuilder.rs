@@ -20,7 +20,8 @@ use midgard::util::get_turn_degree;
 use crate::error::{MjolnirError, Result};
 use crate::graphtilebuilder::GraphTileBuilder;
 use crate::tileutil::{
-    TileCache, admininfo, edge_info_names, get_name_bytes, get_signs, list_tiles, tile_dir_from_config,
+    TileCache, admininfo, edge_info_names, get_name_bytes, get_signs, list_tiles,
+    tile_dir_from_config,
 };
 use crate::util::{BuildStats, Counter, compute_curvature};
 
@@ -40,7 +41,9 @@ impl ShortcutAccessRestriction {
         };
         for res in restrictions {
             s.modes |= u64::from(res.modes());
-            s.all_restrictions.entry(res.access_type().0).or_insert(*res);
+            s.all_restrictions
+                .entry(res.access_type().0)
+                .or_insert(*res);
         }
         s
     }
@@ -48,7 +51,10 @@ impl ShortcutAccessRestriction {
     fn update_nonconditional(&mut self, other: &[AccessRestriction]) {
         for new_ar in other {
             let t = new_ar.access_type();
-            if t == AccessType::TimedAllowed || t == AccessType::TimedDenied || t == AccessType::DestinationAllowed {
+            if t == AccessType::TimedAllowed
+                || t == AccessType::TimedDenied
+                || t == AccessType::DestinationAllowed
+            {
                 continue;
             }
             self.modes |= u64::from(new_ar.modes());
@@ -79,11 +85,19 @@ fn get_tile(reader: &mut TileCache, id: GraphId) -> Result<GraphTile> {
         .ok_or_else(|| MjolnirError::Runtime(format!("ShortcutBuilder: missing tile for {id}")))
 }
 
-fn edges_match(tile: &GraphTile, idx1: u32, edge1: &DirectedEdge, idx2: u32, edge2: &DirectedEdge) -> bool {
+fn edges_match(
+    tile: &GraphTile,
+    idx1: u32,
+    edge1: &DirectedEdge,
+    idx2: u32,
+    edge2: &DirectedEdge,
+) -> bool {
     if edge1.endnode() == edge2.endnode() {
         return false;
     }
-    if edge1.forwardaccess() != edge2.reverseaccess() || edge1.reverseaccess() != edge2.forwardaccess() {
+    if edge1.forwardaccess() != edge2.reverseaccess()
+        || edge1.reverseaccess() != edge2.forwardaccess()
+    {
         return false;
     }
     if edge1.sign() || edge2.sign() || edge1.roundabout() || edge2.roundabout() {
@@ -111,14 +125,24 @@ fn edges_match(tile: &GraphTile, idx1: u32, edge1: &DirectedEdge, idx2: u32, edg
     if edge1.access_restriction() != 0 || edge2.access_restriction() != 0 {
         let conditional = |r: &&AccessRestriction| {
             let t = r.access_type();
-            t == AccessType::DestinationAllowed || t == AccessType::TimedAllowed || t == AccessType::TimedDenied
+            t == AccessType::DestinationAllowed
+                || t == AccessType::TimedAllowed
+                || t == AccessType::TimedDenied
         };
         let vehicular = u32::from(K_VEHICULAR_ACCESS);
-        let res1: Vec<&AccessRestriction> = tile.get_access_restrictions(idx1, vehicular).filter(conditional).collect();
-        let res2: Vec<&AccessRestriction> = tile.get_access_restrictions(idx2, vehicular).filter(conditional).collect();
+        let res1: Vec<&AccessRestriction> = tile
+            .get_access_restrictions(idx1, vehicular)
+            .filter(conditional)
+            .collect();
+        let res2: Vec<&AccessRestriction> = tile
+            .get_access_restrictions(idx2, vehicular)
+            .filter(conditional)
+            .collect();
         let same = res1.len() == res2.len()
             && res1.iter().zip(res2.iter()).all(|(a, b)| {
-                a.access_type() == b.access_type() && a.modes() == b.modes() && a.value() == b.value()
+                a.access_type() == b.access_type()
+                    && a.modes() == b.modes()
+                    && a.value() == b.value()
             });
         if !same {
             return false;
@@ -127,14 +151,23 @@ fn edges_match(tile: &GraphTile, idx1: u32, edge1: &DirectedEdge, idx2: u32, edg
     true
 }
 
-fn get_opposing_edge(reader: &mut TileCache, node: GraphId, edge: &DirectedEdge, wayid: u64) -> Result<GraphId> {
+fn get_opposing_edge(
+    reader: &mut TileCache,
+    node: GraphId,
+    edge: &DirectedEdge,
+    wayid: u64,
+) -> Result<GraphId> {
     let tile = get_tile(reader, edge.endnode())?;
     let nodeinfo = *tile.node(edge.endnode().id() as usize)?;
     for i in 0..nodeinfo.edge_count() {
         let idx = nodeinfo.edge_index() + i;
         let de = tile.directededge(idx as usize)?;
         let u = de.use_type();
-        if u == Use::TransitConnection || u == Use::EgressConnection || u == Use::PlatformConnection || u == Use::Construction {
+        if u == Use::TransitConnection
+            || u == Use::EgressConnection
+            || u == Use::PlatformConnection
+            || u == Use::Construction
+        {
             continue;
         }
         if de.endnode() == node
@@ -143,27 +176,46 @@ fn get_opposing_edge(reader: &mut TileCache, node: GraphId, edge: &DirectedEdge,
             && ((de.link() && edge.link()) || de.use_type() == edge.use_type())
             && wayid == tile.edgeinfo(de)?.wayid()
         {
-            return Ok(GraphId::new(edge.endnode().tileid(), edge.endnode().level(), idx));
+            return Ok(GraphId::new(
+                edge.endnode().tileid(),
+                edge.endnode().level(),
+                idx,
+            ));
         }
     }
     let ll = nodeinfo.latlng(tile.header().base_ll());
-    tracing::error!("Opposing directed edge not found at LL= {:.6},{:.6}", ll.lat(), ll.lng());
+    tracing::error!(
+        "Opposing directed edge not found at LL= {:.6},{:.6}",
+        ll.lat(),
+        ll.lng()
+    );
     Ok(GraphId::new(0, 0, 0))
 }
 
 fn end_node_iso(edge: &DirectedEdge, reader: &mut TileCache) -> Result<String> {
     let tile = get_tile(reader, edge.endnode())?;
     let nodeinfo = tile.node(edge.endnode().id() as usize)?;
-    Ok(admininfo(&tile, nodeinfo.admin_index() as usize)?.country_iso().to_string())
+    Ok(admininfo(&tile, nodeinfo.admin_index() as usize)?
+        .country_iso()
+        .to_string())
 }
 
 /// `CanContract`: whether the node can be contracted, with its in/out edge pairs.
-fn can_contract(reader: &mut TileCache, tile: &GraphTile, node: GraphId) -> Result<Option<EdgePairs>> {
+fn can_contract(
+    reader: &mut TileCache,
+    tile: &GraphTile,
+    node: GraphId,
+) -> Result<Option<EdgePairs>> {
     let nodeinfo = *tile.node(node.id() as usize)?;
     if !nodeinfo.can_contract() {
         return Ok(None);
     }
-    if nodeinfo.transition_count() > 0 && tile.node_transitions(&nodeinfo)?.iter().any(baldr::NodeTransition::up) {
+    if nodeinfo.transition_count() > 0
+        && tile
+            .node_transitions(&nodeinfo)?
+            .iter()
+            .any(baldr::NodeTransition::up)
+    {
         return Ok(None);
     }
     let mut edges: Vec<GraphId> = Vec::new();
@@ -200,7 +252,9 @@ fn can_contract(reader: &mut TileCache, tile: &GraphTile, node: GraphId) -> Resu
     {
         return Ok(None);
     }
-    let iso = admininfo(tile, nodeinfo.admin_index() as usize)?.country_iso().to_string();
+    let iso = admininfo(tile, nodeinfo.admin_index() as usize)?
+        .country_iso()
+        .to_string();
     let e1_iso = end_node_iso(&edge1, reader)?;
     let e2_iso = end_node_iso(&edge2, reader)?;
     if e1_iso != iso || e2_iso != iso {
@@ -239,19 +293,33 @@ struct Chain {
 }
 
 /// `ConnectEdges`: appends the next edge of the chain.
-fn connect_edges(reader: &mut TileCache, startnode: GraphId, edgeid: GraphId, c: &mut Chain) -> Result<()> {
+fn connect_edges(
+    reader: &mut TileCache,
+    startnode: GraphId,
+    edgeid: GraphId,
+    c: &mut Chain,
+) -> Result<()> {
     let tile = get_tile(reader, startnode)?;
     let de = tile.directededge(edgeid.id() as usize)?;
     let nodeinfo = tile.node(startnode.id() as usize)?;
-    let turn_duration = sif::osrm_car_duration::osrm_car_turn_duration(de, nodeinfo, c.opp_local_idx);
+    let turn_duration =
+        sif::osrm_car_duration::osrm_car_turn_duration(de, nodeinfo, c.opp_local_idx);
     c.total_duration += turn_duration;
-    let speed = tile.get_speed(de, K_NO_FLOW_MASK, K_INVALID_SECONDS_OF_WEEK, false, None, 0);
+    let speed = tile.get_speed(
+        de,
+        K_NO_FLOW_MASK,
+        K_INVALID_SECONDS_OF_WEEK,
+        false,
+        None,
+        0,
+    );
     let edge_duration = f64::from(de.length()) / (f64::from(speed) * K_KPH_TO_METERS_PER_SEC);
     c.total_duration = (f64::from(c.total_duration) + edge_duration) as f32;
 
     c.total_truck_duration += turn_duration;
     let truck_speed = tile.get_speed(de, K_NO_FLOW_MASK, K_INVALID_SECONDS_OF_WEEK, true, None, 0);
-    let edge_duration_truck = f64::from(de.length()) / (f64::from(truck_speed) * K_KPH_TO_METERS_PER_SEC);
+    let edge_duration_truck =
+        f64::from(de.length()) / (f64::from(truck_speed) * K_KPH_TO_METERS_PER_SEC);
     c.total_truck_duration = (f64::from(c.total_truck_duration) + edge_duration_truck) as f32;
 
     c.opp_local_idx = de.opp_local_idx();
@@ -263,16 +331,24 @@ fn connect_edges(reader: &mut TileCache, startnode: GraphId, edgeid: GraphId, c:
     }
     c.shape.extend(edgeshape.into_iter().skip(1));
     c.average_density += (de.length().wrapping_mul(de.density())) as f32;
-    c.access_restrictions.update_nonconditional(tile.get_access_restrictions_all(edgeid.id()).0);
+    c.access_restrictions
+        .update_nonconditional(tile.get_access_restrictions_all(edgeid.id()).0);
     c.endnode = de.endnode();
     c.has_bridge |= de.bridge();
     c.has_tunnel |= de.tunnel();
     Ok(())
 }
 
-fn is_entering_edge_of_contracted_node(reader: &mut TileCache, nodeid: GraphId, edge: GraphId) -> Result<bool> {
+fn is_entering_edge_of_contracted_node(
+    reader: &mut TileCache,
+    nodeid: GraphId,
+    edge: GraphId,
+) -> Result<bool> {
     let tile = get_tile(reader, nodeid)?;
-    Ok(can_contract(reader, &tile, nodeid)?.is_some_and(|p| p.edge1.0 == edge || p.edge2.0 == edge))
+    Ok(
+        can_contract(reader, &tile, nodeid)?
+            .is_some_and(|p| p.edge1.0 == edge || p.edge2.0 == edge),
+    )
 }
 
 /// `AddShortcutEdges`: returns (shortcut count, superseded edge count).
@@ -306,11 +382,30 @@ fn add_shortcut_edges(
 
         let edge_length = newedge.length();
         let average_density = edge_length.wrapping_mul(newedge.density()) as f32;
-        let speed = tile.get_speed(directededge, K_NO_FLOW_MASK, K_INVALID_SECONDS_OF_WEEK, false, None, 0);
-        let total_duration = (f64::from(edge_length) / (f64::from(speed) * K_KPH_TO_METERS_PER_SEC)) as f32;
-        let truck_cap = if directededge.truck_speed() != 0 { directededge.truck_speed() } else { K_MAX_ASSUMED_TRUCK_SPEED };
+        let speed = tile.get_speed(
+            directededge,
+            K_NO_FLOW_MASK,
+            K_INVALID_SECONDS_OF_WEEK,
+            false,
+            None,
+            0,
+        );
+        let total_duration =
+            (f64::from(edge_length) / (f64::from(speed) * K_KPH_TO_METERS_PER_SEC)) as f32;
+        let truck_cap = if directededge.truck_speed() != 0 {
+            directededge.truck_speed()
+        } else {
+            K_MAX_ASSUMED_TRUCK_SPEED
+        };
         let truck_speed = tile
-            .get_speed(directededge, K_NO_FLOW_MASK, K_INVALID_SECONDS_OF_WEEK, true, None, 0)
+            .get_speed(
+                directededge,
+                K_NO_FLOW_MASK,
+                K_INVALID_SECONDS_OF_WEEK,
+                true,
+                None,
+                0,
+            )
             .min(truck_cap);
         let total_truck_duration =
             (f64::from(edge_length) / (f64::from(truck_speed) * K_KPH_TO_METERS_PER_SEC)) as f32;
@@ -328,7 +423,9 @@ fn add_shortcut_edges(
             average_density,
             total_duration,
             total_truck_duration,
-            access_restrictions: ShortcutAccessRestriction::new(tile.get_access_restrictions_all(edge_id.id()).0),
+            access_restrictions: ShortcutAccessRestriction::new(
+                tile.get_access_restrictions_all(edge_id.id()).0,
+            ),
             has_bridge: directededge.bridge(),
             has_tunnel: directededge.tunnel(),
         };
@@ -347,7 +444,10 @@ fn add_shortcut_edges(
                 next_edge_id = edgepairs.edge2.1;
             } else {
                 let de = end_tile.directededge(next_edge_id.id() as usize)?;
-                tracing::error!("Edge not found in edge pairs. WayID = {}", end_tile.edgeinfo(de)?.wayid());
+                tracing::error!(
+                    "Edge not found in edge pairs. WayID = {}",
+                    end_tile.edgeinfo(de)?.wayid()
+                );
                 break;
             }
             let from = chain.endnode;
@@ -405,7 +505,9 @@ fn add_shortcut_edges(
         }
 
         let first_end_tile = get_tile(reader, directededge.endnode())?;
-        if directededge.turnlanes() && can_contract(reader, &first_end_tile, directededge.endnode())?.is_none() {
+        if directededge.turnlanes()
+            && can_contract(reader, &first_end_tile, directededge.endnode())?.is_none()
+        {
             let offset = tile.turnlanes_offset(edge_id.id());
             let text = String::from_utf8_lossy(&get_name_bytes(tile, offset)?).into_owned();
             let next = tb.directededges_ref().len() as u32;
@@ -419,9 +521,12 @@ fn add_shortcut_edges(
         }
 
         newedge.set_density((chain.average_density / (length as f32)) as u32);
-        let new_speed = (length / f64::from(chain.total_duration) * K_METERS_PER_SEC_TO_KPH).round() as u32;
+        let new_speed =
+            (length / f64::from(chain.total_duration) * K_METERS_PER_SEC_TO_KPH).round() as u32;
         newedge.set_speed(new_speed);
-        let new_truck_speed = (length / f64::from(chain.total_truck_duration) * K_METERS_PER_SEC_TO_KPH).round() as u32;
+        let new_truck_speed = (length / f64::from(chain.total_truck_duration)
+            * K_METERS_PER_SEC_TO_KPH)
+            .round() as u32;
         newedge.set_truck_speed(new_truck_speed);
 
         shortcuts.insert(i, shortcut + 1);
@@ -466,14 +571,25 @@ fn form_shortcuts(reader: &mut TileCache, level: &TileLevel) -> Result<(u32, u32
             let old_edge_count = nodeinfo.edge_count();
             let admin = admininfo(&tile, nodeinfo.admin_index() as usize)?;
             nodeinfo.set_edge_index(tb.directededges_ref().len() as u32)?;
-            let admin_index =
-                tb.add_admin(admin.country_text(), admin.state_text(), admin.country_iso(), admin.state_iso());
+            let admin_index = tb.add_admin(
+                admin.country_text(),
+                admin.state_text(),
+                admin.country_iso(),
+                admin.state_iso(),
+            );
             nodeinfo.set_admin_index(admin_index as u16);
             let edge_count = tb.directededges_ref().len();
 
             let mut shortcuts: HashMap<u32, u32> = HashMap::new();
-            let (sc, ec) =
-                add_shortcut_edges(reader, &tile, &mut tb, node_id, old_edge_index, old_edge_count, &mut shortcuts)?;
+            let (sc, ec) = add_shortcut_edges(
+                reader,
+                &tile,
+                &mut tb,
+                node_id,
+                old_edge_index,
+                old_edge_count,
+                &mut shortcuts,
+            )?;
             shortcut_count += sc;
             total_edge_count += ec;
             if sc > K_MAX_SHORTCUTS_FROM_NODE {
@@ -494,7 +610,8 @@ fn form_shortcuts(reader: &mut TileCache, level: &TileLevel) -> Result<(u32, u32
                 }
                 if directededge.turnlanes() {
                     let offset = tile.turnlanes_offset(eidx);
-                    let text = String::from_utf8_lossy(&get_name_bytes(&tile, offset)?).into_owned();
+                    let text =
+                        String::from_utf8_lossy(&get_name_bytes(&tile, offset)?).into_owned();
                     tb.add_turn_lanes(next, &text);
                 }
                 if directededge.access_restriction() != 0 {

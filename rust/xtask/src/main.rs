@@ -24,10 +24,10 @@
 mod ci;
 mod determinism;
 mod gurka_inventory;
-mod unit_inventory;
-mod upstream_drift;
 mod tilediff;
 mod tiles;
+mod unit_inventory;
+mod upstream_drift;
 mod verify_tiles;
 
 use std::path::{Path, PathBuf};
@@ -36,8 +36,7 @@ use std::time::Instant;
 
 type Result<T> = std::result::Result<T, String>;
 
-const TZ_URL: &str =
-    "https://github.com/evansiroky/timezone-boundary-builder/releases/download/2026f/timezones-with-oceans.shapefile.zip";
+const TZ_URL: &str = "https://github.com/evansiroky/timezone-boundary-builder/releases/download/2026f/timezones-with-oceans.shapefile.zip";
 const TZ_ZIP: &str = "timezones-with-oceans-2026f.shapefile.zip";
 
 struct Ctx {
@@ -56,8 +55,12 @@ impl Ctx {
 
     /// `valhalla_test_config`: writes `<root>/test/configs/<name>.json` with a null logger.
     fn config(&self, name: &str, json: &str) -> Result<PathBuf> {
-        let json = json.replace("${VALHALLA_SOURCE_DIR}", &format!("{}/", self.source.display()));
-        let mut v: serde_json::Value = serde_json::from_str(&json).map_err(|e| format!("{name}: {e}"))?;
+        let json = json.replace(
+            "${VALHALLA_SOURCE_DIR}",
+            &format!("{}/", self.source.display()),
+        );
+        let mut v: serde_json::Value =
+            serde_json::from_str(&json).map_err(|e| format!("{name}: {e}"))?;
         if let Some(c) = v.pointer_mut("/mjolnir/concurrency") {
             *c = self.concurrency.into();
         }
@@ -70,7 +73,8 @@ impl Ctx {
         let dir = self.root.join("test/configs");
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         let path = dir.join(format!("{name}.json"));
-        std::fs::write(&path, serde_json::to_string(&v).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+        std::fs::write(&path, serde_json::to_string(&v).map_err(|e| e.to_string())?)
+            .map_err(|e| e.to_string())?;
         Ok(path)
     }
 
@@ -79,13 +83,20 @@ impl Ctx {
         let status = Command::new(self.tool(tool))
             .args(args)
             .current_dir(&self.root)
-            .env("RUST_LOG", std::env::var("RUST_LOG").unwrap_or_else(|_| "warn".into()))
+            .env(
+                "RUST_LOG",
+                std::env::var("RUST_LOG").unwrap_or_else(|_| "warn".into()),
+            )
             .status()
             .map_err(|e| format!("{tool}: {e}"))?;
         if !status.success() {
             return Err(format!("{tool} {} failed: {status}", args.join(" ")));
         }
-        eprintln!("    {tool} {} ({:.1}s)", args.join(" "), t.elapsed().as_secs_f64());
+        eprintln!(
+            "    {tool} {} ({:.1}s)",
+            args.join(" "),
+            t.elapsed().as_secs_f64()
+        );
         Ok(())
     }
 
@@ -131,7 +142,9 @@ fn timezones(c: &Ctx) -> Result<()> {
                 let tmp = c.cache.join(format!("{TZ_ZIP}.part"));
                 let tmp_s = tmp.display().to_string();
                 c.run("valhalla_build_timezones", &["--download-only", &tmp_s])
-                    .map_err(|e| format!("{e}\nwithout network, place the zip at {}", z.display()))?;
+                    .map_err(|e| {
+                        format!("{e}\nwithout network, place the zip at {}", z.display())
+                    })?;
                 std::fs::rename(&tmp, &z).map_err(|e| e.to_string())?;
             }
             z
@@ -152,7 +165,10 @@ fn utrecht(c: &Ctx) -> Result<()> {
         "utrecht_tiles_main",
         r#"{"mjolnir":{"id_table_size":1000,"tile_dir":"test/data/utrecht_tiles","timezone":"test/data/tz.sqlite","admin":"${VALHALLA_SOURCE_DIR}test/data/netherlands_admin.sqlite","include_construction":true,"hierarchy":true,"shortcuts":true,"concurrency":1}}"#,
     )?;
-    let traffic = c.config("utrecht_tiles_traffic", r#"{"mjolnir":{"tile_dir":"test/data/utrecht_tiles","concurrency":1}}"#)?;
+    let traffic = c.config(
+        "utrecht_tiles_traffic",
+        r#"{"mjolnir":{"tile_dir":"test/data/utrecht_tiles","concurrency":1}}"#,
+    )?;
     let extract = c.config(
         "utrecht_tiles_extract",
         r#"{"mjolnir":{"tile_dir":"test/data/utrecht_tiles","tile_extract":"test/data/utrecht_tiles/tiles.tar","traffic_extract":"test/data/utrecht_tiles/traffic.tar","concurrency":1}}"#,
@@ -160,12 +176,59 @@ fn utrecht(c: &Ctx) -> Result<()> {
     mkdir(&c.root.join("test/data/utrecht_tiles"))?;
     let pbf = c.src("test/data/utrecht_netherlands.osm.pbf");
     let s = |p: &PathBuf| p.display().to_string();
-    c.run("valhalla_build_tiles", &["--config", &s(&initial), "-s", "initialize", "-e", "parseways", &pbf])?;
-    c.run("valhalla_build_tiles", &["--config", &s(&main), "-s", "parserelations", "-e", "parserelations", &pbf])?;
-    c.run("valhalla_build_tiles", &["--config", &s(&main), "-s", "parsenodes", "-e", "parsenodes", &pbf])?;
-    c.run("valhalla_build_tiles", &["--config", &s(&main), "-s", "build", "-e", "cleanup", &pbf])?;
-    c.run("valhalla_add_predicted_traffic", &["--config", &s(&traffic), "-t", &c.src("test/data/traffic_tiles/")])?;
-    c.run("valhalla_build_extract", &["--config", &s(&extract), "--with-traffic", "--overwrite"])
+    c.run(
+        "valhalla_build_tiles",
+        &[
+            "--config",
+            &s(&initial),
+            "-s",
+            "initialize",
+            "-e",
+            "parseways",
+            &pbf,
+        ],
+    )?;
+    c.run(
+        "valhalla_build_tiles",
+        &[
+            "--config",
+            &s(&main),
+            "-s",
+            "parserelations",
+            "-e",
+            "parserelations",
+            &pbf,
+        ],
+    )?;
+    c.run(
+        "valhalla_build_tiles",
+        &[
+            "--config",
+            &s(&main),
+            "-s",
+            "parsenodes",
+            "-e",
+            "parsenodes",
+            &pbf,
+        ],
+    )?;
+    c.run(
+        "valhalla_build_tiles",
+        &["--config", &s(&main), "-s", "build", "-e", "cleanup", &pbf],
+    )?;
+    c.run(
+        "valhalla_add_predicted_traffic",
+        &[
+            "--config",
+            &s(&traffic),
+            "-t",
+            &c.src("test/data/traffic_tiles/"),
+        ],
+    )?;
+    c.run(
+        "valhalla_build_extract",
+        &["--config", &s(&extract), "--with-traffic", "--overwrite"],
+    )
 }
 
 /// A single `valhalla_build_tiles` over one `PBF`, like most `CMake` fixture targets.
@@ -176,7 +239,10 @@ fn simple(c: &Ctx, name: &str, pbf: &str, extra: &str) -> Result<()> {
     );
     let cfg = c.config(name, &json)?;
     mkdir(&c.root.join(&tile_dir))?;
-    c.run("valhalla_build_tiles", &["--config", &cfg.display().to_string(), &c.src(pbf)])
+    c.run(
+        "valhalla_build_tiles",
+        &["--config", &cfg.display().to_string(), &c.src(pbf)],
+    )
 }
 
 const TZ: &str = r#""timezone":"test/data/tz.sqlite","#;
@@ -185,19 +251,32 @@ fn fixture(c: &Ctx, name: &str) -> Result<()> {
     match name {
         "build_timezones" => timezones(c),
         "utrecht_tiles" => timezones(c).and_then(|()| utrecht(c)),
-        "whitelion_tiles" => simple(c, "whitelion_tiles", "test/data/whitelion_bristol_uk.osm.pbf", ""),
+        "whitelion_tiles" => simple(
+            c,
+            "whitelion_tiles",
+            "test/data/whitelion_bristol_uk.osm.pbf",
+            "",
+        ),
         "reversed_whitelion_tiles" => simple(
             c,
             "whitelion_tiles_reverse",
             "test/data/whitelion_bristol_uk_reversed_oneway.osm.pbf",
             "",
         ),
-        "bayfront_singapore_tiles" => {
-            simple(c, "bayfront_singapore_tiles", "test/data/bayfront_singapore.osm.pbf", "")
-        }
-        "roma_tiles" => {
-            timezones(c).and_then(|()| simple(c, "roma_tiles", "test/data/via_montebello_roma_italy.osm.pbf", TZ))
-        }
+        "bayfront_singapore_tiles" => simple(
+            c,
+            "bayfront_singapore_tiles",
+            "test/data/bayfront_singapore.osm.pbf",
+            "",
+        ),
+        "roma_tiles" => timezones(c).and_then(|()| {
+            simple(
+                c,
+                "roma_tiles",
+                "test/data/via_montebello_roma_italy.osm.pbf",
+                TZ,
+            )
+        }),
         "paris_bss_tiles" => timezones(c).and_then(|()| {
             simple(
                 c,
@@ -206,16 +285,32 @@ fn fixture(c: &Ctx, name: &str) -> Result<()> {
                 r#""timezone":"test/data/tz.sqlite","import_bike_share_stations":true,"#,
             )
         }),
-        "melborne_tiles" => timezones(c).and_then(|()| simple(c, "melborne_tiles", "test/data/melborne.osm.pbf", TZ)),
-        "ny_ar_tiles" => {
-            timezones(c).and_then(|()| simple(c, "ny_ar_tiles", "test/data/ny-access-restriction.osm.pbf", TZ))
-        }
-        "pa_ar_tiles" => {
-            timezones(c).and_then(|()| simple(c, "pa_ar_tiles", "test/data/pa-access-restriction.osm.pbf", TZ))
-        }
-        "nh_ar_tiles" => {
-            timezones(c).and_then(|()| simple(c, "nh_ar_tiles", "test/data/nh-access-restriction.osm.pbf", TZ))
-        }
+        "melborne_tiles" => timezones(c)
+            .and_then(|()| simple(c, "melborne_tiles", "test/data/melborne.osm.pbf", TZ)),
+        "ny_ar_tiles" => timezones(c).and_then(|()| {
+            simple(
+                c,
+                "ny_ar_tiles",
+                "test/data/ny-access-restriction.osm.pbf",
+                TZ,
+            )
+        }),
+        "pa_ar_tiles" => timezones(c).and_then(|()| {
+            simple(
+                c,
+                "pa_ar_tiles",
+                "test/data/pa-access-restriction.osm.pbf",
+                TZ,
+            )
+        }),
+        "nh_ar_tiles" => timezones(c).and_then(|()| {
+            simple(
+                c,
+                "nh_ar_tiles",
+                "test/data/nh-access-restriction.osm.pbf",
+                TZ,
+            )
+        }),
         _ => Err(format!("unknown fixture {name}")),
     }
 }
@@ -289,7 +384,11 @@ fn fixtures(names: &[String]) -> Result<()> {
         None => rust_dir()?.join("target/fixtures"),
     };
     let c = build_tools(root, 1)?;
-    let list: Vec<&str> = if names.is_empty() { ALL.to_vec() } else { names.iter().map(String::as_str).collect() };
+    let list: Vec<&str> = if names.is_empty() {
+        ALL.to_vec()
+    } else {
+        names.iter().map(String::as_str).collect()
+    };
     build_fixtures(&c, &list)
 }
 

@@ -7,9 +7,9 @@
 use std::path::PathBuf;
 
 use baldr::graphconstants::{
-    K_AUTO_ACCESS, K_BICYCLE_ACCESS, K_BUS_ACCESS, K_EMERGENCY_ACCESS, K_HOV_ACCESS, K_LCN,
-    K_MCN, K_MOPED_ACCESS, K_MOTORCYCLE_ACCESS, K_PEDESTRIAN_ACCESS, K_RCN, K_TAXI_ACCESS,
-    K_TRUCK_ACCESS, K_WHEELCHAIR_ACCESS, NodeType, RestrictionType,
+    K_AUTO_ACCESS, K_BICYCLE_ACCESS, K_BUS_ACCESS, K_EMERGENCY_ACCESS, K_HOV_ACCESS, K_LCN, K_MCN,
+    K_MOPED_ACCESS, K_MOTORCYCLE_ACCESS, K_PEDESTRIAN_ACCESS, K_RCN, K_TAXI_ACCESS, K_TRUCK_ACCESS,
+    K_WHEELCHAIR_ACCESS, NodeType, RestrictionType,
 };
 use config::Config;
 use mjolnir::osmdata::{OSMBSSNode, OSMData, OSMWayNode};
@@ -70,28 +70,57 @@ fn parse(conf: &Config, pbf: &str, f: &Files) -> OSMData {
     let input = vec![data(pbf)];
     let mut osmdata =
         PBFGraphParser::parse_ways(&pt, &input, &f.ways, &f.way_nodes, &f.access).unwrap();
-    PBFGraphParser::parse_relations(&pt, &input, &f.from_restriction, &f.to_restriction, &mut osmdata)
-        .unwrap();
-    PBFGraphParser::parse_nodes(&pt, &input, &f.way_nodes, &f.bss_nodes, &f.linguistic_node, &mut osmdata)
-        .unwrap();
+    PBFGraphParser::parse_relations(
+        &pt,
+        &input,
+        &f.from_restriction,
+        &f.to_restriction,
+        &mut osmdata,
+    )
+    .unwrap();
+    PBFGraphParser::parse_nodes(
+        &pt,
+        &input,
+        &f.way_nodes,
+        &f.bss_nodes,
+        &f.linguistic_node,
+        &mut osmdata,
+    )
+    .unwrap();
     osmdata
 }
 
 fn way_nodes_by_id(f: &Files) -> Sequence<OSMWayNode> {
     let mut way_nodes: Sequence<OSMWayNode> = Sequence::open(&f.way_nodes, false).unwrap();
-    way_nodes.sort(|a, b| a.node.osmid_ < b.node.osmid_, 2, Sequence::<OSMWayNode>::default_sort_buffer_size()).unwrap();
+    way_nodes
+        .sort(
+            |a, b| a.node.osmid_ < b.node.osmid_,
+            2,
+            Sequence::<OSMWayNode>::default_sort_buffer_size(),
+        )
+        .unwrap();
     way_nodes
 }
 
 fn ways_by_id(f: &Files) -> Sequence<OSMWay> {
     let mut ways: Sequence<OSMWay> = Sequence::open(&f.ways, false).unwrap();
-    ways.sort(|a, b| a.way_id() < b.way_id(), 2, Sequence::<OSMWay>::default_sort_buffer_size()).unwrap();
+    ways.sort(
+        |a, b| a.way_id() < b.way_id(),
+        2,
+        Sequence::<OSMWay>::default_sort_buffer_size(),
+    )
+    .unwrap();
     ways
 }
 
 fn get_node(node_id: u64, way_nodes: &mut Sequence<OSMWayNode>) -> OSMNode {
-    let target = OSMWayNode { node: OSMNode::new(node_id), ..OSMWayNode::default() };
-    let found = way_nodes.find(&target, |a, b| a.node.osmid_ < b.node.osmid_).unwrap();
+    let target = OSMWayNode {
+        node: OSMNode::new(node_id),
+        ..OSMWayNode::default()
+    };
+    let found = way_nodes
+        .find(&target, |a, b| a.node.osmid_ < b.node.osmid_)
+        .unwrap();
     assert!(found != way_nodes.end(), "Couldn't find node: {node_id}");
     way_nodes.get_at(found).node
 }
@@ -144,20 +173,46 @@ fn graph_parser_test_bollards_gates_and_access() {
 
     // bus access tests.
     let w = get_way(85744121, &mut ways);
-    access!(w, auto_forward = false, moped_forward = false, bike_forward = true,
-        bus_forward = true, pedestrian_forward = true, pedestrian_backward = true,
-        auto_backward = false, moped_backward = false, bike_backward = false, bus_backward = false);
+    access!(
+        w,
+        auto_forward = false,
+        moped_forward = false,
+        bike_forward = true,
+        bus_forward = true,
+        pedestrian_forward = true,
+        pedestrian_backward = true,
+        auto_backward = false,
+        moped_backward = false,
+        bike_backward = false,
+        bus_backward = false
+    );
 
     for id in [86260080u64, 161683833] {
         let w = get_way(id, &mut ways);
-        access!(w, auto_forward = true, bike_forward = true, bus_forward = true,
-            moped_forward = true, pedestrian_forward = true, pedestrian_backward = true,
-            auto_backward = true, bike_backward = true, bus_backward = true, moped_backward = true);
+        access!(
+            w,
+            auto_forward = true,
+            bike_forward = true,
+            bus_forward = true,
+            moped_forward = true,
+            pedestrian_forward = true,
+            pedestrian_backward = true,
+            auto_backward = true,
+            bike_backward = true,
+            bus_backward = true,
+            moped_backward = true
+        );
     }
 
     // We split set the uses at bollards and gates.
-    assert!(get_node(392700757, &mut way_nodes).intersection(), "Bollard not marked as intersection.");
-    assert!(get_node(376947468, &mut way_nodes).intersection(), "Gate not marked as intersection.");
+    assert!(
+        get_node(392700757, &mut way_nodes).intersection(),
+        "Bollard not marked as intersection."
+    );
+    assert!(
+        get_node(376947468, &mut way_nodes).intersection(),
+        "Gate not marked as intersection."
+    );
 
     // Is a gate with foot and bike flags set; however, access is private.
     let node = get_node(2949666866, &mut way_nodes);
@@ -169,7 +224,10 @@ fn graph_parser_test_bollards_gates_and_access() {
     let node = get_node(1819036441, &mut way_nodes);
     assert!(node.intersection());
     assert_eq!(node.type_(), NodeType::Bollard);
-    assert_eq!(node.access(), u32::from(K_PEDESTRIAN_ACCESS | K_WHEELCHAIR_ACCESS | K_BICYCLE_ACCESS));
+    assert_eq!(
+        node.access(),
+        u32::from(K_PEDESTRIAN_ACCESS | K_WHEELCHAIR_ACCESS | K_BICYCLE_ACCESS)
+    );
 
     // border control
     let node = get_node(3256854624, &mut way_nodes);
@@ -186,29 +244,47 @@ fn graph_parser_test_bollards_gates_and_access() {
     let node = get_node(569645326, &mut way_nodes);
     assert!(node.intersection());
     assert_eq!(node.type_(), NodeType::Bollard);
-    assert_eq!(node.access(), u32::from(K_PEDESTRIAN_ACCESS | K_WHEELCHAIR_ACCESS | K_BICYCLE_ACCESS));
+    assert_eq!(
+        node.access(),
+        u32::from(K_PEDESTRIAN_ACCESS | K_WHEELCHAIR_ACCESS | K_BICYCLE_ACCESS)
+    );
 
     // Is a bollard=block with foot flag set.
     let node = get_node(1819036441, &mut way_nodes);
     assert!(node.intersection());
     assert_eq!(node.type_(), NodeType::Bollard);
-    assert_eq!(node.access(), u32::from(K_PEDESTRIAN_ACCESS | K_WHEELCHAIR_ACCESS | K_BICYCLE_ACCESS));
+    assert_eq!(
+        node.access(),
+        u32::from(K_PEDESTRIAN_ACCESS | K_WHEELCHAIR_ACCESS | K_BICYCLE_ACCESS)
+    );
 
     let way_25452580 = get_way(25452580, &mut ways);
-    assert_eq!(bike_network_of(&osmdata, 25452580, false), u32::from(K_RCN), "rcn not marked on way 25452580.");
-    assert_eq!(way_25452580.bike_network(), 0, "rcn not marked on way 25452580.");
+    assert_eq!(
+        bike_network_of(&osmdata, 25452580, false),
+        u32::from(K_RCN),
+        "rcn not marked on way 25452580."
+    );
+    assert_eq!(
+        way_25452580.bike_network(),
+        0,
+        "rcn not marked on way 25452580."
+    );
 
     let way_74584853 = get_way(74584853, &mut ways);
     let bn = bike_network_of(&osmdata, 74584853, true);
     assert!(
-        bn & u32::from(K_MCN) != 0 && bn & u32::from(K_LCN) != 0 && way_74584853.bike_network() == 0,
+        bn & u32::from(K_MCN) != 0
+            && bn & u32::from(K_LCN) != 0
+            && way_74584853.bike_network() == 0,
         "lcn and mtb not marked on way 74584853."
     );
 
     let way_75786176 = get_way(75786176, &mut ways);
     let bn = bike_network_of(&osmdata, 75786176, true);
     assert!(
-        bn & u32::from(K_MCN) != 0 && bn & u32::from(K_RCN) != 0 && way_75786176.bike_network() == 0,
+        bn & u32::from(K_MCN) != 0
+            && bn & u32::from(K_RCN) != 0
+            && way_75786176.bike_network() == 0,
         "rcn and mtb not marked on way 75786176."
     );
 }
@@ -221,7 +297,10 @@ fn graph_parser_test_removable_bollards() {
 
     // Is a bollard=rising is saved as a gate...with foot flag and bike set.
     let node = get_node(2425784125, &mut way_nodes);
-    assert!(node.intersection(), "Rising Bollard not marked as intersection.");
+    assert!(
+        node.intersection(),
+        "Rising Bollard not marked as intersection."
+    );
     assert_eq!(node.type_(), NodeType::Gate);
     assert_eq!(node.access(), ALL_ACCESS);
 }
@@ -245,16 +324,28 @@ fn graph_parser_test_exits() {
     let node = get_node(33698177, &mut way_nodes);
     assert!(node.intersection());
     assert!(node.has_ref());
-    assert_eq!(osmdata.node_names.name(node.ref_index()), "51A-B", "Ref not set correctly .");
+    assert_eq!(
+        osmdata.node_names.name(node.ref_index()),
+        "51A-B",
+        "Ref not set correctly ."
+    );
 
     let node = get_node(1901353894, &mut way_nodes);
     assert!(node.intersection());
     assert!(node.has_ref());
-    assert_eq!(osmdata.node_names.name(node.name_index()), "Harrisburg East", "node name not set correctly .");
+    assert_eq!(
+        osmdata.node_names.name(node.name_index()),
+        "Harrisburg East",
+        "node name not set correctly ."
+    );
 
     let node = get_node(462240654, &mut way_nodes);
     assert!(node.intersection());
-    assert_eq!(osmdata.node_names.name(node.exit_to_index()), "PA441", "node exit_to not set correctly .");
+    assert_eq!(
+        osmdata.node_names.name(node.exit_to_index()),
+        "PA441",
+        "node exit_to not set correctly ."
+    );
 }
 
 #[test]
@@ -264,29 +355,79 @@ fn graph_parser_test_baltimore_area() {
     let mut ways = ways_by_id(&f);
 
     let w = get_way(216240466, &mut ways);
-    access!(w, auto_forward = false, bus_forward = false, moped_forward = false,
-        bike_forward = true, pedestrian_forward = true, pedestrian_backward = true,
-        auto_backward = false, bus_backward = false, moped_backward = false, bike_backward = true);
+    access!(
+        w,
+        auto_forward = false,
+        bus_forward = false,
+        moped_forward = false,
+        bike_forward = true,
+        pedestrian_forward = true,
+        pedestrian_backward = true,
+        auto_backward = false,
+        bus_backward = false,
+        moped_backward = false,
+        bike_backward = true
+    );
 
     let w = get_way(138388359, &mut ways);
-    access!(w, auto_forward = true, bus_forward = true, moped_forward = true, bike_forward = true,
-        pedestrian_forward = true, pedestrian_backward = true, auto_backward = true,
-        bus_backward = true, moped_backward = true, bike_backward = true);
+    access!(
+        w,
+        auto_forward = true,
+        bus_forward = true,
+        moped_forward = true,
+        bike_forward = true,
+        pedestrian_forward = true,
+        pedestrian_backward = true,
+        auto_backward = true,
+        bus_backward = true,
+        moped_backward = true,
+        bike_backward = true
+    );
 
     let w = get_way(133689121, &mut ways);
-    access!(w, auto_forward = false, bus_forward = false, moped_forward = false,
-        bike_forward = false, pedestrian_forward = true, pedestrian_backward = true,
-        auto_backward = false, bus_backward = false, moped_backward = false, bike_backward = false);
+    access!(
+        w,
+        auto_forward = false,
+        bus_forward = false,
+        moped_forward = false,
+        bike_forward = false,
+        pedestrian_forward = true,
+        pedestrian_backward = true,
+        auto_backward = false,
+        bus_backward = false,
+        moped_backward = false,
+        bike_backward = false
+    );
 
     let w = get_way(49641455, &mut ways);
-    access!(w, auto_forward = true, bus_forward = true, moped_forward = true, bike_forward = true,
-        pedestrian_forward = true, pedestrian_backward = true, auto_backward = false,
-        bus_backward = false, moped_backward = false, bike_backward = false);
+    access!(
+        w,
+        auto_forward = true,
+        bus_forward = true,
+        moped_forward = true,
+        bike_forward = true,
+        pedestrian_forward = true,
+        pedestrian_backward = true,
+        auto_backward = false,
+        bus_backward = false,
+        moped_backward = false,
+        bike_backward = false
+    );
 
     let w = get_way(192573108, &mut ways);
-    access!(w, auto_forward = true, bus_forward = true, moped_forward = true, bike_forward = true,
-        pedestrian_forward = true, pedestrian_backward = true, auto_backward = true,
-        bus_backward = true, moped_backward = true, bike_backward = true);
+    access!(
+        w,
+        auto_forward = true,
+        bus_forward = true,
+        moped_forward = true,
+        bike_forward = true,
+        pedestrian_forward = true,
+        pedestrian_backward = true,
+        auto_backward = true,
+        bus_backward = true,
+        moped_backward = true,
+        bike_backward = true
+    );
 
     let mut way_nodes = way_nodes_by_id(&f);
     let node = get_node(49473254, &mut way_nodes);
@@ -297,10 +438,18 @@ fn graph_parser_test_baltimore_area() {
     assert!(!res.is_empty(), "Failed to find 98040438 restriction.");
     for r in res {
         if r.to() == 6003340 {
-            assert_eq!(r.via(), 2123388822, "98040438 restriction test failed for to: 6003340");
+            assert_eq!(
+                r.via(),
+                2123388822,
+                "98040438 restriction test failed for to: 6003340"
+            );
             assert_eq!(r.type_(), RestrictionType::NoLeftTurn);
         } else if r.to() == 98040438 {
-            assert_eq!(r.via(), 2123388822, "98040438 restriction test failed for to: 98040438");
+            assert_eq!(
+                r.via(),
+                2123388822,
+                "98040438 restriction test failed for to: 98040438"
+            );
             assert_eq!(r.type_(), RestrictionType::NoUTurn);
         } else {
             panic!("98040438 restriction test failed.");
@@ -315,30 +464,82 @@ fn graph_parser_test_bike() {
     let mut ways = ways_by_id(&f);
 
     let w = get_way(6885577, &mut ways);
-    access!(w, auto_forward = true, bus_forward = true, moped_forward = true, bike_forward = false,
-        pedestrian_forward = true, pedestrian_backward = true, auto_backward = true,
-        bus_backward = true, moped_backward = true, bike_backward = true);
+    access!(
+        w,
+        auto_forward = true,
+        bus_forward = true,
+        moped_forward = true,
+        bike_forward = false,
+        pedestrian_forward = true,
+        pedestrian_backward = true,
+        auto_backward = true,
+        bus_backward = true,
+        moped_backward = true,
+        bike_backward = true
+    );
 
     let w = get_way(156539494, &mut ways);
-    access!(w, auto_forward = false, bus_forward = false, moped_forward = false,
-        bike_forward = true, pedestrian_forward = false, pedestrian_backward = false,
-        auto_backward = false, bus_backward = false, moped_backward = false, bike_backward = false);
+    access!(
+        w,
+        auto_forward = false,
+        bus_forward = false,
+        moped_forward = false,
+        bike_forward = true,
+        pedestrian_forward = false,
+        pedestrian_backward = false,
+        auto_backward = false,
+        bus_backward = false,
+        moped_backward = false,
+        bike_backward = false
+    );
 
     let w = get_way(6885404, &mut ways);
-    access!(w, auto_forward = false, bus_forward = false, moped_forward = false,
-        bike_forward = true, pedestrian_forward = false, pedestrian_backward = false,
-        auto_backward = false, bus_backward = false, moped_backward = false, bike_backward = true);
+    access!(
+        w,
+        auto_forward = false,
+        bus_forward = false,
+        moped_forward = false,
+        bike_forward = true,
+        pedestrian_forward = false,
+        pedestrian_backward = false,
+        auto_backward = false,
+        bus_backward = false,
+        moped_backward = false,
+        bike_backward = true
+    );
 
     let w2 = get_way(156539492, &mut ways);
-    access!(w2, auto_forward = true, bus_forward = true, moped_forward = true, bike_forward = false,
-        pedestrian_forward = true, pedestrian_backward = true, auto_backward = true,
-        bus_backward = true, moped_backward = true, bike_backward = false);
+    access!(
+        w2,
+        auto_forward = true,
+        bus_forward = true,
+        moped_forward = true,
+        bike_forward = false,
+        pedestrian_forward = true,
+        pedestrian_backward = true,
+        auto_backward = true,
+        bus_backward = true,
+        moped_backward = true,
+        bike_backward = false
+    );
 
     // (the C++ checks way_156539492's pedestrian flags inside the 156539491 block too)
     let w = get_way(156539491, &mut ways);
-    access!(w, auto_forward = true, bus_forward = true, moped_forward = true, bike_forward = true);
+    access!(
+        w,
+        auto_forward = true,
+        bus_forward = true,
+        moped_forward = true,
+        bike_forward = true
+    );
     access!(w2, pedestrian_forward = true, pedestrian_backward = true);
-    access!(w, auto_backward = true, bus_backward = true, moped_forward = true, bike_backward = true);
+    access!(
+        w,
+        auto_backward = true,
+        bus_backward = true,
+        moped_forward = true,
+        bike_backward = true
+    );
 }
 
 #[test]
@@ -348,24 +549,64 @@ fn graph_parser_test_bus() {
     let mut ways = ways_by_id(&f);
 
     let w = get_way(14327599, &mut ways);
-    access!(w, auto_forward = false, moped_forward = false, bus_forward = true, bike_forward = true,
-        pedestrian_forward = true, pedestrian_backward = true, auto_backward = false,
-        moped_backward = false, bus_backward = false, bike_backward = true);
+    access!(
+        w,
+        auto_forward = false,
+        moped_forward = false,
+        bus_forward = true,
+        bike_forward = true,
+        pedestrian_forward = true,
+        pedestrian_backward = true,
+        auto_backward = false,
+        moped_backward = false,
+        bus_backward = false,
+        bike_backward = true
+    );
 
     let w = get_way(87358588, &mut ways);
-    access!(w, auto_forward = false, moped_forward = false, bus_forward = false,
-        bike_forward = true, pedestrian_forward = true, pedestrian_backward = true,
-        auto_backward = false, moped_backward = false, bus_backward = false, bike_backward = true);
+    access!(
+        w,
+        auto_forward = false,
+        moped_forward = false,
+        bus_forward = false,
+        bike_forward = true,
+        pedestrian_forward = true,
+        pedestrian_backward = true,
+        auto_backward = false,
+        moped_backward = false,
+        bus_backward = false,
+        bike_backward = true
+    );
 
     let w = get_way(49771553, &mut ways);
-    access!(w, auto_forward = true, moped_forward = true, bus_forward = true, bike_forward = true,
-        pedestrian_forward = true, pedestrian_backward = true, auto_backward = true,
-        moped_backward = true, bus_backward = true, bike_backward = true);
+    access!(
+        w,
+        auto_forward = true,
+        moped_forward = true,
+        bus_forward = true,
+        bike_forward = true,
+        pedestrian_forward = true,
+        pedestrian_backward = true,
+        auto_backward = true,
+        moped_backward = true,
+        bus_backward = true,
+        bike_backward = true
+    );
 
     let w = get_way(225895737, &mut ways);
-    access!(w, auto_forward = true, moped_forward = true, bus_forward = true, bike_forward = true,
-        pedestrian_forward = true, pedestrian_backward = true, auto_backward = false,
-        moped_backward = false, bus_backward = false, bike_backward = false);
+    access!(
+        w,
+        auto_forward = true,
+        moped_forward = true,
+        bus_forward = true,
+        bike_forward = true,
+        pedestrian_forward = true,
+        pedestrian_backward = true,
+        auto_backward = false,
+        moped_backward = false,
+        bus_backward = false,
+        bike_backward = false
+    );
 }
 
 /// The parse half of `TestImportBssNode`: the Rome bike share station lands in
@@ -408,7 +649,14 @@ fn graph_parser_test_import_bss_node() {
     let osmdata = parse(&c, "rome.osm.pbf", &f);
     let p = |s: &String| PathBuf::from(s);
     let extra = |n: &str| tile_dir.path().join(n);
-    let tiles = mjolnir::graphbuilder::build_edges(&c, &p(&f.ways), &p(&f.way_nodes), &extra("nodes.bin"), &extra("edges.bin")).unwrap();
+    let tiles = mjolnir::graphbuilder::build_edges(
+        &c,
+        &p(&f.ways),
+        &p(&f.way_nodes),
+        &extra("nodes.bin"),
+        &extra("edges.bin"),
+    )
+    .unwrap();
     mjolnir::graphbuilder::build(
         &c,
         &osmdata,
@@ -427,21 +675,41 @@ fn graph_parser_test_import_bss_node() {
     mjolnir::bssbuilder::build(&c, &osmdata, &p(&f.bss_nodes)).unwrap();
 
     let level = u32::from(baldr::TileHierarchy::levels().last().unwrap().level);
-    let tile = mjolnir::graphtilebuilder::read_tile(tile_dir.path(), baldr::GraphId::new(759649, level, 0))
-        .unwrap()
-        .unwrap();
+    let tile = mjolnir::graphtilebuilder::read_tile(
+        tile_dir.path(),
+        baldr::GraphId::new(759649, level, 0),
+    )
+    .unwrap()
+    .unwrap();
     let count = tile.header().nodecount() as usize;
     let node = tile.node(count - 1).unwrap();
-    assert_eq!(node.node_type(), NodeType::BikeShare, "The added node is not bike share");
-    assert_eq!(node.edge_count(), 4, "The bike share node must have 4 outbound edges");
+    assert_eq!(
+        node.node_type(),
+        NodeType::BikeShare,
+        "The added node is not bike share"
+    );
+    assert_eq!(
+        node.edge_count(),
+        4,
+        "The bike share node must have 4 outbound edges"
+    );
 
     let ped = u32::from(K_PEDESTRIAN_ACCESS);
     let bike = u32::from(K_BICYCLE_ACCESS);
     let check = |idx: usize, fwd: u32, rev: u32| {
         let e = tile.directededge(idx).unwrap();
-        assert!(e.bss_connection(), "The bike share node's edges is not a bss connection");
-        assert!(e.forwardaccess() & fwd != 0, "The edge's forwardaccess is incorrect");
-        assert!(e.reverseaccess() & rev != 0, "The edge's reverseaccess is incorrect");
+        assert!(
+            e.bss_connection(),
+            "The bike share node's edges is not a bss connection"
+        );
+        assert!(
+            e.forwardaccess() & fwd != 0,
+            "The edge's forwardaccess is incorrect"
+        );
+        assert!(
+            e.reverseaccess() & rev != 0,
+            "The edge's reverseaccess is incorrect"
+        );
         assert_eq!(e.surface(), Surface::PavedRough);
         assert_eq!(e.cyclelane(), CycleLane::None);
         assert_eq!(e.classification(), RoadClass::Residential);
@@ -463,11 +731,15 @@ fn graph_parser_test_import_bss_node() {
     check(bss + 2, ped, bike);
     check(bss + 3, bike, ped);
 
-    let end1 = tile.node_by_id(tile.directededge(bss).unwrap().endnode()).unwrap();
+    let end1 = tile
+        .node_by_id(tile.directededge(bss).unwrap().endnode())
+        .unwrap();
     let (c1, i1) = (end1.edge_count() as usize, end1.edge_index() as usize);
     check(i1 + c1 - 1, ped, ped);
     check(i1 + c1 - 2, bike, ped);
-    let end2 = tile.node_by_id(tile.directededge(bss + 1).unwrap().endnode()).unwrap();
+    let end2 = tile
+        .node_by_id(tile.directededge(bss + 1).unwrap().endnode())
+        .unwrap();
     let (c2, i2) = (end2.edge_count() as usize, end2.edge_index() as usize);
     check(i2 + c2 - 1, ped, ped);
     check(i2 + c2 - 2, ped, bike);

@@ -195,7 +195,9 @@ impl NodeInfo {
 
     pub fn set_timezone(&mut self, tz_idx: u32) -> Result<()> {
         if tz_idx > K_MAX_TIME_ZONE_ID_EXT1 {
-            return Err(Error::runtime(format!("NodeInfo: timezone index exceeds max: {tz_idx}")));
+            return Err(Error::runtime(format!(
+                "NodeInfo: timezone index exceeds max: {tz_idx}"
+            )));
         }
         self.set_timezone_bits(tz_idx & ((1 << 9) - 1));
         self.set_timezone_ext_1((tz_idx & (1 << 9)) >> 9);
@@ -281,7 +283,11 @@ impl NodeInfo {
 
     #[must_use]
     pub fn connecting_wayid(&self) -> u64 {
-        if self.headings >> 63 != 0 { 0 } else { self.headings }
+        if self.headings >> 63 != 0 {
+            0
+        } else {
+            self.headings
+        }
     }
 
     pub fn set_connecting_wayid(&mut self, wayid: u64) -> Result<()> {
@@ -297,7 +303,11 @@ impl NodeInfo {
     /// The transit connection point, or an invalid point when none is stored.
     #[must_use]
     pub fn connecting_point(&self) -> PointLL {
-        if self.headings >> 63 != 0 { pointll_from_u64(self.headings) } else { PointLL::default() }
+        if self.headings >> 63 != 0 {
+            pointll_from_u64(self.headings)
+        } else {
+            PointLL::default()
+        }
     }
 
     pub fn set_connecting_point(&mut self, p: PointLL) -> Result<()> {

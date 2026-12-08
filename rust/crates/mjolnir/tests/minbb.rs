@@ -16,7 +16,9 @@ fn data_bb(reader: &GraphReader) -> AABB2<PointLL> {
     for id in reader.get_tile_set() {
         let t = reader.get_graph_tile(id).unwrap();
         for node in t.nodes() {
-            let Ok(edge) = t.directededge(node.edge_index() as usize) else { continue };
+            let Ok(edge) = t.directededge(node.edge_index() as usize) else {
+                continue;
+            };
             for p in t.edgeinfo(edge).unwrap().shape().unwrap() {
                 if bb.maxpt().is_valid() {
                     bb.expand_point(&p);
@@ -31,7 +33,10 @@ fn data_bb(reader: &GraphReader) -> AABB2<PointLL> {
 
 fn approx_eq(a: &AABB2<PointLL>, b: &AABB2<PointLL>) -> bool {
     let eq = |x: f64, y: f64| (x - y).abs() <= 0.000_001;
-    eq(a.minx(), b.minx()) && eq(a.miny(), b.miny()) && eq(a.maxx(), b.maxx()) && eq(a.maxy(), b.maxy())
+    eq(a.minx(), b.minx())
+        && eq(a.miny(), b.miny())
+        && eq(a.maxx(), b.maxx())
+        && eq(a.maxy(), b.maxy())
 }
 
 #[test]

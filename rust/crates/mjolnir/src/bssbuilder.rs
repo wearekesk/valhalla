@@ -73,7 +73,11 @@ impl BSSConnection {
             bss_node_id: GraphId::default(),
             way_node_id,
             wayid: edgeinfo.wayid(),
-            names: edgeinfo.get_names()?.into_iter().map(String::into_bytes).collect(),
+            names: edgeinfo
+                .get_names()?
+                .into_iter()
+                .map(String::into_bytes)
+                .collect(),
             tagged_values: edgeinfo.get_tagged_values()?,
             linguistics: edgeinfo.get_linguistic_tagged_values()?,
             shape: Vec::new(),
@@ -122,7 +126,12 @@ fn make_directed_edge(
     Ok(de)
 }
 
-fn compute_and_fill_shape(best: &BestProjection, bss_ll: PointLL, start: &mut BSSConnection, end: &mut BSSConnection) {
+fn compute_and_fill_shape(
+    best: &BestProjection,
+    bss_ll: PointLL,
+    start: &mut BSSConnection,
+    end: &mut BSSConnection,
+) {
     let (closest_point, _, closest_index) = best.closest;
     let ci = closest_index as usize;
     start.shape.extend_from_slice(&best.shape[..=ci]);
@@ -157,8 +166,14 @@ fn project(local_tile: &GraphTile, osm_bss: &[OSMBSSNode]) -> Result<Vec<BSSConn
         let bss_ll = bss.node.latlng();
         let mut mindist_ped = f32::MAX;
         let mut mindist_bicycle = f32::MAX;
-        let mut best_ped = BestProjection { startnode: u32::MAX, ..Default::default() };
-        let mut best_bicycle = BestProjection { startnode: u32::MAX, ..Default::default() };
+        let mut best_ped = BestProjection {
+            startnode: u32::MAX,
+            ..Default::default()
+        };
+        let mut best_bicycle = BestProjection {
+            startnode: u32::MAX,
+            ..Default::default()
+        };
         let eps = 0.000_001f64;
         for (i, node) in local_tile.nodes().iter().enumerate() {
             for j in 0..node.edge_count() {
@@ -167,7 +182,9 @@ fn project(local_tile: &GraphTile, osm_bss: &[OSMBSSNode]) -> Result<Vec<BSSConn
                 if !valid_edge_use(de.use_type()) {
                     continue;
                 }
-                if (de.forwardaccess() & bike == 0 && de.forwardaccess() & ped == 0) || de.is_shortcut() {
+                if (de.forwardaccess() & bike == 0 && de.forwardaccess() & ped == 0)
+                    || de.is_shortcut()
+                {
                     continue;
                 }
                 let mut shape = edgeinfo.shape()?;
@@ -177,16 +194,29 @@ fn project(local_tile: &GraphTile, osm_bss: &[OSMBSSNode]) -> Result<Vec<BSSConn
                 let closest = bss_ll.project_polyline(&shape);
                 if de.forwardaccess() & ped != 0 && closest.1 < f64::from(mindist_ped) - eps {
                     mindist_ped = closest.1 as f32;
-                    best_ped = BestProjection { directededge: Some(*de), startnode: i as u32, shape: shape.clone(), closest };
+                    best_ped = BestProjection {
+                        directededge: Some(*de),
+                        startnode: i as u32,
+                        shape: shape.clone(),
+                        closest,
+                    };
                 }
                 if de.forwardaccess() & bike != 0 && closest.1 < f64::from(mindist_bicycle) - eps {
                     mindist_bicycle = closest.1 as f32;
-                    best_bicycle = BestProjection { directededge: Some(*de), startnode: i as u32, shape, closest };
+                    best_bicycle = BestProjection {
+                        directededge: Some(*de),
+                        startnode: i as u32,
+                        shape,
+                        closest,
+                    };
                 }
             }
         }
         if best_ped.startnode == u32::MAX || best_bicycle.startnode == u32::MAX {
-            tracing::error!("Cannot find any edge to project the BSS: {}", bss.node.osmid_);
+            tracing::error!(
+                "Cannot find any edge to project the BSS: {}",
+                bss.node.osmid_
+            );
             continue;
         }
         let tile_id = local_tile.id().tileid();
@@ -201,8 +231,15 @@ fn project(local_tile: &GraphTile, osm_bss: &[OSMBSSNode]) -> Result<Vec<BSSConn
             true,
             &best_ped,
         )?;
-        let mut end_ped =
-            BSSConnection::new(bss.node, bss.bss_info_index, bss_ll, ped_de.endnode(), &ei_ped, false, &best_ped)?;
+        let mut end_ped = BSSConnection::new(
+            bss.node,
+            bss.bss_info_index,
+            bss_ll,
+            ped_de.endnode(),
+            &ei_ped,
+            false,
+            &best_ped,
+        )?;
         let bike_de = best_bicycle.directededge.expect("found");
         let ei_bike = local_tile.edgeinfo(&bike_de)?;
         let mut start_bike = BSSConnection::new(
@@ -252,14 +289,24 @@ fn add_bss_nodes_and_edges(
         node.set_mode_change(true);
         node.set_edge_index(edge_index as u32)?;
         node.set_edge_count(4);
-        let node_id = GraphId::new(tile.header().graphid().tileid(), local_level, tb.nodes().len() as u32);
+        let node_id = GraphId::new(
+            tile.header().graphid().tileid(),
+            local_level,
+            tb.nodes().len() as u32,
+        );
         tb.nodes().push(node);
         let mut bss_info = vec![TaggedValue::BssInfo.0];
         bss_info.extend_from_slice(osm_data.node_names.name(chunk[0].bss_info_index).as_bytes());
         for conn in chunk.iter_mut() {
             conn.bss_node_id = node_id;
             conn.tagged_values.push(bss_info.clone());
-            let mut de = make_directed_edge(conn.way_node_id, &conn.shape, conn, !conn.is_forward_from_waynode, 0)?;
+            let mut de = make_directed_edge(
+                conn.way_node_id,
+                &conn.shape,
+                conn,
+                !conn.is_forward_from_waynode,
+                0,
+            )?;
             let idx = tb.directededges().len() as u32;
             let (offset, _) = tb.add_edge_info(
                 idx,
@@ -286,14 +333,23 @@ fn add_bss_nodes_and_edges(
 fn create_edges(tb: &mut GraphTileBuilder, bss_connections: &[BSSConnection]) -> Result<()> {
     let currentnodes = std::mem::take(tb.nodes());
     let currentedges = std::mem::take(tb.directededges());
-    let header = *tb.header().ok_or_else(|| MjolnirError::Runtime("no tile".into()))?;
+    let header = *tb
+        .header()
+        .ok_or_else(|| MjolnirError::Runtime("no tile".into()))?;
     let signcount = header.signcount();
     let rescount = header.access_restriction_count();
     let mut signidx = 0u32;
-    let mut nextsignidx = if signcount > 0 { tb.sign(0)?.index() } else { currentedges.len() as u32 + 1 };
+    let mut nextsignidx = if signcount > 0 {
+        tb.sign(0)?.index()
+    } else {
+        currentedges.len() as u32 + 1
+    };
     let mut residx = 0u32;
-    let mut nextresidx =
-        if rescount > 0 { tb.accessrestriction(0)?.edgeindex() } else { currentedges.len() as u32 + 1 };
+    let mut nextresidx = if rescount > 0 {
+        tb.accessrestriction(0)?.edgeindex()
+    } else {
+        currentedges.len() as u32 + 1
+    };
     let mut added_edges = 0u32;
 
     for mut nb in currentnodes {
@@ -306,18 +362,29 @@ fn create_edges(tb: &mut GraphTileBuilder, bss_connections: &[BSSConnection]) ->
                 if !currentedges[idx as usize].sign() {
                     tracing::error!("Signs for this index but directededge says no sign");
                 }
-                tb.sign_builder(signidx as usize)?.set_index(idx + added_edges);
+                tb.sign_builder(signidx as usize)?
+                    .set_index(idx + added_edges);
                 signidx += 1;
-                nextsignidx = if signidx >= signcount { 0 } else { tb.sign(signidx as usize)?.index() };
+                nextsignidx = if signidx >= signcount {
+                    0
+                } else {
+                    tb.sign(signidx as usize)?.index()
+                };
             }
             while idx == nextresidx && residx < rescount {
                 if currentedges[idx as usize].access_restriction() == 0 {
-                    tracing::error!("Access restrictions for this index but directededge says none");
+                    tracing::error!(
+                        "Access restrictions for this index but directededge says none"
+                    );
                 }
-                tb.accessrestriction_builder(residx as usize)?.set_edgeindex(idx + added_edges);
+                tb.accessrestriction_builder(residx as usize)?
+                    .set_edgeindex(idx + added_edges);
                 residx += 1;
-                nextresidx =
-                    if residx >= rescount { 0 } else { tb.accessrestriction(residx as usize)?.edgeindex() };
+                nextresidx = if residx >= rescount {
+                    0
+                } else {
+                    tb.accessrestriction(residx as usize)?.edgeindex()
+                };
             }
             idx += 1;
         }
@@ -325,7 +392,13 @@ fn create_edges(tb: &mut GraphTileBuilder, bss_connections: &[BSSConnection]) ->
         let upper = bss_connections.partition_point(|c| c.way_node_id.id() <= nodeid);
         for c in &bss_connections[lower..upper] {
             let local_idx = (tb.directededges().len() - edge_index) as u32;
-            let mut de = make_directed_edge(c.bss_node_id, &c.shape, c, c.is_forward_from_waynode, local_idx)?;
+            let mut de = make_directed_edge(
+                c.bss_node_id,
+                &c.shape,
+                c,
+                c.is_forward_from_waynode,
+                local_idx,
+            )?;
             let n = tb.directededges().len() as u32;
             let (offset, _) = tb.add_edge_info(
                 n,
@@ -399,10 +472,14 @@ pub fn build(config: &config::Config, osmdata: &OSMData, bss_nodes_file: &Path) 
         tiles
             .par_iter()
             .map(|(tile_id, nodes)| {
-                let tile = read_tile(&tile_dir, *tile_id)?.ok_or_else(|| MjolnirError::Runtime("tile vanished".into()))?;
+                let tile = read_tile(&tile_dir, *tile_id)?
+                    .ok_or_else(|| MjolnirError::Runtime("tile vanished".into()))?;
                 let mut tb = GraphTileBuilder::new(&tile_dir, *tile_id, true, true)?;
                 let mut conns = project(&tile, nodes)?;
-                tracing::info!("Storing local tile data with bss nodes, tile id: {}", tile.id().tileid());
+                tracing::info!(
+                    "Storing local tile data with bss nodes, tile id: {}",
+                    tile.id().tileid()
+                );
                 add_bss_nodes_and_edges(&mut tb, &tile, osmdata, &mut conns)?;
                 Ok(conns)
             })
@@ -417,9 +494,13 @@ pub fn build(config: &config::Config, osmdata: &OSMData, bss_nodes_file: &Path) 
     // group by way node tile; already sorted by tile id so chunks are contiguous
     let mut map: BTreeMap<GraphId, Vec<BSSConnection>> = BTreeMap::new();
     for c in all {
-        map.entry(GraphId::new(c.way_node_id.tileid(), u32::from(local_level), 0))
-            .or_default()
-            .push(c);
+        map.entry(GraphId::new(
+            c.way_node_id.tileid(),
+            u32::from(local_level),
+            0,
+        ))
+        .or_default()
+        .push(c);
     }
     let groups: Vec<(GraphId, Vec<BSSConnection>)> = map.into_iter().collect();
     let results: Vec<Result<()>> = pool.install(|| {

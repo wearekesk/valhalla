@@ -11,8 +11,8 @@ use bytes::Bytes;
 use tracing::{info, warn};
 
 use crate::header;
-use crate::{BoxFuture, GraphId, StoreError, TileBytes};
 use crate::tar::reader::{BLOCK, Header, INDEX_FILE, parse_index};
+use crate::{BoxFuture, GraphId, StoreError, TileBytes};
 
 /// One validated range body.
 #[derive(Debug, Clone)]

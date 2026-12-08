@@ -49,8 +49,7 @@ fn advance(buf: &[u8], pos: &mut usize, n: u64) -> Option<()> {
     let end = usize::try_from(n)
         .ok()
         .and_then(|n| pos.checked_add(n))
-        .filter(|&end| end <= buf.len())
-        ?;
+        .filter(|&end| end <= buf.len())?;
     *pos = end;
     Some(())
 }
