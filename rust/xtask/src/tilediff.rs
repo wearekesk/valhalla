@@ -2,7 +2,16 @@
 //! for differing tiles, the first differing section, struct and field. Also prints a structural
 //! summary of both sides (node/edge counts, road class and use histograms, edge length).
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    clippy::many_single_char_names,
+    clippy::similar_names,
+    clippy::too_many_lines
+)]
+
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Write as _;
 use std::path::Path;
 
 use baldr::bitfield::{FieldInfo, field_layout, get_bits};
@@ -23,21 +32,25 @@ struct Section {
 }
 
 fn sections(t: &GraphTile) -> Vec<Section> {
-    let start = t.bytes().as_ptr() as usize;
     fn sec<T>(name: &'static str, start: usize, s: &[T], fields: &'static [FieldInfo]) -> Section {
-        let b = s.as_ptr() as usize - start;
+        let b = (s.as_ptr() as usize).saturating_sub(start);
         Section {
             name,
-            range: b..b + std::mem::size_of_val(s),
+            range: if s.is_empty() {
+                0..0
+            } else {
+                b..b + std::mem::size_of_val(s)
+            },
             elem: std::mem::size_of::<T>(),
             fields,
         }
     }
+    let start = t.bytes().as_ptr() as usize;
     let raw = |name: &'static str, s: &[u8]| {
-        let b = s.as_ptr() as usize - start;
+        let b = (s.as_ptr() as usize).saturating_sub(start);
         Section {
             name,
-            range: b..b + s.len(),
+            range: if s.is_empty() { 0..0 } else { b..b + s.len() },
             elem: 1,
             fields: &[],
         }
@@ -235,16 +248,16 @@ fn diff_tile(a: &GraphTile, b: &GraphTile) -> Vec<String> {
             if s.elem > 1 {
                 let r = idx * s.elem..(idx + 1) * s.elem;
                 let d = diff_struct(s.fields, &rx[r.clone()], &ry[r]);
-                line.push_str(&format!("; first difference in [{idx}]: {}", d.join(", ")));
+                let _ = write!(line, "; first difference in [{idx}]: {}", d.join(", "));
             } else {
-                line.push_str(&format!("; first difference at byte {first}"));
+                let _ = write!(line, "; first difference at byte {first}");
             }
             let ndiff = rx
                 .chunks(s.elem)
                 .zip(ry.chunks(s.elem))
                 .filter(|(p, q)| p != q)
                 .count();
-            line.push_str(&format!(" ({ndiff} differing elements)"));
+            let _ = write!(line, " ({ndiff} differing elements)");
         }
         out.push(line);
     }
@@ -334,6 +347,9 @@ fn print_summaries(per_level: &BTreeMap<u32, (Summary, Summary)>) {
 }
 
 pub fn run(args: &[String]) -> Result<()> {
+    if args.first().is_some_and(|a| a == "--edges") {
+        return run_edges(&args[1..]);
+    }
     let [a, b] = args else {
         return Err("usage: cargo xtask tilediff <a: tile_dir|tar> <b: tile_dir|tar>".into());
     };
@@ -388,5 +404,189 @@ pub fn run(args: &[String]) -> Result<()> {
     }
     print_summaries(&per_level);
     println!("{same} identical, {differ} differing, {only_a} only in a, {only_b} only in b");
+    Ok(())
+}
+
+type EdgeKey = (u32, u64, (i64, i64), (i64, i64), u32, bool);
+
+struct EdgeRec {
+    edge: DirectedEdge,
+    node: NodeInfo,
+    /// Way id and length of every edge leaving the start node, in tile order.
+    layout: Vec<(u64, u32)>,
+    names: Vec<String>,
+    tags: usize,
+    speed_limit: u32,
+    id: GraphId,
+}
+
+fn fixed(p: midgard::PointLL) -> (i64, i64) {
+    (
+        (p.lat() * 1e6).round() as i64,
+        (p.lng() * 1e6).round() as i64,
+    )
+}
+
+/// Every edge keyed by level, way id, start and end point, length and shortcut flag. Keys that
+/// occur more than once are dropped since they cannot be matched unambiguously.
+fn edge_index(tiles: &BTreeMap<GraphId, GraphTile>) -> BTreeMap<EdgeKey, EdgeRec> {
+    let mut out: BTreeMap<EdgeKey, Option<EdgeRec>> = BTreeMap::new();
+    for (tid, t) in tiles {
+        for (i, n) in t.nodes().iter().enumerate() {
+            let Ok(edges) = t.node_edges(i) else { continue };
+            let layout: Vec<(u64, u32)> = edges
+                .iter()
+                .map(|e| (t.edgeinfo(e).map_or(0, |ei| ei.wayid()), e.length()))
+                .collect();
+            for (k, e) in edges.iter().enumerate() {
+                let Ok(ei) = t.edgeinfo(e) else { continue };
+                let Ok(shape) = ei.shape() else { continue };
+                if shape.len() < 2 {
+                    continue;
+                }
+                let (first, last) = if e.forward() {
+                    (shape[0], shape[shape.len() - 1])
+                } else {
+                    (shape[shape.len() - 1], shape[0])
+                };
+                let key = (
+                    tid.level(),
+                    ei.wayid(),
+                    fixed(first),
+                    fixed(last),
+                    e.length(),
+                    e.is_shortcut(),
+                );
+                let rec = EdgeRec {
+                    edge: *e,
+                    node: *n,
+                    layout: layout.clone(),
+                    names: ei.get_names().unwrap_or_default(),
+                    tags: ei.get_tags().map_or(0, |v| v.len()),
+                    speed_limit: ei.speed_limit(),
+                    id: GraphId::new(tid.tileid(), tid.level(), n.edge_index() + k as u32),
+                };
+                out.entry(key)
+                    .and_modify(|v| *v = None)
+                    .or_insert(Some(rec));
+            }
+        }
+    }
+    out.into_iter()
+        .filter_map(|(k, v)| v.map(|r| (k, r)))
+        .collect()
+}
+
+fn bitfield_values(fields: &'static [FieldInfo], bytes: &[u8]) -> Vec<(&'static str, u64)> {
+    field_layout(fields)
+        .into_iter()
+        .map(|(name, off, size, shift, width)| {
+            (name, get_bits(read_word(bytes, off, size), shift, width))
+        })
+        .collect()
+}
+
+/// Fields holding tile-local ids, indices or positions, which differ whenever the data around
+/// them does.
+const ID_FIELDS: &[&str] = &[
+    "endnode_bits",
+    "opp_index",
+    "edgeinfo_offset",
+    "localedgeidx",
+    "opp_local_idx",
+    "edge_index",
+    "transition_index",
+    "lat_offset",
+    "lat_offset7",
+    "lon_offset",
+    "lon_offset7",
+    "admin_index",
+];
+
+/// `tilediff --edges <a> <b>`: matches edges of two tilesets by way id and geometry and counts,
+/// per field, how many matched edges disagree. Fields that depend on neighbouring edges are also
+/// counted separately for edges whose start node has the same edges in the same order.
+pub fn run_edges(args: &[String]) -> Result<()> {
+    let [a, b] = args else {
+        return Err("usage: cargo xtask tilediff --edges <a> <b>".into());
+    };
+    let parse_all = |p: &str| -> Result<BTreeMap<GraphId, GraphTile>> {
+        load(Path::new(p))?
+            .iter()
+            .map(|(id, r)| parse(*id, r).map(|t| (*id, t)))
+            .collect()
+    };
+    let (ta, tb) = (parse_all(a)?, parse_all(b)?);
+    let (ea, eb) = (edge_index(&ta), edge_index(&tb));
+    let matched: Vec<(u64, &EdgeRec, &EdgeRec)> = ea
+        .iter()
+        .filter_map(|(k, x)| eb.get(k).map(|y| (k.1, x, y)))
+        .collect();
+    println!(
+        "edges keyed: a {}, b {}, matched {}",
+        ea.len(),
+        eb.len(),
+        matched.len()
+    );
+    let mut fields: BTreeMap<String, (usize, usize, Vec<String>)> = BTreeMap::new();
+    let mut note = |name: String, stable: bool, ex: String| {
+        let e = fields.entry(name).or_default();
+        e.0 += 1;
+        if stable {
+            e.1 += 1;
+            if e.2.len() < 4 {
+                e.2.push(ex);
+            }
+        }
+    };
+    for (way, x, y) in &matched {
+        let stable = x.layout == y.layout;
+        let ex = |v1: &dyn std::fmt::Debug, v2: &dyn std::fmt::Debug| {
+            format!("{} / {} (way {way}): {v1:?} vs {v2:?}", x.id, y.id)
+        };
+        let ve = bitfield_values(DirectedEdge::BITFIELDS, bytemuck::bytes_of(&x.edge));
+        let we = bitfield_values(DirectedEdge::BITFIELDS, bytemuck::bytes_of(&y.edge));
+        for ((n, v), (_, w)) in ve.iter().zip(&we) {
+            if v != w && !ID_FIELDS.contains(n) {
+                let kind = if x.edge.is_shortcut() {
+                    "shortcut"
+                } else {
+                    "edge"
+                };
+                note(format!("L{} {kind}.{n}", x.id.level()), stable, ex(v, w));
+            }
+        }
+        let vn = bitfield_values(NodeInfo::BITFIELDS, bytemuck::bytes_of(&x.node));
+        let wn = bitfield_values(NodeInfo::BITFIELDS, bytemuck::bytes_of(&y.node));
+        for ((n, v), (_, w)) in vn.iter().zip(&wn) {
+            if v != w && !ID_FIELDS.contains(n) {
+                note(format!("startnode.{n}"), stable, ex(v, w));
+            }
+        }
+        if x.names != y.names {
+            note("edgeinfo.names".into(), stable, ex(&x.names, &y.names));
+        }
+        if x.tags != y.tags {
+            note(
+                "edgeinfo.tagged_value_count".into(),
+                stable,
+                ex(&x.tags, &y.tags),
+            );
+        }
+        if x.speed_limit != y.speed_limit {
+            note(
+                "edgeinfo.speed_limit".into(),
+                stable,
+                ex(&x.speed_limit, &y.speed_limit),
+            );
+        }
+    }
+    println!("field mismatches over matched edges (all / with the same start-node edge layout):");
+    for (name, (n, stable, examples)) in &fields {
+        println!("  {name}: {n} / {stable}");
+        for e in examples {
+            println!("      {e}");
+        }
+    }
     Ok(())
 }

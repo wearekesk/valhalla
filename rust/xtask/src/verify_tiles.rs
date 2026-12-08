@@ -1,6 +1,14 @@
 //! `verify-tiles <dir|tar>`: parses every tile with baldr, checks structural invariants (within
 //! and across tiles), and byte round-trips each tile through mjolnir's `GraphTileBuilder`.
 
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    clippy::many_single_char_names,
+    clippy::similar_names,
+    clippy::too_many_lines
+)]
+
 use std::collections::BTreeMap;
 use std::path::Path;
 
@@ -219,13 +227,12 @@ fn check_tile(
                             }
                             if let Some(end_ll) =
                                 all.get(&end.tile_base()).and_then(|t| t.node_ll(end).ok())
+                                && !close(last, end_ll)
                             {
-                                if !close(last, end_ll) {
-                                    f.add(
-                                        "shape ends at endnode",
-                                        format!("{}: {last:?} vs {end_ll:?}", at()),
-                                    );
-                                }
+                                f.add(
+                                    "shape ends at endnode",
+                                    format!("{}: {last:?} vs {end_ll:?}", at()),
+                                );
                             }
                         }
                     }
@@ -244,6 +251,22 @@ fn check_tile(
                 s.opp_cross_tile += 1;
             }
             s.opp_checked += 1;
+            // HierarchyBuilder: edge density is the mean of its end nodes' densities
+            if !e.is_shortcut()
+                && e.use_type() != Use::TransitConnection
+                && e.density() != u32::midpoint(n.density(), end_node.density())
+            {
+                f.add(
+                    "edge density is the mean of its node densities",
+                    format!(
+                        "{}: {} vs nodes {} and {}",
+                        at(),
+                        e.density(),
+                        n.density(),
+                        end_node.density()
+                    ),
+                );
+            }
             if e.opp_index() >= end_node.edge_count() {
                 f.add(
                     "opp_index in range",
@@ -465,6 +488,19 @@ fn rebuild(id: GraphId, raw: &RawTile, tile: &GraphTile, work: &Path) -> Result<
     std::fs::read(&out_path).map_err(|e| e.to_string())
 }
 
+/// Each `AddBins` call pads the tile end to 8 bytes after appending 4-byte bounding circles, so a
+/// tile built with several calls can carry zero bytes past its last section that one call over
+/// the final bins does not write. `a` is the original, `b` the rebuilt tile, checksums zeroed.
+fn trailing_padding_only(a: &[u8], b: &[u8]) -> bool {
+    const END_OFFSET: std::ops::Range<usize> = 224..228;
+    let n = b.len();
+    a.len() > n
+        && a[n..].iter().all(|&x| x == 0)
+        && a[HEADER_SIZE..n] == b[HEADER_SIZE..]
+        && a[..END_OFFSET.start] == b[..END_OFFSET.start]
+        && a[END_OFFSET.end..HEADER_SIZE] == b[END_OFFSET.end..HEADER_SIZE]
+}
+
 pub fn run(args: &[String]) -> Result<()> {
     let (input, keep) = match args {
         [input] => (input, None),
@@ -497,7 +533,7 @@ pub fn run(args: &[String]) -> Result<()> {
     }
 
     let work = tempfile::tempdir().map_err(|e| e.to_string())?;
-    let (mut identical, mut checksum_only) = (0, 0);
+    let (mut identical, mut checksum_only, mut padding_only) = (0, 0, 0);
     for (id, t) in &parsed {
         let raw = &raws[id];
         let rebuilt = rebuild(*id, raw, t, work.path());
@@ -512,12 +548,14 @@ pub fn run(args: &[String]) -> Result<()> {
             Ok(bytes) => {
                 let mut a = raw.bytes.clone();
                 let mut b = bytes.clone();
-                if a.len() == b.len() && a.len() >= HEADER_SIZE {
+                if a.len() >= HEADER_SIZE && b.len() >= HEADER_SIZE {
                     a[88..96].fill(0);
                     b[88..96].fill(0);
                 }
                 if a == b {
                     checksum_only += 1;
+                } else if trailing_padding_only(&a, &b) {
+                    padding_only += 1;
                 } else {
                     let first = a
                         .iter()
@@ -560,7 +598,8 @@ pub fn run(args: &[String]) -> Result<()> {
         s.opp_checked, s.opp_cross_tile, s.opp_missing_tile
     );
     println!(
-        "round-trip: {identical} byte-identical, {checksum_only} identical except the header checksum"
+        "round-trip: {identical} byte-identical, {checksum_only} identical except the header checksum, \
+         {padding_only} identical except trailing AddBins padding"
     );
     if f.total() == 0 {
         println!("OK: no invariant violations");

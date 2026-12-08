@@ -36,7 +36,10 @@ pub fn tile_id_of(path: &str) -> Option<GraphId> {
 }
 
 fn gunzip(source: &str, data: Vec<u8>) -> Result<Vec<u8>> {
-    if source.ends_with(".gz") {
+    if Path::new(source)
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("gz"))
+    {
         baldr::graph_tile::decompress(&data).map_err(|e| format!("{source}: {e}"))
     } else {
         Ok(data)
@@ -87,8 +90,8 @@ fn tar_entries(path: &Path) -> Result<Vec<(String, Vec<u8>)>> {
             }
         }
         let size = octal(&h[124..136])
-            .ok_or_else(|| format!("{}: bad tar size at {pos}", path.display()))?
-            as usize;
+            .and_then(|s| usize::try_from(s).ok())
+            .ok_or_else(|| format!("{}: bad tar size at {pos}", path.display()))?;
         let body = pos + 512;
         if body + size > data.len() {
             return Err(format!("{}: truncated tar entry {name}", path.display()));
