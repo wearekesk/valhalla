@@ -293,6 +293,7 @@ pub enum Resolved {
 pub type Interrupt = Arc<dyn Fn() -> bool + Send + Sync>;
 
 /// The resolved source plus the handles a reader needs between requests.
+#[derive(Clone)]
 pub struct ResolvedStore {
     pub source: Arc<dyn TileSource>,
     pub resolved: Resolved,

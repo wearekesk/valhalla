@@ -34,6 +34,13 @@ disabled `trace!` added ~1% instructions to the Liechtenstein route set.
 `request` span is created; the pipeline spans are debug, so the plain log pays only a disabled
 callsite check for them. `RUST_LOG=info,service=debug,valhalla=debug` shows them in the log.
 
+At startup the service logs how the actors read tiles, before `Listening on ...`:
+`N actors with a graph reader each` or `N actors share one graph reader`. A loaded
+`mjolnir.tile_extract` gets a reader per actor; `tile_dir`, `tile_url` and `tile_store` get one
+shared reader. `httpd.service.graph_reader_per_actor: true` or `false` forces the choice (see
+PERFORMANCE.md, "The HTTP request path"). The `tile_cache_miss` span is per reader, so with a
+reader per actor each actor reports its own first load of a tile.
+
 ## OpenTelemetry export
 
 Build with the feature:
