@@ -34,9 +34,8 @@ fn predictive_traffic_disabled_test_predictive_traffic() {
             let mut node = tile_id;
             for i in 0..nodecount {
                 let ni = tile.node(i as usize).unwrap();
-                let mut idx = ni.edge_index();
-                let mut edgeid = GraphId::new(node.tileid(), node.level(), idx);
-                for _ in 0..ni.edge_count() {
+                let mut edgeid = GraphId::new(node.tileid(), node.level(), ni.edge_index());
+                for idx in ni.edge_index()..ni.edge_index() + ni.edge_count() {
                     let de = tile.directededge(idx as usize).unwrap();
                     if edgeid.value == 67_134_432 {
                         assert_eq!(de.free_flow_speed(), 5, "for edge 67134432");
@@ -48,7 +47,6 @@ fn predictive_traffic_disabled_test_predictive_traffic() {
                     if de.constrained_flow_speed() != 0 || de.free_flow_speed() != 0 {
                         count += 1;
                     }
-                    idx += 1;
                     edgeid.increment();
                 }
                 node.increment();
@@ -60,6 +58,7 @@ fn predictive_traffic_disabled_test_predictive_traffic() {
 
 #[test]
 #[ignore = "needs the utrecht_tiles fixture (xtask fixtures)"]
+#[allow(clippy::too_many_lines)]
 fn predictive_traffic_test_get_speed() {
     let reader = reader();
 
@@ -111,7 +110,7 @@ fn predictive_traffic_test_get_speed() {
 
     // Test cases where we has for a time of day that is huge
     let actual = speed(
-        &de,
+        de,
         K_PREDICTED_FLOW_MASK,
         u64::from(K_CONSTRAINED_FLOW_SECOND_OF_DAY) + u64::from(K_SECONDS_PER_WEEK),
     );

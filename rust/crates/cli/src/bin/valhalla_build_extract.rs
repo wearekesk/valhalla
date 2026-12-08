@@ -99,6 +99,7 @@ fn outside(t: (f64, f64, f64, f64), b: (f64, f64, f64, f64)) -> bool {
         || (t.1 > b.3 && t.3 > b.3)
 }
 
+#[allow(clippy::too_many_lines)]
 fn main() -> ExitCode {
     let args = Args::parse();
     cli::init_logging();

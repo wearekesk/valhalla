@@ -18,6 +18,7 @@ const PROGRAM: &str = "valhalla_service";
     override_usage = format!("{PROGRAM} CONFIG_JSON [CONCURRENCY] or CONFIG_JSON ACTION JSON_REQUEST"),
     about = format!("{PROGRAM} {VERSION}\n\na program to run a multi-threaded Valhalla HTTP service")
 )]
+#[allow(clippy::struct_field_names)] // `pos_args` names the positional in clap's help
 struct Args {
     /// Print the version of this software.
     #[arg(short = 'v', long = "version")]

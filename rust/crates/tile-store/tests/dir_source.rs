@@ -52,7 +52,7 @@ fn lists_tiles() {
         ids,
         vec![GraphId::new(501_522, 2, 0), GraphId::new(501_523, 2, 0)]
     );
-    assert!(src.list(Some(0)).unwrap().is_empty());
+    assert_eq!(src.list(Some(0)).unwrap(), []);
     let info = src.describe();
     assert_eq!(info.kind, SourceKind::Dir);
     assert_eq!(src.tileset_id(), None);
