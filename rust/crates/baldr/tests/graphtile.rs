@@ -1,3 +1,6 @@
+// casts mirror the C++ integer conversions of the binary format
+#![allow(clippy::cast_possible_truncation)]
+
 mod common;
 
 use baldr::graph_tile::SUFFIX_NON_COMPRESSED;

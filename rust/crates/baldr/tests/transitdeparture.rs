@@ -102,6 +102,7 @@ fn transit_departure_test_write_read_fixed() {
 }
 
 #[test]
+#[allow(clippy::too_many_lines)]
 fn transit_departure_test_write_read_freq() {
     let dep = freq(
         [111, 222, 333, 444, 555, 9000, 18000, 600, 90, 23],

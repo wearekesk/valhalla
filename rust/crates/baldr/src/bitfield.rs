@@ -137,7 +137,13 @@ macro_rules! bitfield {
     ($ty:ident { $( $word:ident : $wty:ty {
         $( $(#[$m:meta])* $gvis:vis $get:ident -> $rty:ty, $svis:vis $set:ident : $width:literal ),* $(,)?
     } )* }) => {
-        #[allow(dead_code, clippy::cast_possible_truncation, clippy::cast_lossless)]
+        // getters keep the C++ accessor names, some of which start with `from_`/`to_`
+        #[allow(
+            dead_code,
+            clippy::cast_possible_truncation,
+            clippy::cast_lossless,
+            clippy::wrong_self_convention
+        )]
         impl $ty {
             $( $crate::bitfield!(@fields $word $wty, 0u32;
                 $( $(#[$m])* $gvis $get -> $rty, $svis $set : $width ),* ); )*

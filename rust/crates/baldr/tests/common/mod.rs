@@ -1,5 +1,7 @@
 //! Test-side stand-in for `mjolnir::ComplexRestrictionBuilder` serialization.
 #![allow(dead_code)]
+// casts mirror the C++ integer conversions of the binary format
+#![allow(clippy::cast_possible_truncation)]
 
 use baldr::complex_restriction::K_MAX_VIAS_PER_RESTRICTION;
 use baldr::{ComplexRestriction, GraphId};

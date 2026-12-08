@@ -13,6 +13,9 @@ use midgard::MidgardError;
 use midgard::PointLL;
 use midgard::encoded::{DECODE_PRECISION, Shape7Decoder};
 
+/// Name index -> (language, phonetic alphabet, pronunciation).
+pub type LinguisticMap = HashMap<u8, (u8, u8, Vec<u8>)>;
+
 pub const K_MAX_NAMES_PER_EDGE: usize = 15;
 pub const K_MAX_ENCODED_SHAPE_SIZE: usize = 65535;
 pub const K_MAX_STORED_ELEVATION: u32 = 4095;
@@ -547,9 +550,8 @@ impl<'a> EdgeInfo<'a> {
     }
 
     /// `GetLinguisticMap`: name index -> (language, phonetic alphabet, pronunciation).
-    pub fn get_linguistic_map(&self) -> Result<HashMap<u8, (u8, u8, Vec<u8>)>> {
-        let mut map: HashMap<u8, (u8, u8, Vec<u8>)> =
-            HashMap::with_capacity(self.name_count() as usize);
+    pub fn get_linguistic_map(&self) -> Result<LinguisticMap> {
+        let mut map: LinguisticMap = HashMap::with_capacity(self.name_count() as usize);
         for ni in self.name_infos() {
             if !ni.tagged() {
                 continue;
@@ -661,8 +663,7 @@ impl<'a> EdgeInfo<'a> {
         Ok(tags
             .iter()
             .find(|(t, _)| *t == TaggedValue::Levels)
-            .map(|(_, v)| decode_levels(v))
-            .unwrap_or_default())
+            .map_or_else(Default::default, |(_, v)| decode_levels(v)))
     }
 
     pub fn includes_level(&self, lvl: f32) -> Result<bool> {

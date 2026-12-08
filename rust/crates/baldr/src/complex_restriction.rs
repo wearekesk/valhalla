@@ -191,6 +191,14 @@ impl<'a> IntoIterator for ComplexRestrictionView<'a> {
     }
 }
 
+impl<'a> IntoIterator for &ComplexRestrictionView<'a> {
+    type Item = ComplexRestrictionRef<'a>;
+    type IntoIter = ComplexRestrictionIter<'a>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter()
+    }
+}
+
 pub struct ComplexRestrictionIter<'a> {
     view: ComplexRestrictionView<'a>,
     offset: usize,

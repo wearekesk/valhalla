@@ -124,13 +124,13 @@ impl TurnLanes {
                 if m > 0 {
                     let mut tl = String::new();
                     for i in 0..K_TURN_LANE_TYPE_COUNT {
-                        if m & (1 << i) != 0 {
-                            if let Some(name) = turn_lane_name(1 << i) {
-                                if !tl.is_empty() {
-                                    tl.push(K_TURN_LANE_DELIMITER);
-                                }
-                                tl.push_str(name);
+                        if m & (1 << i) != 0
+                            && let Some(name) = turn_lane_name(1 << i)
+                        {
+                            if !tl.is_empty() {
+                                tl.push(K_TURN_LANE_DELIMITER);
                             }
+                            tl.push_str(name);
                         }
                     }
                     out.push_str(&tl);

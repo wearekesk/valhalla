@@ -1,3 +1,11 @@
+// casts mirror the C++ integer conversions of the binary format
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_precision_loss,
+    clippy::cast_sign_loss
+)]
+
 use baldr::edge_info::{
     EdgeInfo, EdgeInfoInner, K_ELEVATION_BIN_SIZE, K_LINGUISTIC_HEADER_SIZE, K_MAX_ELEVATION,
     K_MAX_ENCODED_SHAPE_SIZE, K_MAX_NAMES_PER_EDGE, K_MAX_STORED_ELEVATION, K_MIN_ELEVATION,
