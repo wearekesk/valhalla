@@ -2,7 +2,7 @@
 //! string/number value model of the `kv` table, `tostring` (`%.14g`), `tonumber`
 //! (`lj_strscan`), `string.sub` and the script's own `round`.
 
-use std::collections::HashMap;
+use midgard::fast_hash::FastHashMap;
 use std::fmt;
 
 use super::Tags;
@@ -59,7 +59,7 @@ impl std::error::Error for LuaError {}
 /// The `kv` table handed to `*_proc`: assignment of `nil` deletes the key.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Kv {
-    map: HashMap<String, LuaValue>,
+    map: FastHashMap<String, LuaValue>,
 }
 
 impl Kv {
