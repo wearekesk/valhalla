@@ -25,13 +25,13 @@ gcs = ["tile-store/gcs"]
 azure = ["tile-store/azure"]
 
 [dependencies]
-baldr = { package = "valhalla-baldr", path = "../baldr" }
-midgard = { package = "valhalla-midgard", path = "../midgard" }
-tile-store = { package = "valhalla-tile-store", path = "../tile-store" }
-errors = { package = "valhalla-errors", path = "../errors" }
-config = { package = "valhalla-config", path = "../config" }
-json = { package = "valhalla-json", path = "../json" }
-proto = { package = "valhalla-proto", path = "../proto" }
+baldr = { package = "valhalla-baldr", version = "0.1.0", path = "../baldr" }
+midgard = { package = "valhalla-midgard", version = "0.1.0", path = "../midgard" }
+tile-store = { package = "valhalla-tile-store", version = "0.1.0", path = "../tile-store" }
+errors = { package = "valhalla-errors", version = "0.1.0", path = "../errors" }
+config = { package = "valhalla-config", version = "0.1.0", path = "../config" }
+json = { package = "valhalla-json", version = "0.1.0", path = "../json" }
+proto = { package = "valhalla-proto", version = "0.1.0", path = "../proto" }
 prost.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
@@ -40,7 +40,7 @@ arc-swap.workspace = true
 memmap2.workspace = true
 
 [dev-dependencies]
-graph-reader = { package = "valhalla-graph-reader", path = ".", features = ["http"] }
+graph-reader = { package = "valhalla-graph-reader", version = "0.1.0", path = ".", features = ["http"] }
 tempfile.workspace = true
 wiremock.workspace = true
 tokio.workspace = true

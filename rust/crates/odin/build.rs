@@ -1,12 +1,12 @@
-//! Embeds every `../locales/*.json` (the generated narrative dictionaries) as `LOCALES_JSON`,
-//! keyed by file stem like C++'s `locales.h`.
+//! Embeds every `locales/*.json` (the generated narrative dictionaries; `locales` links to the
+//! repository's) as `LOCALES_JSON`, keyed by file stem like C++'s `locales.h`.
 
 use std::fmt::Write as _;
 use std::path::PathBuf;
 
 fn main() {
     let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../locales")
+        .join("locales")
         .canonicalize()
         .expect("locales/ not found");
     let mut files: Vec<PathBuf> = std::fs::read_dir(&dir)

@@ -10,17 +10,17 @@ description = "Port of the gurka end-to-end test framework (test/gurka/gurka.h) 
 workspace = true
 
 [dependencies]
-baldr = { package = "valhalla-baldr", path = "../../crates/baldr" }
-midgard = { package = "valhalla-midgard", path = "../../crates/midgard" }
-mjolnir = { package = "valhalla-mjolnir", path = "../../crates/mjolnir" }
-graph-reader = { package = "valhalla-graph-reader", path = "../../crates/graph-reader" }
-config = { package = "valhalla-config", path = "../../crates/config" }
-errors = { package = "valhalla-errors", path = "../../crates/errors" }
-json = { package = "valhalla-json", path = "../../crates/json" }
-proto = { package = "valhalla-proto", path = "../../crates/proto" }
+baldr = { package = "valhalla-baldr", version = "0.1.0", path = "../../crates/baldr" }
+midgard = { package = "valhalla-midgard", version = "0.1.0", path = "../../crates/midgard" }
+mjolnir = { package = "valhalla-mjolnir", version = "0.1.0", path = "../../crates/mjolnir" }
+graph-reader = { package = "valhalla-graph-reader", version = "0.1.0", path = "../../crates/graph-reader" }
+config = { package = "valhalla-config", version = "0.1.0", path = "../../crates/config" }
+errors = { package = "valhalla-errors", version = "0.1.0", path = "../../crates/errors" }
+json = { package = "valhalla-json", version = "0.1.0", path = "../../crates/json" }
+proto = { package = "valhalla-proto", version = "0.1.0", path = "../../crates/proto" }
 test-utils = { path = "../../crates/test-utils" }
-valhalla = { package = "valhalla-rs", path = "../../crates/valhalla" }
-tyr = { package = "valhalla-tyr", path = "../../crates/tyr" }
+valhalla = { package = "valhalla-rs", version = "0.1.0", path = "../../crates/valhalla" }
+tyr = { package = "valhalla-tyr", version = "0.1.0", path = "../../crates/tyr" }
 prost.workspace = true
 flate2.workspace = true
 serde_json = { workspace = true, features = ["preserve_order"] }
@@ -32,10 +32,10 @@ protox = "0.10"
 
 [dev-dependencies]
 osmpbf = { version = "0.3", default-features = false, features = ["rust-zlib"] }
-loki = { package = "valhalla-loki", path = "../../crates/loki" }
-sif = { package = "valhalla-sif", path = "../../crates/sif" }
-thor = { package = "valhalla-thor", path = "../../crates/thor" }
-worker = { package = "valhalla-worker", path = "../../crates/worker" }
-skadi = { package = "valhalla-skadi", path = "../../crates/skadi" }
-odin = { package = "valhalla-odin", path = "../../crates/odin" }
+loki = { package = "valhalla-loki", version = "0.1.0", path = "../../crates/loki" }
+sif = { package = "valhalla-sif", version = "0.1.0", path = "../../crates/sif" }
+thor = { package = "valhalla-thor", version = "0.1.0", path = "../../crates/thor" }
+worker = { package = "valhalla-worker", version = "0.1.0", path = "../../crates/worker" }
+skadi = { package = "valhalla-skadi", version = "0.1.0", path = "../../crates/skadi" }
+odin = { package = "valhalla-odin", version = "0.1.0", path = "../../crates/odin" }
 gtfs-structures = { version = "0.52", default-features = false }

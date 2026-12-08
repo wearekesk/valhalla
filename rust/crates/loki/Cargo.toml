@@ -17,14 +17,14 @@ name = "loki"
 workspace = true
 
 [dependencies]
-midgard = { package = "valhalla-midgard", path = "../midgard" }
-baldr = { package = "valhalla-baldr", path = "../baldr" }
-graph-reader = { package = "valhalla-graph-reader", path = "../graph-reader" }
-skadi = { package = "valhalla-skadi", path = "../skadi" }
-proto = { package = "valhalla-proto", path = "../proto" }
-sif = { package = "valhalla-sif", path = "../sif" }
-errors = { package = "valhalla-errors", path = "../errors" }
-config = { package = "valhalla-config", path = "../config" }
+midgard = { package = "valhalla-midgard", version = "0.1.0", path = "../midgard" }
+baldr = { package = "valhalla-baldr", version = "0.1.0", path = "../baldr" }
+graph-reader = { package = "valhalla-graph-reader", version = "0.1.0", path = "../graph-reader" }
+skadi = { package = "valhalla-skadi", version = "0.1.0", path = "../skadi" }
+proto = { package = "valhalla-proto", version = "0.1.0", path = "../proto" }
+sif = { package = "valhalla-sif", version = "0.1.0", path = "../sif" }
+errors = { package = "valhalla-errors", version = "0.1.0", path = "../errors" }
+config = { package = "valhalla-config", version = "0.1.0", path = "../config" }
 prost.workspace = true
 bytes.workspace = true
 tracing.workspace = true

@@ -18,17 +18,17 @@ name = "worker"
 workspace = true
 
 [dependencies]
-baldr = { package = "valhalla-baldr", path = "../baldr" }
-config = { package = "valhalla-config", path = "../config" }
-errors = { package = "valhalla-errors", path = "../errors" }
-midgard = { package = "valhalla-midgard", path = "../midgard" }
-odin = { package = "valhalla-odin", path = "../odin" }
-proto = { package = "valhalla-proto", path = "../proto" }
-sif = { package = "valhalla-sif", path = "../sif" }
+baldr = { package = "valhalla-baldr", version = "0.1.0", path = "../baldr" }
+config = { package = "valhalla-config", version = "0.1.0", path = "../config" }
+errors = { package = "valhalla-errors", version = "0.1.0", path = "../errors" }
+midgard = { package = "valhalla-midgard", version = "0.1.0", path = "../midgard" }
+odin = { package = "valhalla-odin", version = "0.1.0", path = "../odin" }
+proto = { package = "valhalla-proto", version = "0.1.0", path = "../proto" }
+sif = { package = "valhalla-sif", version = "0.1.0", path = "../sif" }
 prost.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
-thor = { package = "valhalla-thor", path = "../thor" }
+thor = { package = "valhalla-thor", version = "0.1.0", path = "../thor" }

@@ -17,8 +17,8 @@ name = "baldr"
 workspace = true
 
 [dependencies]
-midgard = { package = "valhalla-midgard", path = "../midgard" }
-json = { package = "valhalla-json", path = "../json" }
+midgard = { package = "valhalla-midgard", version = "0.1.0", path = "../midgard" }
+json = { package = "valhalla-json", version = "0.1.0", path = "../json" }
 bytemuck = { workspace = true, features = ["derive", "min_const_generics"] }
 bytes.workspace = true
 flate2.workspace = true

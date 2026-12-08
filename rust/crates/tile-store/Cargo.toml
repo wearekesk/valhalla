@@ -28,7 +28,7 @@ gcs = ["object-store", "object_store/gcp-base"]
 azure = ["object-store", "object_store/azure-base"]
 
 [dependencies]
-baldr = { package = "valhalla-baldr", path = "../baldr" }
+baldr = { package = "valhalla-baldr", version = "0.1.0", path = "../baldr" }
 bytemuck.workspace = true
 bytes.workspace = true
 thiserror.workspace = true
@@ -50,9 +50,9 @@ httpdate = { workspace = true, optional = true }
 
 [dev-dependencies]
 # the integration tests exercise every backend
-tile-store = { package = "valhalla-tile-store", path = ".", features = ["http", "s3", "gcs", "azure"] }
-midgard = { package = "valhalla-midgard", path = "../midgard" }
-skadi = { package = "valhalla-skadi", path = "../skadi" }
+tile-store = { package = "valhalla-tile-store", version = "0.1.0", path = ".", features = ["http", "s3", "gcs", "azure"] }
+midgard = { package = "valhalla-midgard", version = "0.1.0", path = "../midgard" }
+skadi = { package = "valhalla-skadi", version = "0.1.0", path = "../skadi" }
 tempfile.workspace = true
 wiremock.workspace = true
 axum.workspace = true

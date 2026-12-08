@@ -10,11 +10,11 @@ description = "Port of test/test.h: shared helpers for unit and gurka tests"
 workspace = true
 
 [dependencies]
-baldr = { package = "valhalla-baldr", path = "../baldr" }
-midgard = { package = "valhalla-midgard", path = "../midgard" }
-mjolnir = { package = "valhalla-mjolnir", path = "../mjolnir" }
-graph-reader = { package = "valhalla-graph-reader", path = "../graph-reader" }
-config = { package = "valhalla-config", path = "../config" }
+baldr = { package = "valhalla-baldr", version = "0.1.0", path = "../baldr" }
+midgard = { package = "valhalla-midgard", version = "0.1.0", path = "../midgard" }
+mjolnir = { package = "valhalla-mjolnir", version = "0.1.0", path = "../mjolnir" }
+graph-reader = { package = "valhalla-graph-reader", version = "0.1.0", path = "../graph-reader" }
+config = { package = "valhalla-config", version = "0.1.0", path = "../config" }
 prost.workspace = true
 serde_json = { workspace = true, features = ["preserve_order"] }
 bytemuck.workspace = true

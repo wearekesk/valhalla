@@ -19,7 +19,7 @@ workspace = true
 
 [dependencies]
 bytes.workspace = true
-midgard = { package = "valhalla-midgard", path = "../midgard" }
+midgard = { package = "valhalla-midgard", version = "0.1.0", path = "../midgard" }
 flate2.workspace = true
 lz4_flex.workspace = true
 memmap2.workspace = true

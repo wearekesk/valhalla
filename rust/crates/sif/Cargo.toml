@@ -17,10 +17,10 @@ name = "sif"
 workspace = true
 
 [dependencies]
-baldr = { package = "valhalla-baldr", path = "../baldr" }
-midgard = { package = "valhalla-midgard", path = "../midgard" }
-proto = { package = "valhalla-proto", path = "../proto" }
-errors = { package = "valhalla-errors", path = "../errors" }
+baldr = { package = "valhalla-baldr", version = "0.1.0", path = "../baldr" }
+midgard = { package = "valhalla-midgard", version = "0.1.0", path = "../midgard" }
+proto = { package = "valhalla-proto", version = "0.1.0", path = "../proto" }
+errors = { package = "valhalla-errors", version = "0.1.0", path = "../errors" }
 serde_json.workspace = true
 thiserror.workspace = true
 tracing.workspace = true

@@ -11,9 +11,9 @@ workspace = true
 
 [dependencies]
 serde_json.workspace = true
-baldr = { package = "valhalla-baldr", path = "../crates/baldr" }
-midgard = { package = "valhalla-midgard", path = "../crates/midgard" }
-mjolnir = { package = "valhalla-mjolnir", path = "../crates/mjolnir" }
+baldr = { package = "valhalla-baldr", version = "0.1.0", path = "../crates/baldr" }
+midgard = { package = "valhalla-midgard", version = "0.1.0", path = "../crates/midgard" }
+mjolnir = { package = "valhalla-mjolnir", version = "0.1.0", path = "../crates/mjolnir" }
 bytes.workspace = true
 bytemuck.workspace = true
 tempfile.workspace = true

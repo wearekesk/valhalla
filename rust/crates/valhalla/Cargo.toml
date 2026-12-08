@@ -26,21 +26,21 @@ gcs = ["graph-reader/gcs"]
 azure = ["graph-reader/azure"]
 
 [dependencies]
-midgard = { package = "valhalla-midgard", path = "../midgard" }
-baldr = { package = "valhalla-baldr", path = "../baldr" }
-config = { package = "valhalla-config", path = "../config" }
-errors = { package = "valhalla-errors", path = "../errors" }
-graph-reader = { package = "valhalla-graph-reader", path = "../graph-reader" }
-proto = { package = "valhalla-proto", path = "../proto" }
-sif = { package = "valhalla-sif", path = "../sif" }
-mjolnir = { package = "valhalla-mjolnir", path = "../mjolnir" }
-loki = { package = "valhalla-loki", path = "../loki" }
-meili = { package = "valhalla-meili", path = "../meili" }
-thor = { package = "valhalla-thor", path = "../thor" }
-odin = { package = "valhalla-odin", path = "../odin" }
-tyr = { package = "valhalla-tyr", path = "../tyr" }
-skadi = { package = "valhalla-skadi", path = "../skadi" }
-worker = { package = "valhalla-worker", path = "../worker" }
+midgard = { package = "valhalla-midgard", version = "0.1.0", path = "../midgard" }
+baldr = { package = "valhalla-baldr", version = "0.1.0", path = "../baldr" }
+config = { package = "valhalla-config", version = "0.1.0", path = "../config" }
+errors = { package = "valhalla-errors", version = "0.1.0", path = "../errors" }
+graph-reader = { package = "valhalla-graph-reader", version = "0.1.0", path = "../graph-reader" }
+proto = { package = "valhalla-proto", version = "0.1.0", path = "../proto" }
+sif = { package = "valhalla-sif", version = "0.1.0", path = "../sif" }
+mjolnir = { package = "valhalla-mjolnir", version = "0.1.0", path = "../mjolnir" }
+loki = { package = "valhalla-loki", version = "0.1.0", path = "../loki" }
+meili = { package = "valhalla-meili", version = "0.1.0", path = "../meili" }
+thor = { package = "valhalla-thor", version = "0.1.0", path = "../thor" }
+odin = { package = "valhalla-odin", version = "0.1.0", path = "../odin" }
+tyr = { package = "valhalla-tyr", version = "0.1.0", path = "../tyr" }
+skadi = { package = "valhalla-skadi", version = "0.1.0", path = "../skadi" }
+worker = { package = "valhalla-worker", version = "0.1.0", path = "../worker" }
 tracing.workspace = true
 
 [dev-dependencies]
@@ -48,8 +48,8 @@ prost.workspace = true
 serde_json.workspace = true
 test-utils = { path = "../test-utils" }
 # http_tiles: the actor over mjolnir.tile_url and a local tile server
-valhalla = { package = "valhalla-rs", path = ".", features = ["http"] }
-tile-store = { package = "valhalla-tile-store", path = "../tile-store", features = ["http"] }
+valhalla = { package = "valhalla-rs", version = "0.1.0", path = ".", features = ["http"] }
+tile-store = { package = "valhalla-tile-store", version = "0.1.0", path = "../tile-store", features = ["http"] }
 axum.workspace = true
 base64.workspace = true
 bytes.workspace = true

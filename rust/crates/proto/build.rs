@@ -5,9 +5,9 @@ use prost_types::field_descriptor_proto::{Label, Type};
 use prost_types::{DescriptorProto, FileDescriptorSet};
 
 fn main() {
-    // rust/crates/proto -> repo root -> proto/descriptors (single source of truth, shared with C++)
+    // a symlink to the repository's proto/descriptors, shared with C++
     let descriptors_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../proto/descriptors")
+        .join("descriptors")
         .canonicalize()
         .expect("proto/descriptors not found");
 

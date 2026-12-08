@@ -17,25 +17,25 @@ name = "tyr"
 workspace = true
 
 [dependencies]
-midgard = { package = "valhalla-midgard", path = "../midgard" }
-baldr = { package = "valhalla-baldr", path = "../baldr" }
-graph-reader = { package = "valhalla-graph-reader", path = "../graph-reader" }
-thor = { package = "valhalla-thor", path = "../thor" }
-odin = { package = "valhalla-odin", path = "../odin" }
-worker = { package = "valhalla-worker", path = "../worker" }
-meili = { package = "valhalla-meili", path = "../meili" }
-proto = { package = "valhalla-proto", path = "../proto" }
-errors = { package = "valhalla-errors", path = "../errors" }
-json = { package = "valhalla-json", path = "../json" }
+midgard = { package = "valhalla-midgard", version = "0.1.0", path = "../midgard" }
+baldr = { package = "valhalla-baldr", version = "0.1.0", path = "../baldr" }
+graph-reader = { package = "valhalla-graph-reader", version = "0.1.0", path = "../graph-reader" }
+thor = { package = "valhalla-thor", version = "0.1.0", path = "../thor" }
+odin = { package = "valhalla-odin", version = "0.1.0", path = "../odin" }
+worker = { package = "valhalla-worker", version = "0.1.0", path = "../worker" }
+meili = { package = "valhalla-meili", version = "0.1.0", path = "../meili" }
+proto = { package = "valhalla-proto", version = "0.1.0", path = "../proto" }
+errors = { package = "valhalla-errors", version = "0.1.0", path = "../errors" }
+json = { package = "valhalla-json", version = "0.1.0", path = "../json" }
 prost.workspace = true
 bytemuck.workspace = true
-skadi = { package = "valhalla-skadi", path = "../skadi" }
+skadi = { package = "valhalla-skadi", version = "0.1.0", path = "../skadi" }
 tracing.workspace = true
 
 [dev-dependencies]
 serde_json.workspace = true
 test-utils = { path = "../test-utils" }
 tiff.workspace = true
-config = { package = "valhalla-config", path = "../config" }
-loki = { package = "valhalla-loki", path = "../loki" }
-sif = { package = "valhalla-sif", path = "../sif" }
+config = { package = "valhalla-config", version = "0.1.0", path = "../config" }
+loki = { package = "valhalla-loki", version = "0.1.0", path = "../loki" }
+sif = { package = "valhalla-sif", version = "0.1.0", path = "../sif" }
