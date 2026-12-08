@@ -4,6 +4,7 @@
 //! The C++ base class with virtual `ExpandingNode`/`ShouldExpand`/`GetExpansionHints` becomes
 //! [`Dijkstras`] (the state) driven through a [`DijkstrasHooks`] implementation.
 
+use std::cell::OnceCell;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -14,7 +15,7 @@ use baldr::{
     NodeInfo, NodeType, TimeInfo, Use,
 };
 use config::Config;
-use graph_reader::GraphReader;
+use graph_reader::{GraphReader, GraphTilePtr, TileCursor};
 use loki::reach::{ReachExpansion, ReachVisitor};
 use proto::expansion::{EdgeStatus as ExpansionEdgeStatus, ExpansionType as ProtoExpansionType};
 use proto::{Api, Location, Options};
@@ -122,6 +123,8 @@ pub struct Dijkstras {
 
     /// track the locations' paths separately (`path_id` = location index)
     pub multipath: bool,
+
+    tiles: TileCursor,
 }
 
 impl std::fmt::Debug for Dijkstras {
@@ -170,6 +173,7 @@ impl Dijkstras {
             edgestatus: EdgeStatus::new(),
             expansion_callback: None,
             multipath: false,
+            tiles: TileCursor::default(),
         }
     }
 
@@ -199,6 +203,7 @@ impl Dijkstras {
         self.adjacencylist.clear();
         self.mmadjacencylist.clear();
         self.edgestatus.clear();
+        self.tiles.clear();
     }
 
     /// `Initialize`: sizes the queue from the hooks' hints.
@@ -315,11 +320,31 @@ impl Dijkstras {
                 .update(pred.edgeid(), EdgeSet::Permanent, pred.path_id())
                 .map_err(std_error)?;
 
+            // the opposing edge of pred lives in the tile of pred's end node, which is
+            // expanded next
+            let pred_tile = if forward {
+                None
+            } else {
+                let Some(t) = self.tiles.take(reader, pred.edgeid()) else {
+                    continue;
+                };
+                Some(t)
+            };
+            let fetched = OnceCell::new();
+            let mut opp_pred_tile = None;
             let mut opp_pred_edge = None;
-            if !forward {
-                let mut t = None;
-                opp_pred_edge = reader.get_opposing_edge(pred.edgeid(), &mut t);
+            if let Some(t) = &pred_tile {
+                let (id, opp_tile) = reader.get_opposing_edge_id_in(pred.edgeid(), t, &fetched);
+                if id.is_valid()
+                    && let Some(ot) = opp_tile
+                {
+                    opp_pred_edge = ot.directededge(id.id() as usize).ok();
+                    opp_pred_tile = Some(ot);
+                }
                 if opp_pred_edge.is_none() {
+                    if let Some(t) = pred_tile {
+                        self.tiles.put(t);
+                    }
                     continue;
                 }
             }
@@ -337,14 +362,18 @@ impl Dijkstras {
                 self.expand_inner(
                     forward,
                     reader,
+                    opp_pred_tile,
                     pred.endnode(),
                     &pred,
                     predindex,
-                    opp_pred_edge.as_deref(),
+                    opp_pred_edge,
                     false,
                     &first_time,
                     hooks,
                 )?;
+            }
+            if let Some(t) = pred_tile {
+                self.tiles.put(t);
             }
 
             if let Some(cb) = &self.expansion_callback {
@@ -381,6 +410,7 @@ impl Dijkstras {
         &mut self,
         forward: bool,
         reader: &GraphReader,
+        held: Option<&GraphTilePtr>,
         node: GraphId,
         pred: &BDEdgeLabel,
         pred_idx: u32,
@@ -389,9 +419,53 @@ impl Dijkstras {
         time_info: &TimeInfo,
         hooks: &mut dyn DijkstrasHooks,
     ) -> Result<()> {
-        let Some(tile) = reader.get_graph_tile(node) else {
+        if let Some(tile) = held.filter(|t| t.id() == node.tile_base()) {
+            return self.expand_in_tile(
+                forward,
+                reader,
+                node,
+                tile,
+                pred,
+                pred_idx,
+                opp_pred_edge,
+                from_transition,
+                time_info,
+                hooks,
+            );
+        }
+        let Some(tile) = self.tiles.take(reader, node) else {
             return Ok(());
         };
+        let r = self.expand_in_tile(
+            forward,
+            reader,
+            node,
+            &tile,
+            pred,
+            pred_idx,
+            opp_pred_edge,
+            from_transition,
+            time_info,
+            hooks,
+        );
+        self.tiles.put(tile);
+        r
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn expand_in_tile(
+        &mut self,
+        forward: bool,
+        reader: &GraphReader,
+        node: GraphId,
+        tile: &GraphTilePtr,
+        pred: &BDEdgeLabel,
+        pred_idx: u32,
+        opp_pred_edge: Option<&DirectedEdge>,
+        from_transition: bool,
+        time_info: &TimeInfo,
+        hooks: &mut dyn DijkstrasHooks,
+    ) -> Result<()> {
         let nodeinfo = *tile.node(node.id() as usize).map_err(std_error)?;
 
         if !from_transition {
@@ -399,7 +473,7 @@ impl Dijkstras {
                 .then(|| &self.bdedgelabels[pred.predecessor() as usize].base);
             hooks.expanding_node(&ExpandingNodeCtx {
                 reader,
-                tile: &tile,
+                tile,
                 node: &nodeinfo,
                 node_id: node,
                 current: pred,
@@ -427,7 +501,7 @@ impl Dijkstras {
 
         let limited: &dyn LimitedGraphReader = reader;
         let base_edge = GraphId::new(node.tileid(), node.level(), nodeinfo.edge_index());
-        self.edgestatus.get_ptr(base_edge, &tile, pred.path_id());
+        self.edgestatus.get_ptr(base_edge, tile, pred.path_id());
         for i in 0..nodeinfo.edge_count() {
             let edgeid = GraphId::new(node.tileid(), node.level(), nodeinfo.edge_index() + i);
             let directededge = tile.directededge(edgeid.id() as usize).map_err(std_error)?;
@@ -443,12 +517,12 @@ impl Dijkstras {
 
             // only the reverse search needs the opposing edge up front
             let mut oppedgeid = GraphId::INVALID;
-            let mut t2: Option<Arc<GraphTile>> = None;
+            let fetched = OnceCell::new();
+            let mut t2: Option<&GraphTilePtr> = None;
             let mut opp_edge: Option<&DirectedEdge> = None;
             if !forward {
-                t2 = Some(tile.clone());
-                oppedgeid = reader.get_opposing_edge_id(edgeid, &mut t2);
-                let Some(t) = &t2 else {
+                (oppedgeid, t2) = reader.get_opposing_edge_id_in(edgeid, tile, &fetched);
+                let Some(t) = t2 else {
                     continue;
                 };
                 opp_edge = Some(t.directededge(oppedgeid.id() as usize).map_err(std_error)?);
@@ -466,7 +540,7 @@ impl Dijkstras {
                 costing.allowed(
                     directededge,
                     pred,
-                    &tile,
+                    tile,
                     edgeid,
                     current_time,
                     tz_index,
@@ -479,7 +553,7 @@ impl Dijkstras {
                     directededge,
                     pred,
                     opp_edge.as_ref().unwrap_or(&directededge),
-                    t2.as_deref().unwrap_or(&tile),
+                    t2.unwrap_or(tile),
                     oppedgeid,
                     current_time,
                     tz_index,
@@ -493,7 +567,7 @@ impl Dijkstras {
                     directededge,
                     pred,
                     &self.bdedgelabels,
-                    &tile,
+                    tile,
                     edgeid,
                     true,
                     None,
@@ -510,14 +584,14 @@ impl Dijkstras {
                     directededge,
                     &nodeinfo,
                     pred,
-                    &tile,
+                    tile,
                     limited,
                     edge_destonly,
                 );
                 let ec = costing.edge_cost_at(
                     directededge,
                     edgeid,
-                    &tile,
+                    tile,
                     &offset_time,
                     &mut flow_sources,
                 );
@@ -567,7 +641,7 @@ impl Dijkstras {
 
             let idx = self.bdedgelabels.len() as u32;
             self.edgestatus
-                .set(edgeid, EdgeSet::Temporary, idx, &tile, pred.path_id());
+                .set(edgeid, EdgeSet::Temporary, idx, tile, pred.path_id());
             let label = if forward {
                 BDEdgeLabel::with_path_distance(
                     pred_idx,
@@ -579,7 +653,7 @@ impl Dijkstras {
                     transition_cost,
                     path_dist,
                     false,
-                    pred.closure_pruning() || !costing.is_closed(directededge, &tile),
+                    pred.closure_pruning() || !costing.is_closed(directededge, tile),
                     (flow_sources & K_DEFAULT_FLOW_MASK) != 0,
                     costing
                         .base()
@@ -632,6 +706,7 @@ impl Dijkstras {
                 self.expand_inner(
                     forward,
                     reader,
+                    None,
                     trans.endnode(),
                     pred,
                     pred_idx,

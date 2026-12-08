@@ -2,12 +2,14 @@
 //! time-dependent A* searching from the origin (forward, depart-at) or from the destination
 //! (reverse, arrive-by). The C++ template parameter `expansion_direction` is `FORWARD`.
 
+use std::cell::OnceCell;
+
 use baldr::{
     DirectedEdge, DoubleBucketQueue, GraphId, GraphTile, K_DEFAULT_FLOW_MASK, K_INVALID_LABEL,
     K_INVALID_RESTRICTION, K_NO_FLOW_MASK, K_TRUCK_ACCESS, NodeInfo, TimeInfo, Use,
 };
 use errors::ValhallaError;
-use graph_reader::{GraphReader, GraphTilePtr};
+use graph_reader::{GraphReader, GraphTilePtr, TileCursor};
 use midgard::PointLL;
 use proto::expansion::{EdgeStatus as ExpansionEdgeStatus, ExpansionType as ExpansionKind};
 use proto::{HierarchyLimits, Location, Options, PathEdge};
@@ -54,6 +56,7 @@ pub struct UnidirectionalAStar<const FORWARD: bool> {
     destinations: Vec<Destination>,
     access_mode: u32,
     adjacencylist: DoubleBucketQueue,
+    tiles: TileCursor,
 }
 
 impl<const FORWARD: bool> std::fmt::Debug for UnidirectionalAStar<FORWARD> {
@@ -103,6 +106,7 @@ impl<const FORWARD: bool> UnidirectionalAStar<FORWARD> {
             destinations: Vec::new(),
             access_mode: u32::from(baldr::K_AUTO_ACCESS),
             adjacencylist: DoubleBucketQueue::default(),
+            tiles: TileCursor::default(),
         }
     }
 
@@ -599,13 +603,9 @@ impl<const FORWARD: bool> UnidirectionalAStar<FORWARD> {
             return true;
         }
 
-        let endtile = if edge.leaves_tile() {
-            match ctx.reader.get_graph_tile(edge.endnode()) {
-                Some(t) => t,
-                None => return false,
-            }
-        } else {
-            tile.clone()
+        let fetched = OnceCell::new();
+        let Some(endtile) = ctx.reader.end_node_tile(edge, tile, &fetched) else {
+            return false;
         };
         // edges handed to costing must live in their tile (speeds and closures are looked up
         // by the edge's position); forward searches never read `opp_edge`
@@ -626,7 +626,7 @@ impl<const FORWARD: bool> UnidirectionalAStar<FORWARD> {
             ctx.costing.edge_cost_at(
                 opp_edge,
                 opp_edge_id,
-                &endtile,
+                endtile,
                 ctx.time_info,
                 &mut flow_sources,
             )
@@ -649,7 +649,7 @@ impl<const FORWARD: bool> UnidirectionalAStar<FORWARD> {
                     opp_edge,
                     ctx.opp_pred_edge.unwrap_or(opp_edge),
                     &ctx.pred.base,
-                    &endtile,
+                    endtile,
                     ctx.reader,
                     has_measured_speed,
                     ctx.pred.internal_turn(),
@@ -657,7 +657,7 @@ impl<const FORWARD: bool> UnidirectionalAStar<FORWARD> {
                 )
             }
         };
-        let endpoint = node_ll(&endtile, edge.endnode());
+        let endpoint = node_ll(endtile, edge.endnode());
         let tz_index = nodeinfo.timezone();
 
         let mut added;
@@ -670,7 +670,7 @@ impl<const FORWARD: bool> UnidirectionalAStar<FORWARD> {
                 tile,
                 opp_edge,
                 opp_edge_id,
-                &endtile,
+                endtile,
                 tz_index,
             ) {
                 None => false,
@@ -727,7 +727,7 @@ impl<const FORWARD: bool> UnidirectionalAStar<FORWARD> {
                 tile,
                 opp_edge,
                 opp_edge_id,
-                &endtile,
+                endtile,
                 edge_cost,
                 &transition_cost_of,
                 &endpoint,
@@ -750,7 +750,7 @@ impl<const FORWARD: bool> UnidirectionalAStar<FORWARD> {
                     tile,
                     opp_edge,
                     opp_edge_id,
-                    &endtile,
+                    endtile,
                     edge_cost,
                     &transition_cost_of,
                     &endpoint,
@@ -928,7 +928,8 @@ impl<const FORWARD: bool> UnidirectionalAStar<FORWARD> {
     }
 
     /// `Expand`: expands from the end node of the predecessor, including node transitions,
-    /// and the u-turn at dead ends. Returns whether any edge could be expanded.
+    /// and the u-turn at dead ends. Returns whether any edge could be expanded. `held` is a tile
+    /// the caller holds, used if it is the node's.
     #[allow(clippy::too_many_arguments)]
     fn expand(
         &mut self,
@@ -940,10 +941,52 @@ impl<const FORWARD: bool> UnidirectionalAStar<FORWARD> {
         opp_pred_edge: Option<&DirectedEdge>,
         time_info: &TimeInfo,
         best_path: &mut (i32, f32),
+        held: Option<&GraphTilePtr>,
     ) -> bool {
-        let Some(tile) = reader.get_graph_tile(node) else {
+        if let Some(tile) = held.filter(|t| t.id() == node.tile_base()) {
+            return self.expand_in_tile(
+                reader,
+                costing,
+                node,
+                tile,
+                pred,
+                pred_idx,
+                opp_pred_edge,
+                time_info,
+                best_path,
+            );
+        }
+        let Some(tile) = self.tiles.take(reader, node) else {
             return false;
         };
+        let expanded = self.expand_in_tile(
+            reader,
+            costing,
+            node,
+            &tile,
+            pred,
+            pred_idx,
+            opp_pred_edge,
+            time_info,
+            best_path,
+        );
+        self.tiles.put(tile);
+        expanded
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn expand_in_tile(
+        &mut self,
+        reader: &GraphReader,
+        costing: &dyn DynamicCost,
+        node: GraphId,
+        tile: &GraphTilePtr,
+        pred: &mut BDEdgeLabel,
+        pred_idx: u32,
+        opp_pred_edge: Option<&DirectedEdge>,
+        time_info: &TimeInfo,
+        best_path: &mut (i32, f32),
+    ) -> bool {
         let nodeinfo = tile.nodes()[node.id() as usize];
 
         // update the time information
@@ -974,7 +1017,7 @@ impl<const FORWARD: bool> UnidirectionalAStar<FORWARD> {
             return self.expand_inner(&ctx, &nodeinfo, &meta, &opp_tile, best_path);
         }
 
-        let mut meta = EdgeMetadata::make(node, &nodeinfo, &tile, &mut self.edgestatus);
+        let mut meta = EdgeMetadata::make(node, &nodeinfo, tile, &mut self.edgestatus);
         let mut disable_uturn = false;
         let mut uturn_meta: Option<EdgeMetadata> = None;
 
@@ -990,12 +1033,12 @@ impl<const FORWARD: bool> UnidirectionalAStar<FORWARD> {
             };
             for _ in 0..nodeinfo.edge_count() {
                 // the opposing edge of pred is a u-turn: only tried last, at dead ends
-                let is_uturn = p.opp_local_idx() == meta.edge(&tile).localedgeidx();
+                let is_uturn = p.opp_local_idx() == meta.edge(tile).localedgeidx();
                 if is_uturn {
                     uturn_meta = Some(meta);
                 }
                 disable_uturn = (!is_uturn
-                    && self.expand_inner(&ctx, &nodeinfo, &meta, &tile, best_path))
+                    && self.expand_inner(&ctx, &nodeinfo, &meta, tile, best_path))
                     || disable_uturn;
                 meta.increment();
             }
@@ -1014,7 +1057,7 @@ impl<const FORWARD: bool> UnidirectionalAStar<FORWARD> {
                     {
                         continue;
                     }
-                    let Some(trans_tile) = reader.get_graph_tile(trans.endnode()) else {
+                    let Some(trans_tile) = self.tiles.take(reader, trans.endnode()) else {
                         continue;
                     };
                     let level = node.level() as usize;
@@ -1036,6 +1079,7 @@ impl<const FORWARD: bool> UnidirectionalAStar<FORWARD> {
                         ) || disable_uturn;
                         trans_meta.increment();
                     }
+                    self.tiles.put(trans_tile);
                 }
             }
         }
@@ -1053,7 +1097,7 @@ impl<const FORWARD: bool> UnidirectionalAStar<FORWARD> {
                 time_info: &offset_time,
             };
             disable_uturn =
-                self.expand_inner(&ctx, &nodeinfo, &uturn, &tile, best_path) || disable_uturn;
+                self.expand_inner(&ctx, &nodeinfo, &uturn, tile, best_path) || disable_uturn;
         }
         disable_uturn
     }
@@ -1266,7 +1310,7 @@ impl<const FORWARD: bool> UnidirectionalAStar<FORWARD> {
             let opp_pred_tile = if FORWARD {
                 None
             } else {
-                reader.get_graph_tile(pred.opp_edgeid())
+                self.tiles.take(reader, pred.opp_edgeid())
             };
             let opp_pred_edge = opp_pred_tile
                 .as_ref()
@@ -1281,7 +1325,11 @@ impl<const FORWARD: bool> UnidirectionalAStar<FORWARD> {
                 opp_pred_edge,
                 &time_info,
                 &mut best_path,
+                opp_pred_tile.as_ref(),
             );
+            if let Some(t) = opp_pred_tile {
+                self.tiles.put(t);
+            }
         }
     }
 }
@@ -1340,6 +1388,7 @@ impl<const FORWARD: bool> PathAlgorithm for UnidirectionalAStar<FORWARD> {
         self.destinations.clear();
         self.adjacencylist.clear();
         self.edgestatus.clear();
+        self.tiles.clear();
         self.base.has_ferry = false;
     }
 }

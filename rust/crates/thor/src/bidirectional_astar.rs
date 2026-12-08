@@ -3,6 +3,7 @@
 //! The forward and reverse searches alternate in lockstep on one thread (by lower sort cost),
 //! exactly as upstream: splitting them would change expansion order and so routes.
 
+use std::cell::OnceCell;
 use std::collections::HashSet;
 use std::sync::Arc;
 
@@ -12,7 +13,7 @@ use baldr::{
     K_INVALID_RESTRICTION, K_NO_FLOW_MASK, K_TRUCK_ACCESS, NodeInfo, TileHierarchy, TimeInfo, Use,
 };
 use errors::ValhallaError;
-use graph_reader::{GraphReader, GraphTilePtr};
+use graph_reader::{GraphReader, GraphTilePtr, TileCursor};
 use midgard::PointLL;
 use proto::expansion::{EdgeStatus as ExpEdgeStatus, ExpansionType as ExpType};
 use proto::options::{DateTimeType, HasAlternates, ReverseTimeTracking};
@@ -94,10 +95,8 @@ pub struct BidirectionalAStar {
     extended_search: bool,
     pruning_disabled_at_origin: bool,
     pruning_disabled_at_destination: bool,
-    /// tile of the last node expanded in each direction, so expanding the next node of the
-    /// same tile skips the cache lookup and the shared refcount update
-    expand_tile_forward: Option<GraphTilePtr>,
-    expand_tile_reverse: Option<GraphTilePtr>,
+    /// tiles held for this search, so lookups skip the cache and its shared refcount
+    tiles: TileCursor,
 }
 
 impl std::fmt::Debug for BidirectionalAStar {
@@ -160,8 +159,7 @@ impl BidirectionalAStar {
             extended_search: config.get_or("extended_search", false),
             pruning_disabled_at_origin: false,
             pruning_disabled_at_destination: false,
-            expand_tile_forward: None,
-            expand_tile_reverse: None,
+            tiles: TileCursor::default(),
         }
     }
 
@@ -261,32 +259,27 @@ impl BidirectionalAStar {
             return false;
         }
 
-        let mut t2: Option<GraphTilePtr> = None;
+        let fetched = OnceCell::new();
+        let mut t2: Option<&GraphTilePtr> = None;
         let mut opp_edge_id = GraphId::default();
-        let get_opp_edge_data =
-            |t2: &mut Option<GraphTilePtr>, opp_edge_id: &mut GraphId| -> bool {
-                *t2 = if edge.leaves_tile() {
-                    reader.get_graph_tile(edge.endnode())
-                } else {
-                    Some(Arc::clone(tile))
-                };
-                match t2 {
-                    None => false,
-                    Some(t) => {
-                        *opp_edge_id = t.opposing_edge_id(edge).unwrap_or(GraphId::INVALID);
-                        true
-                    }
-                }
-            };
+        let get_opp_edge_data = || {
+            reader
+                .end_node_tile(edge, tile, &fetched)
+                .map(|t| (t, t.opposing_edge_id(edge).unwrap_or(GraphId::INVALID)))
+        };
 
         // Skip shortcut edges until we have stopped expanding on the next level. Use regular
         // edges while still expanding on the next level since we can still transition down to
         // that level. If using a shortcut, set the shortcuts mask.
         if edge.is_shortcut() {
             // Skip shortcuts if hierarchy limits are disabled
-            if self.ignore_hierarchy_limits || !get_opp_edge_data(&mut t2, &mut opp_edge_id) {
+            if self.ignore_hierarchy_limits {
                 return false;
             }
+            let Some((t, id)) = get_opp_edge_data() else {
+                return false;
+            };
+            (t2, opp_edge_id) = (Some(t), id);
             let opp_edge_set = if FORWARD {
                 self.edgestatus_reverse.get(opp_edge_id, 0).set()
             } else {
@@ -331,7 +324,6 @@ impl BidirectionalAStar {
         }
 
         let mut opp_edge: Option<&DirectedEdge> = None;
-        let t2_holder;
         if !FORWARD {
             // Check the access mode and skip this edge if access is not allowed in the reverse
             // direction. This avoids the (somewhat expensive) retrieval of the opposing directed
@@ -339,11 +331,13 @@ impl BidirectionalAStar {
             if !costing.base().may_access(edge, false, self.access_mode) {
                 return false;
             }
-            if t2.is_none() && !get_opp_edge_data(&mut t2, &mut opp_edge_id) {
-                return false;
+            if t2.is_none() {
+                let Some((t, id)) = get_opp_edge_data() else {
+                    return false;
+                };
+                (t2, opp_edge_id) = (Some(t), id);
             }
-            t2_holder = t2.clone();
-            let Some(t) = t2_holder.as_deref() else {
+            let Some(t) = t2 else {
                 return false;
             };
             match t.directededge(opp_edge_id.id() as usize) {
@@ -395,7 +389,7 @@ impl BidirectionalAStar {
                 return false;
             }
         } else {
-            let (Some(oe), Some(t)) = (opp_edge, t2.as_deref()) else {
+            let (Some(oe), Some(t)) = (opp_edge, t2) else {
                 return false;
             };
             if !costing.allowed_reverse(
@@ -439,7 +433,7 @@ impl BidirectionalAStar {
                 costing.edge_cost_at(
                     opp_edge.unwrap_or(edge),
                     opp_edge_id,
-                    t2.as_deref().unwrap_or(tile),
+                    t2.unwrap_or(tile),
                     time_info,
                     &mut flow_sources,
                 )
@@ -455,7 +449,7 @@ impl BidirectionalAStar {
                 opp_edge.unwrap_or(edge),
                 opp_pred_edge.unwrap_or(edge),
                 pred,
-                t2.as_deref().unwrap_or(tile),
+                t2.unwrap_or(tile),
                 reader,
                 (flow_sources & K_DEFAULT_FLOW_MASK) != 0,
                 pred.internal_turn(),
@@ -497,8 +491,11 @@ impl BidirectionalAStar {
         }
 
         // Get end node tile (skip if tile is not found) and opposing edge Id
-        if t2.is_none() && !get_opp_edge_data(&mut t2, &mut opp_edge_id) {
-            return false;
+        if t2.is_none() {
+            let Some((t, id)) = get_opp_edge_data() else {
+                return false;
+            };
+            (t2, opp_edge_id) = (Some(t), id);
         }
         let Some(t2) = t2 else {
             return false;
@@ -585,7 +582,7 @@ impl BidirectionalAStar {
                 self.mode,
                 transition_cost,
                 not_thru_pruning,
-                pred.closure_pruning() || !costing.is_closed(oe, &t2),
+                pred.closure_pruning() || !costing.is_closed(oe, t2),
                 (flow_sources & K_DEFAULT_FLOW_MASK) != 0,
                 costing
                     .base()
@@ -639,11 +636,13 @@ impl BidirectionalAStar {
         !(pred.not_thru_pruning() && edge.not_thru())
     }
 
-    /// `Expand`: expands from the end node of `pred` in the search direction.
+    /// `Expand`: expands from the end node of `pred` in the search direction. `held` is a tile
+    /// the caller holds, used if it is the node's.
     fn expand<const FORWARD: bool>(
         &mut self,
         reader: &GraphReader,
         costing: &dyn DynamicCost,
+        held: Option<&GraphTilePtr>,
         node: GraphId,
         pred: &mut BDEdgeLabel,
         pred_idx: u32,
@@ -653,14 +652,7 @@ impl BidirectionalAStar {
     ) {
         // Get the tile and the node info. Skip if tile is null (can happen with regional data
         // sets) or if no access at the node.
-        let mut held = if FORWARD {
-            self.expand_tile_forward.take()
-        } else {
-            self.expand_tile_reverse.take()
-        };
-        if reader.get_graph_tile_reuse(node, &mut held)
-            && let Some(tile) = held.as_ref()
-        {
+        if let Some(tile) = held.filter(|t| t.id() == node.tile_base()) {
             self.expand_in_tile::<FORWARD>(
                 reader,
                 costing,
@@ -672,11 +664,21 @@ impl BidirectionalAStar {
                 time_info,
                 invariant,
             );
+            return;
         }
-        if FORWARD {
-            self.expand_tile_forward = held;
-        } else {
-            self.expand_tile_reverse = held;
+        if let Some(tile) = self.tiles.take(reader, node) {
+            self.expand_in_tile::<FORWARD>(
+                reader,
+                costing,
+                node,
+                &tile,
+                pred,
+                pred_idx,
+                opp_pred_edge,
+                time_info,
+                invariant,
+            );
+            self.tiles.put(tile);
         }
     }
 
@@ -810,7 +812,7 @@ impl BidirectionalAStar {
                 {
                     continue;
                 }
-                let Some(trans_tile) = reader.get_graph_tile(trans.endnode()) else {
+                let Some(trans_tile) = self.tiles.take(reader, trans.endnode()) else {
                     continue;
                 };
 
@@ -823,6 +825,7 @@ impl BidirectionalAStar {
                 let level = node.level() as usize;
                 hierarchy_limits[level].up_transition_count += u32::from(trans.up());
                 let Ok(trans_node) = trans_tile.node_by_id(trans.endnode()) else {
+                    self.tiles.put(trans_tile);
                     continue;
                 };
                 let es = if FORWARD {
@@ -849,6 +852,7 @@ impl BidirectionalAStar {
                     ) || disable_uturn;
                     trans_meta.increment();
                 }
+                self.tiles.put(trans_tile);
             }
         }
 
@@ -1899,11 +1903,12 @@ impl BidirectionalAStar {
                 // Reach-based pruning for bidirectional A*:
                 // https://repub.eur.nl/pub/16100/ei2009-10.pdf
                 if self.cost_threshold != f32::MAX && fwd_pred.predecessor() != K_INVALID_LABEL {
-                    let Some(tile) = reader.get_graph_tile(fwd_pred.endnode()) else {
+                    let Some(tile) = self.tiles.take(reader, fwd_pred.endnode()) else {
                         // Failed to get tile for the endnode. Skip expansion from this node.
                         continue;
                     };
                     let node_ll = tile.node_ll(fwd_pred.endnode()).unwrap_or_default();
+                    self.tiles.put(tile);
                     // Lower bound of the shortest path through the current edge.
                     let route_lower_bound = self.edgelabels_forward
                         [fwd_pred.predecessor() as usize]
@@ -1921,6 +1926,7 @@ impl BidirectionalAStar {
                 self.expand::<true>(
                     reader,
                     costing,
+                    None,
                     fwd_pred.endnode(),
                     &mut fwd_pred,
                     forward_pred_idx,
@@ -1975,21 +1981,31 @@ impl BidirectionalAStar {
 
                 // Get the opposing predecessor directed edge. Need to make sure we get the
                 // correct one if a transition occurred
-                let Some(rev_pred_tile) = reader.get_graph_tile(rev_pred.opp_edgeid()) else {
+                let Some(rev_pred_tile) = self.tiles.take(reader, rev_pred.opp_edgeid()) else {
                     continue;
                 };
                 let Ok(opp_pred_edge) =
                     rev_pred_tile.directededge(rev_pred.opp_edgeid().id() as usize)
                 else {
+                    self.tiles.put(rev_pred_tile);
                     continue;
                 };
 
                 // Reach-based pruning
                 if self.cost_threshold != f32::MAX && rev_pred.predecessor() != K_INVALID_LABEL {
-                    let Some(tile) = reader.get_graph_tile(rev_pred.endnode()) else {
-                        continue;
+                    let node_ll = if rev_pred.endnode().tile_base() == rev_pred_tile.id() {
+                        rev_pred_tile
+                            .node_ll(rev_pred.endnode())
+                            .unwrap_or_default()
+                    } else {
+                        let Some(tile) = self.tiles.take(reader, rev_pred.endnode()) else {
+                            self.tiles.put(rev_pred_tile);
+                            continue;
+                        };
+                        let node_ll = tile.node_ll(rev_pred.endnode()).unwrap_or_default();
+                        self.tiles.put(tile);
+                        node_ll
                     };
-                    let node_ll = tile.node_ll(rev_pred.endnode()).unwrap_or_default();
                     let route_lower_bound = self.edgelabels_reverse
                         [rev_pred.predecessor() as usize]
                         .cost()
@@ -1998,6 +2014,7 @@ impl BidirectionalAStar {
                         + fwd_pred.sortcost()
                         - self.astarheuristic_forward.get(&node_ll);
                     if route_lower_bound > self.cost_threshold {
+                        self.tiles.put(rev_pred_tile);
                         continue;
                     }
                 }
@@ -2006,6 +2023,7 @@ impl BidirectionalAStar {
                 self.expand::<false>(
                     reader,
                     costing,
+                    Some(&rev_pred_tile),
                     rev_pred.endnode(),
                     &mut rev_pred,
                     reverse_pred_idx,
@@ -2013,6 +2031,7 @@ impl BidirectionalAStar {
                     &reverse_time_info,
                     invariant,
                 );
+                self.tiles.put(rev_pred_tile);
             }
         }
     }
@@ -2073,8 +2092,7 @@ impl PathAlgorithm for BidirectionalAStar {
         self.adjacencylist_reverse.clear();
         self.edgestatus_forward.clear();
         self.edgestatus_reverse.clear();
-        self.expand_tile_forward = None;
-        self.expand_tile_reverse = None;
+        self.tiles.clear();
 
         self.base.has_ferry = false;
         self.base.not_thru_pruning = true;

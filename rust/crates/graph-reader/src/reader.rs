@@ -6,6 +6,7 @@
 //! tile the caller already holds (reused when it is the right one), on output the tile of the
 //! returned object. Edges and nodes are returned by value (they are small `Pod` copies).
 
+use std::cell::OnceCell;
 use std::collections::HashSet;
 use std::sync::{Arc, OnceLock};
 
@@ -315,6 +316,25 @@ impl GraphReader {
         tile.is_some()
     }
 
+    /// The tile of `edge`'s end node: `tile` (the edge's own tile) unless the edge leaves it, in
+    /// which case the end node's tile is loaded once into `fetched`. Borrowing `tile` saves the
+    /// shared refcount update a clone of it would cost.
+    #[inline]
+    pub fn end_node_tile<'a>(
+        &self,
+        edge: &DirectedEdge,
+        tile: &'a GraphTilePtr,
+        fetched: &'a OnceCell<Option<GraphTilePtr>>,
+    ) -> Option<&'a GraphTilePtr> {
+        if edge.leaves_tile() {
+            fetched
+                .get_or_init(|| self.get_graph_tile(edge.endnode()))
+                .as_ref()
+        } else {
+            Some(tile)
+        }
+    }
+
     /// `GetGraphTile(pointll, level)`.
     #[must_use]
     pub fn get_graph_tile_at(&self, pointll: &PointLL, level: u8) -> Option<GraphTilePtr> {
@@ -470,6 +490,38 @@ impl GraphReader {
         };
         id.set_id(node.edge_index() + directededge.opp_index());
         id
+    }
+
+    /// [`GraphReader::get_opposing_edge_id`] for an edge of `tile`, with `opp_tile` starting as
+    /// `tile`: returns the id and what `opp_tile` ends up as, borrowed from `tile` or from the end
+    /// node's tile loaded into `fetched` rather than cloned.
+    pub fn get_opposing_edge_id_in<'a>(
+        &self,
+        edgeid: GraphId,
+        tile: &'a GraphTilePtr,
+        fetched: &'a OnceCell<Option<GraphTilePtr>>,
+    ) -> (GraphId, Option<&'a GraphTilePtr>) {
+        debug_assert_eq!(tile.id(), edgeid.tile_base());
+        let Ok(&directededge) = tile.directededge(edgeid.id() as usize) else {
+            return (GraphId::INVALID, Some(tile));
+        };
+        if directededge.is_transit_line() {
+            return (GraphId::INVALID, Some(tile));
+        }
+        let mut id = directededge.endnode();
+        let end_tile = if id.tile_base() == tile.id() {
+            tile
+        } else {
+            match fetched.get_or_init(|| self.get_graph_tile(id)).as_ref() {
+                Some(t) => t,
+                None => return (GraphId::INVALID, None),
+            }
+        };
+        let Ok(node) = end_tile.node(id.id() as usize) else {
+            return (GraphId::INVALID, Some(end_tile));
+        };
+        id.set_id(node.edge_index() + directededge.opp_index());
+        (id, Some(end_tile))
     }
 
     /// `GetOpposingEdgeId(edgeid, opp_edge, opp_tile)`.

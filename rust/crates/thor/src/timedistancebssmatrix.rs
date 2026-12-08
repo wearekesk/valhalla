@@ -2,6 +2,7 @@
 //! the one-to-many matrix for bike share, switching between walking and cycling at bike share
 //! stations.
 
+use std::cell::OnceCell;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -10,7 +11,7 @@ use baldr::{
     LimitedGraphReader, NodeType, TimeInfo,
 };
 use config::Config;
-use graph_reader::GraphReader;
+use graph_reader::{GraphReader, GraphTilePtr, TileCursor};
 use midgard::constants::K_MPH_TO_METERS_PER_SEC;
 use proto::matrix::Algorithm;
 use proto::{Api, Location, Options, ShapeFormat};
@@ -49,6 +50,7 @@ pub struct TimeDistanceBSSMatrix {
     bicycle_edgestatus: EdgeStatus,
     destinations: Vec<Destination>,
     dest_edges: HashMap<u64, Vec<u32>>,
+    tiles: TileCursor,
 }
 
 impl std::fmt::Debug for TimeDistanceBSSMatrix {
@@ -86,6 +88,7 @@ impl TimeDistanceBSSMatrix {
             bicycle_edgestatus: EdgeStatus::new(),
             destinations: Vec::new(),
             dest_edges: HashMap::new(),
+            tiles: TileCursor::default(),
         }
     }
 
@@ -145,6 +148,7 @@ impl TimeDistanceBSSMatrix {
         self.dest_edges.clear();
         self.pedestrian_costing = None;
         self.bicycle_costing = None;
+        self.tiles.clear();
     }
 
     fn reset(&mut self) {
@@ -192,7 +196,40 @@ impl TimeDistanceBSSMatrix {
         from_bss: bool,
         mode: TravelMode,
     ) -> Result<()> {
-        let (pedestrian, bicycle) = self.costings()?;
+        let costings = self.costings()?;
+        let Some(tile) = self.tiles.take(reader, node) else {
+            return Ok(());
+        };
+        let r = self.expand_in_tile(
+            forward,
+            reader,
+            node,
+            &tile,
+            costings,
+            pred,
+            pred_idx,
+            from_transition,
+            from_bss,
+            mode,
+        );
+        self.tiles.put(tile);
+        r
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn expand_in_tile(
+        &mut self,
+        forward: bool,
+        reader: &GraphReader,
+        node: GraphId,
+        tile: &GraphTilePtr,
+        (pedestrian, bicycle): (CostPtr, CostPtr),
+        pred: &EdgeLabel,
+        pred_idx: u32,
+        from_transition: bool,
+        from_bss: bool,
+        mode: TravelMode,
+    ) -> Result<()> {
         let current_costing = if mode == TravelMode::Pedestrian {
             pedestrian
         } else {
@@ -200,9 +237,6 @@ impl TimeDistanceBSSMatrix {
         };
         let limited: &dyn LimitedGraphReader = reader;
 
-        let Some(tile) = reader.get_graph_tile(node) else {
-            return Ok(());
-        };
         let nodeinfo = *tile.node(node.id() as usize).map_err(std_error)?;
         if !current_costing.allowed_node(&nodeinfo) {
             return Ok(());
@@ -227,9 +261,9 @@ impl TimeDistanceBSSMatrix {
 
         let base_edge = GraphId::new(node.tileid(), node.level(), nodeinfo.edge_index());
         if mode == TravelMode::Pedestrian {
-            self.pedestrian_edgestatus.get_ptr(base_edge, &tile, 0);
+            self.pedestrian_edgestatus.get_ptr(base_edge, tile, 0);
         } else {
-            self.bicycle_edgestatus.get_ptr(base_edge, &tile, 0);
+            self.bicycle_edgestatus.get_ptr(base_edge, tile, 0);
         }
         for i in 0..nodeinfo.edge_count() {
             let edgeid = GraphId::new(node.tileid(), node.level(), nodeinfo.edge_index() + i);
@@ -246,15 +280,12 @@ impl TimeDistanceBSSMatrix {
             // the C++ shadows opp_edge_id inside the reverse block, so the id used below stays
             // invalid
             let opp_edge_id = GraphId::INVALID;
-            let mut t2: Option<Arc<GraphTile>> = None;
+            let fetched = OnceCell::new();
+            let mut t2: Option<&GraphTilePtr> = None;
             let mut opp_edge: Option<&DirectedEdge> = None;
             if !forward {
-                t2 = if directededge.leaves_tile() {
-                    reader.get_graph_tile(directededge.endnode())
-                } else {
-                    Some(tile.clone())
-                };
-                let Some(t) = &t2 else {
+                t2 = reader.end_node_tile(directededge, tile, &fetched);
+                let Some(t) = t2 else {
                     continue;
                 };
                 let shadowed_opp_edge_id = t.opposing_edge_id(directededge).map_err(std_error)?;
@@ -270,7 +301,7 @@ impl TimeDistanceBSSMatrix {
                 if !current_costing.allowed(
                     directededge,
                     pred,
-                    &tile,
+                    tile,
                     edgeid,
                     0,
                     0,
@@ -281,7 +312,7 @@ impl TimeDistanceBSSMatrix {
                     directededge,
                     pred,
                     &self.edgelabels,
-                    &tile,
+                    tile,
                     edgeid,
                     true,
                     None,
@@ -309,7 +340,7 @@ impl TimeDistanceBSSMatrix {
                     directededge,
                     pred,
                     &self.edgelabels,
-                    &tile,
+                    tile,
                     edgeid,
                     false,
                     None,
@@ -322,12 +353,12 @@ impl TimeDistanceBSSMatrix {
 
             let (edge_cost, transition_cost) = if forward {
                 (
-                    current_costing.edge_cost(directededge, edgeid, &tile),
+                    current_costing.edge_cost(directededge, edgeid, tile),
                     current_costing.transition_cost(
                         directededge,
                         &nodeinfo,
                         pred,
-                        &tile,
+                        tile,
                         limited,
                         false,
                     ),
@@ -400,10 +431,10 @@ impl TimeDistanceBSSMatrix {
             let info = EdgeStatusInfo::new(EdgeSet::Temporary, idx);
             if mode == TravelMode::Pedestrian {
                 self.pedestrian_edgestatus
-                    .set(edgeid, info.set(), info.index(), &tile, 0);
+                    .set(edgeid, info.set(), info.index(), tile, 0);
             } else {
                 self.bicycle_edgestatus
-                    .set(edgeid, info.set(), info.index(), &tile, 0);
+                    .set(edgeid, info.set(), info.index(), tile, 0);
             }
             self.adjacencylist.add(&self.edgelabels, idx);
         }

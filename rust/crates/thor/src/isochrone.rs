@@ -3,9 +3,10 @@
 //! (contour generation, ring grouping and the pbf `Isochrone` message). The GeoJSON and
 //! GeoTIFF writers are tyr's.
 
+use std::cell::OnceCell;
 use std::sync::Arc;
 
-use baldr::{GraphTile, Use};
+use baldr::{GraphId, GraphTile, Use};
 use config::Config;
 use graph_reader::GraphReader;
 use midgard::constants::{
@@ -350,24 +351,38 @@ impl IsoState {
         }
     }
 
-    /// `UpdateIsoTile`
+    /// `UpdateIsoTile`. `node_tile` is the tile of `pred`'s end node, which usually holds
+    /// `pred` too.
+    #[allow(clippy::too_many_arguments)]
     fn update_iso_tile(
         &mut self,
         pred: &EdgeLabel,
         reader: &GraphReader,
+        node_tile: &Arc<GraphTile>,
         edgestatus: &crate::edgestatus::EdgeStatus,
         ll: &PointLL,
         secs0: f32,
         dist0: f32,
     ) -> Result<()> {
-        let mut t2: Option<Arc<GraphTile>> = None;
-        let opp = reader.get_opposing_edge_id(pred.edgeid(), &mut t2);
+        let fetched_pred = OnceCell::new();
+        let fetched_end = OnceCell::new();
+        let pred_tile = if pred.edgeid().tile_base() == node_tile.id() {
+            Some(node_tile)
+        } else {
+            fetched_pred
+                .get_or_init(|| reader.get_graph_tile(pred.edgeid().tile_base()))
+                .as_ref()
+        };
+        let (opp, t2) = match pred_tile {
+            Some(t) => reader.get_opposing_edge_id_in(pred.edgeid(), t, &fetched_end),
+            None => (GraphId::INVALID, None),
+        };
         let es = edgestatus.get(opp, 0);
         if es.set() == crate::edgestatus::EdgeSet::Permanent && !pred.origin() {
             return Ok(());
         }
 
-        let Some(tile) = reader.get_graph_tile(pred.edgeid().tile_base()) else {
+        let Some(tile) = pred_tile else {
             return Ok(());
         };
         let edge = *tile
@@ -442,9 +457,15 @@ impl DijkstrasHooks for IsoState {
         let secs0 = ctx.previous.map_or(0.0, |p| p.cost().secs);
         let dist0 = ctx.previous.map_or(0.0, |p| p.path_distance() as f32);
         let ll = ctx.node.latlng(ctx.tile.header().base_ll());
-        if let Err(e) =
-            self.update_iso_tile(ctx.current, ctx.reader, ctx.edgestatus, &ll, secs0, dist0)
-        {
+        if let Err(e) = self.update_iso_tile(
+            ctx.current,
+            ctx.reader,
+            ctx.tile,
+            ctx.edgestatus,
+            &ll,
+            secs0,
+            dist0,
+        ) {
             tracing::error!("{}", e);
         }
     }

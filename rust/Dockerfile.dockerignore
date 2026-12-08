@@ -1,0 +1,8 @@
+# Build context is the repository root; send only what the Rust release build reads.
+*
+!rust
+!proto/descriptors
+!locales/*.json
+rust/target
+rust/**/target
+rust/.git
