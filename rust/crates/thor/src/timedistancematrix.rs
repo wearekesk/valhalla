@@ -2,6 +2,7 @@
 //! Dijkstra expansion per origin (sources forward, or targets in reverse when there are fewer
 //! targets) that settles the destinations it reaches.
 
+use std::cell::OnceCell;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -11,7 +12,7 @@ use baldr::{
     K_INVALID_RESTRICTION, K_TRUCK_ACCESS, LimitedGraphReader, TimeInfo,
 };
 use config::Config;
-use graph_reader::{GraphReader, TileEdge};
+use graph_reader::{GraphReader, GraphTilePtr, TileCursor, TileEdge};
 use midgard::constants::K_MPH_TO_METERS_PER_SEC;
 use proto::matrix::Algorithm;
 use proto::{Api, Location, Options, ShapeFormat};
@@ -42,6 +43,7 @@ pub struct TimeDistanceMatrix {
     adjacencylist: DoubleBucketQueue,
     edgestatus: EdgeStatus,
     mode: TravelMode,
+    tiles: TileCursor,
 }
 
 impl std::fmt::Debug for TimeDistanceMatrix {
@@ -79,6 +81,7 @@ impl TimeDistanceMatrix {
             adjacencylist: DoubleBucketQueue::default(),
             edgestatus: EdgeStatus::new(),
             mode: TravelMode::Drive,
+            tiles: TileCursor::default(),
         }
     }
 
@@ -136,6 +139,7 @@ impl TimeDistanceMatrix {
         self.destinations.clear();
         self.dest_edges.clear();
         self.costing = None;
+        self.tiles.clear();
     }
 
     fn reset(&mut self) {
@@ -178,9 +182,37 @@ impl TimeDistanceMatrix {
         time_info: &TimeInfo,
         invariant: bool,
     ) -> Result<()> {
-        let Some(tile) = reader.get_graph_tile(node) else {
+        let Some(tile) = self.tiles.take(reader, node) else {
             return Ok(());
         };
+        let r = self.expand_in_tile(
+            forward,
+            reader,
+            node,
+            &tile,
+            pred,
+            pred_idx,
+            from_transition,
+            time_info,
+            invariant,
+        );
+        self.tiles.put(tile);
+        r
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn expand_in_tile(
+        &mut self,
+        forward: bool,
+        reader: &GraphReader,
+        node: GraphId,
+        tile: &GraphTilePtr,
+        pred: &EdgeLabel,
+        pred_idx: u32,
+        from_transition: bool,
+        time_info: &TimeInfo,
+        invariant: bool,
+    ) -> Result<()> {
         let nodeinfo = *tile.node(node.id() as usize).map_err(std_error)?;
         let costing = self.costing()?;
         if !costing.allowed_node(&nodeinfo) {
@@ -213,7 +245,7 @@ impl TimeDistanceMatrix {
         }
 
         let base_edge = GraphId::new(node.tileid(), node.level(), nodeinfo.edge_index());
-        self.edgestatus.get_ptr(base_edge, &tile, 0);
+        self.edgestatus.get_ptr(base_edge, tile, 0);
         for i in 0..nodeinfo.edge_count() {
             let edgeid = GraphId::new(node.tileid(), node.level(), nodeinfo.edge_index() + i);
             let directededge = tile.directededge(edgeid.id() as usize).map_err(std_error)?;
@@ -222,16 +254,13 @@ impl TimeDistanceMatrix {
                 continue;
             }
 
-            let mut t2: Option<Arc<GraphTile>> = None;
+            let fetched = OnceCell::new();
+            let mut t2: Option<&GraphTilePtr> = None;
             let mut opp_edge_id = GraphId::INVALID;
             let mut opp_edge: Option<&DirectedEdge> = None;
             if !forward {
-                t2 = if directededge.leaves_tile() {
-                    reader.get_graph_tile(directededge.endnode())
-                } else {
-                    Some(tile.clone())
-                };
-                let Some(t) = &t2 else {
+                t2 = reader.end_node_tile(directededge, tile, &fetched);
+                let Some(t) = t2 else {
                     continue;
                 };
                 opp_edge_id = t.opposing_edge_id(directededge).map_err(std_error)?;
@@ -249,7 +278,7 @@ impl TimeDistanceMatrix {
                 if !costing.allowed(
                     directededge,
                     pred,
-                    &tile,
+                    tile,
                     edgeid,
                     offset_time.unix_time,
                     tz_index,
@@ -260,7 +289,7 @@ impl TimeDistanceMatrix {
                     directededge,
                     pred,
                     &self.edgelabels,
-                    &tile,
+                    tile,
                     edgeid,
                     true,
                     None,
@@ -288,7 +317,7 @@ impl TimeDistanceMatrix {
                     directededge,
                     pred,
                     &self.edgelabels,
-                    &tile,
+                    tile,
                     edgeid,
                     false,
                     None,
@@ -306,7 +335,7 @@ impl TimeDistanceMatrix {
                 newcost = costing.edge_cost_at(
                     directededge,
                     edgeid,
-                    &tile,
+                    tile,
                     &offset_time,
                     &mut flow_sources,
                 );
@@ -314,7 +343,7 @@ impl TimeDistanceMatrix {
                     directededge,
                     &nodeinfo,
                     pred,
-                    &tile,
+                    tile,
                     limited,
                     edge_destonly,
                 );
@@ -372,7 +401,7 @@ impl TimeDistanceMatrix {
                     self.mode,
                     path_distance,
                     restriction_idx,
-                    pred.closure_pruning() || !costing.is_closed(directededge, &tile),
+                    pred.closure_pruning() || !costing.is_closed(directededge, tile),
                     (flow_sources & K_DEFAULT_FLOW_MASK) != 0,
                     costing
                         .base()
@@ -411,7 +440,7 @@ impl TimeDistanceMatrix {
             };
             self.edgelabels.push(label);
             self.edgestatus
-                .set(edgeid, EdgeSet::Temporary, idx, &tile, 0);
+                .set(edgeid, EdgeSet::Temporary, idx, tile, 0);
             self.adjacencylist.add(&self.edgelabels, idx);
         }
 
