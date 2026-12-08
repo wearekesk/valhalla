@@ -18,7 +18,7 @@ fn filesystem_concurrent_folder_create_delete() {
 
     // Use half the available cores so we don't place too much extra pressure
     // on the CI test runs which are already run in parallel.
-    let num_threads = std::thread::available_parallelism().map_or(1, |n| n.get()) / 2;
+    let num_threads = std::thread::available_parallelism().map_or(1, std::num::NonZero::get) / 2;
 
     // There's no point in running this test if it will be single threaded.
     if num_threads < 2 {

@@ -46,6 +46,7 @@ fn edge_access(tile_dir: &std::path::Path) -> Vec<(u64, bool, u32, u32)> {
 }
 
 #[test]
+#[allow(clippy::too_many_lines)]
 fn country_access_basic() {
     let dir = tempfile::tempdir().unwrap();
     let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");

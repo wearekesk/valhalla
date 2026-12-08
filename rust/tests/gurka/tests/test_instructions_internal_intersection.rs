@@ -1,5 +1,8 @@
 //! Port of `test/gurka/test_instructions_internal_intersection.cc`.
 
+// casts mirror the C++ conversions of the original test
+#![allow(clippy::cast_possible_wrap, clippy::cast_sign_loss)]
+
 use std::sync::OnceLock;
 
 use gurka::assert::raw;

@@ -329,6 +329,10 @@ pub fn street_hint(location: &proto::Location, writer: &mut WriterWrapper) {
 }
 
 /// `serializeIncidentProperties`
+///
+/// # Panics
+///
+/// Panics on an incident type outside the proto enum, where C++ throws.
 #[allow(clippy::too_many_lines)]
 pub fn serialize_incident_properties(
     writer: &mut WriterWrapper,

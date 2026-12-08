@@ -25,6 +25,7 @@ fn route(map: &Map, waypoints: &[&str], options: &[(&str, &str)]) -> proto::Api 
 }
 
 #[test]
+#[allow(clippy::too_many_lines)]
 fn standalone_not_thru_pruning() {
     let gridsize_metres = 100.0;
 

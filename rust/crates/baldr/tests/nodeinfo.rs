@@ -1,5 +1,12 @@
 //! Port of test/nodeinfo.cc.
 
+// literals and casts are transcribed from the C++ test
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::excessive_precision,
+    clippy::inconsistent_digit_grouping
+)]
+
 use baldr::{NodeInfo, Traversability};
 use midgard::PointLL;
 

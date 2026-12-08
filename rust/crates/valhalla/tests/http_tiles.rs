@@ -6,7 +6,7 @@
 
 mod common;
 #[path = "../../tile-store/tests/common/mod.rs"]
-#[allow(dead_code, unused_imports)]
+#[allow(unused_imports)]
 mod server;
 
 use std::collections::HashSet;

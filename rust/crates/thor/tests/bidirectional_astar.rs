@@ -196,12 +196,12 @@ fn complex_restriction_bridging_the_trees_is_respected() {
     let mut l = ladder();
     // no straight on from n0n1 via n1n2 onto n2n3
     l.spec.modify(l.n0n1, true, |e| {
-        e.set_start_restriction(u32::from(K_AUTO_ACCESS))
+        e.set_start_restriction(u32::from(K_AUTO_ACCESS));
     });
     l.spec
         .modify(l.n1n2, true, |e| e.set_complex_restriction(true));
     l.spec.modify(l.n2n3, true, |e| {
-        e.set_end_restriction(u32::from(K_AUTO_ACCESS))
+        e.set_end_restriction(u32::from(K_AUTO_ACCESS));
     });
     // the opposing edges carry the restriction too (as built by mjolnir for the reverse search)
     for k in [l.n0n1, l.n1n2, l.n2n3] {

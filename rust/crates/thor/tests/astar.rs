@@ -1315,7 +1315,7 @@ fn check_deadend(api: &Api) {
                 || m.r#type == ManeuverType::KUturnLeft as i32
         })
         .map(|(_, name)| name)
-        .last()
+        .next_back()
         .unwrap_or_default();
     assert_eq!(
         uturn_street, "Quay Street",

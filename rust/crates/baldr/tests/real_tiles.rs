@@ -1,6 +1,9 @@
 //! Parse the two committed C++-built tiles (`test/data/bin_tiles/no_bin/2/000/501/{522,523}.gph`)
 //! and check structural invariants that only hold if every struct layout is right.
 
+// casts mirror the C++ integer conversions of the binary format
+#![allow(clippy::cast_possible_truncation)]
+
 use baldr::graph_tile::{GraphTile, SUFFIX_NON_COMPRESSED};
 use baldr::{GraphId, TileHierarchy};
 use bytes::Bytes;
@@ -22,6 +25,7 @@ fn load(tileid: u32) -> (GraphTile, usize) {
     )
 }
 
+#[allow(clippy::too_many_lines)]
 fn check_tile(tileid: u32) {
     let (tile, file_len) = load(tileid);
     let id = GraphId::new(tileid, 2, 0);
@@ -143,7 +147,7 @@ fn check_tile(tileid: u32) {
 
     // a tile without bins has all-zero bin offsets
     for b in 0..25 {
-        assert!(tile.get_bin(b).unwrap().is_empty());
+        assert_eq!(tile.get_bin(b).unwrap(), []);
     }
     for a in tile.admins() {
         tile.get_name(a.country_offset()).unwrap();

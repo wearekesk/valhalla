@@ -64,7 +64,7 @@ impl LaneConnectivityLanes {
         Ok(())
     }
 
-    fn get_lane(&self, n: usize) -> u8 {
+    fn get_lane(self, n: usize) -> u8 {
         ((self.value >> ((n - 1) * K_MAX_LANES_PER_CONNECTION_BITS))
             & K_MAX_LANES_PER_CONNECTION as u64) as u8
     }

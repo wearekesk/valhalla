@@ -734,6 +734,7 @@ fn standalone_turn_lanes_internals_and_restrictions() {
 /// Verify common lane attributes:
 /// - has valid & active booleans
 /// - has a non-empty indications array
+#[allow(clippy::assert_is_empty)] // printing an empty array adds nothing
 fn verify_lane_schema(lanes: &Value) {
     for lane in lanes.as_array().unwrap() {
         assert!(lane.get("valid").is_some());

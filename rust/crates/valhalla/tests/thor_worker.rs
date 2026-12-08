@@ -14,8 +14,8 @@ fn actor() -> Actor {
     Actor::new(&conf, None).unwrap()
 }
 
-fn json(bytes: Vec<u8>) -> Value {
-    serde_json::from_slice(&bytes).unwrap()
+fn json(bytes: &[u8]) -> Value {
+    serde_json::from_slice(bytes).unwrap()
 }
 
 const SHAPE: &str = r#"[{"lat":52.09110,"lon":5.09806},{"lat":52.09098,"lon":5.09679}]"#;
@@ -25,7 +25,7 @@ const SHAPE: &str = r#"[{"lat":52.09110,"lon":5.09806},{"lat":52.09098,"lon":5.0
 fn test_parse_filter_attributes_defaults() {
     let mut actor = actor();
     let result = json(
-        actor
+        &actor
             .trace_attributes(
                 &format!(r#"{{"costing":"auto","shape_match":"map_snap","shape":{SHAPE}}}"#),
                 None,
@@ -44,7 +44,7 @@ fn test_parse_filter_attributes_defaults() {
 fn test_parse_filter_attributes_excludes() {
     let mut actor = actor();
     let result = json(
-        actor
+        &actor
             .trace_attributes(
                 &format!(
                     r#"{{"costing":"auto","shape_match":"map_snap","shape":{SHAPE},"filters":{{"attributes":["shape"], "action":"exclude"}}}}"#
@@ -63,7 +63,7 @@ fn test_parse_filter_attributes_includes() {
     let mut actor = actor();
     let filters = r#""filters":{"attributes":["shape"], "action":"include"}"#;
     let attributes = json(
-        actor
+        &actor
             .trace_attributes(
                 &format!(
                     r#"{{"costing":"auto","shape_match":"map_snap","shape":{SHAPE},{filters}}}"#
@@ -92,7 +92,7 @@ fn test_parse_filter_attributes_includes() {
             )
             .unwrap(),
     ] {
-        let result = json(result);
+        let result = json(&result);
         assert!(result["trip"]["legs"][0].get("shape").is_some());
     }
 }
@@ -102,7 +102,7 @@ fn test_parse_filter_attributes_includes() {
 fn test_linear_references() {
     let mut actor = actor();
     let result = json(
-        actor
+        &actor
             .route(
                 &format!(r#"{{"costing":"auto","linear_references":true,"locations":{SHAPE}}}"#),
                 None,

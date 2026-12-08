@@ -340,7 +340,7 @@ fn elevation_builder_test_loaded_elevations() {
     assert!(Path::new(&dst_dir).exists());
 
     let dst_elevations = get_files(&dst_dir);
-    assert!(!dst_elevations.is_empty());
+    assert_ne!(dst_elevations, [] as [String; 0]);
 
     clear(&dst_dir);
 
@@ -461,7 +461,7 @@ fn store_elevation(elev: &str) {
         s.push_back((((i / 3601 + 1) & 0xFF) << 8) as i16).unwrap();
     }
     for _ in 0..3601 * (3601 - 2) {
-        #[allow(clippy::cast_possible_truncation)]
+        #[allow(clippy::cast_possible_truncation, clippy::identity_op)]
         s.push_back((((-32768i32 & 0xFF) << 8) | ((-32768i32 >> 8) & 0xFF)) as i16)
             .unwrap();
     }

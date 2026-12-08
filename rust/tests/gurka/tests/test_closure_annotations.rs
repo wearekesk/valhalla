@@ -1,5 +1,12 @@
 //! Port of `test/gurka/test_closure_annotations.cc`.
 
+// casts mirror the C++ conversions of the original test
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_sign_loss
+)]
+
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
 use baldr::traffic_tile::{TrafficSpeed, TrafficTileHeader, UNKNOWN_TRAFFIC_SPEED_RAW};
@@ -44,6 +51,7 @@ fn is_edge(
     edge.tile_base() == tile_id && edge.id() == index
 }
 
+#[allow(clippy::too_many_arguments)]
 fn close_partial_dir_edge_from(
     reader: &GraphReader,
     header: &TrafficTileHeader,
@@ -60,6 +68,7 @@ fn close_partial_dir_edge_from(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn close_partial_dir_edge_upto(
     reader: &GraphReader,
     header: &TrafficTileHeader,

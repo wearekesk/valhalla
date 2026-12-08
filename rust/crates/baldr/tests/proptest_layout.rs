@@ -4,6 +4,14 @@
 //! values: the value reads back, only the field's own bits change, and an all-ones value lands
 //! exactly on the expected mask.
 
+// field tables mirror the C++ headers: truncating casts into bitfields and long table builders
+#![allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    clippy::too_many_lines,
+    clippy::type_complexity
+)]
+
 use baldr::{
     AccessRestriction, ComplexRestriction, ConditionalSpeedLimit, CycleLane, DirectedEdge,
     EdgeInfoInner, GraphId, GraphTileHeader, HOVEdgeType, IntersectionType, NameInfo, NodeInfo,
@@ -671,8 +679,8 @@ fn directed_edge_fields() -> Vec<F<DirectedEdge>> {
     ]
 }
 
-/// Bits of DirectedEdge without a plain setter: the two slopes, spare1, spare4, turn types,
-/// edge-to-left and the shortcut/superseded/is_shortcut group. They are covered by dedicated
+/// Bits of `DirectedEdge` without a plain setter: the two slopes, spare1, spare4, turn types,
+/// edge-to-left and the shortcut/superseded/`is_shortcut` group. They are covered by dedicated
 /// accessors and the fixed-value tests below.
 const DE_UNLISTED: &[(usize, usize, u32, u32)] = &[
     (24, 8, 24, 5),
@@ -1582,7 +1590,7 @@ fn directed_edge_special_fields() {
         e.set_edge_to_left(i, true);
     }
     let w4 = u64::from_le_bytes(bytemuck::bytes_of(&e)[32..40].try_into().unwrap());
-    assert_eq!(w4, 0xff_ff_ffff);
+    assert_eq!(w4, 0xffff_ffff);
 
     let mut e: DirectedEdge = bytemuck::Zeroable::zeroed();
     for i in 0..8 {

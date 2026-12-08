@@ -80,7 +80,7 @@ fn get_admin_data(dbname: &str) -> (BTreeSet<String>, BTreeSet<String>) {
         assert!(admin_level == 4 || admin_level == 2);
 
         let name = a.attributes.name.clone().unwrap_or_default();
-        assert!(!name.is_empty());
+        assert_ne!(name, "");
 
         if admin_level == 4 {
             states.insert(name);

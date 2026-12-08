@@ -22,7 +22,7 @@ fn complex_restriction_walk_vias_builder() {
         walked.push(v);
         WalkingVia::KeepWalking
     });
-    assert!(walked.is_empty());
+    assert_eq!(walked, Vec::<GraphId>::new());
 }
 
 #[test]
@@ -35,7 +35,7 @@ fn complex_restriction_write_read() {
     assert_eq!(res.head.from_graphid(), GraphId::new(1234, 1, 111));
     res.head.set_to_id(GraphId::new(2345, 1, 2222));
     assert_eq!(res.head.to_graphid(), GraphId::new(2345, 1, 2222));
-    res.set_via_list(&vec![GraphId::default(); 5]);
+    res.set_via_list(&[GraphId::default(); 5]);
     assert_eq!(res.head.via_count(), 5);
     res.set_via_list(&vec![GraphId::default(); K_MAX_VIAS_PER_RESTRICTION + 7]);
     assert_eq!(res.head.via_count(), 5);

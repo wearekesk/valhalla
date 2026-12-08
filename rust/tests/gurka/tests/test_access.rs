@@ -382,7 +382,7 @@ fn check_auto_path(map: &Map, expected_path: &[&str]) {
 fn expect_no_path_or_error(result: Result<proto::Api, String>, message: &str) {
     match result {
         Ok(result) => {
-            gurka::assert::raw::expect_path::<&str>(&result, &[], "Unexpected path found")
+            gurka::assert::raw::expect_path::<&str>(&result, &[], "Unexpected path found");
         }
         Err(e) => assert_eq!(e, message),
     }

@@ -1,3 +1,6 @@
+// casts mirror the C++ integer conversions of the binary format
+#![allow(clippy::cast_possible_truncation)]
+
 use baldr::traffic_tile::{TRAFFIC_TILE_VERSION, UNKNOWN_TRAFFIC_SPEED_RAW};
 use baldr::*;
 use bytes::Bytes;
@@ -15,13 +18,13 @@ fn tile_bytes(version: u32, speeds: &[TrafficSpeed]) -> Bytes {
 
 #[test]
 fn traffic_tile_construction() {
-    let mut speed3 = TrafficSpeed::default();
-    speed3.set_overall_encoded_speed(98 >> 1);
-    speed3.set_encoded_speed1(98 >> 1);
-    speed3.set_encoded_speed2(UNKNOWN_TRAFFIC_SPEED_RAW);
-    speed3.set_encoded_speed3(UNKNOWN_TRAFFIC_SPEED_RAW);
-    speed3.set_breakpoint1(255);
-    let speeds = [TrafficSpeed::default(), TrafficSpeed::default(), speed3];
+    let mut third = TrafficSpeed::default();
+    third.set_overall_encoded_speed(98 >> 1);
+    third.set_encoded_speed1(98 >> 1);
+    third.set_encoded_speed2(UNKNOWN_TRAFFIC_SPEED_RAW);
+    third.set_encoded_speed3(UNKNOWN_TRAFFIC_SPEED_RAW);
+    third.set_breakpoint1(255);
+    let speeds = [TrafficSpeed::default(), TrafficSpeed::default(), third];
 
     let tile = TrafficTile::new(baldr::graph_tile::align_bytes(tile_bytes(
         TRAFFIC_TILE_VERSION,

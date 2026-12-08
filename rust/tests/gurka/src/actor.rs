@@ -70,7 +70,7 @@ pub fn try_do_action(
         Action::Status => actor.status(request_json, None, Some(&mut api)),
         Action::TransitAvailable => actor.transit_available(request_json, None, Some(&mut api)),
         Action::Tile => actor.tile(request_json, None, Some(&mut api)),
-        other => panic!("Unsupported action {other:?}"),
+        other @ Action::NoAction => panic!("Unsupported action {other:?}"),
     };
     let body = result.map_err(|e| e.into_valhalla(0))?;
     if let Some(response) = response {
@@ -279,6 +279,7 @@ pub mod osrm {
     }
 
     /// `expect_summaries`: the first leg summary of every route.
+    #[allow(clippy::assert_is_empty)] // printing an empty array adds nothing
     pub fn expect_summaries<S: AsRef<str>>(raw_result: &mut proto::Api, expected_summaries: &[S]) {
         let result = convert_to_json(raw_result, Format::Osrm)
             .expect("Error converting route response to JSON");

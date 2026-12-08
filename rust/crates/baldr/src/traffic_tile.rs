@@ -202,6 +202,7 @@ impl TrafficTile {
     }
 
     #[inline]
+    #[allow(clippy::cast_ptr_alignment)] // `new` rejects memory that is not 8-byte aligned
     fn load_word(mem: &Bytes, word: usize) -> u64 {
         // SAFETY: `new` checked 8-byte alignment; callers bound `word` by the buffer length; the
         // buffer is kept alive by `mem`. Only atomic loads touch the memory.
